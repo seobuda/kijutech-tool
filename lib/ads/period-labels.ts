@@ -4,7 +4,7 @@ import { day, dayRange } from '@/lib/ads/format';
 import type { MaturePeriod } from '@/lib/ads/periodo';
 
 /** Marca de las cifras que aún no siguen la regla de fechas maduras. */
-export const PROVISIONAL_LABEL = 'prov.';
+export const SIN_REGLA_LABEL = 'incluye días que aún no cuentan';
 /** El periodo pedido todavía no tiene ningún día maduro. */
 export const NO_MATURE_DAYS_LABEL = 'Sin días maduros';
 

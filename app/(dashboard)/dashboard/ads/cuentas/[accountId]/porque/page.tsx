@@ -6,8 +6,10 @@ import { accountViewsCached } from '@/lib/ads/views';
 import { whyData } from '@/lib/ads/why-data';
 import { whyDimensions, type WhyDim } from '@/lib/ads/why-dims';
 import { WHY_METRICS, type WhyCampaign, type WhyMetric, type WhyMover } from '@/lib/ads/why-rules';
-import { barras, cambioTexto, conPalabras, cuantas, diasConCambios, factores, lectura, palabras, quien, quienCambio, repartoCambios, type AntesAhora, type Palabras } from '@/lib/ads/cuenta-v2';
-import { anoPasado, cambiosPeriodo, diasRecientes } from '@/lib/ads/cuenta-v2-datos';
+import { barras, cambioTexto, conPalabras, diasConCambios, factores, lectura, palabras, quien, quienCambio, repartoCambios, type AntesAhora, type Palabras } from '@/lib/ads/cuenta-v2';
+import { comparaAno } from '@/lib/ads/ano-pasado';
+import { haceUnAno } from '@/lib/ads/ano-pasado-datos';
+import { cambiosPeriodo, diasRecientes } from '@/lib/ads/cuenta-v2-datos';
 import { day, money, num, when } from '@/lib/ads/format';
 import { matureComparisonLabel, maturePeriodLabel } from '@/lib/ads/period-labels';
 import { periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
@@ -47,7 +49,7 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
   const [dims, recientes, antiguo, cambios] = await Promise.all([
     ready?.view ? whyDimensions(user.tenantId, accountId, metric, rango!, { from: ready.cur.period.prevFrom, to: ready.cur.period.prevTo }, cur.currency).catch(cae('dispositivos')) : null,
     ready && ready.cur.period.to === maturity.latestMatureDay ? diasRecientes(user.tenantId, accountId, cur.today).catch(cae('últimos días')) : null,
-    rango ? anoPasado(user.tenantId, accountId, rango).catch(cae('año pasado')) : null,
+    ready ? haceUnAno(user.tenantId, new Map([[accountId, ready.cur.period]])).catch(cae('año pasado')) : null,
     rango ? cambiosPeriodo(user.tenantId, accountId, rango).catch(cae('cambios')) : null
   ]);
   const base = `/dashboard/ads/cuentas/${accountId}`;
@@ -96,10 +98,7 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
       {ready && (
         <Caja tono="duda" className="py-4 text-sm">
           <p>
-            <strong>Frente al mismo periodo del año pasado:</strong>{' '}
-            {antiguo && ready.cur.totals.m && !ready.cur.totals.daysGap
-              ? `${cuantas(antiguo.resultados, p)} y ${money(antiguo.gasto, cur.currency)} de gasto entonces; ahora ${num(ready.cur.totals.m.conversions)} y ${money(ready.cur.totals.m.cost, cur.currency)}. Ayuda a ver si el cambio es normal para la época.`
-              : 'sin datos. Brain todavía no guarda esos días completos de esta cuenta.'}
+            {comparaAno(antiguo?.get(accountId) ?? null, ready.cur.totals.m && !ready.cur.totals.daysGap ? { antes: view ? (ready.cur.prevTotals?.m?.conversions ?? null) : null, ahora: ready.cur.totals.m.conversions } : null, p)}
           </p>
         </Caja>
       )}
@@ -122,8 +121,8 @@ export default async function AdsWhyPage({ params, searchParams }: { params: Pro
           </div>
         </Fold>
       )}
-      <nav aria-label="Datos completos" className="flex flex-wrap items-center gap-x-5 text-sm">
-        <span className="text-muted-foreground">Datos completos:</span>
+      <nav aria-label="Todos los datos" className="flex flex-wrap items-center gap-x-5 text-sm">
+        <span className="text-muted-foreground">Todos los datos:</span>
         <Link href={con('/datos')} className={enlace}>Por días y CSV</Link>
         <Link href={con('/datos?vista=campanas')} className={enlace}>Por campaña</Link>
         <Link href={con('/datos?vista=conversiones')} className={enlace}>Por conversión</Link>
@@ -218,7 +217,8 @@ function Dimension({ dim, vacio, coste }: { dim: WhyDim | null; vacio: string; c
 function Dias({ ready, recientes, muchas, href }: { ready: Ready; recientes: Awaited<ReturnType<typeof diasRecientes>>; muchas: string; href: string }) {
   const dias: DiaBarra[] = [
     ...ready.cur.days.slice(-(DIAS - recientes.length)).map((d) => ({ day: d.day, gasto: d.m?.cost ?? null, resultados: d.m?.conversions ?? null, cuenta: true, cambios: d.changes.length > 0 })),
-    ...recientes.map((d) => ({ ...d, cuenta: false, cambios: false }))
+    // Un día a medias en barras se lee como una caída: hasta que cierra, sin barra.
+    ...recientes.map((d) => ({ day: d.day, gasto: d.cerrado && d.cifras ? d.cifras.gasto : null, resultados: d.cerrado && d.cifras ? d.cifras.resultados : null, cuenta: false, cambios: false, sinCerrar: !d.cerrado }))
   ];
   if (!dias.length) return null;
   return (

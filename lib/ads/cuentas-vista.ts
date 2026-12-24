@@ -3,8 +3,8 @@ import type { AccountType } from '@/lib/ads/account-setup';
 import { normalizeSearch } from '@/lib/ads/hoy-cartera';
 import { estadoCuenta, type Tablero, type Tarea } from '@/lib/ads/tareas-v2';
 
-export type EstadoFila = 'con_tarea' | 'por_comprobar' | 'sin_datos' | 'sin_novedad';
-export const ESTADO_ORDEN: Record<EstadoFila, number> = { con_tarea: 0, por_comprobar: 1, sin_datos: 2, sin_novedad: 3 };
+export type EstadoFila = 'con_tarea' | 'por_comprobar' | 'descargando' | 'sin_datos' | 'sin_novedad';
+export const ESTADO_ORDEN: Record<EstadoFila, number> = { con_tarea: 0, por_comprobar: 1, descargando: 2, sin_datos: 3, sin_novedad: 4 };
 export type VerCuentas = 'cliente' | 'tarea' | 'comprobar' | 'novedad' | 'todas';
 export const VER: readonly [VerCuentas, string][] = [['cliente', 'Por cliente'], ['tarea', 'Con tarea'], ['comprobar', 'Por comprobar'], ['novedad', 'Sin novedad'], ['todas', 'Todas']];
 export const verDe = (v: string | undefined): VerCuentas => VER.find(([k]) => k === v)?.[0] ?? 'cliente';
@@ -12,13 +12,16 @@ export const verDe = (v: string | undefined): VerCuentas => VER.find(([k]) => k 
 type Fuente = { accountId: string; name: string; customerIdLabel: string; clientId: string | null; clientName: string | null; checked: boolean };
 export type FilaCuenta<R extends Fuente> = { r: R; tipo: AccountType | null; estado: EstadoFila; tareas: number; principal: Tarea | null; /** Puesto en Mi día (1, 2…) de la tarea principal; null si está en duda. */ puesto: number | null };
 
-/** Una cuenta sin comprobar hoy y sin tareas no está «sin novedad»: no se sabe (R1). */
-export function filasCuentas<R extends Fuente>(rows: readonly R[], t: Pick<Tablero, 'hacer' | 'duda'>, tipoDe: ReadonlyMap<string, AccountType | null>): FilaCuenta<R>[] {
+/**
+ * Una cuenta sin comprobar hoy y sin tareas no está «sin novedad»: no se sabe (R1). `descargando`: recién añadidas, sin las
+ * campañas del periodo todavía.
+ */
+export function filasCuentas<R extends Fuente>(rows: readonly R[], t: Pick<Tablero, 'hacer' | 'duda'>, tipoDe: ReadonlyMap<string, AccountType | null>, descargando: ReadonlySet<string> = new Set()): FilaCuenta<R>[] {
   return rows
     .map((r) => {
       const e = estadoCuenta(t, r.accountId);
       const i = e.principal ? t.hacer.indexOf(e.principal) : -1;
-      return { r, tipo: tipoDe.get(r.accountId) ?? null, estado: e.estado === 'sin_novedad' && !r.checked ? ('sin_datos' as const) : e.estado, tareas: e.tareas, principal: e.principal, puesto: i >= 0 ? i + 1 : null };
+      return { r, tipo: tipoDe.get(r.accountId) ?? null, estado: e.estado !== 'sin_novedad' ? e.estado : descargando.has(r.accountId) ? ('descargando' as const) : !r.checked ? ('sin_datos' as const) : e.estado, tareas: e.tareas, principal: e.principal, puesto: i >= 0 ? i + 1 : null };
     })
     .sort((a, b) => ESTADO_ORDEN[a.estado] - ESTADO_ORDEN[b.estado] || (a.puesto ?? 999) - (b.puesto ?? 999) || a.r.name.localeCompare(b.r.name, 'es'));
 }
@@ -28,8 +31,8 @@ export function filtraCuentas<R extends Fuente>(filas: readonly FilaCuenta<R>[],
   const junto = q.replace(/ /g, '');
   return filas.filter((f) => {
     if (ver === 'tarea' && f.estado !== 'con_tarea') return false;
-    // «Sin datos hoy» también está por comprobar: nadie sabe cómo va.
-    if (ver === 'comprobar' && f.estado !== 'por_comprobar' && f.estado !== 'sin_datos') return false;
+    // «Descargando» y «Sin datos hoy» también están por comprobar: nadie sabe cómo van.
+    if (ver === 'comprobar' && !['por_comprobar', 'descargando', 'sin_datos'].includes(f.estado)) return false;
     if (ver === 'novedad' && f.estado !== 'sin_novedad') return false;
     if (!q) return true;
     return [f.r.name, f.r.clientName ?? ''].some((x) => normalizeSearch(x).includes(q)) || (junto.length >= 3 && normalizeSearch(f.r.customerIdLabel).replace(/ /g, '').includes(junto));

@@ -322,7 +322,7 @@ export function HourMatrixGrid({ matrix, currency, filename }: { matrix: HourMat
         <table className="w-full text-xs">
           <caption className="sr-only">
             {label}
-            {isConversionMetric(metric) ? ' (provisional, intradía)' : ''} por hora y día de la semana{effMode === 'media' ? ', media por día con datos' : ''}
+            {isConversionMetric(metric) ? ' (sin cerrar, intradía)' : ''} por hora y día de la semana{effMode === 'media' ? ', media por día con datos' : ''}
           </caption>
           <thead className={STICKY_HEAD}>
             <tr>
@@ -350,7 +350,7 @@ export function HourMatrixGrid({ matrix, currency, filename }: { matrix: HourMat
                   const partial = isPartialCell(c);
                   const share = v.kind === 'valor' && max > 0 ? v.value / max : 0;
                   const text = fmtHourValue(v, metric, effMode, currency);
-                  const why = v.kind === 'sin_datos' ? 'sin datos' : v.kind === 'sin_dato_conversiones' ? `sin dato de conversiones, ${c.daysCovered} de ${c.daysTotal} días con datos` : `${text}${isConversionMetric(metric) ? ' provisional' : ''}, ${c.daysCovered} de ${c.daysTotal} días con datos`;
+                  const why = v.kind === 'sin_datos' ? 'sin datos' : v.kind === 'sin_dato_conversiones' ? `sin dato de conversiones, ${c.daysCovered} de ${c.daysTotal} días con datos` : `${text}${isConversionMetric(metric) ? ' sin cerrar' : ''}, ${c.daysCovered} de ${c.daysTotal} días con datos`;
                   return (
                     <td
                       key={c.weekday}

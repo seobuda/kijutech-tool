@@ -75,17 +75,17 @@ describe('PeriodPicker', () => {
     nav.search = '';
   });
 
-  it('sin maturity: conserva fechas y comparación de siempre y marca «prov.»', () => {
+  it('sin maturity: conserva fechas y comparación de siempre y dice que incluye días que aún no cuentan', () => {
     const out = render({ period: parsePeriod({ p: '30' }, TODAY), today: TODAY });
     expect(out.summary).toContain(dayRange('2026-11-21', '2026-12-20'));
-    expect(out.status).toBe(`30 días · frente a ${dayRange('2026-10-22', '2026-11-20')} · prov.`);
+    expect(out.status).toBe(`30 días · frente a ${dayRange('2026-10-22', '2026-11-20')} · incluye días que aún no cuentan`);
   });
 
-  it('con maturity: rotula la regla R2 y la comparación madura, sin «prov.»', () => {
+  it('con maturity: rotula la regla R2 y la comparación madura, sin ese aviso', () => {
     const out = renderMature({ p: '30' });
     expect(out.summary).toBe('Cambiar periodo, Últimos 30 días');
     expect(out.status).toBe(`${ROLLING} · frente a ${dayRange('2026-10-20', '2026-11-18')}`);
-    expect(out.all).not.toContain('prov.');
+    expect(out.all).not.toContain('aún no cuentan');
   });
 
   it('fechas a mano: los campos guardan lo pedido y el texto da el rango recortado', () => {
@@ -160,7 +160,7 @@ describe('PeriodPicker', () => {
         const out = renderCartera({ p: 'mes' }, COMPARISON, { maturity }, madridDay);
         expect(out.status).toBe(`${LABEL} · ${COMPARISON}`);
         expect(out.all).not.toContain('Sin días maduros');
-        expect(out.all).not.toContain('prov.');
+        expect(out.all).not.toContain('aún no cuentan');
         expect(out.all).not.toContain(dayRange(madrid.requested.prevFrom, madrid.requested.prevTo));
         expect(out.summary).toBe('Cambiar periodo, Este mes');
         expect(Object.fromEntries(out.link('Mes pasado').url.searchParams)).toEqual({ p: 'mes_pasado', vista: 'cliente' });

@@ -14,6 +14,7 @@ export type Fila = FilaCuenta<PortfolioRow>;
 const ESTADO: Record<EstadoFila, { texto: string; cls: string; punto: string }> = {
   con_tarea: { texto: 'Con tarea', cls: 'text-warning-strong', punto: 'bg-current' },
   por_comprobar: { texto: 'Por comprobar', cls: 'text-info', punto: 'bg-current' },
+  descargando: { texto: 'Descargando', cls: 'text-info', punto: 'border border-dashed border-current' },
   sin_datos: { texto: 'Sin datos hoy', cls: 'text-muted-foreground', punto: 'border border-dashed border-current' },
   sin_novedad: { texto: 'Sin novedad', cls: 'text-foreground', punto: 'border border-current' }
 };
@@ -72,6 +73,8 @@ export function TablaCuentas({ etiqueta, filas, periodos }: { etiqueta: string; 
                   <Link href={hrefTarea(f.principal)} className="line-clamp-2 underline-offset-2 hover:underline [overflow-wrap:anywhere]">{f.principal.titulo}</Link>
                   <Nota>{f.puesto ? `tarea ${f.puesto} de Mi día` : 'en duda: hay que mirarlo'}</Nota>
                 </>
+              ) : f.estado === 'descargando' ? (
+                <Link href={`/dashboard/ads/cuentas/${r.accountId}/objetivo`} className="underline-offset-2 hover:underline">Objetivo rápido</Link>
               ) : (
                 <span className="text-muted-foreground">{f.estado === 'sin_datos' ? 'Esperar los datos: lo hace Brain' : ritmo === 'debajo' ? 'Gasta menos de lo previsto: ¿es a propósito?' : 'Nada hoy'}{f.estado === 'sin_datos' && r.problems.length > 0 && <Nota>{r.problems.join('. ')}</Nota>}</span>
               )}

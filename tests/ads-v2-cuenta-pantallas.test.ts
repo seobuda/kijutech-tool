@@ -2,11 +2,13 @@
 // al terminar): las consultas nuevas funcionan, un lector no ve los botones de decidir y sin datos no sale ningún cero falso.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createElement, type ReactElement } from 'react';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsCampaigns, adsDailyCampaign, adsDailyCoverage, adsTermBatches, adsTermDaily, adsTermProposals, adsTerms, clients, tenants, users } from '@/lib/db/schema';
+import { adsAccounts, adsCampaigns, adsDailyCampaign, adsDailyCoverage, adsHourlyCampaign, adsTermBatches, adsTermDaily, adsTermProposals, adsTerms, clients, tenants, users } from '@/lib/db/schema';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 
+const descarga = vi.hoisted(() => ({ avance: null as unknown }));
+vi.mock('@/lib/ads/avance-descarga', () => ({ avanceDescarga: async () => descarga.avance }));
 const quien = vi.hoisted(() => ({ tenantId: '', id: 0, nivel: 'view' as 'view' | 'edit' | 'admin' }));
 vi.mock('@/lib/auth/permissions', async (original) => {
   const orden = ['view', 'edit', 'admin', 'users'];
@@ -200,6 +202,63 @@ describe('Ads v2 · pantallas de cuenta con base de datos', () => {
     expect(await ver(ids.cae)).toBe('aprobada');
     await db.delete(adsTermBatches).where(eq(adsTermBatches.id, nuevo.id));
     quien.nivel = 'view';
+  }, 60_000);
+  it('Resumen: hoy es la suma de las horas de Datos, con su misma hora, y ayer sin cerrar enseña sus cifras', async () => {
+    const [c] = await db.select().from(adsCampaigns).where(eq(adsCampaigns.accountId, llena));
+    const hora = { tenantId: quien.tenantId, accountId: llena, campaignId: c.id, day: hoy, impressions: 100 };
+    await db.insert(adsHourlyCampaign).values([{ ...hora, hour: 0, clicks: 9, cost: '4.10', conversions: '1' }, { ...hora, hour: 1, clicks: 5, cost: '2.10', conversions: null }]);
+    const ayer = and(eq(adsDailyCoverage.accountId, llena), eq(adsDailyCoverage.day, addDays(hoy, -1)));
+    await db.update(adsDailyCoverage).set({ complete: false }).where(ayer);
+    try {
+      const { datosView } = await import('@/lib/ads/datos-views');
+      const datos = (await datosView(quien.tenantId, llena, { vista: 'horas', dia: hoy } as never))!;
+      const { hoyDeCuenta, hoyDeCartera } = await import('@/lib/ads/cuenta-v2-datos');
+      const mio = await hoyDeCuenta(quien.tenantId, { id: llena, timeZone: null });
+      const st = datos.hourly!.state;
+      expect(st.ok && { gasto: st.totals.cost, clics: st.totals.clicks, resultados: st.totals.conversions }).toEqual(mio.cifras);
+      expect(mio.cifras).toEqual({ gasto: 6.2, clics: 14, resultados: 1 });
+      expect(datos.hourly!.lectura?.at).toBe(mio.at);
+      expect(mio.at).not.toBeNull();
+      expect(await hoyDeCartera(quien.tenantId, [{ id: llena, currency: 'EUR', accountType: 'tienda', timeZone: null, lecturaAt: mio.at }, { id: vacia, currency: 'EUR', accountType: null, timeZone: null, lecturaAt: null }])).toEqual([{ moneda: 'EUR', tipo: 'tienda', at: mio.at, cifras: mio.cifras }]);
+      const html = await abre(await PAGINAS[0][1](), llena);
+      const t = html.replace(/<[^>]+>/g, ' ').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ');
+      expect(t).toContain('Hoy 6,20 € · 14 clics · 1 venta');
+      expect(t).toMatch(/Ayer 30 € · 40 clics · 1 venta · sin cerrar/);
+      expect(html).toContain(`data-dias="${[-2, -1, 0].map((n) => addDays(hoy, n)).join(' ')}"`);
+      expect(html).toContain(`vista=horas&amp;dia=${hoy}`);
+      const horas = await abre(await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/datos/page'), llena, { vista: 'horas', dia: hoy });
+      expect(horas).toContain('Suma de las horas');
+      expect(horas).not.toContain('provisional');
+    } finally {
+      await db.delete(adsHourlyCampaign).where(eq(adsHourlyCampaign.accountId, llena));
+      await db.update(adsDailyCoverage).set({ complete: true }).where(ayer);
+    }
+  }, 60_000);
+  it('Resumen de una cuenta nueva: el avance ocupa el sitio del veredicto hasta que hay campañas', async () => {
+    const paso = (p: string) => ({ paso: p, estado: 'descargando', hecho: 1, objetivo: 14 });
+    const avance = { pasos: ['campanas', 'busquedas', 'detalle', 'cambios', 'revision'].map(paso), hechos: 0, campanasListas: false, terminado: false };
+    const mod = await PAGINAS[0][1]();
+    try {
+      descarga.avance = avance;
+      const html = await abre(mod, vacia);
+      expect(html).toContain('Poniendo al día la cuenta · 0 de 5');
+      expect(html).not.toMatch(/Faltan días por descargar|Sin objetivo fiable/);
+      descarga.avance = { ...avance, campanasListas: true };
+      const conCifras = await abre(mod, llena);
+      expect(conCifras).toContain('Poniendo al día la cuenta');
+      expect(conCifras).toContain('Sin objetivo fiable');
+      descarga.avance = { ...avance, terminado: true };
+      expect(await abre(mod, llena)).not.toContain('Poniendo al día');
+    } finally {
+      descarga.avance = null;
+    }
+  }, 60_000);
+  it('hace un año: dos periodos con cobertura entera, 364 días antes', async () => {
+    const { haceUnAno } = await import('@/lib/ads/ano-pasado-datos');
+    const r = { from: addDays(hoy, 364 - 10), to: addDays(hoy, 364 - 4), prevFrom: addDays(hoy, 364 - 17), prevTo: addDays(hoy, 364 - 11) };
+    const m = await haceUnAno(quien.tenantId, new Map([[llena, r], [vacia, r]]));
+    expect(m.get(llena)).toEqual({ cur: { conversions: 7 }, prev: { conversions: 7 }, gapCur: 0, gapPrev: 0 });
+    expect(m.get(vacia)).toMatchObject({ gapCur: 7, gapPrev: 7 });
   }, 60_000);
   it('Resumen: una vista antigua lleva a su sitio', async () => {
     const mod = await PAGINAS[0][1]();

@@ -8,7 +8,8 @@ import 'server-only';
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsCampaignStatusDaily, adsCampaigns, adsChangeEvents, adsConversionActions, adsDailyCampaign, adsDailyConversion, adsDailyCoverage, adsHourlyCampaign } from '@/lib/db/schema';
-import { getAccount } from '@/lib/ads/store';
+import { getAccount, getSyncState } from '@/lib/ads/store';
+import { lecturaDe, type Lectura } from '@/lib/ads/dias-frescos';
 import { calendarFor } from '@/lib/ads/diagnosis-store';
 import { addDays, formatCustomerId, zonedParts } from '@/lib/ads/rules';
 import type { ShareDayRow } from '@/lib/ads/share';
@@ -56,7 +57,7 @@ export type DatosBase = {
   /** La campaña pedida no existe en esta cuenta (se enseñan todas). */
   campaignUnknown: boolean;
   /** Observación operativa de un día: no sigue la regla de días maduros, también se lee con el periodo pendiente. */
-  hourly: { day: string; minDay: string; state: HourlyState; daily: { cost: number; clicks: number; impressions: number } | null } | null;
+  hourly: { day: string; minDay: string; state: HourlyState; daily: { cost: number; clicks: number; impressions: number } | null; /** Solo si el día es hoy: cuándo se leyó (la misma hora que «Aún no cuentan» en el Resumen). */ lectura: Lectura | null } | null;
 };
 
 export type DatosReady = DatosBase & {
@@ -139,7 +140,7 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
     const minDay = addDays(today, -HOURLY_KEEP_DAYS);
     const day = isYmd(q.dia) && q.dia >= minDay && q.dia <= today ? q.dia : requestedTo >= minDay ? requestedTo : addDays(today, -1);
     const hFilter = chosen ? eq(adsHourlyCampaign.campaignId, chosen.id) : undefined;
-    const [rows, [first], [last], [daily]] = await Promise.all([
+    const [rows, [first], [last], [daily], latido] = await Promise.all([
       db
         .select({
           hour: adsHourlyCampaign.hour,
@@ -159,7 +160,8 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
         .select({ at: sql<string | null>`extract(epoch from max(${adsHourlyCampaign.syncedAt}) AT TIME ZONE 'UTC')::text` })
         .from(adsHourlyCampaign)
         .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, accountId), eq(adsHourlyCampaign.day, day))),
-      db.select(SUMS).from(adsDailyCampaign).where(base(day, day))
+      db.select(SUMS).from(adsDailyCampaign).where(base(day, day)),
+      day === today ? getSyncState(tenantId, accountId, 'latido') : null
     ]);
     // synced_at es «timestamp» sin zona guardado en UTC: se lee como segundos para no depender de la zona del proceso (revisor).
     const lastAt = last?.at ? new Date(Number(last.at) * 1000) : null;
@@ -171,7 +173,7 @@ export async function datosView(tenantId: string, accountId: string, q: DatosQue
       { day, today, lastSyncHour, lagHours: HOURLY_LAG_HOURS, firstHourlyDay: first?.day ?? null }
     );
     const ds = daily ? toSums(daily) : null;
-    return { day, minDay, state, daily: ds && (ds.impressions > 0 || ds.cost > 0) ? { cost: ds.cost, clicks: ds.clicks, impressions: ds.impressions } : null };
+    return { day, minDay, state, lectura: day === today ? lecturaDe(latido, now, tz, lastAt) : null, daily: ds && (ds.impressions > 0 || ds.cost > 0) ? { cost: ds.cost, clicks: ds.clicks, impressions: ds.impressions } : null };
   };
 
   const common: DatosBase = {

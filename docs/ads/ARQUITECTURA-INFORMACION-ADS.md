@@ -81,12 +81,8 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
 
 | Pantalla | Vista | Pregunta | Bloques |
 |---|---|---|---|
-| Hoy | `hacer` (por defecto) | ¿Qué tengo que hacer hoy, y en qué orden? | Urgente · Vencido · Por decidir · Tareas por aprobar · Lotes (≤ 5) |
-| Hoy | `espera` | ¿Qué está parado esperando a otros o a que se confirme? | Esperando a terceros · En seguimiento |
-| Hoy | `actividad` | ¿Qué ha pasado en las cuentas sin que yo lo pidiera? | Últimos cambios · Diagnóstico de caídas |
-| Hoy | `tecnico` (solo admin) | ¿Están funcionando nuestras descargas? | Cifras de la descarga · Cuentas sin vigilar |
-| Cuenta · Resumen | `estado` (por defecto) | ¿Cómo está esta cuenta y qué tengo que hacer en ella ahora? | Vigilancia de la cuenta (arriba) · Cifras y acuerdo · Hallazgos abiertos (en filas) · Campañas |
-| Cuenta · Resumen | `revision` | Hoy toca la revisión: ¿qué repaso, en orden, y cómo la cierro? | 1-3 · 4 · 5 · 6 «Después del clic» · 6 y 7 (excepción escrita) |
+| Mi día (antes Hoy) | sin vistas desde Ads v2 (23 dic) | ¿Qué hago ahora? | Una línea con la lectura de hoy · avisos · «Empieza por aquí» · En duda. Las direcciones con `?vista=` llevan a su pantalla nueva |
+| Cuenta · Resumen | sin vistas desde Ads v2 (23 dic) | ¿Cómo va y qué toca? | Veredicto (o «Poniendo al día la cuenta») · cifras · tareas · de dónde vienen · «Aún no cuentan», mes, revisión y medición |
 | Cuenta · Términos | `lote` (por defecto) | ¿Qué búsquedas excluyo esta semana y cómo llegan a Google Ads? | Propuestas por motivo · Lista para pegar · Aplicar en Google Ads · Sin propuesta |
 | Cuenta · Términos | `explorar` | ¿Qué patrones hay en las búsquedas que la regla no propone? | Fragmentos (+ enlace a Rendimiento → Términos de búsqueda) |
 | Cuenta · Términos | `listas` | ¿Qué sabe la herramienta de esta cuenta y de cuándo es el lote? | Listas de la cuenta · Estado del lote (abierto) |
@@ -98,8 +94,8 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
 | Cuenta · Planificación | `resultados` | ¿Funcionó lo que aplicamos? | Lo aplicado y su resultado · Experimentos |
 | Cuenta · Planificación | `ajustes` | ¿Qué sabe la herramienta de esta cuenta y se descargó todo? | Ajustes de planificación · Datos de planificación |
 
-- **Titular de Hoy:** sale en las cuatro vistas, con 4 líneas como mucho (texto, frescura y sombra, «Pendiente aparte»,
-  cobertura). Enlaces de fuera (`/dashboard/ads`, `/dashboard/ads#tareas` de «Para ti», Telegram) caen en `hacer`.
+- **Días que aún no cuentan (24 dic 2026, AI-12):** hoy y los 2 últimos días van juntos en «Aún no cuentan» del Resumen. En el resto de
+  pantallas las cifras acaban en el último día que cuenta. Hoy es la suma de las horas ya guardadas, la misma de Datos · `horas`.
 - **Cabecera persistente de la cuenta** (`cuentas/[accountId]/layout.tsx` → `account-header.tsx`): nombre, número copiable,
   nivel, «Simulada», «Abrir Google Ads» (nunca en simuladas), cliente, leads, frescura de métricas, próxima revisión (vencida
   → vista `revision`) y «Sin comprobar», en las ocho sub-pestañas. Las sub-pantallas no llevan cabecera propia ni «Volver».
@@ -158,22 +154,19 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
 ## 3. Árbol y profundidad
 
 ```
-Clientes → Google Ads                                  (menú lateral)
-├─ Hoy            bandeja por urgencia
-│  ├─ Hallazgo               (marca «Hoy»)
-│  └─ Diagnóstico de caídas  (ruta /hallazgos; marca «Hoy»)
-├─ Cartera        tabla de cuentas + resumen de la semana
-│  └─ Cuenta      ocho sub-pestañas: Resumen · Optimización · Rendimiento · Datos · Términos · Planificación · Mes e informe · Acuerdo
-├─ Leads          por CLIENTE, no por cuenta (AI-02)
-│  ├─ Cliente
-│  └─ Guía
-├─ Aprendizaje    avisos útiles, memoria, sector, experimentos
-└─ Ajustes (admin)
-   ├─ Conexión con Google (super_admin)   ← se llega por botón, no por pestaña (P5)
-   ├─ Avisos y tareas                      ← ídem
-   ├─ Vista previa                         ← ídem
-   ├─ Día de la cuenta real                ← ídem
-   └─ Cuentas: completar las fichas        ← botón en «Conexión y cuentas» y enlace de los pasos 3 y 3b del día cero
+Clientes → Google Ads                                  (menú lateral propio, con dos modos)
+├─ Toda la agencia
+│  ├─ Mi día                 tareas en orden; hoy en la cartera, en una línea
+│  │  └─ Tarea               (/hallazgos/[id])
+│  ├─ Todas las cuentas      estado, periodo y «Descargando» en las recién añadidas
+│  ├─ Cambios · Búsquedas · Medición
+│  ├─ Practicar · Equipo y avisos
+│  └─ Añadir una cuenta · Ajustes (admin)
+└─ Una cuenta
+   ├─ Resumen                «Aún no cuentan» y, si es nueva, su puesta al día
+   ├─ Qué hacer · Por qué · Campañas · Búsquedas
+   ├─ Mes · Informe · Revisión · Objetivo
+   └─ Todos los datos        las pantallas anteriores (Datos, Rendimiento, Términos, Planificación…)
 ```
 
 Capas de navegación apiladas (HECHO, R4 §1.2): en Datos, cinco (menú, migas, pestañas del módulo, sub-pestañas de la
@@ -216,6 +209,7 @@ decisiones de Enric del 1 dic 2026.
 | AI-09 | 2026-12-11 | Alta en bloque de las cuentas como hija de Ajustes (`/ajustes/cuentas`, miga «Cuentas» ya existente, sin tocar `nav.ts`), no como sexta vista de Ajustes ni ampliando la tabla de cuentas de «Conexión y cuentas». Gestor, código postal y CPL son del cliente: se editan en la primera fila de cada cliente. «Seguir» va por fila, nunca marcado por defecto y con tope de 5 cuentas nuevas por envío. Los correos de la agencia son globales: línea de estado con enlace a «Descarga y cupo», sin segundo editor | Lo que frena a la gestora es completar la ficha cuenta por cuenta en tres pantallas (Ajustes, ficha del cliente, Acuerdo). Revisión de Fable (arquitecto-producto) y auditoría de Fable sobre los datos; agrava P5 (otra subpágina de Ajustes por botón) | Enric aprobó la función; ubicación por el protocolo, pendiente de su revisión | construida en la rama, sin validar en navegador |
 | AI-10 | 2026-12-12 | Recorte de texto (tanda 1): «Urgente» y «Vencido» de Hoy también nacen en filas, con la primera abierta (`URGENTE_COMPACTO` en `hoy-views.tsx`; antes, G1 del piloto las dejaba enteras). La receta genérica de cada hallazgo («por qué importa» y «qué hacer») va plegada en «Cómo se resuelve», abierta solo en la pantalla del hallazgo. La frescura del detalle del Resumen, una vez arriba del panel | Eury y Enric vieron Ads «agobiante»: seis urgencias enteras repetían seis veces la misma receta (medido el 12 dic, docs/diseno/PLAN-RECORTE-ADS-2026-12-12.md) | Claude (skills contenido-interfaz y diseno-visual), pendiente de revisión de Enric y Eury | construida; si no gusta, se vuelve con la constante |
 | AI-11 | 2026-12-17 | ADS-17: lo nuevo entra en bloques que ya existen, sin rutas, pestañas ni vistas nuevas. El piloto va dentro de «Tareas por aprobar» de Hoy, la matriz por horas dentro de Datos · `horas`, las franjas dentro de PUJ-07 y los avisos de términos llevan a Términos · `lote`. Tablas largas con altura acotada y cabecera fija; lo cerrado, plegado con recuento | Eury trabaja desde Hoy y la cuenta; un bloque o ruta más agrava P3 y el presupuesto PA-PRES-01. El método de referencia es `docs/ads/OPTIMIZACION-PPC.md` (análisis propio con Optmyzr como referencia de oficio, sin copiar su producto) | Encargo ADS-17 de Codex; pendiente de su revisión y de Enric | cambios locales en la rama, sin validar ni publicar |
+| AI-12 | 2026-12-24 | Los días que aún no cuentan se enseñan aparte y con una sola palabra: hoy con su hora, «sin cerrar» si el día está abierto. Van en la rejilla del Resumen (sale la tarjeta «Revisión completa de Brain», que pasa a una línea de «Revisión quincenal») y en la cabecera de Mi día, sin bloque nuevo. Una cuenta recién añadida enseña su descarga en el sitio del veredicto. «Hace un año también bajó» solo anota: no rebaja ni esconde avisos | Eury veía «sin datos» o cifras sin explicar por la mañana, y una bajada de toda la cartera sin saber si era la época. Descartado sumar hoy a las cifras del periodo: se leería como una caída | Plan `PLAN-DATOS-FRESCOS-2026-12-24.md` (versión 2), diseño de Fable | construida en la rama `feature/ads-frescos-c`, sin validar en navegador |
 
 ### Decisiones abiertas (no tomadas)
 

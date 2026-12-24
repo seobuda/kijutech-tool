@@ -22,7 +22,7 @@ export function analyzeDays(rows:DayStat[],covered:Set<string>,today:string,ok:b
     const issue=rangeIssue(range,today);
     if(issue||!ok)return {...range,hits:[],issue:issue||'Comprueba la medición de conversiones.'};
     for(let d=range.from;d<=to;d=addDays(d,1)){
-      if(!covered.has(d))return {...range,hits:[],issue:'Faltan datos completos del '+d+'.'};
+      if(!covered.has(d))return {...range,hits:[],issue:'Faltan datos del '+d+'.'};
     }
     const sample=rows.filter(r=>r.day>=range.from&&r.day<=to);
     if(new Set(sample.map(r=>r.day)).size!==sample.length||sample.some(r=>

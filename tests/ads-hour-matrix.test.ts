@@ -107,11 +107,11 @@ describe('matriz por horas · puro', () => {
     expect(rows.find((r) => r[0] === 'mar' && r[1] === '10:00')).toEqual(['mar', '10:00', 0, 2, null, null, null, null, null, null]);
   });
 
-  it('CSV: conversiones y CPL con encabezado provisional; aviso común de captura intradía', () => {
-    expect(HOUR_MATRIX_CSV_HEADERS).toContain('Conversiones (provisional, intradía)');
-    expect(HOUR_MATRIX_CSV_HEADERS).toContain('CPL (provisional, intradía)');
+  it('CSV: conversiones y CPL con encabezado «sin cerrar»; aviso común de captura intradía', () => {
+    expect(HOUR_MATRIX_CSV_HEADERS).toContain('Conversiones (sin cerrar, intradía)');
+    expect(HOUR_MATRIX_CSV_HEADERS).toContain('CPL (sin cerrar, intradía)');
     expect(HOUR_MATRIX_CSV_HEADERS).toHaveLength(HOUR_MATRIX_CSV_DECIMALS.length);
-    expect(HOURLY_CONV_PROVISIONAL).toMatch(/provisionales/);
+    expect(HOURLY_CONV_PROVISIONAL).toMatch(/sin cerrar/);
     expect(HOURLY_CONV_PROVISIONAL).toMatch(/conversiones tardías/);
     expect(HOURLY_CONV_PROVISIONAL).toMatch(/No sirven para excluir horas/);
     expect(HOURLY_CONV_PROVISIONAL).not.toMatch(/pueden subir/);

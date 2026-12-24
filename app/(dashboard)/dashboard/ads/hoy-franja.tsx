@@ -18,7 +18,7 @@ import type { CoverageSummary } from '@/lib/ads/health';
 import { coverageLine, evaluatedLine, type TodayBand } from '@/lib/ads/hoy-cartera';
 import { HEALTH_HELP, HEALTH_LABEL as HEALTH_WORD, ownSourcesDownText, SHADOW } from '@/lib/ads/glossary';
 import { dayRange } from '@/lib/ads/format';
-import { maturePeriodLabel, PROVISIONAL_LABEL } from '@/lib/ads/period-labels';
+import { maturePeriodLabel, SIN_REGLA_LABEL } from '@/lib/ads/period-labels';
 import { METRICS } from '@/lib/ads/metric-rules';
 import { hoyHref } from '@/lib/ads/vistas';
 import type { CarteraFigures, HealthSummary } from '@/lib/ads/cartera-rules';
@@ -40,7 +40,7 @@ const gapReasons = (t: CarteraFigures['totals'][number]) =>
 function weekRangeText(week: CarteraFigures): string | null {
   if (week.range) {
     const range = dayRange(week.range.from, week.range.to);
-    if (!week.maturity) return `${range} · ${PROVISIONAL_LABEL}`;
+    if (!week.maturity) return `${range} · ${SIN_REGLA_LABEL}`;
     // Con rango común, todas las cuentas se rotulan igual: vale la primera.
     const first = Array.from(week.maturity.accounts.values())[0];
     return first ? maturePeriodLabel(first) : range;

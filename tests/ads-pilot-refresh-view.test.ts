@@ -21,7 +21,7 @@ it('pliega fechas y muestra una sola selección de mes sin perder la vista',()=>
 });
 it('un piloto puede pedir revisión y distinguir las fuentes aun sin ficha vinculada',()=>{
   const h={id:'demo',name:'Brain-LAB',customerIdLabel:'000-000-0000',simulated:false,level:null,clientId:null,clientName:null,
-    freshness:'Datos completos hasta ayer · última descarga hoy 06:30',nextReview:null,reviewOverdue:false,
+    freshness:'Datos cerrados hasta ayer · última descarga hoy 06:30',nextReview:null,reviewOverdue:false,
     readings:['Estructura · ayer 12:00','Métricas · hoy 06:30','Cambios · hoy 09:00'],unchecked:[],stateFailed:false,gads:null};
   const pilot=render(el(AccountHeaderView,{h,canEdit:true}));
   const reader=render(el(AccountHeaderView,{h,canEdit:false}));

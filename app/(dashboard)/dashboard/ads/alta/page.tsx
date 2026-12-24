@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { altaDatos } from '@/lib/ads/alta-datos';
+import { avanceDescarga } from '@/lib/ads/avance-descarga';
 import { PASO3, pasosAlta, type Paso as PasoN } from '@/lib/ads/alta-v2';
 import { plural } from '@/lib/ads/format';
 import { AltaView } from '../ajustes/cuentas/alta-view';
@@ -45,6 +46,11 @@ export default async function AltaPage({ searchParams }: { searchParams?: Promis
   const base = e ? `/dashboard/ads/cuentas/${e.fila.accountId}` : '';
   const a = e ? pasosAlta(e.estado) : null;
   const paso3 = PASO3[e?.estado.tipo ?? 'sin_tipo'];
+  const avance = e?.fila.tracked ? await avanceDescarga(user.tenantId, e.fila.accountId).catch((x) => {
+    console.error('[ads] alta · avance de la descarga:', x instanceof Error ? x.message : x);
+    return null;
+  }) : null;
+  const verAvance = avance && !avance.terminado ? <Link className="text-sm underline" href={base}>Ver el avance</Link> : null;
   const clientes = d.vista.clients.map((c) => ({ id: c.id, name: c.name })).sort((x, y) => x.name.localeCompare(y.name, 'es'));
   const propuesto = e?.fila.proposal.clientId ? { id: e.fila.proposal.clientId, motivo: e.fila.proposal.reason } : null;
   return (
@@ -84,14 +90,14 @@ export default async function AltaPage({ searchParams }: { searchParams?: Promis
             <Paso p={a.pasos[2]} toca={a.toca === 3} titulo={paso3.titulo} texto={e.estado.mideBien === false ? <span className="text-destructive">Ahora no se cuenta bien. {e.medicion}</span> : e.estado.mideBien ? <span className="text-success">Se cuenta bien</span> : paso3.texto}>
               {!e.fila.tracked
                 ? <><p className="text-sm">Brain todavía no descarga los datos de esta cuenta, así que no puede comprobarlo.</p><Seguir accountId={e.fila.accountId} /></>
-                : !e.estado.mideBien && <Link className={boton('secundario')} href={`${base}/integraciones`}>Comprobarlo</Link>}
+                : <span className="flex flex-wrap items-center gap-3">{!e.estado.mideBien && <Link className={boton('secundario')} href={`${base}/integraciones`}>Comprobarlo</Link>}{verAvance}</span>}
             </Paso>
             <Paso p={a.pasos[3]} toca={a.toca === 4} titulo="Objetivo rápido" lado={<span className="text-sm text-info">Solo responsable</span>} texto={e.estado.objetivo === 'acordado' ? <span className="text-success">Pactado</span> : <>Tres preguntas al cliente para saber cuánto puede costar {e.estado.tipo === 'tienda' ? 'cada venta' : e.estado.tipo === 'contactos' ? 'cada contacto' : 'cada resultado'}. {e.estado.tipo && <Link className="underline" href={`${base}/objetivo`}>Ver cómo es</Link>}</>} />
             <Paso p={a.pasos[4]} toca={a.toca === 5} titulo="Reglas del cliente" texto="Lo que no se toca sin preguntar: zonas, servicios que no ofrece y campañas intocables.">
               {e.reglas.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{e.reglas.map((r) => <li key={r} className="whitespace-pre-line">{r}</li>)}</ul>}
               <p className="text-sm">Se guardan con el acuerdo del cliente. <Link className="underline" href={`${base}/objetivo#completo`}>{e.reglas.length ? 'Cambiarlas' : 'Escribirlas'} en el acuerdo completo</Link></p>
             </Paso>
-            <Paso p={a.pasos[5]} toca={a.toca === 6} titulo="Primera revisión completa" texto={e.estado.revisada ? <span className="text-success">Hecha. <Link className="underline" href={`${base}/revision`}>Verla</Link></span> : e.fila.tracked ? 'La hace Brain sola. Cuando termine, verás el resultado en Revisión quincenal.' : 'La hace Brain sola en cuanto descargue los datos de la cuenta (paso 3).'} />
+            <Paso p={a.pasos[5]} toca={a.toca === 6} titulo="Primera revisión completa" texto={e.estado.revisada ? <span className="text-success">Hecha. <Link className="underline" href={`${base}/revision`}>Verla</Link></span> : e.fila.tracked ? 'La hace Brain sola. Cuando termine, verás el resultado en Revisión quincenal.' : 'La hace Brain sola en cuanto descargue los datos de la cuenta (paso 3).'}>{verAvance}</Paso>
           </ol>
           <aside className="space-y-4">
             <Caja className="p-4 text-sm"><h2 className="font-semibold">Por qué este orden</h2><p className="mt-1 text-muted-foreground">Si nadie dice que una cuenta es una tienda, Brain puede avisar de que «ya no tiene formulario». Con el paso 2 eso no ocurre.</p></Caja>

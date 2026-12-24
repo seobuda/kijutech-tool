@@ -117,10 +117,11 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
         ) : (
           <span>{h.freshness}</span>
         )}
+        {h.history && <><span aria-hidden>·</span><span>{h.history}</span></>}
         {!!h.readings?.length && <details className="text-sm">
           <summary className="cursor-pointer underline">Últimas lecturas</summary>
           <ul className="my-1">{h.readings.map(line=><li key={line}>{line}</li>)}</ul>
-          <p>Hora de Madrid. Google puede tardar en reflejar un cambio. La fecha de cobertura corresponde a días completos.</p>
+          <p>Hora de Madrid. Google puede tardar en reflejar un cambio. La fecha de los datos es la del último día cerrado.</p>
         </details>}
         {canEdit && <CheckAccount key={h.id} accountId={h.id}/>}
         {!h.stateFailed && <span aria-hidden>·</span>}

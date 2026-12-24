@@ -8,6 +8,7 @@ import 'server-only';
 import { accountViewsCached, portfolioForAccount } from '@/lib/ads/views';
 import { dataFreshness } from '@/lib/ads/hoy-cartera';
 import { problemsText } from '@/lib/ads/glossary';
+import { avanceDescarga, type AvanceDescarga } from '@/lib/ads/avance-descarga';
 import { adsDeepLink, type AdsLink } from '@/lib/ads/links';
 
 export type AccountHeaderView = {
@@ -18,9 +19,11 @@ export type AccountHeaderView = {
   level: string | null;
   clientId: string | null;
   clientName: string | null;
-  /** «Datos completos hasta el 28 nov · última descarga hoy 06:30» (fuente: métricas, como Hoy y Cartera). */
+  /** «Datos cerrados hasta el 28 nov · última descarga hoy 06:30» (fuente: métricas, como Hoy y Cartera). */
   freshness: string | null;
   readings?: string[];
+  /** Relleno de fondo de una cuenta antigua: cuánta historia tiene ya. null = nada que decir. */
+  history?: string | null;
   nextReview: string | null;
   reviewOverdue: boolean;
   /** Fuentes sin comprobar ahora mismo, una frase por motivo («Descarga atrasada: métricas»). Vacío si está comprobada. */
@@ -32,7 +35,7 @@ export type AccountHeaderView = {
 };
 
 /** Parte de estado (cartera de 125 días). Puede fallar sin tumbar la identidad. */
-type HeaderState = Pick<AccountHeaderView, 'freshness' | 'readings' | 'nextReview' | 'reviewOverdue' | 'unchecked'>;
+type HeaderState = Pick<AccountHeaderView, 'freshness' | 'readings' | 'history' | 'nextReview' | 'reviewOverdue' | 'unchecked'>;
 
 /**
  * Dos pasos (supervisión F5): la identidad (nombre, número, simulada, cliente) sale de la lista de cuentas; el estado, de la
@@ -69,14 +72,30 @@ export async function accountHeaderView(
   };
 }
 
+/** «Historia guardada: campañas 8 de 14 meses · búsquedas 3 de 12 meses». Las cuentas nuevas tienen su propio bloque en el Resumen. */
+export function historyText(a: AvanceDescarga | null): string | null {
+  if (!a?.terminado) return null;
+  const nombre = { campanas: 'campañas', busquedas: 'búsquedas', detalle: 'grupos, palabras y anuncios' } as const;
+  const faltan = a.pasos.flatMap((p) => (p.estado !== 'hecho' && p.hecho !== null && p.objetivo !== null && (p.paso === 'campanas' || p.paso === 'busquedas' || p.paso === 'detalle') ? [`${nombre[p.paso]} ${p.hecho} de ${p.objetivo} meses`] : []));
+  return faltan.length ? `Historia guardada: ${faltan.join(' · ')}` : null;
+}
+
 async function headerState(tenantId: string, accountId: string, lastCoverage: string | null, now: Date): Promise<HeaderState> {
-  const portfolio = await portfolioForAccount(tenantId, accountId);
+  const [portfolio, avance] = await Promise.all([
+    portfolioForAccount(tenantId, accountId),
+    // Un fallo aquí solo quita su línea.
+    avanceDescarga(tenantId, accountId).catch((e) => {
+      console.error('[ads] cabecera de la cuenta: historia guardada', e);
+      return null;
+    })
+  ]);
   const row = portfolio.rows.find((r) => r.accountId === accountId) ?? null;
   const coverage = portfolio.coverage.accounts.find((c) => c.accountId === accountId) ?? null;
   // U12: la última descarga correcta de MÉTRICAS (no de cualquier fuente: el historial puede ir al día con las métricas caídas).
   const metricas = coverage?.sources.find((x) => x.source === 'metricas')?.lastOkAt ?? null;
   return {
     freshness: dataFreshness({ lastComplete: [lastCoverage], lastDownloads: [metricas] }, now).text,
+    history: historyText(avance),
     readings:coverage?.sources.map(s=>{
       const time=s.lastOkAt?new Date(s.lastOkAt).toLocaleString('es-ES',{timeZone:'Europe/Madrid',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'sin lectura';
       return s.label+' · '+time+(s.lastError?' · última consulta incompleta':'');

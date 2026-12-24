@@ -201,7 +201,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
   return (
     <Panel
       title="Ritmo del mes"
-      help="Lo gastado en lo que va de mes, cómo acabaría el mes si sigue así (proyección) y con qué se compara: el presupuesto mensual del acuerdo o, si no hay, la suma de los presupuestos diarios. Son cifras provisionales (prov.): incluyen días aún no maduros."
+      help="Lo gastado en lo que va de mes, cómo acabaría el mes si sigue así (proyección) y con qué se compara: el presupuesto mensual del acuerdo o, si no hay, la suma de los presupuestos diarios. Incluye días que aún no cuentan."
       footer={{ href: mesHref(accountId, 'cierre'), label: 'Ver el mes' }}
     >
       {!p ? (
@@ -209,7 +209,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
       ) : (
         <>
           <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">{money(p.spent, currency)}</p>
-          <p className="text-xs text-muted-foreground">gasto operativo del mes (prov.) · incluye días aún no maduros</p>
+          <p className="text-xs text-muted-foreground">gasto operativo del mes · incluye días que aún no cuentan</p>
           {p.reference && p.spentBar !== null && p.projectedBar !== null && (
             <div
               role="img"
@@ -222,7 +222,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
           )}
           <dl className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Proyección a fin de mes (prov.)</dt>
+              <dt className="text-muted-foreground">Proyección a fin de mes</dt>
               <dd className="tabular-nums">{money(p.projection, currency)}</dd>
             </div>
             <div className="flex justify-between gap-3">

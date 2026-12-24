@@ -3,7 +3,12 @@ import { redirect } from 'next/navigation';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { avisoSinAyer, cuentasSinPonerAlDia } from '@/lib/ads/hoy-cartera';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
+import { rangosDe, recuentoAno } from '@/lib/ads/ano-pasado';
+import { haceUnAno } from '@/lib/ads/ano-pasado-datos';
 import { bajadaCartera } from '@/lib/ads/cartera-aviso';
+import { hoyDeCartera } from '@/lib/ads/cuenta-v2-datos';
+import { diaCorto, textoHoyCartera } from '@/lib/ads/dias-frescos';
+import { zonedParts } from '@/lib/ads/rules';
 import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
 import { direccionesDe, respondidosHoy } from '@/lib/ads/tarea-contexto';
 import { day, fullDay, plural } from '@/lib/ads/format';
@@ -12,6 +17,8 @@ import { destinationHref, resolveLegacy } from './_navigation/destinations';
 import { AccountIdCopy } from './account-id-copy';
 import { abrirDe } from './_mi-dia/abrir';
 import { cargaDecisiones, DecisionesPlegadas, hayDecisiones } from './_mi-dia/decisiones';
+import { AvisoBajadaDia } from './cuentas/_lista/aviso-bajada';
+import { InfoTip } from './info-tip';
 import { AbreAncla, TareaAviso, TareaRespuestas } from './_ui/tarea-respuestas';
 import { TareaVista } from './_ui/tarea';
 import { Aviso, boton, Caja, ChipConfianza, Pantalla, Titulo, TituloSeccion, Vacio } from './_ui/v2';
@@ -45,8 +52,8 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
   const { full, view, mine, tablero } = carga;
   const { coverage, accounts } = full;
   const now = new Date();
-  const cabecera = (bajada: string, derecha?: React.ReactNode) => (
-    <Titulo contexto={<span className="font-semibold text-brand">{fullDay(now)}</span>} bajada={bajada} acciones={derecha}>Mi día</Titulo>
+  const cabecera = (bajada: string, derecha?: React.ReactNode, hoy?: string | null) => (
+    <Titulo contexto={<><span className="font-semibold text-brand">{hoy ? diaCorto(zonedParts(now, 'Europe/Madrid').date) : fullDay(now)}</span>{hoy && ` · ${hoy}`}</>} bajada={bajada} acciones={derecha}>Mi día</Titulo>
   );
 
   const opciones = { isAdmin, canEdit, mio, pa: sp.pa, pv: sp.pv };
@@ -85,13 +92,20 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
   const faltan = cuentasSinPonerAlDia(accounts, coverage.accounts, coverage.syncEnabled ? full.freshness.completeUntil : null);
   const primera = hacer[0];
   const seguidas = accounts.filter((a) => a.tracked);
-  const [respondidos, cifras, decisiones, direcciones] = await Promise.all([
+  const lecturas = new Map(coverage.accounts.map((c) => [c.accountId, c.sources.find((s) => s.source === 'latido')]));
+  const [respondidos, cifras, decisiones, direcciones, hoy] = await Promise.all([
     aislada('progreso', respondidosHoy(user.tenantId, mio ? user.id : undefined)),
     aislada('cifras de 30 días', carteraPeriod(user.tenantId, carteraPeriodOf({ p: '30' }, now), seguidas.map((a) => ({ id: a.id, currency: a.currency, timeZone: a.timeZone })), now)),
     cargaDecisiones(user, carga, opciones),
-    aislada('dirección de la página', direccionesDe(user.tenantId, primera?.avisoIds ?? []))
+    aislada('dirección de la página', direccionesDe(user.tenantId, primera?.avisoIds ?? [])),
+    // Una lectura atrasada no entra: la línea dice una sola hora para todas.
+    aislada('hoy en la cartera', hoyDeCartera(user.tenantId, seguidas.map((a) => {
+      const l = lecturas.get(a.id);
+      return { id: a.id, currency: a.currency, accountType: a.accountType, timeZone: a.timeZone, lecturaAt: l?.health === 'sana' ? l.lastOkAt : null };
+    }), now))
   ]);
   const bajada = cifras ? bajadaCartera(Object.values(cifras.periods)) : null;
+  const ano = bajada && cifras ? await aislada('hace un año', haceUnAno(user.tenantId, rangosDe(cifras.periods, bajada.ids)).then((m) => recuentoAno(bajada.ids, m))) : null;
   const minutos = hacer.reduce((s, t) => s + t.minutos, 0);
   const pedidas = (decisiones.requests ?? []).filter((r) => !r.closed);
   const pedida = (t: Tarea) => pedidas.some((r) => r.kind === 'hallazgo' && t.avisoIds.includes(r.source));
@@ -117,7 +131,8 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
               <progress value={hechas} max={total} aria-label="Tareas respondidas hoy" className="mt-1.5 block h-1.5 w-full overflow-hidden rounded-full accent-brand" />
             </div>
           )}
-        </div>
+        </div>,
+        hoy && textoHoyCartera(hoy)
       )}
 
       {coverage.mode === 'sim' && <Aviso titulo="SIMULADO.">Cuentas y cifras inventadas; no generan avisos.</Aviso>}
@@ -141,49 +156,44 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
           {mine.target ? 'Las tareas cuyo aviso te toca.' : 'Tu usuario no tiene ficha de equipo, así que no te toca ningún aviso. Pídela en Operaciones → Equipo.'}
         </p>
       )}
-      {bajada && (
-        <Aviso titulo={`Antes de empezar: ${bajada.bajan} de ${bajada.comparables} cuentas tienen menos leads o ventas que en los 30 días anteriores.`}>
-          Cuando casi todo baja a la vez suele ser la época del año o la medición, no cada cuenta. No cambies campañas solo por eso.{' '}
-          <Link href="/dashboard/ads/cuentas" className="font-medium text-brand underline underline-offset-2">Ver las cuentas</Link>
-        </Aviso>
-      )}
+      {bajada && <AvisoBajadaDia bajada={bajada} ano={ano} />}
 
       <TareaAviso />
 
       {hacer.length > 0 ? (
-        <>
-          <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground" aria-label="Qué significa cada etiqueta">
-            <li><ChipConfianza valor="confirmado" /> Brain lo ha comprobado con datos</li>
-            <li><ChipConfianza valor="probable" /> hay indicios, falta una prueba</li>
-            <li><ChipConfianza valor="por_comprobar" /> míralo tú antes de tocar nada</li>
-          </ul>
-          <section aria-label="Tareas de hoy" className="space-y-3">
-            <TituloSeccion>Empieza por aquí</TituloSeccion>
-            <TareaVista
-              t={primera}
-              modo="foco"
-              numero={1}
-              acciones={
-                <div className="space-y-2">
-                  {canEdit ? (
-                    <TareaRespuestas key={primera.id} t={primera} abrir={abrir} esAdmin={isAdmin} conAyuda={!pedida(primera)} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Solo puedes mirar: responder necesita permiso de edición.</p>
-                  )}
-                  {pedida(primera) && <p className="text-sm text-info">Ya has pedido ayuda con esta tarea. La tiene tu responsable.</p>}
-                  {abrir?.comprobar && <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">En Google Ads, comprueba que estás en la cuenta <AccountIdCopy label={abrir.comprobar} /></p>}
-                </div>
-              }
-            />
-            {hacer.slice(1, A_LA_VISTA).map((t, i) => <TareaVista key={t.id} t={t} modo="fila" esResponsable={isAdmin} numero={i + 2} />)}
-            {hacer.length > A_LA_VISTA && (
-              <details className="group">
-                <summary className={boton('borde')}>Ver las otras {hacer.length - A_LA_VISTA} tareas</summary>
-                <div className="mt-3 space-y-3">{hacer.slice(A_LA_VISTA).map((t, i) => <TareaVista key={t.id} t={t} modo="fila" esResponsable={isAdmin} numero={i + 1 + A_LA_VISTA} />)}</div>
-              </details>
-            )}
-          </section>
-        </>
+        <section aria-label="Tareas de hoy" className="space-y-3">
+          <TituloSeccion>
+            Empieza por aquí{' '}
+            <InfoTip label="Qué significa cada etiqueta">
+              <span className="block"><ChipConfianza valor="confirmado" /> Brain lo ha comprobado con datos</span>
+              <span className="mt-1.5 block"><ChipConfianza valor="probable" /> hay indicios, falta una prueba</span>
+              <span className="mt-1.5 block"><ChipConfianza valor="por_comprobar" /> míralo tú antes de tocar nada</span>
+            </InfoTip>
+          </TituloSeccion>
+          <TareaVista
+            t={primera}
+            modo="foco"
+            numero={1}
+            acciones={
+              <div className="space-y-2">
+                {canEdit ? (
+                  <TareaRespuestas key={primera.id} t={primera} abrir={abrir} esAdmin={isAdmin} conAyuda={!pedida(primera)} />
+                ) : (
+                  <p className="text-sm text-muted-foreground">Solo puedes mirar: responder necesita permiso de edición.</p>
+                )}
+                {pedida(primera) && <p className="text-sm text-info">Ya has pedido ayuda con esta tarea. La tiene tu responsable.</p>}
+                {abrir?.comprobar && <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">En Google Ads, comprueba que estás en la cuenta <AccountIdCopy label={abrir.comprobar} /></p>}
+              </div>
+            }
+          />
+          {hacer.slice(1, A_LA_VISTA).map((t, i) => <TareaVista key={t.id} t={t} modo="fila" esResponsable={isAdmin} numero={i + 2} />)}
+          {hacer.length > A_LA_VISTA && (
+            <details className="group">
+              <summary className={boton('borde')}>Ver las otras {hacer.length - A_LA_VISTA} tareas</summary>
+              <div className="mt-3 space-y-3">{hacer.slice(A_LA_VISTA).map((t, i) => <TareaVista key={t.id} t={t} modo="fila" esResponsable={isAdmin} numero={i + 1 + A_LA_VISTA} />)}</div>
+            </details>
+          )}
+        </section>
       ) : (
         <Vacio titulo={mio ? 'No tienes tareas ahora' : 'No hay tareas ahora'} accion={<Link href="/dashboard/ads/cuentas" className={boton('secundario')}>Ver las cuentas</Link>}>
           {view.evaluatedAt ? `Brain ha comprobado ${coverage.checked} de ${plural(coverage.total, 'cuenta')}.` : 'Brain aún no ha revisado las cuentas: lo hace solo tras cada descarga.'}

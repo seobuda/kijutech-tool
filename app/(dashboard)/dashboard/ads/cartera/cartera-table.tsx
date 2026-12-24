@@ -362,10 +362,10 @@ export function CarteraTable({
                   {(r.reference?.mode === 'presupuestos' || !r.paceComplete || r.pacePending) && (
                     <div className="text-xs text-muted-foreground">{[r.reference?.mode === 'presupuestos' ? 'vs. presupuestos' : null, !r.paceComplete ? 'faltan días' : r.pacePending ? 'presupuesto recién cambiado' : null].filter(Boolean).join(' · ')}</div>
                   )}
-                  <Explain label="prov. · detalle" className="ml-auto w-fit">
+                  <Explain label="detalle" className="ml-auto w-fit">
                     {r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}{' '}
                     Este mes {spent.text}{spent.note ? ` (${spent.note})` : ''}. {r.yesterday ? `Ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : !r.checked ? `Ayer: ${UNCHECKED}.` : 'Ayer: sin datos aún.'}{' '}
-                    «prov.»: estas cifras incluyen los 2 últimos días, cuyos datos aún pueden cambiar; no se refiere al objetivo.
+                    Incluye los 2 últimos días, que aún pueden cambiar.
                   </Explain>
                 </td>
                 {/* Tanda 6.2: en cuántas búsquedas sale (30 días, Búsqueda); «sin cifra» o «sin Búsqueda», nunca un 0 inventado. */}

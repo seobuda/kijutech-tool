@@ -143,7 +143,7 @@ describe('G8 · causa común entre cuentas', () => {
 describe('R6 · el dueño ve si la herramienta está ciega', () => {
   it('primera línea del parte', () => {
     // B3: el cupo es el del día que acaba de cerrar, con las de vigilancia aplazadas si las hubo.
-    expect(statusLine({ syncEnabled: true, total: 25, checked: 25, completeYesterday: 25, opsPctYesterday: 61.2 })).toBe('Comprobadas 25 de 25 cuentas · datos completos hasta ayer · cupo de ayer al 61 %');
+    expect(statusLine({ syncEnabled: true, total: 25, checked: 25, completeYesterday: 25, opsPctYesterday: 61.2 })).toBe('Comprobadas 25 de 25 cuentas · datos cerrados hasta ayer · cupo de ayer al 61 %');
     expect(statusLine({ syncEnabled: true, total: 25, checked: 20, completeYesterday: 22, opsPctYesterday: 10 })).toMatch(/20 de 25.*en 22 de 25/);
     expect(statusLine({ syncEnabled: true, total: 2, checked: 2, completeYesterday: 2, opsPctYesterday: 98, deferredWatch: 3 })).toMatch(/cupo de ayer al 98 % · 3 de vigilancia aplazadas por cupo$/);
     expect(statusLine({ syncEnabled: false, total: 25, checked: 0, completeYesterday: 0, opsPctYesterday: 0 })).toMatch(/apagada/);
