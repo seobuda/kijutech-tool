@@ -12,6 +12,7 @@ import 'server-only';
 //      hallazgo 13 «caida_leads» con su ciclo de vida normal (findings.applyRuleResults).
 //   5. Una vez por semana, la calibración con 90 días de histórico (propuesta de umbral, nunca automática).
 import { addDays, daysBetween, sourceHealth, zonedParts, type SourceHealth } from '@/lib/ads/rules';
+import { CONV_MATURE_HOUR, lastConvDay } from '@/lib/ads/cierre-rules';
 import { calibrateDiagnosis, detect, diagnose, factConfidence, HARD_FACT_KINDS, lagCurve, type Calibration, type DiagEvent, type DiagInput, type Diagnosis } from '@/lib/ads/diagnosis';
 import { DQ, parseConversionLag } from '@/lib/ads/diagnosis-queries';
 import * as ds from '@/lib/ads/diagnosis-store';
@@ -118,6 +119,7 @@ export async function buildDiagInput(tenantId: string, acc: AdsAccount, now: Dat
     customerId: acc.customerId,
     currency: acc.currency,
     today,
+    convThrough: lastConvDay(today, local.hour),
     ...raw,
     events,
     facts,
@@ -145,13 +147,16 @@ export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?:
   const states = await listSyncStates(tenantId);
   const accounts = (await listAccounts(tenantId, { simulated: sim })).filter((a) => a.tracked);
   const calibrationDue = Boolean(opts.calibrate) || now.getTime() - (state.calibration?.at ? Date.parse(state.calibration.at) : 0) > CALIBRATE_EVERY_DAYS * 86_400_000;
-  // ¿Qué cuentas hay que rehacer? Sin diagnóstico de hoy, «sin comprobar», o con métricas descargadas después del último.
+  // ¿Qué cuentas hay que rehacer? Sin diagnóstico de hoy, «sin comprobar», o con métricas descargadas después del último, o a las 15:00.
   const plan: { acc: AdsAccount; today: string; prev: Awaited<ReturnType<typeof ds.diagnosisOn>>; redo: boolean }[] = [];
   for (const acc of accounts) {
-    const today = zonedParts(now, acc.timeZone || DEFAULT_TZ).date;
+    const tz = acc.timeZone || DEFAULT_TZ;
+    const { date: today, hour } = zonedParts(now, tz);
     const prev = await ds.diagnosisOn(acc.id, today);
     const metricsAt = states.find((s) => s.scopeKey === acc.id && s.source === 'metricas')?.lastOkAt ?? null;
-    const redo = Boolean(opts.force) || !prev || prev.status === 'no_comprobado' || Boolean(metricsAt && metricsAt > prev.updatedAt);
+    // A las 15:00 las conversiones de ayer empiezan a contar: el diagnóstico de la mañana se rehace.
+    const matured = Boolean(prev) && hour >= CONV_MATURE_HOUR && zonedParts(prev!.updatedAt, tz).hour < CONV_MATURE_HOUR;
+    const redo = Boolean(opts.force) || !prev || matured || prev.status === 'no_comprobado' || Boolean(metricsAt && metricsAt > prev.updatedAt);
     plan.push({ acc, today, prev, redo });
   }
   const summary: DiagnosisRunSummary = { accounts: accounts.length, anomalous: 0, wouldAlert: 0, findings: 0 };

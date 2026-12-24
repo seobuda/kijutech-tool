@@ -103,26 +103,27 @@ describe('lo que dice la pantalla', () => {
     return a && `${a.titulo} ${a.texto}`;
   };
   const PROMESA = 'ves la última comprobación';
-  it('de madrugada: hasta qué día llegan y cuándo vienen los de ayer', () => {
-    const t = texto('2026-12-22', madrid(HOY, '00:30'))!;
-    expect(t).toMatch(/^Datos hasta el 22 dic/);
-    expect(t).toContain('Los de ayer llegan con la descarga de las 06:30.');
-    expect(t).toContain(PROMESA);
+  it('hasta la hora del cierre (03:10) no falta nada: sin aviso', () => {
+    expect(texto('2026-12-22', madrid(HOY, '00:30'))).toBeNull();
+    expect(texto('2026-12-22', madrid(HOY, '03:09'))).toBeNull();
   });
-  it('si la pasada falló dice la siguiente, y la promesa dura lo que dura la espera', () => {
-    const t = texto('2026-12-22', madrid(HOY, '09:45'))!;
-    expect(t).toContain('Próxima descarga: hoy a las 13:00.');
-    expect(t).toContain(PROMESA);
+  it('pasada su hora y sin cerrar, dice la próxima descarga; la promesa dura lo que dura la espera', () => {
+    expect(texto('2026-12-22', madrid(HOY, '03:30'))).toBe('Ayer sin cerrar. Próxima descarga: 06:30. Mientras, ves la última comprobación.');
+    expect(texto('2026-12-22', madrid(HOY, '09:45'))).toBe('Ayer sin cerrar. Próxima descarga: 13:00. Mientras, ves la última comprobación.');
     const vencida = texto('2026-12-22', madrid(HOY, '11:05'), { metricsOk: false })!;
     expect(vencida).not.toContain(PROMESA);
     expect(vencida).toContain('verás «sin comprobar»');
-    expect(texto('2026-12-22', madrid(HOY, '20:00'), { metricsOk: false })).toContain('Próxima descarga: mañana a las 06:30.');
+    expect(texto('2026-12-22', madrid(HOY, '20:00'), { metricsOk: false })).toContain('Próxima descarga: mañana, 03:10.');
   });
   it('no promete nada si la descarga llegó sin ayer, si no se sabe la salud o si faltan más días', () => {
-    expect(texto('2026-12-22', madrid(HOY, '06:40'), { lastDownload: madrid(HOY, '06:32').toISOString() })).not.toContain(PROMESA);
-    expect(texto('2026-12-22', madrid(HOY, '00:30'), { metricsOk: undefined })).not.toContain(PROMESA);
-    expect(texto('2026-12-22', madrid(HOY, '00:30'), { lastDownload: null })).not.toContain(PROMESA);
-    expect(texto('2026-12-19', madrid(HOY, '00:30'))).not.toContain(PROMESA);
+    const sinPromesa = [
+      texto('2026-12-22', madrid(HOY, '06:40'), { lastDownload: madrid(HOY, '06:32').toISOString() }),
+      texto('2026-12-22', madrid(HOY, '05:00'), { metricsOk: undefined }),
+      texto('2026-12-22', madrid(HOY, '05:00'), { lastDownload: null }),
+      texto('2026-12-19', madrid(HOY, '00:30'))
+    ];
+    for (const t of sinPromesa) expect(t).toContain('verás «sin comprobar»');
+    expect(sinPromesa[3]).toMatch(/^Datos hasta el 19 dic/);
   });
   it('dice cuántas cuentas van por detrás de la más adelantada', () => {
     expect(texto(AYER, madrid(HOY, '07:00'), { behind: 1 })).toContain('1 cuenta va por detrás.');

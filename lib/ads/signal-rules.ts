@@ -12,6 +12,7 @@ import { addDays, daysBetween } from '@/lib/ads/rules';
 import {
   campaignActiveOn,
   cname,
+  convDay,
   dayValue,
   draft,
   estimateKInfo,
@@ -232,11 +233,13 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
 
   // 2. Conciliación de lo de Google (solo si el latido no saltó: si no llega nada, ya está dicho).
   if (!heartbeat && forms.length) {
-    const from7 = addDays(through, -6);
+    // El CRM ya tiene ayer entero, pero Google aún está contando: se comparan los mismos 7 días, hasta el último maduro.
+    const until = through < convDay(a) ? through : convDay(a);
+    const from7 = addDays(until, -6);
     let a7 = 0;
     let c7 = 0;
     let complete = true;
-    for (let d = from7; d <= through; d = addDays(d, 1)) {
+    for (let d = from7; d <= until; d = addDays(d, 1)) {
       if (!a.covered.has(d)) {
         complete = false;
         missingDays.push(d);
@@ -272,7 +275,7 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
             severity: 'media',
             title: `Llegan menos leads de los que cuenta Google Ads: ${Math.round(a7)} formularios contados y ${Math.round(c7)} recibidos en 7 días`,
             lines: [
-              `Del ${from7} al ${through}: Google Ads contó ${Math.round(a7)} formularios; al CRM llegaron ${Math.round(c7)} leads de anuncios de Google.`,
+              `Del ${from7} al ${until}: Google Ads contó ${Math.round(a7)} formularios; al CRM llegaron ${Math.round(c7)} leads de anuncios de Google.`,
               `Lo normal en sus 8 semanas anteriores: llega el ${Math.round(ratio * 100)} % de lo que cuenta Google (esperados ${expected.toFixed(1)}); una diferencia así por azar: ${(p * 100).toFixed(2)} %.`,
               'Primero la entrega (webhook, integración, correo en spam): es un lead pagado que el cliente no ha visto. Solo después, doble conteo en la etiqueta.',
               'Si los leads llegan sin UTM o sin identificador de clic, el CRM los cuenta como «otros»: mira también la fuga de identificadores.'
@@ -335,21 +338,25 @@ export function ruleCalls(a: AccountInput): RuleResult {
   const callActs = primaryActions(a, isCallAction);
   const formActs = primaryActions(a, isFormAction);
   let tracked = false;
-  const missingDays = callActs.length && !a.covered.has(yesterday) ? [yesterday] : [];
+  // Las conversiones de ayer cuentan desde las 15:00 de la cuenta: hasta entonces, la racha llega a anteayer.
+  const last = convDay(a);
+  const missingDays = callActs.length && !a.covered.has(last) ? [last] : [];
 
   // LLA-03: llamadas a cero con formularios normales.
-  if (callActs.length && !a.covered.has(yesterday)) unchecked.push(`llamadas_cero:${a.accountId}`);
-  if (callActs.length && a.covered.has(yesterday)) {
+  if (callActs.length && !a.covered.has(last)) unchecked.push(`llamadas_cero:${a.accountId}`);
+  if (callActs.length && a.covered.has(last)) {
     tracked = true;
     const calls = convByDay(a, callActs);
     const forms = convByDay(a, formActs);
     const clicks = clicksByDay(a);
     const c = (d: string) => calls.get(d) ?? 0;
     let run = 0;
-    for (let d = yesterday; run < 90 && a.covered.has(d) && c(d) === 0; d = addDays(d, -1)) run++;
+    // Una llamada ya contada después de ese día rompe la racha.
+    const back = c(yesterday) > 0 || c(a.today) > 0;
+    for (let d = last; !back && run < 90 && a.covered.has(d) && c(d) === 0; d = addDays(d, -1)) run++;
     const causeKey = `llamadas_cero:${a.accountId}`;
     if (run >= 2) {
-      const runFrom = addDays(yesterday, -(run - 1));
+      const runFrom = addDays(last, -(run - 1));
       const baseTo = addDays(runFrom, -1);
       const baseDays: string[] = [];
       for (let d = addDays(baseTo, -55); d <= baseTo; d = addDays(d, 1)) if (a.covered.has(d)) baseDays.push(d);
@@ -357,7 +364,7 @@ export function ruleCalls(a: AccountInput): RuleResult {
       const clicksBase = baseDays.reduce((s, d) => s + (clicks.get(d) ?? 0), 0);
       let clicksRun = 0;
       let formsRun = 0;
-      for (let d = runFrom; d <= yesterday; d = addDays(d, 1)) {
+      for (let d = runFrom; d <= last; d = addDays(d, 1)) {
         clicksRun += clicks.get(d) ?? 0;
         formsRun += forms.get(d) ?? 0;
       }
@@ -371,7 +378,7 @@ export function ruleCalls(a: AccountInput): RuleResult {
         // Mejora D1: la racha se prueba día a día (esperanza de cada día = sus clics × la tasa de la base).
         const ki = estimateKInfo(baseDays.map((d) => ({ x: c(d), e: (clicks.get(d) ?? 0) * rate })), a.t.medicionKDefecto);
         const runDays: string[] = [];
-        for (let d = runFrom; d <= yesterday; d = addDays(d, 1)) runDays.push(d);
+        for (let d = runFrom; d <= last; d = addDays(d, 1)) runDays.push(d);
         const p0 = nbZeroRunProbability(runDays.map((d) => ({ e: (clicks.get(d) ?? 0) * rate })), ki.k);
         const formsExpected = clicksBase > 0 ? (formsBase / clicksBase) * clicksRun : 0;
         const formsNormal = formActs.length > 0 && formsRun >= Math.max(1, formsExpected * 0.5);
@@ -534,9 +541,18 @@ export function ruleLaunch(a: AccountInput): RuleResult {
       notes.push(`${c.name ?? c.nativeId}: sin CPL de referencia para «gasta sin el primer lead»`);
       continue;
     }
-    const spent = cost + todayCost;
+    // Con las conversiones de ayer aún llegando, «sin el primer lead» se mide con el gasto hasta el último día maduro. Si ya
+    // hay una conversión de ayer, cuenta.
+    const last = convDay(a);
+    const full = cost + todayCost;
+    const spent = last >= yesterday ? full : days.reduce((s, d) => s + (d <= last ? (dayValue(idx, a.covered, c.nativeId, d, 'cost') ?? 0) : 0), 0);
+    const reaches = (v: number) => v >= a.t.lanzamientoFactorCpa * cpa && v >= a.t.sueloMoneda;
+    if (conv === 0 && !reaches(spent) && reaches(full)) {
+      notes.push(`${c.name ?? c.nativeId}: aún pueden llegar conversiones de ayer, se mira desde las 15:00`);
+      unchecked.push(`${causeBase}:sin_lead`);
+    }
     const tienda = a.accountType === 'tienda';
-    if (conv === 0 && spent >= a.t.lanzamientoFactorCpa * cpa && spent >= a.t.sueloMoneda) {
+    if (conv === 0 && reaches(spent)) {
       findings.push(
         draft({
           kind: 'lanzamiento',

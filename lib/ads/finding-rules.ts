@@ -195,6 +195,8 @@ export type AccountInput = {
   today: string;
   hour: number;
   now: Date;
+  /** Último día con las conversiones ya llegadas (ayer desde las 15:00 de la cuenta; antes, anteayer). Sin él, ayer. */
+  convThrough?: string;
   campaigns: CampaignIn[];
   budgets: BudgetIn[];
   /** Filas diarias de campaña (sin fila = 0 SOLO si el día está en `covered`). */
@@ -824,25 +826,41 @@ export function ruleCampaignStoppedOrRunaway(a: AccountInput, changeDayOf: (d: D
     }
     if (stopped) findings.push(softenForHoliday(a, stopped));
 
-    // Desbocada A (latido): hoy hasta esta hora > 1,5 × lo típico, ≥ 1,5 × presupuesto diario y sin conversiones esperadas.
+    // Desbocada A (latido, 24 dic): lo de hoy hasta esta hora ya supera 2,1 × el presupuesto diario y 1,5 × lo típico a esta
+    // hora. Google puede gastar hasta 2 × el presupuesto cualquier día: por debajo no hay nada anómalo que avisar. Las
+    // conversiones de hoy no cuentan (aún están llegando), solo se mencionan. Como en la del día, interrumpe el exceso sobre
+    // el umbral. Con un cambio de presupuesto hoy, o sin historial de cambios al día, no se sabe con qué comparar.
     if (!stopped && dailyBudget && a.hourlyThrough !== null && refs.length >= 2) {
       const hours = Array.from({ length: a.hourlyThrough + 1 }, (_, h) => h);
       const cost = hourSum(a.hourly, a.today, hours, c.nativeId, 'cost');
       const conv = hourSum(a.hourly, a.today, hours, c.nativeId, 'conversions');
       const typical = refs.reduce((s, d) => s + hourSum(a.hourly, d, hours, c.nativeId, 'cost'), 0) / refs.length;
       const typicalConv = refs.reduce((s, d) => s + hourSum(a.hourly, d, hours, c.nativeId, 'conversions'), 0) / refs.length;
-      if (cost >= a.t.sueloMoneda && cost > typical * a.t.desbocadaFactorTipico && cost >= dailyBudget * a.t.desbocadaFactorPresupuesto && conv === 0 && typicalConv >= 1) {
+      const limit = dailyBudget * Math.max(a.t.desbocadaDiaFactor, a.t.desbocadaFactorPresupuesto);
+      const over = cost >= a.t.sueloMoneda && cost > typical * a.t.desbocadaFactorTipico && cost > limit;
+      const sharing = new Set(a.campaigns.filter((x) => x.budgetNativeId === c.budgetNativeId).map((x) => x.nativeId));
+      const changedToday = over && budgetChangeDays(a, c.budgetNativeId ?? '', sharing, changeDayOf).some((d) => d >= a.today);
+      if (over && (changedToday || (a.health.cambios ?? 'sin_datos') !== 'sana')) {
+        notes.push(`${c.name ?? c.nativeId}: gasta más de lo que permite su presupuesto, pero ${changedToday ? 'el presupuesto cambió hoy' : 'el historial de cambios no está al día'}: no se afirma`);
+        unchecked.push(`desbocada:${a.accountId}:${c.nativeId}`);
+      } else if (over) {
+        const urgent = cost - limit >= 3 * a.t.sueloMoneda;
         findings.push(
           draft({
             kind: 'campana_parada_desbocada',
             scope: 'campana',
             campaignNativeId: c.nativeId,
             causeKey: `desbocada:${a.accountId}:${c.nativeId}`,
-            channel: 'interrupcion',
-            severity: 'alta',
-            title: `${cname(c, c.nativeId)} gasta de más: ${money(cost, a.currency)} hoy y ninguna conversión`,
-            lines: [`Hoy hasta las ${a.hourlyThrough + 1}:00: ${money(cost, a.currency)} (presupuesto diario ${money(dailyBudget, a.currency)}).`, `Lo típico a esta hora el mismo día de la semana: ${money(typical, a.currency)} y ${typicalConv.toFixed(1)} conversiones; hoy, 0.`],
-            data: { branch: 'horas', cost: round2(cost), typical: round2(typical), budget: dailyBudget },
+            channel: urgent ? 'interrupcion' : 'parte',
+            severity: urgent ? 'alta' : 'media',
+            title: `${cname(c, c.nativeId)} gasta de más: ${money(cost, a.currency)} hoy con ${money(dailyBudget, a.currency)} de presupuesto`,
+            lines: [
+              `Hoy hasta las ${a.hourlyThrough + 1}:00: ${money(cost, a.currency)}, ${(cost / dailyBudget).toFixed(1).replace('.', ',')} veces su presupuesto diario.`,
+              'Google puede gastar hasta el doble en un día. Esto ya lo supera.',
+              `Lo típico a esta hora el mismo día de la semana: ${money(typical, a.currency)}.`,
+              `Conversiones de hoy hasta ahora: ${round2(conv)} (lo típico, ${typicalConv.toFixed(1)}). Aún pueden llegar más.`
+            ],
+            data: { branch: 'horas', cost: round2(cost), typical: round2(typical), budget: dailyBudget, limit: round2(limit) },
             exposure: round2(cost - typical)
           })
         );
@@ -1171,8 +1189,22 @@ export function actionLagDays(x: Pick<ActionIn, 'type'>, conv: (day: string) => 
   return Math.min(UPLOAD_LAG_MAX, Math.max(UPLOAD_LAG_MIN, gap));
 }
 
+/** Último día cuyas conversiones cuentan: ayer, o anteayer mientras las de ayer aún están llegando. */
+export const convDay = (a: Pick<AccountInput, 'today' | 'convThrough'>): string => a.convThrough ?? addDays(a.today, -1);
+/** Último día de una racha a cero: sin los días que aún no han llegado (por retraso de la acción o por madurez). */
+function zeroRunEnd(a: Pick<AccountInput, 'today' | 'convThrough'>, lagDays: number): string {
+  const byLag = addDays(a.today, -1 - Math.max(0, lagDays));
+  return byLag < convDay(a) ? byLag : convDay(a);
+}
+/** ¿Ya hay alguna conversión después de ese día? Un día sin madurar no alarga una racha, pero una conversión suya la rompe. */
+function convertedAfter(a: Pick<AccountInput, 'today'>, conv: (day: string) => number, end: string): boolean {
+  for (let d = addDays(end, 1); d <= a.today; d = addDays(d, 1)) if (conv(d) > 0) return true;
+  return false;
+}
+
 /**
- * Días seguidos a cero hasta ayer (solo días cubiertos: uno sin cubrir corta la racha), su base de 8 semanas por fecha de
+ * Días seguidos a cero hasta el último día maduro (solo días cubiertos: uno sin cubrir corta la racha), su base de 8
+ * semanas por fecha de
  * conversión y la probabilidad de ese cero DÍA A DÍA (mejora D1): la esperanza de cada día de la racha son sus clics por
  * la tasa de la base. Mejora N2: con `lagDays` > 0 la racha termina `lagDays` días antes de ayer (esos días aún no han
  * llegado). Si los clics se hunden (menos de la mitad de lo normal) la causa es de entrega (reglas 1 y 4): «fuera de
@@ -1180,10 +1212,11 @@ export function actionLagDays(x: Pick<ActionIn, 'type'>, conv: (day: string) => 
  * `highClicks`: el doble de clics sin ninguna conversión es tráfico raro o una medición rota, no algo que callar.
  */
 export function zeroRunTest(a: AccountInput, conv: (day: string) => number, clicksOn: (day: string) => number, minConv: number, lagDays = 0): ZeroRunTest {
-  const end = addDays(a.today, -1 - Math.max(0, lagDays));
+  const end = zeroRunEnd(a, lagDays);
   let start = end;
   let run = 0;
-  while (run < 90 && a.covered.has(start) && conv(start) === 0) {
+  const back = convertedAfter(a, conv, end);
+  while (!back && run < 90 && a.covered.has(start) && conv(start) === 0) {
     run++;
     start = addDays(start, -1);
   }
@@ -1206,6 +1239,70 @@ export function zeroRunTest(a: AccountInput, conv: (day: string) => number, clic
   const ki = estimateKInfo(baseDays.map((d) => ({ x: conv(d), e: clicksOn(d) * rate })), a.t.medicionKDefecto);
   const p0 = nbZeroRunProbability(runDays.map((d) => ({ e: clicksOn(d) * rate })), ki.k);
   return { status: 'probada', run, runFrom, runTo: end, clicksRun, rate, mu: clicksRun * rate, ki, p0, lagDays: Math.max(0, lagDays), highClicks: meanRun > meanBase * 2 };
+}
+
+// La cuenta entera sin conversiones (24 dic 2026, pedido de Enric: «más de 2 días sin conversiones», según su volumen).
+/** Días completos seguidos a cero, como mínimo. */
+export const SILENCE_MIN_DAYS = 3;
+/** Probabilidad de ese cero en la propia cuenta por debajo de la que se avisa. */
+export const SILENCE_ALFA = 0.01;
+/** Si ni en estos días llegaría a ser raro, el volumen es demasiado bajo para interrumpir: se queda en el panel. */
+export const SILENCE_REACH_DAYS = 21;
+/** Base de las cuentas con pocas conversiones: 26 semanas, si están descargadas. */
+export const SILENCE_BASE_DAYS = 182;
+
+export type Silence =
+  | { status: 'nada' }
+  | { status: 'fuera_banda' }
+  | { status: 'racha'; days: number; from: string; to: string; clicks: number; mu: number; rate: number; ki: KInfo; p0: number; base: number; convBase: number; everyDays: number; reachable: boolean; highClicks: boolean };
+
+/**
+ * ¿Lleva la cuenta demasiados días sin ninguna conversión para lo que es normal en ella? Misma prueba día a día que la
+ * medición rota (clics de cada día × su tasa, con su dispersión), con todas las acciones principales, llamadas incluidas. La
+ * base son 8 semanas; con menos de `medicionMinConversiones` en ellas, hasta 26. Los festivos no cuentan como día
+ * esperado. Con los clics por debajo de la mitad de lo normal, la causa es de entrega y aquí no se afirma nada.
+ */
+export function accountSilence(a: AccountInput, conv: (day: string) => number, clicksOn: (day: string) => number, lagDays = 0): Silence {
+  const to = zeroRunEnd(a, lagDays);
+  if (convertedAfter(a, conv, to)) return { status: 'nada' };
+  const runDays: string[] = [];
+  for (let d = to; runDays.length < 90 && a.covered.has(d) && conv(d) === 0; d = addDays(d, -1)) runDays.unshift(d);
+  const working = runDays.filter((d) => !holidayOn(a, d));
+  if (working.length < SILENCE_MIN_DAYS) return { status: 'nada' };
+  const from = runDays[0];
+  const baseOf = (n: number) => {
+    const out: string[] = [];
+    for (let d = addDays(from, -n); d < from; d = addDays(d, 1)) if (a.covered.has(d)) out.push(d);
+    return out;
+  };
+  const total = (ds: string[], f: (d: string) => number) => ds.reduce((s, d) => s + f(d), 0);
+  const recent = baseOf(56);
+  const base = total(recent, conv) >= a.t.medicionMinConversiones ? recent : baseOf(SILENCE_BASE_DAYS);
+  const convBase = total(base, conv);
+  const clicksBase = total(base, clicksOn);
+  if (recent.length < 50 || convBase < a.t.medicionMinConversionesCuenta || clicksBase <= 0) return { status: 'nada' };
+  const clicksRatio = total(runDays, clicksOn) / runDays.length / (total(recent, clicksOn) / recent.length);
+  if (!(clicksRatio >= 0.5)) return { status: 'fuera_banda' };
+  const rate = convBase / clicksBase;
+  const ki = estimateKInfo(base.map((d) => ({ x: conv(d), e: clicksOn(d) * rate })), a.t.medicionKDefecto);
+  const p0 = nbZeroRunProbability(working.map((d) => ({ e: clicksOn(d) * rate })), ki.k);
+  if (p0 >= SILENCE_ALFA) return { status: 'nada' };
+  const perDay = convBase / base.length;
+  const reachable = nbZeroRunProbability(Array.from({ length: SILENCE_REACH_DAYS }, () => ({ e: perDay })), ki.k) < SILENCE_ALFA;
+  return { status: 'racha', days: runDays.length, from, to, clicks: total(runDays, clicksOn), mu: total(working, clicksOn) * rate, rate, ki, p0, base: base.length, convBase, everyDays: 1 / perDay, reachable, highClicks: clicksRatio > 2 };
+}
+
+/** Qué se cuenta en esa cuenta, en plural, con su artículo para «uno/una cada X días». */
+function convNoun(a: Pick<AccountInput, 'accountType'>, acts: ActionIn[]): { many: string; one: string } {
+  if (talksOrders(a, acts)) return { many: 'ventas', one: 'una' };
+  return a.accountType === 'contactos' || acts.every(isLeadAction) ? { many: 'leads', one: 'uno' } : { many: 'conversiones', one: 'una' };
+}
+
+/** «lo normal es uno cada 1,5 días» o «lo normal son 2,3 al día». */
+export function usualPace(everyDays: number, one: string): string {
+  if (everyDays < 0.95) return `lo normal son ${dec1(1 / everyDays)} al día`;
+  if (everyDays < 1.05) return `lo normal es ${one} al día`;
+  return `lo normal es ${one} cada ${everyDays >= 10 ? Math.round(everyDays) : dec1(everyDays).replace(/,0$/, '')} días`;
 }
 
 /**
@@ -1251,7 +1348,7 @@ export const INFLATION_DAYS = 7;
  * 7k exacto; con días distintos r baja y la prueba es más prudente). La ventana tiene que estar entera.
  */
 export function inflationTest(a: AccountInput, conv: (day: string) => number, clicksOn: (day: string) => number, minConv: number, baseGapDays = 0): InflationTest {
-  const to = addDays(a.today, -1);
+  const to = convDay(a);
   const from = addDays(to, -(INFLATION_DAYS - 1));
   const win: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) win.push(d);
@@ -1356,16 +1453,21 @@ const dec1 = (v: number) => v.toFixed(1).replace('.', ',');
  * o subidas no cuentan sus 2 últimos días. Mejora N3: la etiqueta desaparecida sin racha a cero es un hallazgo propio
  * del parte (rama «etiqueta»). Mejora N5: si ninguna serie se pudo probar porque los clics se hundieron, la regla dice
  * «sin comprobar» con el motivo, no «bien».
+ *
+ * 24 dic 2026: (1) las conversiones de ayer no cuentan hasta las 15:00 de la cuenta (`convDay`): se evalúa con el último día
+ * maduro. (2) Antes que nada, la cuenta entera sin ninguna conversión (`accountSilence`): es la única rama que interrumpe y,
+ * si salta, sustituye a las de cada acción (una causa, una tarea).
  */
 export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const yesterday = addDays(a.today, -1);
-  if (!a.covered.has(yesterday)) return { outcome: 'no_comprobado', reason: `ayer (${yesterday}) aún no está completo`, findings: [], dataThrough: null, missingDays: [yesterday] };
+  const last = convDay(a);
+  if (!a.covered.has(last)) return { outcome: 'no_comprobado', reason: `${last === yesterday ? 'ayer' : 'el día'} (${last}) aún no está completo`, findings: [], dataThrough: null, missingDays: [last] };
   const clicksByDay = new Map<string, number>();
   for (const d of a.daily) clicksByDay.set(d.day, (clicksByDay.get(d.day) ?? 0) + d.clicks);
   const clicksOn = (day: string) => clicksByDay.get(day) ?? 0;
   // Las acciones de llamada las mira la regla 7 (LLA-03, paso 5) con su propio cruce con los formularios.
-  const primary = a.actions.filter((x) => x.primaryForGoal && x.includeInConversions !== false && x.status !== 'REMOVED' && !isCallAction(x));
-  if (!primary.length) return { outcome: 'ok', reason: 'sin datos para afirmar: la cuenta no tiene acciones primarias', findings: [], dataThrough: yesterday };
+  const counted = a.actions.filter((x) => x.primaryForGoal && x.includeInConversions !== false && x.status !== 'REMOVED');
+  const primary = counted.filter((x) => !isCallAction(x));
   const convIdx = new Map<string, number>();
   for (const c of a.conversions) convIdx.set(`${c.conversionAction}|${c.day}`, (convIdx.get(`${c.conversionAction}|${c.day}`) ?? 0) + c.conversionsByConvDate);
   const findings: FindingDraft[] = [];
@@ -1375,11 +1477,62 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const unchecked: string[] = [];
   // N5: series que sí se pudieron probar (con racha o sin ella).
   let probed = 0;
+  // E6: retraso de cada acción (el de las subidas, por el hueco de su base).
+  const lagOf = (act: ActionIn) => actionLagDays(act, (day) => convIdx.get(`${act.resourceName}|${day}`) ?? 0, a.covered, a.today);
+  const immature = last < yesterday ? ['Las conversiones de ayer aún están llegando: cuentan desde las 15:00.'] : [];
+  const wholeKey = `medicion:${a.accountId}:cuenta`;
+
+  // La cuenta entera a cero. Con una subida desde fuera entre las principales no se sabe cuándo llega cada dato (E6): no se usa.
+  const sumAll = (day: string) => counted.reduce((s, act) => s + (convIdx.get(`${act.resourceName}|${day}`) ?? 0), 0);
+  const lagAll = Math.max(0, ...counted.map(lagOf));
+  const silence: Silence = counted.length && !counted.some(isBatchUpload) ? accountSilence(a, sumAll, clicksOn, lagAll) : { status: 'nada' };
+  // Con una sola acción que ya se prueba sola es la misma serie: la misma causa, para no abrir otra tarea.
+  let soleBase = 0;
+  if (silence.status === 'racha' && counted.length === 1) for (let d = addDays(silence.from, -56); d < silence.from; d = addDays(d, 1)) if (a.covered.has(d)) soleBase += sumAll(d);
+  const silenceKey = soleBase >= a.t.medicionMinConversiones ? `medicion:${a.accountId}:${counted[0].resourceName}`.slice(0, 300) : wholeKey;
+  if (silence.status === 'racha') {
+    const z = silence;
+    const noun = convNoun(a, counted);
+    const signals = measurementSignals(a, z.from, last);
+    const firm = z.p0 < a.t.medicionAlfa;
+    const names = counted.map((x) => x.name ?? x.resourceName);
+    findings.push(
+      draft({
+        kind: 'medicion_rota',
+        scope: 'cuenta',
+        campaignNativeId: null,
+        causeKey: silenceKey,
+        channel: z.reachable ? 'interrupcion' : 'parte',
+        severity: z.reachable ? 'alta' : 'media',
+        title: `${a.name} lleva ${z.days} días sin ${noun.many} (${usualPace(z.everyDays, noun.one)})`,
+        lines: [
+          `Ninguna conversión del ${z.from} al ${z.to} (contadas por fecha de conversión), ${z.highClicks ? 'con más del doble de clics de lo normal' : 'con los clics de siempre'}.`,
+          ...(z.highClicks ? ['Mira también si es tráfico basura (una palabra clave muy amplia, la red de display) o una página equivocada.'] : []),
+          ...immature,
+          ...(lagAll ? [`Se ignoran los últimos ${lagAll} días: esta acción llega con retraso (importada de Analytics).`] : []),
+          `Con ${Math.round(z.clicks)} clics y su tasa habitual (${(z.rate * 100).toFixed(2)} %), lo esperado eran ${z.mu.toFixed(1)} conversiones.`,
+          `Probabilidad de un cero así en esta cuenta: ${pctText(z.p0)} (binomial negativa día a día, ${z.base > 56 ? kText(z.ki).replace('sus 8 semanas', 'esa base') : kText(z.ki)}).`,
+          `Base: ${Math.round(z.convBase)} conversiones en ${z.base} días.`,
+          ...(counted.length > 1 ? [`Prueba de la cuenta entera: suma ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` y ${names.length - 3} más` : ''}.`] : []),
+          ...(z.reachable ? [] : ['Con tan poco volumen no se avisa por Telegram: se queda en el panel.']),
+          ...signals.lines,
+          'Haz una conversión de prueba antes de tocar pujas o presupuestos.'
+        ],
+        data: { branch: 'cero', silence: true, level: firm ? 'alarma' : 'racha', action: null, actions: counted.map((x) => x.resourceName), run: z.days, everyDays: round2(z.everyDays), mu: round2(z.mu), p0: z.p0, k: round2(z.ki.k), kSource: z.ki.source, baseDays: z.base, clicks: z.clicks, rate: z.rate, secondSignals: signals.second, ...(lagAll ? { lagDays: lagAll } : {}), ...(z.highClicks ? { highClicks: true } : {}) },
+        exposure: null,
+        confidence: firm ? 'alta' : 'media'
+      })
+    );
+  }
+  if (!primary.length) {
+    if (silence.status === 'racha') return { outcome: 'hallazgo', reason: null, findings, dataThrough: last };
+    return { outcome: 'ok', reason: 'sin datos para afirmar: la cuenta no tiene acciones primarias', findings: [], dataThrough: last, uncheckedCauses: silence.status === 'fuera_banda' ? [wholeKey] : [] };
+  }
 
   const judge = (z: Extract<ZeroRunTest, { status: 'probada' }>, label: string, causeKey: string, scope: { action: string | null; actions?: string[]; upload?: boolean }) => {
     // E6: una subida (retraso estimado, no medido) no pasa de «sospecha»: necesita una segunda señal para avisar.
     const alarm = z.p0 < a.t.medicionAlfa && !scope.upload;
-    const signals = measurementSignals(a, z.runFrom, yesterday);
+    const signals = measurementSignals(a, z.runFrom, last);
     if (!alarm) {
       if (z.p0 >= a.t.medicionAlfaSospecha || z.run < 2) return;
       if (!signals.second.length) {
@@ -1403,6 +1556,7 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
         title: z.highClicks ? `${head}: ${what} lleva ${z.run} días a cero con más del doble de clics de lo normal` : `${head}: ${what} lleva ${z.run} días a cero con los clics de siempre`,
         lines: [
           `Última conversión antes del ${z.runFrom} (contadas por fecha de conversión).`,
+          ...immature,
           ...(z.lagDays ? [`Se ignoran los últimos ${z.lagDays} días: esta acción llega con retraso (importada de Analytics o subida desde fuera).`] : []),
           ...(scope.upload ? ['Se sube desde fuera (archivo o CRM) y no se sabe cada cuánto: como mucho es una sospecha hasta que se mida su retraso.'] : []),
           `Con ${Math.round(z.clicksRun)} clics y su tasa de las 8 semanas previas (${(z.rate * 100).toFixed(2)} %), lo esperado eran ${z.mu.toFixed(1)} conversiones.`,
@@ -1421,9 +1575,8 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     );
   };
 
-  // E6: retraso de cada acción (el de las subidas, por el hueco de su base).
-  const lagOf = (act: ActionIn) => actionLagDays(act, (day) => convIdx.get(`${act.resourceName}|${day}`) ?? 0, a.covered, a.today);
-  for (const act of primary) {
+  // Con la cuenta entera a cero no se prueba cada acción: sería la misma causa.
+  for (const act of silence.status === 'racha' ? [] : primary) {
     const conv = (day: string) => convIdx.get(`${act.resourceName}|${day}`) ?? 0;
     const label = act.name ?? act.resourceName;
     const causeKey = `medicion:${a.accountId}:${act.resourceName}`.slice(0, 300);
@@ -1441,7 +1594,6 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   }
 
   // Prueba de la cuenta entera. Con una sola acción que ya se probó sola sería la misma serie: se omite.
-  const wholeKey = `medicion:${a.accountId}:cuenta`;
   let wholeThin = false;
   let wholeNote = '';
   let wholeOffBand = false;
@@ -1469,6 +1621,9 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     }
   }
 
+  // Clics hundidos: no se sabe si la cuenta sigue a cero; su aviso vivo no se cierra a ciegas.
+  if (silence.status === 'fuera_banda' && counted.length > 1 && !unchecked.includes(wholeKey)) unchecked.push(wholeKey);
+
   // Mejora D9: la otra mitad, conversiones de más (cola superior). Misma estructura: alarma, o sospecha con segunda señal.
   const inflated = measurementInflated(a, primary, convIdx, clicksOn, unchecked);
   findings.push(...inflated.findings);
@@ -1487,16 +1642,16 @@ export function ruleMeasurementBroken(a: AccountInput): RuleResult {
     ...inflated.notes
   ].filter(Boolean);
   if (!findings.length && thin.length === primary.length && wholeThin) {
-    return { outcome: 'ok', reason: `sin datos para afirmar: menos de ${a.t.medicionMinConversiones} conversiones en 8 semanas por acción y menos de ${a.t.medicionMinConversionesCuenta} en la cuenta`, findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
+    return { outcome: 'ok', reason: `sin datos para afirmar: menos de ${a.t.medicionMinConversiones} conversiones en 8 semanas por acción y menos de ${a.t.medicionMinConversionesCuenta} en la cuenta`, findings: [], dataThrough: last, uncheckedCauses: unchecked };
   }
   // N5: nada se pudo probar y algo quedó fuera por clics hundidos: no se dice «bien». Si la inflada sí se comprobó en
   // alguna serie, el resultado sigue siendo firme (solo esas causas quedan sin comprobar), para no dejar vivo a ciegas lo
   // que sí se comprobó (revisor).
   const inflatedChecked = primary.some((x) => !unchecked.includes(`medicion:${a.accountId}:${x.resourceName}:inflada`.slice(0, 300)));
   if (!findings.length && probed === 0 && !inflatedChecked && (offBand.length || wholeOffBand)) {
-    return { outcome: 'no_comprobado', reason: notes.join('; ') || 'clics fuera de su banda (causa de entrega)', findings: [], dataThrough: yesterday, uncheckedCauses: unchecked };
+    return { outcome: 'no_comprobado', reason: notes.join('; ') || 'clics fuera de su banda (causa de entrega)', findings: [], dataThrough: last, uncheckedCauses: unchecked };
   }
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.join('; ') || null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.join('; ') || null, findings, dataThrough: last, uncheckedCauses: unchecked };
 }
 
 /** Mejora N3: hallazgos «la página X ya no carga la etiqueta Y desde el día D» (rama «etiqueta» del 12, parte, media). */
@@ -2461,11 +2616,13 @@ export function applyBiddingContext(r: RuleResult, a: AccountInput): RuleResult 
  * evidencia del superior.
  */
 export function applyPrecedence(drafts: FindingDraft[], openHigher: { kind: FindingKind; scope: string; campaignNativeId: string | null; causeKey: string }[] = []): { emit: FindingDraft[]; suppressed: { draft: FindingDraft; by: string }[] } {
-  const all = [...drafts.map((d) => ({ kind: d.kind, scope: d.scope, campaignNativeId: d.campaignNativeId, causeKey: d.causeKey })), ...openHigher];
+  // La cuenta sin conversiones va por delante de «el lead no llega»: ya dice lo que recibió el CRM y es la que avisa.
+  const rank = (h: { kind: FindingKind; data?: Record<string, unknown> }) => (h.data?.silence === true ? PRECEDENCE.lead_no_llega - 0.1 : PRECEDENCE[h.kind]);
+  const all: { kind: FindingKind; scope: string; campaignNativeId: string | null; causeKey: string; data?: Record<string, unknown> }[] = [...drafts.map((d) => ({ kind: d.kind, scope: d.scope, campaignNativeId: d.campaignNativeId, causeKey: d.causeKey, data: d.data })), ...openHigher];
   const emit: FindingDraft[] = [];
   const suppressed: { draft: FindingDraft; by: string }[] = [];
   for (const d of drafts) {
-    const by = all.find((h) => PRECEDENCE[h.kind] < PRECEDENCE[d.kind] && (h.scope !== 'campana' || (d.campaignNativeId !== null && h.campaignNativeId === d.campaignNativeId)));
+    const by = all.find((h) => rank(h) < rank(d) && (h.scope !== 'campana' || (d.campaignNativeId !== null && h.campaignNativeId === d.campaignNativeId)));
     if (by) suppressed.push({ draft: d, by: by.causeKey });
     else emit.push(d);
   }

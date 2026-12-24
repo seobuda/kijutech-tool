@@ -532,7 +532,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
 
       {part === 'descarga' && (
         <>
-      <Section title="Descarga" description="Lista de cuentas cada día, estructura cada día, métricas de 10 días a las 06:30, 13:00 y 19:00, cambios cada 6 h, un latido cada hora de 07:00 a 23:00 y un repaso semanal de las conversiones que llegan tarde. El histórico se baja una vez: los últimos 14 meses al momento y el resto poco a poco.">
+      <Section title="Descarga" description="Lista de cuentas cada día, estructura cada día, el cierre de ayer a las 03:10, métricas de 10 días a las 06:30, 13:00 y 19:00, estado cada 3 h de 08:00 a 20:00, cambios cada 6 h, un latido cada hora de 07:00 a 23:00 y un repaso semanal de las conversiones que llegan tarde. El histórico se baja una vez: los últimos 14 meses al momento y el resto poco a poco.">
         <div className="-m-5">
         <div className="grid gap-4 p-5 md:grid-cols-2">
           <div className="flex items-center gap-3">

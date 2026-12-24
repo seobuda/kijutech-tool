@@ -27,6 +27,7 @@ import 'server-only';
 import { SYSTEM_BOT, teamMail, telegramOutbound, type OutboundButton, type TelegramOutbound } from '@/lib/core/capabilities';
 import { inAlertWindow, KIND_INFO, morningCut, parseAlertDays, parseAlertHours, type FindingKind } from '@/lib/ads/finding-rules';
 import { listFindings, pendingInterruptions, updateFinding, type FindingListRow } from '@/lib/ads/findings-store';
+import { quietAfterClose } from '@/lib/ads/cierre-rules';
 import { zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow } from '@/lib/ads/store';
 import {
@@ -133,8 +134,10 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
   if (inAlertWindow(madrid, settings.alertHours, settings.alertDays)) {
     const all = await listFindings(tenantId);
     const info = new Map(all.map((f) => [f.id, f]));
+    // Entre el cierre de ayer y las 06:30 solo interrumpe una cuenta que no sirve; lo demás sigue pendiente y sale después.
+    const quiet = quietAfterClose(now);
     const pending: Pending[] = (await pendingInterruptions(tenantId))
-      .filter((f) => !f.simulated)
+      .filter((f) => !f.simulated && (!quiet || f.kind === 'cuenta_no_sirve'))
       .map((f) => ({ ...f, customerId: info.get(f.id)?.customerId ?? null, clientId: info.get(f.id)?.clientId ?? null, campaignName: info.get(f.id)?.campaignName ?? null, accountType: info.get(f.id)?.accountType ?? null }));
     const tech = pending.filter((f) => f.recipient === 'tecnico');
 

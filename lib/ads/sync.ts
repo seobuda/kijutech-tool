@@ -66,6 +66,7 @@ import { connectionFor } from '@/lib/ads/settings';
 import { checkLandings } from '@/lib/ads/landing';
 import { syncSignals } from '@/lib/ads/signals';
 import * as store from '@/lib/ads/store';
+import { hasPolicyDay, updateCampaignStates } from '@/lib/ads/estado-store';
 import { reportError } from '@/lib/core/errors';
 import { disableSchedule, enqueueJob, ensureScheduleIfMissing, listSchedulesForScope, pauseSchedule, stableOffsetMinutes } from '@/lib/core/jobs';
 import type { AdsAccount } from '@/lib/db/schema';
@@ -77,6 +78,8 @@ export const ADS_JOB = {
   sincronizar: 'ads.sincronizar',
   cambios: 'ads.cambios',
   latido: 'ads.latido',
+  // 24 dic 2026: estado de la cuenta, campañas y anuncios rechazados cada 3 horas (08:00-20:00 de la cuenta; lib/ads/cierre.ts).
+  estado: 'ads.estado',
   historico: 'ads.historico',
   // Bloque 3 (3 dic): grupos, palabras y anuncios de 90 días bajo petición (relleno hacia atrás, de fondo).
   detalle90: 'ads.detalle_90',
@@ -106,7 +109,7 @@ export const ADS_JOB = {
  *  que sigue al reinicio del cupo (09:15-12:15 de Madrid), nunca junto a la descarga de la mañana (R2). */
 export const ACCOUNT_PROCESSES: { key: string; every: number; label: string; clock?: boolean; window?: boolean }[] = [
   { key: ADS_JOB.estructura, every: 1440, label: 'Google Ads: estructura, configuración, políticas y URL (diaria)' },
-  { key: ADS_JOB.sincronizar, every: 360, clock: true, label: 'Google Ads: métricas de 10 días, cobertura y foto de estado (06:30, 13:00 y 19:00)' },
+  { key: ADS_JOB.sincronizar, every: 360, clock: true, label: 'Google Ads: métricas de 10 días, cobertura y foto de estado (cierre de ayer, 06:30, 13:00 y 19:00)' },
   { key: ADS_JOB.cambios, every: 360, label: 'Google Ads: historial de cambios' },
   { key: ADS_JOB.latido, every: 60, label: 'Google Ads: latido horario (07:00-23:00 de la cuenta)' },
   { key: ADS_JOB.landing, every: 60, label: 'Google Ads: páginas de destino con gasto (07:00-23:00 de la cuenta)' },
@@ -726,7 +729,7 @@ export async function syncMetrics(tenantId: string, accountId: string, ctx: Sync
     // Rediseño E6: grupos, palabras y anuncios, aislado (nunca tumba las métricas; ni un error interno).
     const detail=await snapshotDetail(tenantId, acc, conn, today, ctx).catch((e) => reportError({ source: 'ads', area: 'metricas', tenantId, message: 'Google Ads: error interno en grupos, palabras y anuncios', error: e, severity: 'error' }));
     const lastComplete = r.complete.sort().pop() ?? null;
-    // Lote 3A: tres pasadas al día (la noche deja un hueco de 11,5 h): la fuente se da por atrasada a las 16 h, no a las 12.
+    // Lote 3A: la fuente se da por atrasada a las 16 h, no a las 12 (si falla el cierre, la noche deja un hueco de 11,5 h).
     await store.markSyncOk(tenantId, accountId, 'metricas', { lastDataDate: lastComplete, expectedEveryMinutes: METRICS_EXPECTED_MINUTES });
     const partial=!!ctx.progress && (!detail || !('errors' in detail) || Object.keys(detail.errors).length>0);
     return { rows: r.rows, completeDays: r.complete.length, campaignsWithStatus: status.length,...(partial?{partial:true}:{}) };
@@ -895,6 +898,56 @@ export async function syncHourly(tenantId: string, accountId: string, ctx: SyncC
     await store.markSyncOk(tenantId, accountId, 'latido', { lastDataDate: local.date });
     return { rows: n, hour: local.hour };
   });
+}
+
+// --- Cierre del día y estado cada 3 horas (24 dic 2026; los encola lib/ads/cierre.ts) ----------------------------------------
+
+/**
+ * Cierre de `day` (ayer) en cuanto acaba en el huso de la cuenta: las métricas de siempre, que lo dejan completo, y sus 24
+ * horas (el último latido sale a las 22: la hora 22 quedaba a medias y la 23 no se guardaba). Las horas son un extra: si
+ * fallan, el día sigue cerrado y no cuentan como fallo del latido.
+ */
+export async function syncClose(tenantId: string, accountId: string, day: string, ctx: SyncCtx = {}) {
+  const metrics = await syncMetrics(tenantId, accountId, ctx);
+  if ('skipped' in metrics) return metrics;
+  try {
+    const { conn, state } = await needConn(tenantId);
+    const acc = await needAccount(tenantId, accountId);
+    const rows = parseCampaignHourly((await criticalRows(tenantId, acc, conn, 'campaign_hourly', (v) => Q.campaignHourly(day, v), ctx, state)).rows);
+    const ids = await store.ensureCampaignStubs(tenantId, accountId, rows);
+    return { ...metrics, cierre: day, horas: await store.upsertHourly(tenantId, accountId, day, rows, ids) };
+  } catch (e) {
+    if (!(e instanceof AdsApiError)) reportError({ source: 'ads', area: 'latido', tenantId, message: 'Google Ads: error interno al guardar las horas de ayer', error: e, severity: 'aviso' });
+    return { ...metrics, cierre: day, horas: null };
+  }
+}
+
+/**
+ * Estado ligero: cuenta, campañas y anuncios rechazados (3 operaciones, clase vigilancia). No es la foto de estructura: no
+ * mueve su marca de descarga ni toca presupuestos, pujas, fechas o versiones. Las palabras rechazadas solo se piden si aún no
+ * hay foto de políticas de hoy: las reglas leen el último día guardado, y sin ellas las de ayer desaparecerían.
+ */
+export async function syncStatus(tenantId: string, accountId: string, ctx: SyncCtx = {}) {
+  const { conn } = await needConn(tenantId);
+  const acc = await needAccount(tenantId, accountId);
+  const today = zonedParts(ctx.now ?? new Date(), tzOf(acc)).date;
+  const run = (q: Parameters<typeof runQuery>[2]) => runQuery(conn, acc.customerId, q, qopts({ ...ctx, quota: { cls: 'vigilancia', kind: 'estado' } }));
+  try {
+    const customer = parseCustomer(await run(Q.customer()));
+    if (customer?.status && customer.status !== acc.status) await store.updateAccount(tenantId, accountId, { status: customer.status });
+    const status = parseCampaignStatus(await run(Q.campaignStatus()));
+    const ids = await store.ensureCampaignStubs(tenantId, accountId, status);
+    const changed = await updateCampaignStates(accountId, status);
+    await store.upsertStatusDaily(tenantId, accountId, today, status, ids);
+    const words = (await hasPolicyDay(accountId, today)) ? [] : await run(Q.keywordPolicies());
+    const policies = parseAdPolicies(await run(Q.adPolicies()), words);
+    await store.upsertPolicyDaily(tenantId, accountId, today, policies, ids);
+    return { status: customer?.status ?? null, campaigns: status.length, changed, disapproved: policies.reduce((n, p) => n + p.adsDisapproved, 0) };
+  } catch (e) {
+    // Cupo agotado: no es un fallo; la pasada siguiente lo vuelve a mirar.
+    if (e instanceof AdsApiError && (e.code === 'cupo_dia' || e.code === 'cupo_propio')) return { skipped: e.message };
+    throw e;
+  }
 }
 
 // --- Todo de una vez (pruebas y «Descargar ahora» en simulado) --------------------------------------------------------

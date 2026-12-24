@@ -52,12 +52,12 @@ describe('ads 3A: clases de cupo (puro)', () => {
 
   it('no extrapola la auditoría de la mañana como si se repitiera cada hora',()=>{
     const now=new Date('2026-12-18T10:00:00Z');
-    const f=forecastDay({now,budget:2500,used:890,trackedAccounts:29,
+    const f=forecastDay({now,budget:6500,used:890,trackedAccounts:29,
       byKind:{vigilancia:{latido:79},diaria:{auditoria:342,planificacion:210,terminos:86,repaso:57,senales:38,estructura:12},fondo:{sonda:66}}});
     expect(f.atThisPace).toBe(1759);
     expect(f.projected).toBeGreaterThanOrEqual(f.used);
-    expect(f.projected).toBeLessThan(2500);
-    expect(f.verdict).toBe('justo');
+    expect(f.projected).toBeLessThan(6500);
+    expect(f.verdict).toBe('holgado');
   });
 
   it('previsión del día: holgado, justo y no cabe (estimación con el régimen de las cuentas seguidas)', () => {
@@ -69,8 +69,8 @@ describe('ads 3A: clases de cupo (puro)', () => {
     expect(f(1000, 25).projected).toBe(Math.round(1000 + 25 * REGIME_TOTAL_PER_ACCOUNT * 0.5));
     expect(f(10, 0).unclassified).toBe(0);
     // Régimen por cuenta contado en el código el 24 dic, con el detalle por grupo, palabra y anuncio (antes faltaba).
-    expect(REGIME_TOTAL_PER_ACCOUNT).toBeGreaterThanOrEqual(75);
-    expect(REGIME_TOTAL_PER_ACCOUNT).toBeLessThanOrEqual(85);
+    expect(REGIME_TOTAL_PER_ACCOUNT).toBeGreaterThanOrEqual(95);
+    expect(REGIME_TOTAL_PER_ACCOUNT).toBeLessThanOrEqual(105);
     expect(activationCost(37)).toMatchObject({ regime: REGIME_TOTAL_PER_ACCOUNT, deferrable: 24 });
   });
 

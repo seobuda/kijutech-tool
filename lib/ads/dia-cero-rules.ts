@@ -98,8 +98,8 @@ export type DayZeroFacts = {
 export const BASIC_OPS = 15_000;
 /** Primera pasada aceptable por cuenta, sin el histórico (plan §4, paso 6) y coste en régimen (paso 8). [criterio sin medir] */
 export const FIRST_PASS_MAX_PER_ACCOUNT = 60;
-export const REGIME_OK_MAX_PER_ACCOUNT = 90;
-export const REGIME_REVIEW_PER_ACCOUNT = 100;
+export const REGIME_OK_MAX_PER_ACCOUNT = 115;
+export const REGIME_REVIEW_PER_ACCOUNT = 130;
 /** Días 3 a 7 (plan §4, paso 18): seguir ampliando si la proyección a 25 cuentas queda por debajo del 70 % del cupo. */
 export const EXPAND_TARGET_ACCOUNTS = 25;
 export const EXPAND_MAX_SHARE = 0.7;
@@ -447,7 +447,7 @@ const DEFS: Def[] = [
     phase: 'dias1a3',
     n: '8',
     title: 'Coste en operaciones de 24 horas con las cuentas seguidas',
-    accept: `${75}-${REGIME_OK_MAX_PER_ACCOUNT} por cuenta. Más de ${REGIME_REVIEW_PER_ACCOUNT}: revisar antes de añadir cuentas [criterio sin medir].`,
+    accept: `${95}-${REGIME_OK_MAX_PER_ACCOUNT} por cuenta. Más de ${REGIME_REVIEW_PER_ACCOUNT}: revisar antes de añadir cuentas [criterio sin medir].`,
     owner: 'herramienta',
     auto: true,
     link: { href: `${AJ}?vista=descarga#conexion`, label: 'Cupo' },

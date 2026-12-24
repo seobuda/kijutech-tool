@@ -164,7 +164,8 @@ describe('mejora D1: medición rota con dos niveles', () => {
   it('p < α: alarma como antes (confianza alta desde 3 días), con o sin segunda señal', () => {
     const r = ruleMeasurementBroken(input(s(7)));
     expect(r.findings[0]).toMatchObject({ causeKey: KEY, confidence: 'alta' });
-    expect(r.findings[0].title).toMatch(/^Medición rota/);
+    expect(r.findings[0].title).toBe('Cuenta lleva 7 días sin leads (lo normal es uno al día)');
+    expect(r.findings[0].channel).toBe('interrupcion');
     expect(r.findings[0].data.level).toBe('alarma');
     expect(Number(r.findings[0].data.p0)).toBeLessThan(DEFAULT_THRESHOLDS.medicionAlfa);
     expect(r.findings[0].lines.join(' ')).toMatch(/día a día, k = 50\.0, estimada/);
@@ -175,16 +176,17 @@ describe('mejora D1: prueba de la cuenta entera', () => {
   // Dos formularios que se reparten 1 conversión al día (28 cada uno en 8 semanas: ninguno llega solo a 30).
   const A = act(1);
   const B = act(2);
+  const KEY_A = `medicion:acc:${A.resourceName}`;
   const alt = (zero: number) => series([A, B, CALL], (a, _d, i) => (a === CALL ? 1 : a === A ? i % 2 : (i + 1) % 2), zero);
 
   it('ninguna acción llega a 30, pero la suma sí pasa de 15: 7 días a cero → hallazgo de la cuenta', () => {
     const r = ruleMeasurementBroken(input({ ...alt(7), actions: [A, B, CALL] }));
     expect(r.findings).toHaveLength(1);
     expect(r.findings[0]).toMatchObject({ causeKey: 'medicion:acc:cuenta', kind: 'medicion_rota' });
-    expect(r.findings[0].data).toMatchObject({ action: null, actions: [A.resourceName, B.resourceName], level: 'alarma' });
+    expect(r.findings[0].data).toMatchObject({ action: null, actions: [A.resourceName, B.resourceName, CALL.resourceName], level: 'alarma' });
     expect(r.findings[0].lines.join(' ')).toMatch(/Prueba de la cuenta entera/);
-    // Las acciones sueltas quedan sin comprobar (no se resuelven a ciegas).
-    expect(r.uncheckedCauses).toEqual(expect.arrayContaining([`medicion:acc:${A.resourceName}`, `medicion:acc:${B.resourceName}`]));
+    // Es la misma causa que la de cada acción: sus avisos vivos quedan sustituidos por este.
+    for (const x of [A, B]) expect(r.uncheckedCauses ?? []).not.toContain(`medicion:acc:${x.resourceName}`);
   });
 
   it('sin racha a cero: «ok», y el motivo dice que la cuenta entera sí se comprobó', () => {
@@ -193,11 +195,13 @@ describe('mejora D1: prueba de la cuenta entera', () => {
     expect(r.reason).toMatch(/cuenta entera sí se comprobó/);
   });
 
-  it('si una acción ya avisa sola, la de la cuenta calla (misma causa)', () => {
+  it('si están todas a cero avisa solo la de la cuenta; si una sigue contando, solo la acción a cero', () => {
     const s = series([A, B], (a) => (a === A ? 2 : 1), 7);
     const r = ruleMeasurementBroken(input({ ...s, actions: [A, B] }));
-    expect(r.findings.map((f) => f.causeKey)).not.toContain('medicion:acc:cuenta');
-    expect(r.findings.length).toBeGreaterThan(0);
+    expect(r.findings.map((f) => f.causeKey)).toEqual(['medicion:acc:cuenta']);
+    const una = { ...s, conversions: s.conversions.map((c) => (c.conversionAction === B.resourceName ? { ...c, conversionsByConvDate: 1 } : c)) };
+    const f = ruleMeasurementBroken(input({ ...una, actions: [A, B] })).findings;
+    expect(f.map((x) => [x.causeKey, x.channel])).toEqual([[KEY_A, 'parte']]);
   });
 
   it('una sola acción con menos de 30 (20 en 8 semanas) se comprueba con el mínimo de la cuenta', () => {

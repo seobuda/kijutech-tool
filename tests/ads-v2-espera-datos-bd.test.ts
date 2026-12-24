@@ -1,6 +1,6 @@
 // Google Ads v2 · la espera de ayer con base de datos (24 dic 2026): el ciclo entero de `evaluateAccount` con el reloj inyectado
 // en fechas fijas, sin depender de la hora real. Dos cuentas propias, con un hallazgo vivo cada una:
-//  - A, medición rota: de madrugada la regla no se puede evaluar entera y se CONSERVA;
+//  - A, medición rota: las conversiones de ayer no cuentan hasta las 15:00, así que de madrugada se evalúa igual, hasta anteayer;
 //  - B, lanzamiento que no arranca: la regla se evalúa, pero esa causa se queda sin mirar (PARCIAL).
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
@@ -80,27 +80,35 @@ describe('la espera de ayer: ciclo de vida de los hallazgos (base de datos, hora
     const manana = addDays(D, 1);
     for (const hora of ['00:30', '06:20']) {
       const r = await evalua(a(manana, hora), a(D, '19:00'));
-      expect(r.A).toMatchObject({ opened: 0, resolved: 0, conservadas: expect.arrayContaining(['medicion_rota']) });
+      expect(r.A).toMatchObject({ opened: 0, resolved: 0, evaluated: expect.arrayContaining(['medicion_rota']) });
       expect(r.B).toMatchObject({ opened: 0, resolved: 0, evaluated: expect.arrayContaining(['lanzamiento']) });
-      expect(await estado()).toEqual(tarde);
-      expect(await regla(A, 'medicion_rota')).toMatchObject({ outcome: 'hallazgo', evaluatedAt: a(D, '19:10') });
+      const noche = await estado();
+      expect(noche.lanzamiento).toEqual(tarde.lanzamiento);
+      expect(noche.medicion).toMatchObject({ id: tarde.medicion.id, title: tarde.medicion.title, status: 'abierto', uncheckedSince: null, evidence: { data: { run: 5 } } });
+      expect(await regla(A, 'medicion_rota')).toMatchObject({ outcome: 'hallazgo', evaluatedAt: a(manana, hora) });
     }
 
     // 06:32: llega D. Los mismos hallazgos, puestos al día.
     await bajaDia(A, [D]);
     await bajaDia(B, [D]);
     await evalua(a(manana, '06:35'), a(manana, '06:32'));
-    const conDatos = await estado();
+    let conDatos = await estado();
     for (const k of ['medicion', 'lanzamiento'] as const) {
       expect(conDatos[k]).toMatchObject({ id: tarde[k].id, status: 'abierto', uncheckedSince: null });
       expect(conDatos[k].lastSeenAt.getTime()).toBe(a(manana, '06:35').getTime());
     }
-    expect((conDatos.medicion.evidence as { data: { run: number } }).data.run).toBe(6);
+    const run = () => (conDatos.medicion.evidence as { data: { run: number } }).data.run;
+    expect(run()).toBe(5); // las conversiones de D aún están llegando
+    await evalua(a(manana, '15:05'), a(manana, '13:02'));
+    conDatos = await estado();
+    expect(run()).toBe(6);
 
     // Noche siguiente: se conserva otra vez y la descarga de las 06:30 no llega. A las 16 h de la última buena, se acaba.
     const pasado = addDays(D, 2);
     await evalua(a(pasado, '00:30'), a(manana, '19:00'));
-    expect(await estado()).toEqual(conDatos);
+    const otraNoche = await estado();
+    expect(otraNoche.lanzamiento).toEqual(conDatos.lanzamiento);
+    expect(otraNoche.medicion).toMatchObject({ id: tarde.medicion.id, status: 'abierto', uncheckedSince: null });
     await evalua(a(pasado, '11:05'), a(manana, '19:00'));
     const vencida = await estado();
     for (const k of ['medicion', 'lanzamiento'] as const) {
@@ -121,8 +129,12 @@ describe('la espera de ayer: ciclo de vida de los hallazgos (base de datos, hora
   it('una descarga posterior al cierre que no trae ayer acaba la espera en el acto', async () => {
     const dia = addDays(D, 3);
     await evalua(a(dia, '00:30'), a(addDays(D, 2), '19:00'));
-    expect((await estado()).medicion.uncheckedSince).toBeNull();
+    for (const f of Object.values(await estado())) expect(f.uncheckedSince).toBeNull();
     await evalua(a(dia, '06:35'), a(dia, '06:32'));
-    expect((await estado()).medicion).toMatchObject({ status: 'abierto', uncheckedSince: a(dia, '06:35') });
+    expect((await estado()).lanzamiento).toMatchObject({ status: 'abierto', uncheckedSince: a(dia, '06:35') });
+    // La medición no necesita ayer hasta las 15:00: entonces sí falta.
+    expect((await estado()).medicion.uncheckedSince).toBeNull();
+    await evalua(a(dia, '15:05'), a(dia, '06:32'));
+    expect((await estado()).medicion).toMatchObject({ status: 'abierto', uncheckedSince: a(dia, '15:05') });
   }, 60_000);
 });

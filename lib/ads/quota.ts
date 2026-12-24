@@ -45,7 +45,9 @@ export type QuotaKind =
   // Relleno de fondo (24 dic 2026): meses antiguos de búsquedas y palabras, y lo que le falta a una cuenta nueva.
   | 'relleno'
   // Rediseño E6: rendimiento por grupo, palabra y anuncio (5 consultas al día por cuenta).
-  | 'detalle';
+  | 'detalle'
+  // 24 dic 2026: estado de la cuenta, las campañas y los anuncios cada 3 horas (lo dice `syncStatus`).
+  | 'estado';
 
 export const KIND_LABEL: Record<QuotaKind, string> = {
   descubrir: 'Lista de cuentas y «Probar conexión»',
@@ -65,6 +67,7 @@ export const KIND_LABEL: Record<QuotaKind, string> = {
   cuota: 'Cuota de impresiones (foto diaria)',
   detalle: 'Grupos, palabras y anuncios (una vez al día)',
   relleno: 'Relleno de meses anteriores',
+  estado: 'Estado cada 3 horas',
   escritura: 'Lecturas de la escritura'
 };
 
@@ -74,6 +77,7 @@ export const KIND_CLASS: Record<QuotaKind, QuotaClass> = {
   metricas: 'vigilancia',
   cambios: 'vigilancia',
   latido: 'vigilancia',
+  estado: 'vigilancia',
   escritura: 'vigilancia',
   estructura: 'diaria',
   historico_reciente: 'diaria',
@@ -186,14 +190,16 @@ export const classTotal = (u: UsageByKind, cls: QuotaClass | 'aplazadas') => sum
 
 /**
  * Consumo de una cuenta en régimen, por tipo y día [estimado: consultas contadas en el código el 24 dic 2026, con lo semanal
- * repartido entre siete; no incluye la estructura que sigue a un cambio (12) ni abrir la ficha (unas 28)]. Métricas: 3 pasadas
- * × 5 consultas (06:30, 13:00 y 19:00). Auditoría: 10 diarias y unas 10 semanales.
+ * repartido entre siete; no incluye la estructura que sigue a un cambio (12) ni abrir la ficha (unas 28)]. Métricas: 4 pasadas
+ * × 5 consultas (el cierre de ayer, 06:30, 13:00 y 19:00). Latido: 16 de hoy y las horas de ayer en el cierre. Estado: 5 pasadas
+ * × 3 consultas y las palabras rechazadas una vez al día. Auditoría: 10 diarias y unas 10 semanales.
  */
 export const REGIME_PER_ACCOUNT: Partial<Record<QuotaKind, number>> = {
   estructura: 12,
-  metricas: 15,
+  metricas: 20,
   cambios: 5,
-  latido: 16,
+  latido: 17,
+  estado: 16,
   auditoria: 11,
   terminos: 3,
   senales: 2,
@@ -311,7 +317,8 @@ export function firstRunInQuotaWindow(now: Date, offsetMinutes: number): Date {
   return new Date(startOf(addDays(day, 1)).getTime() + off * 60_000);
 }
 
-/** Pasadas de métricas por reloj de Madrid (R1.4: de 5 a 3; el latido ya cubre el día en curso). */
+/** Pasadas de métricas por reloj de Madrid (R1.4: de 5 a 3; el latido ya cubre el día en curso). El cierre de cada día no va
+ *  aquí: es por cuenta y en su huso (lib/ads/cierre-rules.ts). */
 export const METRIC_SLOTS: { key: 'manana' | 'mediodia' | 'tarde'; hour: number; minute: number }[] = [
   { key: 'manana', hour: 6, minute: 30 },
   { key: 'mediodia', hour: 13, minute: 0 },

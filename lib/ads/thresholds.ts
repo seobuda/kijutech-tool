@@ -232,7 +232,7 @@ export const THRESHOLD_LIMITS: Record<keyof Thresholds, { min: number; max: numb
   caidaPct: { min: 0.3, max: 0.99, label: 'Parada: caída frente a la semana anterior (0,70 = −70 %)' },
   caidaSueloImpresiones: { min: 1, max: 100_000, label: 'Parada: suelo de impresiones de la semana anterior' },
   desbocadaFactorTipico: { min: 1.1, max: 10, label: 'Desbocada: veces lo típico a esta hora' },
-  desbocadaFactorPresupuesto: { min: 1, max: 2, label: 'Desbocada: veces el presupuesto diario (sin conversiones)' },
+  desbocadaFactorPresupuesto: { min: 1, max: 2, label: 'Desbocada hoy: veces el presupuesto diario (nunca menos que el factor de un día)' },
   sueloMoneda: { min: 0, max: 10_000, label: 'Suelo de gasto por día (moneda de la cuenta)' },
   rechazoPctInterrupcion: { min: 0.01, max: 1, label: 'Rechazo: parte del gasto para avisar al momento' },
   pausadoPct: { min: 0.01, max: 1, label: 'Pausado: parte de los leads que aportaba' },
