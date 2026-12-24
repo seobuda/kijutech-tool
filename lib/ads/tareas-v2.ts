@@ -90,6 +90,8 @@ export type Tarea = {
   /** Nombre de la cuenta, o del cliente si agrupa varias. */
   ambito: string;
   accountIds: string[];
+  /** Todas sus cuentas son tiendas: se habla de ventas. */
+  tienda?: boolean;
   /** Avisos que agrupa; las respuestas se dan sobre ellos con el motor de siempre. */
   avisoIds: string[];
   /** Qué falla en `landing_caida`; null en los demás tipos o si no se sabe. */
@@ -185,7 +187,7 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
     porQue: confianza === 'por_comprobar' && perfil.confianza !== 'por_comprobar' ? 'Brain lo vio antes, pero hoy no ha podido comprobarlo.' : guia?.why ?? '', pasos: guia?.steps ?? [], pruebas, confianza,
     nivel: perfil.nivel, prioridad: perfil.prioridad, minutos: perfil.minutos,
     accountId: varias ? null : first.accountId, ambito: varias ? (cliente ?? 'Varias cuentas') : (first.accountName ?? 'Toda la agencia'),
-    accountIds, avisoIds: list.map((a) => a.id), subcausa: first.landing?.tipo ?? null, comprobaciones: comprobacionesDe(list),
+    accountIds, tienda, avisoIds: list.map((a) => a.id), subcausa: first.landing?.tipo ?? null, comprobaciones: comprobacionesDe(list),
     impacto: varias
       ? { valor: String(accountIds.length), texto: 'cuentas con este aviso' }
       : confianza !== 'por_comprobar' && exposicion > 0 && sumable && first.importe ? { valor: euros(exposicion, first.currency), texto: IMPORTE_LABEL[first.importe] } : null,

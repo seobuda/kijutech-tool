@@ -25,7 +25,7 @@ const BADGE_LABELS: Readonly<Record<NavBadgeKey, string>> = {
   pendingChanges: 'Cambios pendientes',
   accounts: 'Cuentas',
   pendingFamilies: 'Familias por decidir',
-  measurementProblem: 'Hay cuentas que no cuentan leads',
+  measurementProblem: 'Hay cuentas que no cuentan leads o ventas',
   unconfiguredAccounts: 'Cuentas sin dar de alta',
   accountTasks: 'Tareas abiertas',
   pendingReport: 'Hay un mes sin informe',

@@ -117,6 +117,10 @@ describe('qué se ofrece en cada tarea', () => {
     expect(dudasDe(tarea()).join()).not.toContain('marca de Google');
     expect(dudasDe(tarea(), { marcaGoogle: true }).join()).toContain('marca de Google');
   });
+  it('en una tienda la duda habla de la venta; en las demás, del lead', () => {
+    expect(dudasDe(tarea({ kind: 'lead_no_llega', tienda: true })).join()).toContain('La venta puede haber llegado');
+    expect(dudasDe(tarea({ kind: 'lead_no_llega' })).join()).toContain('El lead puede haber llegado');
+  });
   it('abrir: la página si se conoce; Google Ads con su número; nada en simuladas ni en grupos', () => {
     expect(abrirDe(tarea(), { [id(1)]: { url: 'https://www.ejemplo.test/a', marcaGoogle: false } }, '1234567890')).toMatchObject({ texto: 'Abrir ejemplo.test', comprobar: null });
     expect(abrirDe(tarea(), {}, '1234567890')).toMatchObject({ comprobar: '123-456-7890' });

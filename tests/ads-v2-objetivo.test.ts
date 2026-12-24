@@ -80,7 +80,7 @@ describe('Objetivo: pantalla y permisos', () => {
     expect(a).toContain('¿Cuánto paga un cliente en su primer pedido?');
     expect(a).toContain('Coste máximo por venta');
     expect(a).toMatch(/ahora cada venta cuesta unos 10/);
-    expect(a).toContain('No descuenta el producto');
+    expect(a).toContain('no descuentan producto, envíos ni devoluciones');
     // Sin cuota en el acuerdo no se dice que falte restarla.
     expect(a).not.toContain('Falta restar la cuota');
     expect(a).toContain('Acuerdo completo');

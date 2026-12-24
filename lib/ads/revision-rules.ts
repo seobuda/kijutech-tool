@@ -512,7 +512,7 @@ export function marginItems(x: { campaigns: MarginCampaign[] | null; targetCpl: 
     .slice(0, 3)
     .map((c) => ({
       name: c.name ?? c.nativeId,
-      line: `Limitada por presupuesto${c.budgetLostShare !== null ? ` (pierde el ${Math.round(c.budgetLostShare * 100)} % de las impresiones por presupuesto)` : ''} con CPL ${money(c.cost30 / c.conv30, x.currency)} en 30 días${x.targetCpl !== null ? ` frente a ${money(x.targetCpl, x.currency)} de objetivo` : ''}. El coste de ${palabras(x.tipo ?? null).costeUno} más será mayor que el medio: el escenario con rango llega en el paso 10 (PLAN-02); subir es decisión del cliente (RC).`
+      line: `Limitada por presupuesto${c.budgetLostShare !== null ? ` (pierde el ${Math.round(c.budgetLostShare * 100)} % de las impresiones por presupuesto)` : ''} con ${x.tipo === 'tienda' ? 'coste por venta' : 'CPL'} ${money(c.cost30 / c.conv30, x.currency)} en 30 días${x.targetCpl !== null ? ` frente a ${money(x.targetCpl, x.currency)} de objetivo` : ''}. El coste de ${palabras(x.tipo ?? null).costeUno} más será mayor que el medio: el escenario con rango llega en el paso 10 (PLAN-02); subir es decisión del cliente (RC).`
     }));
   return { blocked: null, items };
 }
@@ -538,7 +538,7 @@ export function churnRisk(x: {
   const statsPending = conv30 === null || convPrev30 === null;
   const finals = x.closes.filter((c) => c.stage === 'final').sort((a, b) => (a.month < b.month ? 1 : -1)).slice(0, 2);
   const cplOver = finals.length === 2 && finals.every((c) => c.cpl !== null && c.targetCpl !== null && c.cpl > c.targetCpl);
-  if (cplOver) s.push({ key: 'cpl_alto_2m', label: 'CPL por encima del objetivo dos meses seguidos' });
+  if (cplOver) s.push({ key: 'cpl_alto_2m', label: `${x.tipo === 'tienda' ? 'Coste por venta' : 'CPL'} por encima del objetivo dos meses seguidos` });
   const down = conv30 !== null && convPrev30 !== null && convPrev30 >= 5 && conv30 < 0.7 * convPrev30;
   if (down) s.push({ key: 'leads_bajan', label: `${palabras(x.tipo ?? null).Varios} a la baja (${n1(conv30)} en 30 días frente a ${n1(convPrev30)} los 30 anteriores)` });
   if (x.clientBudgetChanges30 > 0) s.push({ key: 'presupuesto_cliente', label: `El cliente ha tocado presupuestos (${x.clientBudgetChanges30} cambio(s) en 30 días)` });

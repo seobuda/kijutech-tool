@@ -1,8 +1,14 @@
 // Google Ads v2 · R9: una tienda se lee en ventas (sin «leads» ni «cada uno»); contactos y sin tipo conservan sus palabras. Puro.
-import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/revision-ui', () => ({ AddPendingForm: () => null, CloseReviewForm: () => null, NoticeDraft: () => null, PendingButtons: () => null }));
+
+import { ScriptMargin, ScriptTop } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/review-script';
 import { FINDING_GUIDE, guiaDe } from '@/lib/ads/finding-guide';
 import type { FindingKind } from '@/lib/ads/finding-rules';
-import { faltaRestar, maximo } from '@/lib/ads/objetivo-rapido';
+import { maximo, notaCuota, PREGUNTAS } from '@/lib/ads/objetivo-rapido';
 import { churnRisk, clientNoticeText, clientReportText, emptyAgreement, forecastMonth, marginItems, type ReportInput } from '@/lib/ads/revision-rules';
 import { tablero, type AvisoIn, type CuentaIn } from '@/lib/ads/tareas-v2';
 
@@ -42,6 +48,32 @@ describe('Ads v2 · textos de tienda', () => {
     expect(marginItems({ ...m, tipo: 'contactos' }).blocked).toContain('6 leads por semana');
   });
 
+  it('guion de revisión: coste por venta en tienda; CPL y leads en contactos y sin tipo', () => {
+    const pinta = (tipo: 'tienda' | 'contactos' | null) => {
+      const s = { tipo, currency: 'EUR', goal: { quality: null }, forecast: null, monthConv: null, monthPeriod: null, sinceReview: { since: '2026-12-01T10:00:00Z', total: 0, byActor: {}, lines: [] }, margin: { blocked: null, items: [] } } as unknown as Parameters<typeof ScriptTop>[0]['s'];
+      const d = { account: { id: 'a' }, findings: [], row: { measurement: 'sana', measurementNote: null, spentMonth: 800, projection: 900, reference: null, paceRatio: null, checked: true, cpl30: null, cost30: 800, conv30: 0, target: null } } as unknown as Parameters<typeof ScriptTop>[0]['d'];
+      return (renderToStaticMarkup(createElement(ScriptTop, { s, d })) + renderToStaticMarkup(createElement(ScriptMargin, { s }))).replace(/<[^>]+>/g, '');
+    };
+    const tienda = pinta('tienda');
+    expect(tienda).toContain('Coste por venta, 30 días: sin ventas');
+    expect(tienda).toContain('con el coste por venta dentro del objetivo');
+    expect(tienda).not.toMatch(/CPL|\bleads?\b/i);
+    for (const tipo of ['contactos', null] as const) {
+      const t = pinta(tipo);
+      for (const x of ['entrega del lead: en', 'en objetivo de CPL?', 'CPL 30 días: sin leads', 'con el CPL dentro del objetivo']) expect(t).toContain(x);
+    }
+  });
+
+  it('margen y riesgo de baja: el coste también lleva la palabra de la tienda', () => {
+    const linea = (tipo: 'tienda' | 'contactos') => marginItems({ campaigns: [{ nativeId: '1', name: 'C', cost30: 100, conv30: 5, limitedByBudget: true, budgetLostShare: null }], targetCpl: 30, measurement: 'sana', capacityPerWeek: null, leadsPerWeek: 1, currency: 'EUR', tipo }).items[0].line;
+    expect(linea('tienda')).toContain('con coste por venta 20');
+    expect(linea('contactos')).toContain('con CPL 20');
+    const closes = ['2026-11-01', '2026-10-01'].map((month) => ({ month, stage: 'final', cpl: 40, targetCpl: 30 }));
+    const alto = (tipo: 'tienda' | 'contactos') => churnRisk({ ...baja, closes, tipo }).signals.map((x) => x.label).join();
+    expect(alto('tienda')).toContain('Coste por venta por encima del objetivo');
+    expect(alto('contactos')).toContain('CPL por encima del objetivo');
+  });
+
   it('aviso al cliente de una tienda: ni contactos ni formularios', () => {
     for (const kind of ['landing_caida', 'medicion_rota'])
       for (const data of [{ branch: 'cero', level: 'alarma' }, { branch: 'cero', level: 'sospecha' }, { branch: 'inflada', level: 'alarma' }, { branch: 'inflada', level: 'alarma_sola' }]) {
@@ -71,11 +103,12 @@ describe('Ads v2 · textos de tienda', () => {
   });
 
   it('objetivo: dice lo que falta por restar, y la cuota solo si la hay', () => {
-    expect(faltaRestar('contactos', { hay: false, oculta: true })).toEqual([]);
-    expect(faltaRestar('tienda', { hay: false, oculta: true }).join(' ')).toMatch(/producto.*envíos/);
-    expect(faltaRestar('tienda', { hay: false, oculta: true }).join(' ')).not.toContain('cuota');
-    expect(faltaRestar('tienda', { hay: true, oculta: true }).join(' ')).toContain('Falta restar la cuota');
-    expect(faltaRestar('contactos', { hay: true, oculta: false })).toEqual(['La cuota de la agencia ya está restada.']);
+    const parte = (tipo: 'tienda' | 'contactos') => PREGUNTAS[tipo].find((p) => p.clave === 'parte')!.ayuda;
+    expect(parte('tienda')).toContain('no descuentan producto, envíos ni devoluciones');
+    expect(parte('contactos')).not.toContain('descuentan');
+    expect(notaCuota({ hay: false, oculta: true })).toBeNull();
+    expect(notaCuota({ hay: true, oculta: true })).toContain('Falta restar la cuota');
+    expect(notaCuota({ hay: true, oculta: false })).toBe('La cuota de la agencia ya está restada.');
     const conCuota = maximo({ ...emptyAgreement('2026-12-01'), agencyFeeMonthly: 300 }, 'tienda', { uno: 60, dos: 1, parte: 25, fuente: 'cliente' }, null);
     expect(conCuota.valor).toBeNull();
     expect(conCuota.error).toContain('ninguna venta');
