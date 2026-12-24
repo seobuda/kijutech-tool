@@ -13,6 +13,7 @@ import { ACCOUNT_NAV_GROUPS, GLOBAL_NAV_GROUPS, getNavLabel } from '@/app/(dashb
 import { TAB_LABEL } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/account-crumb';
 import { canonicalPath } from '@/app/(dashboard)/dashboard/ads/_navigation/destinations';
 import { buildNavigationState, litEntry } from '@/app/(dashboard)/dashboard/ads/_navigation/state';
+import { PLAN_VISTAS, planHref } from '@/lib/ads/vistas';
 import type { NavTarget } from '@/app/(dashboard)/dashboard/ads/_navigation/types';
 
 const ROOT = process.cwd();
@@ -167,6 +168,24 @@ describe('Google Ads · migas', () => {
       informe: ['Informe al cliente', 'Informe'],
       revision: ['Revisión quincenal', 'Revisión']
     });
+  });
+
+  it('«Técnicas y ensayos» se llama igual en su dirección y en la antigua, que abre la misma página (24 dic 2026)', () => {
+    const nombre = getNavLabel('tecnicas', null);
+    expect(nombre).toBe('Técnicas y ensayos');
+    for (const seg of ['tecnicas', 'planificacion']) {
+      const path = `${BASE}/cuentas/${UUID}/${seg}`;
+      expect(breadcrumbs(path).at(-1)?.label, seg).toBe(nombre);
+      expect(TAB_LABEL[seg], seg).toBe(nombre);
+      expect(litLabel(path), seg).toBe(nombre);
+    }
+    for (const v of PLAN_VISTAS) expect(planHref(UUID, v.key).split('?')[0]).toBe(`${BASE}/cuentas/${UUID}/tecnicas`);
+    // La misma página: conserva todas las vistas y los parámetros (resultado, practica, propuesta, operacion).
+    expect(readFileSync(join(ADS, 'cuentas', '[accountId]', 'tecnicas', 'page.tsx'), 'utf8')).toContain("export { default } from '../planificacion/page'");
+    // Ningún texto visible manda a una pantalla «Planificación», que ya no existe con ese nombre (sin contar comentarios).
+    for (const file of ['cuentas/[accountId]/revision-view.tsx', 'cuentas/[accountId]/rendimiento/page.tsx', 'expert-ask.tsx'])
+      expect(readFileSync(join(ADS, ...file.split('/')), 'utf8').replace(/^\s*\/\/.*$/gm, ''), file).not.toContain('Planificación');
+    expect(readFileSync(join(ROOT, 'lib', 'ads', 'guidance', 'catalog.ts'), 'utf8').replace(/^\s*\/\/.*$/gm, '')).not.toContain('en Planificación');
   });
 
   it('los enlaces externos del hallazgo admiten varias líneas en móvil', () => {

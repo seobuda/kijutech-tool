@@ -310,6 +310,7 @@ describe('Ads E9c · «Pregunta a la IA» en cada sección', () => {
     expect(sectionFromPath(`${base}/terminos`)).toBe('terminos');
     expect(sectionFromPath(`${base}/datos`)).toBe('datos');
     expect(sectionFromPath(`${base}/planificacion`)).toBe('planificacion');
+    expect(sectionFromPath(`${base}/tecnicas`)).toBe('planificacion');
     expect(sectionFromPath(`${base}/acuerdo`)).toBe('ficha');
   });
   it('vive en el marco de la cuenta (todas sus secciones) y Rendimiento pregunta por fila', () => {

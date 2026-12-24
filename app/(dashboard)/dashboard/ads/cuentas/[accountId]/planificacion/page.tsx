@@ -20,7 +20,7 @@ export const dynamic = 'force-dynamic';
 // anuncios, planificación, 6 terceros), más lo aprendido de lo aplicado. Sin llamadas a Google al pintarse.
 // Tanda 2 del piloto PA-PRES-01 (3 dic 2026): cinco vistas con `?vista=` (`PLAN_VISTAS`); la presentación vive en
 // `plan-view.tsx`. Aquí, los datos, la barra común de la revisión y las pestañas con su recuento de cosas que mirar.
-// «Ver la planificación completa» (Revisión, punto 5) no lleva `vista=` y cae en «Margen».
+// «Ver Técnicas y ensayos» (Revisión, punto 5) no lleva `vista=` y cae en «Margen».
 export default async function AdsPlanPage({ params, searchParams }: { params: Promise<{ accountId: string }>; searchParams?: Promise<{ vista?: string | string[]; resultado?:string; practica?:string; propuesta?:string; operacion?:string }> }) {
   const user = await requirePagePermission('view');
   const { accountId } = await params;
@@ -55,7 +55,7 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
       <Titulo>{vista === 'resultados' ? 'Cambios y su resultado' : 'Técnicas y ensayos'}</Titulo>
       {/* ADS-17-PLAN: la nota de seguridad va en la línea de la barra (una fila menos antes de las decisiones). */}
       <PlanBar key={vista} v={v} canEdit={canEdit} vista={vista} />
-      <ViewTabs tabs={tabs} active={vista} label="Vistas de la planificación" />
+      <ViewTabs tabs={tabs} active={vista} label="Vistas de Técnicas y ensayos" />
       {canEdit && (vista === 'margen' || vista === 'dinero') && (
         proposal && !source ? <p role="status" className="text-sm text-warning-strong">La propuesta ya no está disponible. Actualiza la revisión antes de continuar.</p> :
         <PpcPanel key={`${v.account.id}:${vista}:${operation}:${source?.id}`} campaignId={source?.campaignId} allowed={source?[operation]:undefined} source={source && {title:source.title,lines:source.lines}} accountId={v.account.id} name={v.account.name} simulated={v.account.simulated} initial={operation} />

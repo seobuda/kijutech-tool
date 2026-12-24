@@ -1,7 +1,7 @@
 // Google Ads · Planificación: la presentación de las cinco vistas (tanda 2 del piloto PA-PRES-01, 3 dic 2026). Sale de
 // `planificacion/page.tsx` para poder pintarla y medirla en las pruebas. No se quita ninguna pieza de las 14 de antes:
 //  - Barra común (`PlanBar`, no es bloque): de cuándo es la revisión, leída o no, el recuento y los botones.
-//  - «Margen» (por defecto; es el punto 5 del guion, donde cae «Ver la planificación completa»): las secciones «5 · margen»
+//  - «Margen» (por defecto; es el punto 5 del guion, donde cae «Ver Técnicas y ensayos»): las secciones «5 · margen»
 //    y «Planificación» primero; semáforo, cifras y escenarios (plegados) en una columna lateral en escritorio.
 //  - «Dinero y anuncios»: secciones «4 · dinero» y «Anuncios y recursos», con enlace a Rendimiento → Palabras clave.
 //  - «Para el cliente»: sección «6 · terceros» y la revisión trimestral plegada (aquí se muestra «Copiar revisión trimestral»).

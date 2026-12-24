@@ -94,7 +94,7 @@ export function extraReviews(plan:import('@/lib/ads/plan-views').PlanView|null,b
   if(!plan) return rows;
   for(const i of plan.items){
     if(i.kind==='propuesta'||i.status!=='mal'||i.response||i.appliedAt)continue;
-    rows.push({id:i.id,source:'Planificación',title:i.title,detail:[i.lines[0],i.todo[0]].filter(Boolean).join(' '),
+    rows.push({id:i.id,source:'Técnicas y ensayos',title:i.title,detail:[i.lines[0],i.todo[0]].filter(Boolean).join(' '),
       action:'Ver análisis',href:planDestination(base+'/planificacion',i.section),priority:2,
       period:plan.review?.createdAt.slice(0,10)});
   }

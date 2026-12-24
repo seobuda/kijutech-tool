@@ -74,7 +74,7 @@ export function AdsAccountTabs({ accountId }: { accountId: string }) {
     { href: `${root}/rendimiento`, label: 'Rendimiento', icon: BarChart3, active: (p) => under(p, `${root}/rendimiento`) },
     { href: `${root}/datos`, label: 'Datos', icon: Table2, active: (p) => under(p, `${root}/datos`) },
     { href: `${root}/terminos`, label: 'Términos', icon: ListFilter, active: (p) => under(p, `${root}/terminos`) },
-    { href: `${root}/planificacion`, label: 'Planificación', icon: Compass, active: (p) => under(p, `${root}/planificacion`) },
+    { href: `${root}/tecnicas`, label: 'Técnicas y ensayos', icon: Compass, active: (p) => under(p, `${root}/tecnicas`) || under(p, `${root}/planificacion`) },
     { href: `${root}/mes`, label: 'Mes e informe', icon: CalendarRange, active: (p) => under(p, `${root}/mes`) },
     { href: `${root}/acuerdo`, label: 'Acuerdo', icon: Handshake, active: (p) => under(p, `${root}/acuerdo`) }
   ];

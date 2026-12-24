@@ -222,7 +222,7 @@ export const TECHNIQUES: readonly Technique[] = [
     steps: [
       'Apunta la programación actual antes de tocarla.',
       'Excluye solo franjas con evidencia de T13 o por capacidad del cliente.',
-      'Ensáyalo en Planificación → «Ensayar un cambio»: enseña antes, después y cómo volver.',
+      'Ensáyalo en Técnicas y ensayos → «Ensayar un cambio»: enseña antes, después y cómo volver.',
       'Contrasta con la ayuda vigente de Google y cámbialo a mano en Google Ads.'
     ],
     check: 'Conversiones y CPL en 28 días.', rollback: 'Restaurar la programación apuntada.',
@@ -302,7 +302,7 @@ export const TECHNIQUES: readonly Technique[] = [
     caps: ['PUJ-11', 'CUO-06'], audit: ['marca_generico'], go: ['revision', 'plan_margen', 'plan_cliente'],
     steps: [
       'Mira el control «marca y genérico» de la auditoría.',
-      'Lee «Marca con Smart Bidding» y «Regla única de marca» en Planificación.',
+      'Lee «Marca con Smart Bidding» y «Regla única de marca» en Técnicas y ensayos.',
       'Mira el informe de subastas de la campaña de marca (T19).',
       'Si hay que separar, hazlo a mano: cuota objetivo y tope de CPC bajo.',
       'Informa la marca aparte como gasto defensivo.'
@@ -380,7 +380,7 @@ export const TECHNIQUES: readonly Technique[] = [
     caps: ['GOO-02'], audit: ['pmax_redes'], go: ['revision', 'plan_margen', 'mes'],
     steps: [
       'Mira el control «redes de PMax»: con más del 90 % «mixto» no hay reparto.',
-      'Lee «Canibalización PMax/AI Max ↔ Búsqueda» en Planificación.',
+      'Lee «Canibalización PMax/AI Max ↔ Búsqueda» en Técnicas y ensayos.',
       'Compara con los leads totales del CRM (T31).',
       'Una PMax heredada que funciona se audita, no se desmonta: consulta antes.'
     ],
@@ -439,7 +439,7 @@ export const TECHNIQUES: readonly Technique[] = [
     id: 'T39', block: 'H', name: 'Embudo después del clic y clics sin sesión', state: 'diagnostico', risk: 'R0', cadence: 'nivel',
     caps: ['PRO-10', 'LAN-07'], audit: [], go: ['plan_margen'],
     steps: [
-      'Lee «Embudo después del clic» en Planificación → Margen.',
+      'Lee «Embudo después del clic» en Técnicas y ensayos → Margen.',
       'Por página, compara clics de Ads, sesiones de pago, form_start y form_submit.',
       'Lee «Clics sin sesión»: ante picos, revisa tráfico inválido en Google Ads.'
     ],

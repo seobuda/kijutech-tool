@@ -174,7 +174,7 @@ export async function closeAdsReviewAction(accountId: string, note: string, minu
       }
     }
     refresh(id);
-    if (marked.plan && /^[0-9a-f-]{36}$/i.test(id)) revalidatePath(`/dashboard/ads/cuentas/${id}/planificacion`);
+    if (marked.plan && /^[0-9a-f-]{36}$/i.test(id)) for (const ruta of ['planificacion', 'tecnicas']) revalidatePath(`/dashboard/ads/cuentas/${id}/${ruta}`);
     return { ok: true, next: r.next, marked };
   } catch (e) {
     return fail(e, 'No se pudo cerrar la revisión');

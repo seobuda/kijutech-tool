@@ -90,7 +90,7 @@ describe('Google Ads · navegación, carga y error del módulo (U16, U17)', () =
     // Las pruebas «pantallas-*» del despliegue reconocen la página de error por esta marca.
     expect(err).toContain('data-pagina-error=""');
     // Y manda el fallo al registro central de errores, como app/error.tsx.
-    expect(err).toContain('sendClientError(');
+    expect(err).toContain('usePageError(');
   });
 });
 

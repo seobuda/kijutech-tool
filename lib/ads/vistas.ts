@@ -136,9 +136,12 @@ export function mesHref(accountId: string, vista: MesVista, mes?: string | null)
   return `${BASE}/cuentas/${accountId}/mes${s ? `?${s}` : ''}`;
 }
 
-/** Dirección de una vista de Planificación (la de por defecto, «Margen», sin parámetro). */
+/**
+ * Dirección de una vista de «Técnicas y ensayos» (la de por defecto, «Margen», sin parámetro). `/planificacion` es la misma
+ * página y sigue abierta para los enlaces antiguos (24 dic 2026: un solo nombre y una sola dirección en los enlaces nuevos).
+ */
 export function planHref(accountId: string, vista: PlanVista): string {
-  return `${BASE}/cuentas/${accountId}/planificacion${vista === PLAN_VISTAS[0].key ? '' : `?vista=${vista}`}`;
+  return `${BASE}/cuentas/${accountId}/tecnicas${vista === PLAN_VISTAS[0].key ? '' : `?vista=${vista}`}`;
 }
 
 /**

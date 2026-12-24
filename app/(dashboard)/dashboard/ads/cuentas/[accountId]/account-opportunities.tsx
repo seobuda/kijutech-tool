@@ -66,7 +66,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
     const destination=planDestination(href,i.section);
     const changed=i.changedSincePlan;
     const measurementBlocked=measurement!=='ok'||i.measurementIssue;
-    return {id:'p:'+i.id,title:i.title,source:'Planificación',period:reviewPeriod,
+    return {id:'p:'+i.id,title:i.title,source:'Técnicas y ensayos',period:reviewPeriod,
       state:!reason?'ready':!changed&&!measurementBlocked&&!i.blockedUntil&&!i.operations?.length?'manual':'review',
       details:<div className="space-y-1">
         {i.lines.map((l,n)=><p key={n}>{l}</p>)}
@@ -91,7 +91,7 @@ export function AccountOpportunities({sources,plan,batch,detected,mode='summary'
   ].filter(Boolean);
   const notice=missing.length?'Revisión parcial. Faltan datos de '+missing.join(', ')+'.':'';
   const diagnostic=measurement!=='ok'?<div className="flex flex-wrap items-center gap-2 text-sm text-warning-strong">
-    <span>{!d.row?'Falta la evaluación de la cuenta.':needsSource?'Planificación no ha confirmado la medición. Revisa sus datos.':measurement==='broken'?'Revisa las conversiones antes de preparar cambios.':'Preparación bloqueada hasta verificar las conversiones.'}</span>
+    <span>{!d.row?'Falta la evaluación de la cuenta.':needsSource?'La revisión de la cuenta no ha confirmado la medición. Revisa sus datos.':measurement==='broken'?'Revisa las conversiones antes de preparar cambios.':'Preparación bloqueada hasta verificar las conversiones.'}</span>
     {measurementControl}
   </div>:null;
   if(mode==='techniques'){

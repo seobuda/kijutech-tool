@@ -11,6 +11,7 @@ import { METRICS } from '@/lib/ads/metric-rules';
 import { day, money } from '@/lib/ads/format';
 import { datosHref } from '@/lib/ads/datos';
 import { periodParams, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
+import { planHref } from '@/lib/ads/vistas';
 import { OpenPeriodPicker, PeriodPicker } from '../../../_ui/period-picker';
 import { Panel } from '../../../_ui/panel';
 import { PerfTable, type PerfColumn } from '../../../_ui/perf-table';
@@ -149,7 +150,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
       {sp.revisar==='presupuesto' && level==='campanas' && <aside className="rounded-lg border p-3 text-sm">
         <h3 className="font-semibold">Pérdida de visibilidad por presupuesto</h3>
         <p>Localiza las campañas que pierden búsquedas por presupuesto. Comprueba la medición y el coste por lead frente al objetivo antes de plantear un aumento.</p>
-        <Link className="text-brand underline" href={`/dashboard/ads/cuentas/${accountId}/planificacion?vista=dinero`}>Revisar escenarios en Planificación</Link>
+        <Link className="text-brand underline" href={planHref(accountId, 'dinero')}>Revisar escenarios en Técnicas y ensayos</Link>
       </aside>}
 
       {v.state === 'sin_descargar' ? (
