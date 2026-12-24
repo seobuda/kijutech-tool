@@ -71,8 +71,9 @@ export const MEASUREMENT_TITLE: Record<'sana' | 'rota' | 'sin_datos' | 'no_compr
 /** Salud de una fuente de datos (antes salía la clave en crudo: «caida»). */
 export const HEALTH_LABEL: Record<string, string> = { sana: 'al día', atrasada: 'atrasada', caida: 'caída', sin_datos: NO_DATA };
 
-/** ¿La fuente espera al cupo diario? El motivo queda anotado en `lastError` y se borra con la siguiente descarga buena. */
-export const waitsForQuota = (p: { lastError: string | null }): boolean => /cupo diario|tope propio/i.test(p.lastError ?? '');
+/** ¿La fuente espera al cupo diario? El motivo queda anotado en `lastError` y se borra con la siguiente descarga buena.
+ *  Una fuente caída no espera al cupo: ya fallaba antes, y la nota del cupo solo pisa el error que la tumbó. */
+export const waitsForQuota = (p: { health: string; lastError: string | null }): boolean => p.health !== 'caida' && /cupo diario|tope propio/i.test(p.lastError ?? '');
 /** Qué le pasa a una fuente, con el motivo si es el cupo: «atrasada» o «aplazada por el cupo diario». */
 export const problemLabel = (p: { health: string; lastError: string | null }): string => (waitsForQuota(p) ? 'aplazada por el cupo diario' : (HEALTH_LABEL[p.health] ?? p.health));
 

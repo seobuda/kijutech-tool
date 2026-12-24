@@ -28,7 +28,7 @@ import {
   rejectionMessage,
   type QuotaKind
 } from '@/lib/ads/quota';
-import { problemLabel } from '@/lib/ads/glossary';
+import { problemLabel, waitsForQuota } from '@/lib/ads/glossary';
 import { addDays, pacificDay, structureIsFresh, structureNeedsRetry, zonedParts } from '@/lib/ads/rules';
 import { connectionFor, saveCredentials, saveGeneral } from '@/lib/ads/settings';
 import { ADS_JOB, repasoRanges, syncHistoryChunk, syncMetrics, syncRepaso, syncSchedules } from '@/lib/ads/sync';
@@ -159,6 +159,10 @@ describe('ads 3A: clases de cupo (puro)', () => {
     expect(problemLabel({ health: 'atrasada', lastError: rejectionMessage(2500, 'diaria', null) })).toBe('aplazada por el cupo diario');
     expect(problemLabel({ health: 'atrasada', lastError: null })).toBe('atrasada');
     expect(problemLabel({ health: 'caida', lastError: 'Google Ads no responde ahora mismo; se reintenta solo.' })).toBe('caída');
+    // Tres fallos y después un aplazamiento por cupo: la nota pisa el error, pero la fuente sigue caída y así se dice.
+    const tapada = { health: 'caida', lastError: rejectionMessage(2500, 'diaria', null) };
+    expect(problemLabel(tapada)).toBe('caída');
+    expect(waitsForQuota(tapada)).toBe(false);
   });
 
   it('repaso: semanal de −45 a −11 y, una vez al mes, de −90 a −46', () => {
