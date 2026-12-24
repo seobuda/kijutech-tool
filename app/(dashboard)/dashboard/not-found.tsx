@@ -7,7 +7,7 @@ import { EmptyState, PageContainer, PageHeader } from '@/components/ui/page';
 export default function DashboardNotFound() {
   return (
     <PageContainer>
-      <PageHeader title="Página no encontrada" />
+      <PageHeader title="Página no encontrada" className="mb-6" />
       <EmptyState
         icon={SearchX}
         title="No existe o ha cambiado de sitio"

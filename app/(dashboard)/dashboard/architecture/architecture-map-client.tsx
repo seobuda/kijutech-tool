@@ -194,6 +194,16 @@ function SectionLabel({ data }: NodeProps) {
   );
 }
 
+/** La librería trae controles y etiquetas en blanco: se le dan los colores comunes para que sigan el tema elegido. */
+const COLORES_DIAGRAMA = {
+  '--xy-controls-button-background-color': 'var(--card)',
+  '--xy-controls-button-background-color-hover': 'var(--accent)',
+  '--xy-controls-button-color': 'var(--foreground)',
+  '--xy-controls-button-color-hover': 'var(--foreground)',
+  '--xy-controls-button-border-color': 'var(--border)',
+  '--xy-edge-label-background-color': 'var(--card)'
+} as React.CSSProperties;
+
 const nodeTypes = { mapNode: MapNode, sectionLabel: SectionLabel };
 
 const NODE_WIDTH = 240;
@@ -567,6 +577,7 @@ export function ArchitectureMapClient({ systemNodes, processMaps, live }: Props)
           nodesConnectable={false}
           fitView
           proOptions={{ hideAttribution: true }}
+          style={COLORES_DIAGRAMA}
         >
           <Background gap={24} />
           <Controls showInteractive={false} />
