@@ -42,10 +42,10 @@ import { EXPERT_KEEP_DAYS, purgeExpertQuestions } from '@/lib/ads/expert';
 import { registerAdsAgentTools } from '@/lib/ads/plan-tool';
 import { runDiagnosis } from '@/lib/ads/diagnostics';
 import { patchSettingsState } from '@/lib/ads/findings-store';
-import { getAccount, getSettingsRow, POLICY_KEEP_DAYS, purgePolicyDays } from '@/lib/ads/store';
+import { getAccount, getSettingsRow, getSyncState, POLICY_KEEP_DAYS, purgePolicyDays } from '@/lib/ads/store';
 import { DELIVERY_KEEP_DAYS, purgeDeliveries } from '@/lib/ads/avisos-store';
 import { adsPurgeOn } from '@/lib/ads/dia-cero';
-import { addDays, zonedParts } from '@/lib/ads/rules';
+import { addDays, structureIsFresh, zonedParts } from '@/lib/ads/rules';
 import { ADS_CALIBRATION_TASK, CALIBRATION_JOB, runCalibration, weeklyCalibration } from '@/lib/ads/replay';
 // Paso 7 (revisión, cierre de mes, previsión e informe al cliente).
 import { runRevisionDaily, weeklyReportLines } from '@/lib/ads/revision';
@@ -72,7 +72,11 @@ export function registerAdsCapabilities(): void {
   done = true;
 
   registerJobKind({ kind: ADS_JOB.descubrir, timeoutS: 180, maxConcurrent: 1, maxAttempts: 2, run: async (ctx) => summary(await discoverAccounts(ctx.tenantId, { signal: ctx.signal, heartbeat: ctx.heartbeat })) });
-  registerJobKind({ kind: ADS_JOB.estructura, timeoutS: 300, maxConcurrent: 2, maxAttempts: 2, run: async (ctx, p) => summary(await syncStructure(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat })) });
+  registerJobKind({ kind: ADS_JOB.estructura, timeoutS: 300, maxConcurrent: 2, maxAttempts: 2, run: async (ctx, p) => {
+    // La pasada programada no repite las 12 consultas si un cambio en la cuenta ya trajo la estructura hace menos de 6 h.
+    if (p.__schedule && structureIsFresh(await getSyncState(ctx.tenantId, accountOf(p), 'estructura'), new Date())) return { skipped: 'la estructura ya se descargó hace menos de 6 h' };
+    return summary(await syncStructure(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }));
+  } });
   // Paso 2: al terminar métricas, latido o páginas, se evalúan las reglas de esa cuenta (también si la descarga falló:
   // así el hallazgo 15 y los «sin comprobar» salen a tiempo). Una sola evaluación abierta por cuenta (dedupeKey).
   const thenEvaluate = async <T,>(tenantId: string, accountId: string, fn: () => Promise<T>): Promise<T> => {

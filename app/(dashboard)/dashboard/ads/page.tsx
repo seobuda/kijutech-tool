@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { waitsForQuota } from '@/lib/ads/glossary';
 import { avisoSinAyer } from '@/lib/ads/hoy-cartera';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
 import { bajadaCartera } from '@/lib/ads/cartera-aviso';
@@ -80,6 +81,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
   }
 
   const sinAyer = coverage.syncEnabled ? avisoSinAyer(full.freshness, now) : null;
+  const esperanCupo = coverage.accounts.filter((a) => a.problems.some(waitsForQuota)).length;
   const primera = hacer[0];
   const seguidas = accounts.filter((a) => a.tracked);
   const [respondidos, cifras, decisiones, direcciones] = await Promise.all([
@@ -176,7 +178,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
         </Vacio>
       )}
       {coverage.checked < coverage.total && hacer.length > 0 && (
-        <p className="text-sm text-muted-foreground">Brain solo ha podido comprobar {coverage.checked} de {plural(coverage.total, 'cuenta')} hoy. De las demás no sabe si están bien.</p>
+        <p className="text-sm text-muted-foreground">Brain solo ha podido comprobar {coverage.checked} de {plural(coverage.total, 'cuenta')} hoy. De las demás no sabe si están bien.{esperanCupo > 0 && ` ${esperanCupo === 1 ? '1 espera' : `${esperanCupo} esperan`} al cupo diario de Google Ads.`}</p>
       )}
 
       {duda.length > 0 && (

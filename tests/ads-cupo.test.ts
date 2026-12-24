@@ -12,7 +12,7 @@ import { quietAdsTenant } from './mocks/ads-quiet';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, between, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsApiUsage, adsCampaigns, adsDailyCampaign, adsDailyCoverage, jobs, jobSchedules, tenants } from '@/lib/db/schema';
+import { adsApiUsage, adsCampaigns, adsDailyCampaign, adsDailyCoverage, adsSyncState, jobs, jobSchedules, tenants } from '@/lib/db/schema';
 import { AdsApiError, requestSignal, runQuery, type AdsConnection, type QueryOpts } from '@/lib/ads/client';
 import {
   activationCost,
@@ -25,9 +25,11 @@ import {
   quotaDayBounds,
   readByKind,
   REGIME_TOTAL_PER_ACCOUNT,
+  rejectionMessage,
   type QuotaKind
 } from '@/lib/ads/quota';
-import { addDays, pacificDay, zonedParts } from '@/lib/ads/rules';
+import { problemLabel } from '@/lib/ads/glossary';
+import { addDays, pacificDay, structureIsFresh, structureNeedsRetry, zonedParts } from '@/lib/ads/rules';
 import { connectionFor, saveCredentials, saveGeneral } from '@/lib/ads/settings';
 import { ADS_JOB, repasoRanges, syncHistoryChunk, syncMetrics, syncRepaso, syncSchedules } from '@/lib/ads/sync';
 import { probeEntries, readCompat, runProbeNow } from '@/lib/ads/compat';
@@ -66,9 +68,9 @@ describe('ads 3A: clases de cupo (puro)', () => {
     expect(f(2000, 25).verdict).toBe('no_cabe');
     expect(f(1000, 25).projected).toBe(Math.round(1000 + 25 * REGIME_TOTAL_PER_ACCOUNT * 0.5));
     expect(f(10, 0).unclassified).toBe(0);
-    // Régimen por cuenta en la horquilla del plan (73-86) menos las 10 de pasar las métricas de 5 a 3 pasadas (R1.4).
-    expect(REGIME_TOTAL_PER_ACCOUNT).toBeGreaterThanOrEqual(63);
-    expect(REGIME_TOTAL_PER_ACCOUNT).toBeLessThanOrEqual(76);
+    // Régimen por cuenta contado en el código el 24 dic, con el detalle por grupo, palabra y anuncio (antes faltaba).
+    expect(REGIME_TOTAL_PER_ACCOUNT).toBeGreaterThanOrEqual(75);
+    expect(REGIME_TOTAL_PER_ACCOUNT).toBeLessThanOrEqual(85);
     expect(activationCost(37)).toMatchObject({ regime: REGIME_TOTAL_PER_ACCOUNT, deferrable: 33 });
   });
 
@@ -119,6 +121,44 @@ describe('ads 3A: clases de cupo (puro)', () => {
     expect(s).toEqual({ key: 'mediodia', date: '2026-11-30' });
     done.mediodia = s!.date;
     expect(dueMetricSlot(new Date('2026-11-30T13:30:00Z'), done)).toBeNull();
+  });
+
+  it('estructura: una pasada aplazada por cupo se repite al cambiar el día de cupo, no 24 h después', () => {
+    const madrid = (dia: number, hora: string) => new Date(`2026-12-${String(dia).padStart(2, '0')}T${hora}:00+01:00`);
+    // El caso real: última buena el 17 a las 07:57 y, desde entonces, cada día un intento a las 07:57 con el cupo gastado.
+    const alicante = { lastOkAt: madrid(17, '07:57'), lastAttemptAt: madrid(24, '07:57') };
+    expect(structureNeedsRetry(alicante, madrid(24, '08:30'))).toBe(false); // mismo día de cupo: aún no hay
+    expect(structureNeedsRetry(alicante, madrid(24, '09:00'))).toBe(true); // recién reiniciado
+    // Simulación de una semana con el cupo agotado de 02:00 a 09:00: nunca pasa de 28 h sin una buena.
+    let st: { lastOkAt: Date; lastAttemptAt: Date } = { lastOkAt: madrid(10, '07:57'), lastAttemptAt: madrid(10, '07:57') };
+    let peor = 0;
+    for (let t = madrid(10, '08:00').getTime(); t < madrid(17, '12:00').getTime(); t += 3_600_000) {
+      const now = new Date(t);
+      const hora = zonedParts(now, 'Europe/Madrid').hour;
+      if (hora === 8 || structureNeedsRetry(st, now)) st = hora >= 2 && hora < 9 ? { ...st, lastAttemptAt: now } : { lastOkAt: now, lastAttemptAt: now };
+      peor = Math.max(peor, (t - st.lastOkAt.getTime()) / 3_600_000);
+    }
+    expect(peor).toBeLessThanOrEqual(28);
+  });
+
+  it('estructura: fallos, trabajos perdidos y pasadas que sobran', () => {
+    const now = new Date('2026-12-24T18:00:00Z');
+    const hace = (h: number) => new Date(now.getTime() - h * 3_600_000);
+    expect(structureNeedsRetry({ lastOkAt: hace(24.5), lastAttemptAt: hace(24.5) }, now)).toBe(false); // la de hoy va con su margen
+    expect(structureNeedsRetry({ lastOkAt: hace(30), lastAttemptAt: hace(30) }, now)).toBe(true); // el trabajo murió sin anotar nada
+    expect(structureNeedsRetry({ lastOkAt: hace(26), lastAttemptAt: hace(2) }, now)).toBe(false);
+    expect(structureNeedsRetry({ lastOkAt: hace(30), lastAttemptAt: hace(6) }, now)).toBe(true);
+    expect(structureNeedsRetry({ lastOkAt: null, lastAttemptAt: hace(7) }, now)).toBe(true);
+    expect(structureNeedsRetry(null, now)).toBe(false); // recién dada de alta: su primera pasada ya está puesta
+    expect(structureIsFresh({ lastOkAt: hace(5), lastAttemptAt: hace(5) }, now)).toBe(true);
+    expect(structureIsFresh({ lastOkAt: hace(7), lastAttemptAt: hace(1) }, now)).toBe(false);
+    expect(structureIsFresh(null, now)).toBe(false);
+  });
+
+  it('la pantalla dice que es el cupo, y no solo «atrasada»', () => {
+    expect(problemLabel({ health: 'atrasada', lastError: rejectionMessage(2500, 'diaria', null) })).toBe('aplazada por el cupo diario');
+    expect(problemLabel({ health: 'atrasada', lastError: null })).toBe('atrasada');
+    expect(problemLabel({ health: 'caida', lastError: 'Google Ads no responde ahora mismo; se reintenta solo.' })).toBe('caída');
   });
 
   it('repaso: semanal de −45 a −11 y, una vez al mes, de −90 a −46', () => {
@@ -406,6 +446,25 @@ describe('ads 3A: con el simulador y la base de datos real', () => {
       expect(await db.select().from(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.dedupeKey, `${ADS_JOB.sincronizar}:${accountId}:alta`)))).toHaveLength(1);
       // La estructura no espera a la ventana (la necesita todo lo demás).
       expect(by.get(ADS_JOB.estructura)!.nextRunAt.getTime()).toBeLessThan(Date.now() + 61 * 60_000);
+      // Estructura perdida (24 dic): en pausa no se pide; en marcha, una sola vez por cuenta y la más atrasada primero.
+      const otra = (await store.listAccounts(tid)).find((a) => a.customerId === '9990000004')!.id;
+      for (const [id, horas] of [[accountId, 40], [otra, 170]] as const) {
+        const vieja = new Date(Date.now() - horas * 3_600_000);
+        await store.markSyncOk(tid, id, 'estructura');
+        await db.update(adsSyncState).set({ lastOkAt: vieja, lastAttemptAt: vieja }).where(and(eq(adsSyncState.accountId, id), eq(adsSyncState.source, 'estructura')));
+      }
+      const programa = and(eq(jobSchedules.tenantId, tid), eq(jobSchedules.processKey, ADS_JOB.estructura));
+      const repescas = async () => (await db.select().from(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.kind, ADS_JOB.estructura)))).sort((x, y) => x.runAt.getTime() - y.runAt.getTime());
+      await db.update(jobSchedules).set({ pausedUntil: new Date(Date.now() + 86_400_000) }).where(programa);
+      await syncSchedules(tid);
+      expect(await repescas()).toHaveLength(0);
+      await db.update(jobSchedules).set({ pausedUntil: null, nextRunAt: new Date(Date.now() + 86_400_000) }).where(programa);
+      await syncSchedules(tid);
+      await syncSchedules(tid);
+      const r = await repescas();
+      expect(new Set(r.map((x) => x.scopeId)).size).toBe(r.length);
+      expect(r.map((x) => x.scopeId)).toEqual([otra, accountId]);
+      expect(r.every((x) => x.priority === 2)).toBe(true);
     } finally {
       await saveGeneral(tid, { syncEnabled: false }, 'prueba');
       await syncSchedules(tid);

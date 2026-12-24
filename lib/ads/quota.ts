@@ -164,19 +164,21 @@ export const classTotal = (u: UsageByKind, cls: QuotaClass | 'aplazadas') => sum
 // --- Previsión del día ----------------------------------------------------------------------------------------------------
 
 /**
- * Consumo de una cuenta en régimen, por tipo y día [estimado: plan §1, tabla de R1, contando las llamadas del código; la
- * frecuencia de la planificación es un supuesto]. Métricas: 3 pasadas × 5 consultas (06:30, 13:00 y 19:00).
+ * Consumo de una cuenta en régimen, por tipo y día [estimado: consultas contadas en el código el 24 dic 2026, con lo semanal
+ * repartido entre siete; no incluye la estructura que sigue a un cambio (12) ni abrir la ficha (unas 28)]. Métricas: 3 pasadas
+ * × 5 consultas (06:30, 13:00 y 19:00). Auditoría: 10 diarias y unas 10 semanales.
  */
 export const REGIME_PER_ACCOUNT: Partial<Record<QuotaKind, number>> = {
-  estructura: 14,
+  estructura: 12,
   metricas: 15,
   cambios: 5,
   latido: 16,
-  auditoria: 7,
-  terminos: 4,
+  auditoria: 11,
+  terminos: 3,
   senales: 2,
-  planificacion: 3,
+  planificacion: 4,
   cuota: 4,
+  detalle: 6,
   repaso: 1
 };
 export const REGIME_TOTAL_PER_ACCOUNT = sum(REGIME_PER_ACCOUNT);
