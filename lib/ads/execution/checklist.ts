@@ -54,7 +54,7 @@ const PLANS: Record<number, Step[]> = {
     { action: 'Reunir evidencia: comparar conversiones con envíos reales del CRM',
       verify: 'Diferencia documentada y etiqueta duplicada identificada', rollback: null },
     { action: 'Eliminar el doble disparo y usar «Una» solo si se cuenta un lead por clic',
-      verify: 'Acción con recuento Una y una sola fuente activa', rollback: 'Restaurar la configuración anotada' },
+      verify: 'Una sola fuente activa; recuento Una en un lead, Todas en una compra', rollback: 'Restaurar la configuración anotada' },
     { action: 'Valorar con dirección una exclusión solo si la puja usa datos erróneos',
       verify: 'Exclusión de datos con fechas correctas', rollback: null },
   ],

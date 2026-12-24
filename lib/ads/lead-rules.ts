@@ -630,7 +630,7 @@ export function pearson(a: number[], b: number[]): number | null {
 const isWeakSignal = (a: MeasAction) => a.category === 'PHONE_CALL_LEAD' ? /clic|click|tel[eé]fono|llamar/i.test(a.name ?? '') && a.type !== 'AD_CALL' : /whats ?app|wa\.me|clic.*(tel|whats)|click.*(phone|whats)/i.test(a.name ?? '') || a.category === 'CONTACT';
 
 /** Lo que hay que sanear en una cuenta (28 días de series diarias por acción primaria). Se ordena por gravedad. */
-export function measurementIssues(actions: MeasAction[], campaigns: MeasCampaign[]): MeasIssue[] {
+export function measurementIssues(actions: MeasAction[], campaigns: MeasCampaign[], tienda = false): MeasIssue[] {
   const out: MeasIssue[] = [];
   const primary = actions.filter((a) => a.primary);
   // MED-04 (a): dos primarias que suben y bajan juntas con cociente ≈ 1.
@@ -646,9 +646,9 @@ export function measurementIssues(actions: MeasAction[], campaigns: MeasCampaign
       if (r !== null && r > 0.9 && ratio >= 0.8 && ratio <= 1.25) {
         out.push({
           kind: 'doble_conteo',
-          title: `«${a.name ?? a.resourceName}» y «${b.name ?? b.resourceName}» parecen contar el mismo lead`,
+          title: `«${a.name ?? a.resourceName}» y «${b.name ?? b.resourceName}» parecen contar ${tienda ? 'la misma venta' : 'el mismo lead'}`,
           detail: `Correlación diaria ${r.toFixed(2)} y cociente ${ratio.toFixed(2)} en 28 días (${Math.round(sa)} y ${Math.round(sb)} conversiones).`,
-          oneAction: `Pasar una de las dos a secundaria (normalmente la menos fiable: la de la página de gracias o la importada de GA4), con la otra como única principal.`,
+          oneAction: tienda ? 'Comprobar con un pedido real cuál trae el importe y el identificador de transacción: esa sigue de principal y la otra pasa a secundaria.' : `Pasar una de las dos a secundaria (normalmente la menos fiable: la de la página de gracias o la importada de GA4), con la otra como única principal.`,
           risk: 'R3',
           changesReport: true,
           recipe: 'degradar',
@@ -665,7 +665,7 @@ export function measurementIssues(actions: MeasAction[], campaigns: MeasCampaign
     }
   }
   if (primary.length > 4) {
-    out.push({ kind: 'demasiadas_primarias', title: `${primary.length} acciones principales`, detail: `Principales: ${primary.map((p) => p.name ?? p.resourceName).slice(0, 8).join(', ')}.`, oneAction: 'Dejar como principales solo las que son un lead distinto (formulario, llamada, WhatsApp con señal propia); las demás, secundarias, de una en una.', risk: 'R3', changesReport: true, recipe: 'degradar' });
+    out.push({ kind: 'demasiadas_primarias', title: `${primary.length} acciones principales`, detail: `Principales: ${primary.map((p) => p.name ?? p.resourceName).slice(0, 8).join(', ')}.`, oneAction: tienda ? 'Dejar como principal la compra (una sola acción que cuente cada pedido); las demás, secundarias, de una en una.' : 'Dejar como principales solo las que son un lead distinto (formulario, llamada, WhatsApp con señal propia); las demás, secundarias, de una en una.', risk: 'R3', changesReport: true, recipe: 'degradar' });
   }
   // MED-09: la única señal es un clic (WhatsApp o teléfono): construir una mejor; nunca degradar sin sustituto.
   if (primary.length && primary.every(isWeakSignal)) {

@@ -262,6 +262,12 @@ describe('saneamiento de la medición', () => {
       []
     );
     expect(issues[0]).toMatchObject({ kind: 'doble_conteo', recipe: 'degradar' });
+    const pedidos = Array.from({ length: 28 }, (_, i) => 1 + (i % 3));
+    const dobles = ['a', 'b'].map((id) => ({ resourceName: id, name: id, category: 'PURCHASE', type: 'WEBPAGE', primary: true, daily: pedidos }));
+    const enTienda = measurementIssues(dobles, [], true)[0];
+    expect(enTienda.title).toContain('la misma venta');
+    expect(enTienda.oneAction).toContain('identificador de transacción');
+    expect(measurementIssues(dobles, [])[0].title).toContain('el mismo lead');
     const weak = measurementIssues([{ resourceName: 'w', name: 'Clic en WhatsApp', category: 'CONTACT', type: 'WEBPAGE', primary: true, daily: series(0) }], []);
     expect(weak[0]).toMatchObject({ kind: 'senal_debil', recipe: 'sustituir' });
   });

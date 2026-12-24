@@ -103,7 +103,7 @@ export const TECHNIQUES: readonly Technique[] = [
   {
     id: 'T01', block: 'A', name: 'Limpiar las acciones de conversión principales', state: 'diagnostico', risk: 'R3', cadence: 'nivel',
     caps: [], audit: ['conversiones'], go: ['revision', 'datos'],
-    steps: ['Mira el control «conversiones» de la auditoría.', 'Compara la serie diaria por acción durante semanas, no un día.', 'Deja como principal solo el contacto real; avisa al cliente antes.'],
+    steps: ['Mira el control «conversiones» de la auditoría.', 'Compara la serie diaria por acción durante semanas, no un día.', 'Deja como principal solo el contacto o la venta real; avisa al cliente antes.'],
     check: 'Series en paralelo de la acción vieja y la nueva durante la ventana.', rollback: 'Volver a marcar la acción como principal; el periodo puede necesitar T03.'
   },
   {

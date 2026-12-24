@@ -281,6 +281,48 @@ describe('mejora D9: textos de la rama inflada (aviso al cliente)', () => {
   });
 });
 
+describe('medición inflada en una tienda: en una compra «todas» es lo correcto', () => {
+  const compra = (n: number, over: Partial<ActionIn> = {}) => act(n, { category: 'PURCHASE', countingType: 'MANY_PER_CLICK', ...over });
+  const hallazgo = (a: ActionIn, accountType: AccountInput['accountType'], recent = 3) => ruleMeasurementBroken(input({ ...series([a], () => 1, () => recent), actions: [a], accountType })).findings[0];
+
+  it('compra o sin categoría: ni señal ni consejo de contar «una»; habla de pedidos y de coste por venta', () => {
+    for (const a of [compra(1), compra(1, { category: null })]) {
+      const f = hallazgo(a, 'tienda');
+      expect(f.data).toMatchObject({ level: 'alarma_sola', secondSignals: [] });
+      expect(f.confidence).toBe('media');
+      const t = `${f.title} ${f.lines.join(' ')}`;
+      expect(t).not.toMatch(/«una»|«todas»|CPL/);
+      expect(t).toMatch(/identificador de transacción/);
+      expect(t).toMatch(/coste por venta/);
+    }
+  });
+  it('con otra señal que lo prueba, tampoco pide «una»', () => {
+    const f = hallazgo(compra(1), 'tienda', 60);
+    expect(f.data.secondSignals).toEqual(['mas_que_clics']);
+    expect(f.lines.join(' ')).toMatch(/ventas que no existen: no subas/);
+    expect(f.lines.join(' ')).not.toMatch(/«una»|CPL|cada clic cuenta una vez/);
+  });
+  it('una acción de contacto dentro de una tienda, y las cuentas de contactos o sin tipo, siguen igual', () => {
+    const many = act(1, { countingType: 'MANY_PER_CLICK' });
+    const igual = hallazgo(many, 'contactos');
+    expect(igual.data.secondSignals).toEqual(['recuento_todas']);
+    expect(igual.lines.join(' ')).toMatch(/«una» en leads.*por este CPL/);
+    for (const t of ['tienda', null, undefined] as const) expect(hallazgo(many, t)).toEqual(igual);
+  });
+  it('acción de compra nueva: el título pregunta por el mismo pedido', () => {
+    const A = compra(1);
+    const B = compra(2, { name: 'Compra (etiqueta nueva)' });
+    const s = series([A, B], (a) => (a === A ? 2 : 0), (a, i) => (a === A ? 2 : i < 119 ? 2 : 1));
+    const changes = [{ changeAt: new Date(`${addDays(YESTERDAY, -6)}T10:00:00Z`), userEmail: null, actorClass: 'cliente', clientType: 'GOOGLE_ADS_WEB_CLIENT', resourceType: 'CONVERSION_ACTION', campaignNativeId: null, operation: 'CREATE', changedFields: [], newValue: null }];
+    const f = ruleMeasurementBroken(input({ ...s, changes, actions: [A, B], accountType: 'tienda' })).findings.find((x) => x.data.branch === 'inflada');
+    expect(f?.title).toMatch(/no es el mismo pedido dos veces$/);
+    // La causa y la rama son las de siempre: solo cambian las palabras.
+    const c = ruleMeasurementBroken(input({ ...s, changes, actions: [A, B], accountType: 'contactos' })).findings.find((x) => x.data.branch === 'inflada');
+    expect(f?.causeKey).toBe(c?.causeKey);
+    expect(f?.data).toEqual(c?.data);
+  });
+});
+
 describe('mejora D9: control de la auditoría «un lead que cuenta todas»', () => {
   const base = (actions: AuditInput['actions']): AuditInput => ({
     accountId: 'acc',
@@ -309,6 +351,15 @@ describe('mejora D9: control de la auditoría «un lead que cuenta todas»', () 
     expect(r.lines.join(' ')).toMatch(/«Formulario» cuenta cada envío del mismo clic: en leads debe ser una/);
     expect(r.todo.join(' ')).toMatch(/Recuento: «Una»/);
     expect(r.data.many).toEqual(['customers/1/conversionActions/1']);
+  });
+
+  it('tienda: una compra con «todas» está bien, y nunca se pide «Una» ni se degrada sin comprobar la compra', () => {
+    const tienda = (actions: AuditInput['actions']) => ctlConversions({ ...base(actions), accountType: 'tienda' });
+    expect(tienda([row({ name: 'Compra', category: 'PURCHASE', countingType: 'MANY_PER_CLICK' })]).status).toBe('bien');
+    const otra = tienda([row({ name: 'Compra web', category: 'DEFAULT', countingType: 'MANY_PER_CLICK' })]);
+    expect(otra.todo.join(' ')).toMatch(/comprobar que no cuentan la compra y, solo entonces/);
+    expect([...otra.lines, ...otra.todo].join(' ')).not.toMatch(/«Una»|\blead/i);
+    expect(tienda([]).todo.join(' ')).toMatch(/la acción de la compra/);
   });
 
   it('«todas» en una secundaria o en algo que no es un lead: no es este problema', () => {

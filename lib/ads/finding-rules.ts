@@ -1279,11 +1279,15 @@ export function inflationTest(a: AccountInput, conv: (day: string) => number, cl
 
 /**
  * Categorías de acción que son un lead (en ellas el recuento debe ser «una» por clic). Sin las de llamada: su recuento
- * por defecto en Google no está comprobado y la medición inflada no las mira (revisor).
+ * por defecto en Google no está comprobado y la medición inflada no las mira (revisor). Tampoco las de compra: cada pedido
+ * cuenta, así que «todas» es lo correcto en ellas. Sin categoría no se afirma nada.
  */
 export const LEAD_CATEGORIES = new Set(['SUBMIT_LEAD_FORM', 'IMPORTED_LEAD', 'QUALIFIED_LEAD', 'CONVERTED_LEAD', 'BOOK_APPOINTMENT', 'REQUEST_QUOTE', 'CONTACT', 'SIGNUP']);
+const isLeadAction = (x: { category?: string | null }) => LEAD_CATEGORIES.has(String(x.category ?? ''));
+/** ¿Se habla de pedidos? En una tienda, salvo que todas las acciones sean de contacto. */
+const talksOrders = (a: Pick<AccountInput, 'accountType'>, acts: ActionIn[]) => a.accountType === 'tienda' && !acts.every(isLeadAction);
 /** ¿Acción de lead que cuenta «todas» las conversiones de cada clic? (mejora D9; también la mira la auditoría). */
-export const countsMany = (x: { countingType?: string | null; category?: string | null }) => x.countingType === 'MANY_PER_CLICK' && LEAD_CATEGORIES.has(String(x.category ?? ''));
+export const countsMany = (x: { countingType?: string | null; category?: string | null }) => x.countingType === 'MANY_PER_CLICK' && isLeadAction(x);
 
 /** D9-2: clics mínimos de un día para que «más conversiones que clics» cuente como señal. */
 export const MAS_QUE_CLICS_MIN_CLICKS = 10;
@@ -1293,7 +1297,7 @@ export const MAS_QUE_CLICS_MIN_CLICKS = 10;
  * de sospecha. `real`: el CRM recibió casi tantos leads de Google como conversiones cuenta Google: es una subida de
  * verdad, no una medición inflada (no se avisa).
  */
-export function inflationSignals(a: Pick<AccountInput, 'crm' | 'changes'>, from: string, to: string, obs: number, acts: ActionIn[], conv: (day: string) => number, clicksOn: (day: string) => number, obsAll: number = obs): { lines: string[]; second: string[]; real: boolean } {
+export function inflationSignals(a: Pick<AccountInput, 'crm' | 'changes' | 'accountType'>, from: string, to: string, obs: number, acts: ActionIn[], conv: (day: string) => number, clicksOn: (day: string) => number, obsAll: number = obs): { lines: string[]; second: string[]; real: boolean } {
   const lines: string[] = [];
   const second: string[] = [];
   let real = false;
@@ -1311,7 +1315,7 @@ export function inflationSignals(a: Pick<AccountInput, 'crm' | 'changes'>, from:
     if (k >= MAS_QUE_CLICS_MIN_CLICKS && c > k) over.push(`el ${d} (${round2(c)} conversiones con ${Math.round(k)} clics)`);
   }
   if (over.length) {
-    lines.push(`Más conversiones que clics ${over.slice(0, 2).join(' y ')}: no cuadra si cada clic cuenta una vez.`);
+    lines.push(`Más conversiones que clics ${over.slice(0, 2).join(' y ')}: ${talksOrders(a, acts) ? 'es raro aunque algún cliente repita; mira si hay pedidos contados dos veces' : 'no cuadra si cada clic cuenta una vez'}.`);
     second.push('mas_que_clics');
   }
   const dayOf = (c: ChangeIn) => c.changeAt.toISOString().slice(0, 10);
@@ -1603,8 +1607,9 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
     // D9-3: una acción nueva y legítima (se añade WhatsApp) sube la tasa sin que nada esté roto: el título no dice
     // «inflada», dice qué cambió y qué comprobar.
     const freshName = fresh.length ? `«${fresh[0]}»${fresh.length > 1 ? ` y ${fresh.length - 1} más` : ''}` : '';
+    const orders = talksOrders(a, acts);
     const title = fresh.length
-      ? `Las conversiones ${z.ratio < 1.8 ? `han subido un ${Math.round((z.ratio - 1) * 100)} %` : z.ratio < 2.5 ? 'se han duplicado' : `se han multiplicado por ${dec1(z.ratio)}`} desde que cuenta ${freshName}: comprueba que no es el mismo contacto dos veces`
+      ? `Las conversiones ${z.ratio < 1.8 ? `han subido un ${Math.round((z.ratio - 1) * 100)} %` : z.ratio < 2.5 ? 'se han duplicado' : `se han multiplicado por ${dec1(z.ratio)}`} desde que cuenta ${freshName}: comprueba que no es el mismo ${orders ? 'pedido' : 'contacto'} dos veces`
       : lone
         ? `Conversiones muy por encima de lo normal: comprueba que no se cuentan de más (${what}, ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas)`
         : `${alarm && proven ? 'Medición inflada' : 'Posible medición inflada'}: ${what} cuenta ${dec1(z.ratio)} veces más conversiones por clic que en sus 8 semanas`;
@@ -1622,10 +1627,12 @@ function measurementInflated(a: AccountInput, primary: ActionIn[], convIdx: Map<
           `Probabilidad de tantas en una cuenta sana: ${pctText(z.p)} (binomial negativa, ${kText(z.ki)}).`,
           ...(perAction.length ? [`Por acción en esos 7 días: ${perAction.join('; ')}.`] : []),
           ...(alarm ? [] : [`Es una sospecha, no una alarma: por debajo del ${pctText(a.t.medicionAlfaSospecha)} pero no del ${pctText(a.t.medicionAlfa)}. Se avisa porque hay una segunda señal (abajo).`]),
-          ...(fresh.length ? [`Si ${freshName} es un contacto nuevo de verdad (por ejemplo, WhatsApp), no es un fallo: confirma solo que no cuenta el mismo envío que otra acción.`] : []),
+          ...(fresh.length ? [orders ? `Si ${freshName} mide ventas que antes no se contaban, no es un fallo: confirma solo que no cuenta el mismo pedido que otra acción.` : `Si ${freshName} es un contacto nuevo de verdad (por ejemplo, WhatsApp), no es un fallo: confirma solo que no cuenta el mismo envío que otra acción.`] : []),
           ...(lone && !fresh.length ? ['No hay otra señal de fallo de medición: puede ser una subida real (temporada, una oferta, una página nueva). Compruébalo antes de dar las conversiones por buenas.'] : []),
           ...sig.lines,
-          lone
+          orders
+            ? `Busca pedidos contados dos veces: mismo identificador de transacción (o ninguno), etiqueta que salta al recargar la página de gracias o dos acciones que cuentan el mismo pedido. ${lone ? 'Hasta saberlo' : 'Mientras tanto Smart Bidding puja hacia ventas que no existen'}${lone ? ',' : ':'} no subas pujas ni presupuesto por este coste por venta.`
+            : lone
             ? 'Revisa el recuento de la acción («una» en leads), si la etiqueta salta al recargar la página de gracias y si dos acciones cuentan el mismo envío. Hasta saberlo, no subas pujas ni presupuesto por este CPL.'
             : 'Revisa el recuento de la acción («una» en leads), si la etiqueta salta al recargar la página de gracias y si dos acciones cuentan el mismo envío. Mientras tanto Smart Bidding puja hacia conversiones que no existen: no subas pujas ni presupuesto por este CPL.'
         ],
@@ -1718,7 +1725,7 @@ export function measurementSignals(a: Pick<AccountInput, 'crm' | 'landing' | 'ac
               : 'El CRM tampoco recibió ningún lead en esos días: puede ser el formulario o la entrega (hallazgo 5).'
         );
     }
-  } else out.push('Sin CRM con datos al día: no se puede saber si es la etiqueta o la entrega del lead.');
+  } else out.push(store ? 'Sin CRM con datos al día: compara con los pedidos de la tienda para saber si es la etiqueta.' : 'Sin CRM con datos al día: no se puede saber si es la etiqueta o la entrega del lead.');
   // D1 · R9: solo evidencia elegible (tienda nunca; desconocido solo con formulario visto antes).
   const changed = store ? [] : a.landing.filter((l) => l.cost7d > 0 && l.formChangedAt && formEvidenceEligible(a, l) && l.formChangedAt.toISOString().slice(0, 10) >= addDays(from, -2));
   if (changed.length) {
@@ -2093,7 +2100,7 @@ export function rulePacing(a: AccountInput, changeDayOf: (d: Date) => string = u
           ...(lost !== null ? [`Cuota de impresiones perdida por presupuesto en 7 días: ${Math.round(lost * 100)} %.`] : []),
           ...(pmKnown ? [`De ${H}:00 a 20:00, esos días tuvo ${Math.round(pm)} impresiones frente a unas ${Math.round(pmRef)} de sus semanas de referencia.`] : []),
           design
-            ? 'Limitada por presupuesto por diseño (maximizar conversiones sin objetivo de CPA ni de ROAS): solo importa si el CPL está dentro del máximo.'
+            ? `Limitada por presupuesto por diseño (maximizar conversiones sin objetivo de CPA ni de ROAS): solo importa si el ${a.accountType === 'tienda' ? 'coste por venta' : 'CPL'} está dentro del máximo.`
             : `Presupuesto de ${money(b.amount, a.currency)} al día. Valora subirlo o repartirlo: Google puede seguir gastando algo por la tarde, pero sale menos.`
         ],
         data: { budgetId: b.nativeId, amount: b.amount, hits, budgetLost: lost === null ? null : round2(lost), afternoon: pmKnown ? { impressions: Math.round(pm), reference: Math.round(pmRef) } : null, byDesign: design },
@@ -2171,7 +2178,7 @@ export function rulePausedContributor(a: AccountInput, changeDayOf: (d: Date) =>
         channel: 'parte',
         severity: ours ? 'baja' : 'media',
         fyi: ours,
-        title: `${cname(c, c.nativeId)} lleva ${paused} días ${ended ? 'terminada' : 'pausada'} y aportaba el ${Math.round((mine / all) * 100)} % de los leads`,
+        title: `${cname(c, c.nativeId)} lleva ${paused} días ${ended ? 'terminada' : 'pausada'} y aportaba el ${Math.round((mine / all) * 100)} % de ${a.accountType === 'tienda' ? 'las ventas' : 'los leads'}`,
         lines: [`${ended ? 'Terminó' : 'Pausada'} el ${pauseDay}${ended ? ' (fecha de fin)' : ` por ${who}`}.`, `En los 60 días anteriores: ${mine.toFixed(0)} de ${all.toFixed(0)} conversiones de la cuenta.`, ours ? 'La pausó la agencia: es solo para que lo sepas.' : 'Si no fue a propósito, valora reactivarla.'],
         data: { pauseDay, who, actor, share: round2(mine / all) },
         exposure: null

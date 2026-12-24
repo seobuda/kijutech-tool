@@ -12,6 +12,7 @@ import { AUDIT_CONTROLS, AUDIT_RESPONSE_LABEL, AUDIT_STATUS_LABEL, CONTROL_INFO,
 import type { AdTypeRow, AuditCampaign, AutomationRow, CallAssetRow, ExclusionRow, GeoNameRow, GeoTargetRow, MigrationRow, NegativeRow, NegativesData, NetworkRow, RecommendationRow, RecSubscriptionRow, SearchTermRow, SitelinkRow, UserLocationRow } from '@/lib/ads/audit-queries';
 import type { Thresholds } from '@/lib/ads/thresholds';
 import { classifyLanding, countsMany } from '@/lib/ads/finding-rules';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 import { changeResourceLabel } from '@/lib/ads/glossary';
 import { day as dayEs } from '@/lib/ads/format';
 
@@ -154,6 +155,8 @@ export type AuditInput = {
   accountId: string;
   name: string;
   currency: string | null;
+  /** Tipo de cuenta elegido por una persona; ausente o null = desconocido. */
+  accountType?: TipoCuenta;
   today: string;
   now: Date;
   autoTagging: boolean | null;
@@ -293,20 +296,22 @@ export function ctlConversions(a: AuditInput): AuditResult {
   const primary = a.actions.filter((x) => x.status === 'ENABLED' && x.primaryForGoal && x.includeInConversions !== false);
   const weak = primary.filter((x) => x.category && WEAK_CATEGORIES.has(x.category));
   // Mejora D9: un lead que cuenta «todas» las conversiones de cada clic infla las conversiones (cada recarga suma otra).
+  // En una compra «todas» es lo correcto: `countsMany` solo mira las acciones de contacto.
   const many = primary.filter(countsMany);
+  const tienda = a.accountType === 'tienda';
   const problems: string[] = [];
   const todo: string[] = [];
   if (a.autoTagging === false) {
-    problems.push('Autoetiquetado apagado: sin el identificador de clic no se pueden cruzar los leads con los clics ni subir conversiones.');
+    problems.push(`Autoetiquetado apagado: sin el identificador de clic no se pueden cruzar ${tienda ? 'las ventas' : 'los leads'} con los clics ni subir conversiones.`);
     todo.push('Google Ads → Administrador → Configuración de la cuenta → Etiquetado automático: activarlo.');
   }
   if (!primary.length) {
-    problems.push('Ninguna acción de conversión principal: la puja no sabe qué es un lead.');
-    todo.push('Objetivos → Conversiones: marcar como principal la acción del lead (formulario, llamada).');
+    problems.push(`Ninguna acción de conversión principal: la puja no sabe qué es ${tienda ? 'una venta' : 'un lead'}.`);
+    todo.push(`Objetivos → Conversiones: marcar como principal la acción ${tienda ? 'de la compra' : 'del lead (formulario, llamada)'}.`);
   }
   if (weak.length) {
-    problems.push(`Acciones principales que no son un lead: ${weak.map((w) => `«${w.name ?? w.resourceName}» (${w.category})`).join(', ')}.`);
-    todo.push(`Objetivos → Conversiones: pasar a secundaria ${weak.map((w) => `«${w.name ?? w.resourceName}»`).join(', ')}.`);
+    problems.push(`Acciones principales que ${tienda ? 'no están marcadas como compra' : 'no son un lead'}: ${weak.map((w) => `«${w.name ?? w.resourceName}» (${w.category})`).join(', ')}.`);
+    todo.push(`Objetivos → Conversiones: ${tienda ? 'comprobar que no cuentan la compra y, solo entonces, pasar a secundaria' : 'pasar a secundaria'} ${weak.map((w) => `«${w.name ?? w.resourceName}»`).join(', ')}.`);
   }
   if (many.length) {
     problems.push(`${many.map((m) => `«${m.name ?? m.resourceName}»`).join(', ')} cuenta${many.length > 1 ? 'n' : ''} cada envío del mismo clic: en leads debe ser una.`);
@@ -319,9 +324,9 @@ export function ctlConversions(a: AuditInput): AuditResult {
     lines: problems,
     todo,
     prediction: {
-      hipotesis: weak.length ? 'Al dejar de contar como conversión lo que no es un lead, la puja deja de perseguir esas acciones y las conversiones de la plataforma se parecen a los leads reales.' : 'Con el autoetiquetado y una acción principal correcta, la puja y el informe miden leads de verdad.',
-      metrica: 'Conversiones principales y leads del cliente',
-      esperado: weak.length ? `Conversiones de la plataforma −${weakConv} en 30 días (las de esas acciones); leads reales sin cambio (±10 %)` : 'Leads reales sin cambio (±10 %); conversiones de la plataforma más cerca de los leads',
+      hipotesis: weak.length ? `Al dejar de contar como conversión lo que no es ${tienda ? 'una venta' : 'un lead'}, la puja deja de perseguir esas acciones y las conversiones de la plataforma se parecen a ${tienda ? 'las ventas' : 'los leads'} reales.` : `Con el autoetiquetado y una acción principal correcta, la puja y el informe miden ${tienda ? 'ventas' : 'leads'} de verdad.`,
+      metrica: `Conversiones principales y ${tienda ? 'pedidos' : 'leads'} del cliente`,
+      esperado: weak.length ? `Conversiones de la plataforma −${weakConv} en 30 días (las de esas acciones); ${tienda ? 'pedidos' : 'leads'} reales sin cambio (±10 %)` : tienda ? 'Pedidos reales sin cambio (±10 %); conversiones de la plataforma más cerca de los pedidos' : 'Leads reales sin cambio (±10 %); conversiones de la plataforma más cerca de los leads',
       ventanaDias: 28,
       vueltaAtras: 'Si los leads reales caen más de un 20 % en 28 días sin otra causa, volver a la configuración anterior y revisar con Enric (R3).'
     },
