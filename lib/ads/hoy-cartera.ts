@@ -55,15 +55,14 @@ export function dataFreshness(input: { lastComplete: (string | null)[]; lastDown
  * Aviso para las pantallas si ayer sigue sin cerrar pasada su hora (03:10 en Madrid): cuándo viene la siguiente descarga y
  * cuántas cuentas van por detrás. `null` si todas tienen ayer, si aún no ha llegado la hora del cierre, o si no hay ningún día
  * completo (eso lo dice cada pantalla). «La última comprobación» solo se promete mientras se conserva en todas: las
- * condiciones de lib/ads/espera-ayer.ts.
+ * condiciones de lib/ads/espera-ayer.ts. No repite hasta qué día hay datos: ya lo dice la línea de arriba (`DataLine`).
  */
 export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil' | 'behind' | 'lastDownload' | 'metricsOk'>, now: Date = new Date()): { titulo: string; texto: string } | null {
   if (!f.completeUntil) return null;
   const z = zonedParts(now, 'Europe/Madrid');
   const ayer = addDays(z.date, -1);
-  const hasta = `Datos hasta el ${dayEs(f.completeUntil)}.`;
   const atras = f.behind > 0 ? `${porDetras(f.behind)}.` : null;
-  const soloAtras = atras ? { titulo: atras, texto: `El resto tiene datos hasta el ${dayEs(f.completeUntil)}.` } : null;
+  const soloAtras = atras ? { titulo: atras, texto: '' } : null;
   if (f.completeUntil >= ayer) return soloAtras;
   const unDia = f.completeUntil === addDays(ayer, -1);
   const cierre = closeAt(ayer, 'Europe/Madrid');
@@ -74,7 +73,7 @@ export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil' | 'behind' |
   const seConserva = unDia && f.metricsOk === true && Boolean(f.lastDownload) && !dayClosed(ayer, 'Europe/Madrid', new Date(f.lastDownload!));
   const manana = closeAt(z.date, 'Europe/Madrid');
   const cuando = `Próxima descarga: ${siguiente ? hora(siguiente) : `mañana, ${hora(manana ? zonedParts(manana, 'Europe/Madrid') : METRIC_SLOTS[0])}`}.`;
-  return { titulo: unDia ? 'Ayer sin cerrar.' : hasta, texto: `${cuando} ${atras ?? (seConserva ? 'Mientras, ves la última comprobación.' : 'Mientras, verás «sin comprobar».')}` };
+  return { titulo: unDia ? 'Ayer sin cerrar.' : 'Faltan días por descargar.', texto: `${cuando} ${atras ?? (seConserva ? 'Mientras, ves la última comprobación.' : 'Mientras, verás «sin comprobar».')}` };
 }
 
 /**

@@ -1,7 +1,7 @@
 'use client'
 
-// Apartados de una cuenta en pestañas, con el aspecto de las de un proyecto SEO. Una sola fila: si no caben, se desliza y la
-// activa queda a la vista. Qué hay, quién lo ve y cuál se marca lo deciden catalog.ts y state.ts.
+// Apartados de una cuenta en pestañas, con el aspecto de las de un proyecto SEO. Una sola fila, más junta por debajo de
+// 1400 px; si aun así no caben, se desliza (con flechas en escritorio) y la activa queda a la vista. Qué hay, quién lo ve y cuál se marca lo deciden catalog.ts y state.ts.
 import { Fragment } from 'react'
 import Link from 'next/link'
 import { TriangleAlert } from 'lucide-react'
@@ -56,15 +56,15 @@ export function AccountTabs({ state, pathname, hrefFor }: AccountTabsProps) {
   const activeId = litEntry(state, pathname)
   // En una pantalla hija o en una dirección antigua, la pestaña indica de dónde cuelga, no la página exacta.
   const current = state.resolution.status === 'canonical' ? 'page' : 'true'
-  const { rowRef, activeRef, edges } = useTabRow(`${activeId} ${pathname}`)
+  const { rowRef, activeRef, edges, move } = useTabRow(`${activeId} ${pathname}`)
 
   return (
     <div className="border-b">
-      <TabRowFrame edges={edges}>
+      <TabRowFrame edges={edges} onMove={move}>
         <nav ref={rowRef} aria-label="Apartados de la cuenta" className="relative flex overflow-x-auto overflow-y-hidden overscroll-x-contain">
           {state.groups.map((group, i) => (
             <Fragment key={group.id}>
-              {i > 0 && <span aria-hidden className="mx-1.5 my-2 w-px shrink-0 bg-border" />}
+              {i > 0 && <span aria-hidden className="mx-1 my-2 w-px min-[1400px]:mx-1.5 shrink-0 bg-border" />}
               {group.items.map(({ id }) => {
                 const active = id === activeId
                 const { badgeKey } = getNavDefinition(id)
@@ -75,7 +75,7 @@ export function AccountTabs({ state, pathname, hrefFor }: AccountTabsProps) {
                     href={hrefFor(id)}
                     aria-current={active ? current : undefined}
                     className={cn(
-                      'inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-9',
+                      'inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm md:px-1.5 min-[1400px]:px-2.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:min-h-9',
                       active ? 'border-brand font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
                     )}
                   >

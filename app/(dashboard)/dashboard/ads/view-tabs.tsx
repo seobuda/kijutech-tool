@@ -13,7 +13,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, useTransition, type MouseEvent, type ReactNode } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { frenaPorSinGuardar, SIN_GUARDAR_ATTR, SIN_GUARDAR_AVISO } from '@/lib/ads/vistas';
 
@@ -61,16 +61,39 @@ export function useTabRow(activeKey: unknown) {
     };
   }, [measure]);
 
-  return { rowRef, activeRef, edges };
+  /** Avanza casi una pantalla de pestañas; las animaciones respetan la preferencia de menos movimiento. */
+  const move = useCallback((dir: -1 | 1) => {
+    const row = rowRef.current;
+    if (!row) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    row.scrollBy({ left: dir * row.clientWidth * 0.7, behavior: calm ? 'auto' : 'smooth' });
+  }, []);
+
+  return { rowRef, activeRef, edges, move };
 }
 
-/** Envoltorio de la fila con los degradados de «hay más» a cada lado (decorativos: el teclado y el lector no los ven). */
-export function TabRowFrame({ edges, children }: { edges: { left: boolean; right: boolean }; children: ReactNode }) {
+const FLECHA = 'absolute inset-y-0 hidden w-8 cursor-pointer items-center justify-center bg-background text-muted-foreground hover:text-foreground md:flex';
+
+/**
+ * Envoltorio de la fila con los degradados de «hay más» a cada lado. Con `onMove`, en escritorio cada lado con pestañas ocultas
+ * lleva además una flecha para el ratón. Todo decorativo: el teclado y el lector ya recorren las pestañas una a una.
+ */
+export function TabRowFrame({ edges, onMove, children }: { edges: { left: boolean; right: boolean }; onMove?: (dir: -1 | 1) => void; children: ReactNode }) {
   return (
     <div className="relative min-w-0">
       {children}
       <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-background to-transparent transition-opacity', edges.left ? 'opacity-100' : 'opacity-0')} />
       <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent transition-opacity', edges.right ? 'opacity-100' : 'opacity-0')} />
+      {onMove && edges.left && (
+        <button type="button" aria-hidden tabIndex={-1} onClick={() => onMove(-1)} className={cn(FLECHA, 'left-0')}>
+          <ChevronLeft className="size-4" />
+        </button>
+      )}
+      {onMove && edges.right && (
+        <button type="button" aria-hidden tabIndex={-1} onClick={() => onMove(1)} className={cn(FLECHA, 'right-0')}>
+          <ChevronRight className="size-4" />
+        </button>
+      )}
     </div>
   );
 }

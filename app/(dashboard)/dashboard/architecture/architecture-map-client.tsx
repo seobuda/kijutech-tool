@@ -149,7 +149,7 @@ function MapNode({ data }: NodeProps) {
                 e.stopPropagation();
                 d.onShowDetail?.();
               }}
-              className="rounded p-0.5 text-muted-foreground/70 hover:bg-secondary/60 hover:text-muted-foreground"
+              className="rounded p-0.5 text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
             >
               <Info className="h-3.5 w-3.5" />
             </button>
@@ -186,7 +186,7 @@ function SectionLabel({ data }: NodeProps) {
     <div
       className={[
         'pointer-events-none text-xs font-semibold tracking-wide uppercase',
-        d.accent === 'support' ? 'text-chart-5' : 'text-muted-foreground/70',
+        d.accent === 'support' ? 'text-chart-5' : 'text-muted-foreground',
       ].join(' ')}
     >
       {d.label}
@@ -539,7 +539,7 @@ export function ArchitectureMapClient({ systemNodes, processMaps, live }: Props)
             </button>
             {path.map((id, i) => (
               <span key={`${id}-${i}`} className="flex items-center gap-1">
-                <span className="text-muted-foreground/70">›</span>
+                <span className="text-muted-foreground">›</span>
                 <button
                   type="button"
                   className={i < path.length - 1 ? 'text-info hover:underline' : 'font-medium text-foreground'}

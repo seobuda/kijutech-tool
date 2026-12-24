@@ -100,7 +100,7 @@ describe('lo que dice la pantalla', () => {
   type F = Parameters<typeof avisoSinAyer>[0];
   const texto = (hasta: string | null, ahora: Date, o: Partial<F> = {}) => {
     const a = avisoSinAyer({ completeUntil: hasta, behind: 0, lastDownload: madrid(AYER, '19:02').toISOString(), metricsOk: true, ...o }, ahora);
-    return a && `${a.titulo} ${a.texto}`;
+    return a && `${a.titulo} ${a.texto}`.trim();
   };
   const PROMESA = 'ves la última comprobación';
   it('hasta la hora del cierre (03:10) no falta nada: sin aviso', () => {
@@ -109,7 +109,7 @@ describe('lo que dice la pantalla', () => {
     // Tampoco con la descarga atrasada: «Ayer sin cerrar» no sale nunca antes de su hora.
     for (const h of ['00:00', '01:30', '03:09']) {
       expect(texto('2026-12-22', madrid(HOY, h), { metricsOk: false })).toBeNull();
-      expect(texto('2026-12-22', madrid(HOY, h), { metricsOk: false, behind: 3 })).toMatch(/^3 cuentas van por detrás\. El resto tiene datos hasta el 22 dic/);
+      expect(texto('2026-12-22', madrid(HOY, h), { metricsOk: false, behind: 3 })).toBe('3 cuentas van por detrás.');
     }
     expect(texto('2026-12-22', madrid(HOY, '03:10'), { metricsOk: false })).toMatch(/^Ayer sin cerrar\./);
   });
@@ -129,7 +129,14 @@ describe('lo que dice la pantalla', () => {
       texto('2026-12-19', madrid(HOY, '00:30'))
     ];
     for (const t of sinPromesa) expect(t).toContain('verás «sin comprobar»');
-    expect(sinPromesa[3]).toMatch(/^Datos hasta el 19 dic/);
+    expect(sinPromesa[3]).toMatch(/^Faltan días por descargar\./);
+  });
+  it('no repite la fecha de los datos: la dice la línea de arriba', () => {
+    for (const hasta of [AYER, '2026-12-22', '2026-12-19']) {
+      const t = texto(hasta, madrid(HOY, '07:00'), { behind: 2 })!;
+      expect(t).toContain('van por detrás.');
+      expect(t).not.toMatch(/datos hasta/i);
+    }
   });
   it('dice cuántas cuentas van por detrás de la más adelantada', () => {
     expect(texto(AYER, madrid(HOY, '07:00'), { behind: 1 })).toContain('1 cuenta va por detrás.');
