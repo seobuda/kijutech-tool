@@ -1,7 +1,7 @@
 # Una sola columna izquierda y un solo tema en toda la plataforma
 **Fecha:** 2026-12-24  
 **Rama:** feature/columna-unica  
-**Commit:** `def2ef08b13fb41453e86f70bbaed5f801998d8a`
+**Commit:** `7a6df814e325ebc0f6547ce7975ac25159a6d5a9`
 
 Encargo de Enric: Google Ads v2 traía su columna, su tema oscuro y su letra, y parecía otra herramienta. ID: COLUMNA-UNICA. Base: `5f159404`. Propuesta aprobada el 24 dic.
 
@@ -41,6 +41,8 @@ Ninguna.
   5. Avatares: un color por persona.
   6. Degradado del logotipo.
 
+  Además, `app/layout.tsx` (color de la barra del navegador en el móvil) queda fuera de la regla de colores, como `app/globals.css`.
+
 ## Revisiones
 Construye Opus 5.6 (tres agentes en ramas separadas).
 
@@ -49,13 +51,15 @@ Construye Opus 5.6 (tres agentes en ramas separadas).
 | `revisor-codigo` (Sonnet 5.6), vuelta 1 | `84bdfe50` | Aprobar con cambios: tres medios y dos bajos, corregidos |
 | `revisor-codigo`, vuelta 2 | `73bd731d` | Aprobar con cambios: huecos de la prueba, cerrados; pide el visto bueno de Enric a las excepciones |
 | `auditor-ux` (Fable 5.2), vuelta 1 | `73bd731d` | Aprobar: seis hallazgos bajos, dos corregidos |
+| `revisor-codigo`, vuelta 3 | `06b37bfb` | Aprobar, con el visto bueno de Enric a las excepciones |
+| `auditor-ux`, vuelta 2 | `06b37bfb` | Aprobar con cambios: una dirección inexistente perdía el tema oscuro. Confirmado en navegador y corregido |
 
 La comprobación final sobre el commit que incluye este documento queda en el registro de Brain (`scripts/brain.py`).
 
 ## Comprobado en navegador
 Aplicación compilada, aislada y con datos inventados (puerto 3101, sin bot ni cola). Capturas en `docs/google-ads-v2/columna-unica/` (`antes/` y `despues/`), sin subir a Git: las de antes llevan clientes reales.
 
-Sobre el commit de arriba, 28 pantallas en claro y en oscuro (Inicio, Clientes, Equipo, Agentes, Operaciones, Mapa, Conocimiento, no encontrada, 9 de Ads y 10 de cuenta):
+Sobre `def2ef08`, 27 pantallas en claro y en oscuro (Inicio, Clientes, Equipo, Agentes, Operaciones, Mapa, Conocimiento, no encontrada, 9 de Ads y 10 de cuenta):
 - Columna de 256 px abierta y 68 px contraída, con los mismos colores y letra en todas. Botón siempre visible a 1440, 1100 y 800 px; la elección se mantiene al cambiar de sección. Sin salto al cargar.
 - Sin desbordamiento a 1440, 1100, 800 ni 375 px. Filas del menú móvil de 44 px.
 - Teclado: el icono contraído abre sus secciones, Intro navega y Escape devuelve el foco.
@@ -63,7 +67,7 @@ Sobre el commit de arriba, 28 pantallas en claro y en oscuro (Inicio, Clientes, 
 - Cero errores de consola, salvo el 404 esperado de la dirección inventada.
 - Contraste del texto medido: en Ads, todo a 4,5:1 o más.
 
-El uso (anchos, teclado, móvil, lector) se midió en `70aaadd8`; después solo cambiaron el Mapa y el margen de «no encontrada».
+El uso (anchos, teclado, móvil, lector) se midió en `70aaadd8`; después solo cambiaron el Mapa, el margen de «no encontrada» y conservar el tema al repintar, comprobado en el commit de arriba.
 
 Sin ver: SEO de un proyecto (los datos inventados no tienen ninguno), estados de carga y error de la barra, y datos reales.
 
