@@ -17,6 +17,7 @@ import {
   type ApprovalItem
 } from '@/lib/core/capabilities';
 import { adsTaskCard } from '@/lib/ads/action-card';
+import { importeTexto } from '@/lib/ads/tareas-v2';
 import { seoDiscardReason, seoPlanCard } from '@/lib/seo/plan/action-card';
 import { cardHistory, cardLevels, decideCard, decidesTooFast, listCards, median, sortCards } from '@/lib/operaciones/cards';
 
@@ -87,6 +88,14 @@ describe('plantillas sin IA (D4)', () => {
     // Es un dato conocido: a la vista en la línea de datos, no entre lo que no sabemos.
     expect(c.solution).toMatch(/sin lista/);
     expect(adsTaskCard(ads).applyHref).toBeNull();
+  });
+  it('Ads: «/día» solo en lo que se mide al día; lo demás, con su unidad o sin ella', () => {
+    const texto = (kind: string) => { const c = adsTaskCard({ ...ads, kind, exposure: 1880 }); return `${c.impact?.text} | ${c.expected}`; };
+    for (const kind of ['landing_caida', 'rechazo_con_gasto']) expect(texto(kind).match(/\/día/g), kind).toHaveLength(2);
+    expect(texto('ritmo_gasto')).toMatch(/de desvío este mes/);
+    for (const kind of ['ritmo_gasto', 'campana_parada_desbocada', 'caida_leads', 'lote_terminos']) expect(texto(kind), kind).not.toMatch(/día/);
+    expect(texto('caida_leads')).toMatch(/1\.?880\s€ en riesgo/);
+    expect(importeTexto('10 €', 'exceso_dia')).toBe('10 € de más en un día');
   });
   it('Ads: sin gasto en riesgo no hay impacto inventado', () => {
     expect(adsTaskCard({ ...ads, exposure: null }).impact).toBeNull();

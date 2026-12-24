@@ -20,6 +20,7 @@ import { Badge } from '@/components/ui/page';
 import { reopenAdsFindingAction, respondAdsFindingAction } from '@/lib/ads/actions';
 import type { FindingView } from '@/lib/ads/views';
 import { primaryResponses, RESPONSE_OPTIONS as OPTIONS, type ResponseKey } from '@/lib/ads/hoy-cartera';
+import { importeTexto } from '@/lib/ads/tareas-v2';
 import { adsDeepLink } from '@/lib/ads/links';
 import { guiaDe } from '@/lib/ads/finding-guide';
 import { day as fmtDay, money, when as fmtDate } from '@/lib/ads/format';
@@ -166,7 +167,7 @@ export function FindingCard({
           {proposal && live && <Badge tone="info">tarea propuesta</Badge>}
           <span className="min-w-0 basis-full font-medium text-pretty [overflow-wrap:anywhere] sm:flex-[1_1_16rem]">{f.title}</span>
           <span className="min-w-0 max-w-full text-xs text-muted-foreground [overflow-wrap:anywhere]">
-            {[showAccount ? f.accountName : null, f.campaignName, f.exposure !== null ? `${money(f.exposure, f.currency)}/día en riesgo` : null, f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}
+            {[showAccount ? f.accountName : null, f.campaignName, f.exposure !== null ? importeTexto(money(f.exposure, f.currency), f.importe) : null, f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''}`].filter(Boolean).join(' · ')}
           </span>
         </button>
       </article>
@@ -215,7 +216,7 @@ export function FindingCard({
           <span className="inline-flex items-center gap-1">
             <Clock className="size-3" aria-hidden /> {f.daysOpen === 0 ? 'abierto hoy' : `${f.daysOpen} día${f.daysOpen > 1 ? 's' : ''} abierto`}
           </span>
-          {f.exposure !== null && <span>{money(f.exposure, f.currency)} al día en riesgo</span>}
+          {f.exposure !== null && <span>{importeTexto(money(f.exposure, f.currency), f.importe)}</span>}
           {/* Paso 6: la pantalla Hallazgo (evidencia, lo descartado, lo que no se pudo comprobar y enlace a Google Ads). */}
           <Link className="inline-flex min-h-6 items-center underline underline-offset-2" href={`/dashboard/ads/hallazgos/${f.id}`}>
             Abrir el hallazgo
