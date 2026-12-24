@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { waitsForQuota } from '@/lib/ads/glossary';
-import { avisoSinAyer } from '@/lib/ads/hoy-cartera';
+import { avisoSinAyer, cuentasSinPonerAlDia } from '@/lib/ads/hoy-cartera';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
 import { bajadaCartera } from '@/lib/ads/cartera-aviso';
 import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
@@ -81,7 +80,9 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
   }
 
   const sinAyer = coverage.syncEnabled ? avisoSinAyer(full.freshness, now) : null;
-  const esperanCupo = coverage.accounts.filter((a) => a.problems.some(waitsForQuota)).length;
+  // El atraso se dice una sola vez, arriba: hasta qué día hay datos, cuántas cuentas se han comprobado y cuáles faltan.
+  const comprobadas = coverage.checked < coverage.total && hacer.length > 0 ? `${coverage.checked} de ${plural(coverage.total, 'cuenta')}` : null;
+  const faltan = cuentasSinPonerAlDia(accounts, coverage.accounts, coverage.syncEnabled ? full.freshness.completeUntil : null);
   const primera = hacer[0];
   const seguidas = accounts.filter((a) => a.tracked);
   const [respondidos, cifras, decisiones, direcciones] = await Promise.all([
@@ -121,7 +122,19 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
 
       {coverage.mode === 'sim' && <Aviso titulo="SIMULADO.">Cuentas y cifras inventadas; no generan avisos.</Aviso>}
       {!coverage.syncEnabled && <Aviso titulo="La descarga está apagada.">Brain no comprueba nada nuevo: estas tareas son de la última comprobación. {isAdmin ? <Link href="/dashboard/ads/ajustes" className="font-medium text-brand underline underline-offset-2">Activar la descarga</Link> : 'La activa tu responsable.'}</Aviso>}
-      {sinAyer && <Aviso titulo={sinAyer.titulo}>{sinAyer.texto}</Aviso>}
+      {(sinAyer || comprobadas) && (
+        <Aviso titulo={sinAyer?.titulo ?? `Hoy Brain ha comprobado ${comprobadas}.`}>
+          {sinAyer?.texto}{sinAyer && comprobadas && ` Brain ha comprobado ${comprobadas}.`}{comprobadas && ' De las demás no sabe si están bien.'}
+          {faltan.length > 0 && (
+            <details className="mt-1">
+              <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-brand underline underline-offset-2">Ver cuáles</summary>
+              <ul className="space-y-1">
+                {faltan.map((c) => <li key={c.id}><Link href={`/dashboard/ads/cuentas/${c.id}`} className="font-medium underline underline-offset-2">{c.nombre}</Link> <span className="text-muted-foreground">· {c.motivo}</span></li>)}
+              </ul>
+            </details>
+          )}
+        </Aviso>
+      )}
       {mine && (
         <p role="status" className="text-sm text-muted-foreground">
           <strong className="text-foreground">Solo lo tuyo{mine.name ? ` (${mine.name})` : ''}.</strong>{' '}
@@ -176,9 +189,6 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
           {view.evaluatedAt ? `Brain ha comprobado ${coverage.checked} de ${plural(coverage.total, 'cuenta')}.` : 'Brain aún no ha revisado las cuentas: lo hace solo tras cada descarga.'}
           {duda.length > 0 && ' Quedan avisos en duda, justo debajo.'}
         </Vacio>
-      )}
-      {coverage.checked < coverage.total && hacer.length > 0 && (
-        <p className="text-sm text-muted-foreground">Brain solo ha podido comprobar {coverage.checked} de {plural(coverage.total, 'cuenta')} hoy. De las demás no sabe si están bien.{esperanCupo > 0 && ` ${esperanCupo === 1 ? '1 espera' : `${esperanCupo} esperan`} al cupo diario de Google Ads.`}</p>
       )}
 
       {duda.length > 0 && (

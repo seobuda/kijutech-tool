@@ -165,8 +165,8 @@ describe('Google Ads · ficha de cuenta (U7, U11, U12; piloto PA-PRES-01)', () =
     expect(header).toContain('<AccountIdCopy label={h.customerIdLabel} />');
     expect(header).toMatch(/\{h\.gads && \(/);
   });
-  it('la cabecera pasa las fuentes sin comprobar por HEALTH_LABEL, sin claves internas en crudo (P14)', () => {
-    expect(headerData).toContain('HEALTH_LABEL[p.health]');
+  it('la cabecera pasa las fuentes sin comprobar por problemsText, sin claves internas en crudo (P14)', () => {
+    expect(headerData).toContain('problemsText(coverage.problems)');
     expect(page).not.toContain('(${p.health})');
   });
   it('sin textos caducados del plan de trabajo ni notas de trabajo en pantalla', () => {

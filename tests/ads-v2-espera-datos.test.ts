@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { esperandoAyer, trasEsperar } from '@/lib/ads/espera-ayer';
 import { ruleDefs, runRule, rulePacing, DEFAULT_THRESHOLDS, type AccountInput } from '@/lib/ads/finding-rules';
 import { dataDayText } from '@/lib/ads/format';
-import { avisoSinAyer } from '@/lib/ads/hoy-cartera';
+import { avisoSinAyer, cuentasSinPonerAlDia } from '@/lib/ads/hoy-cartera';
 import { medicionV2 } from '@/lib/ads/medicion-v2';
 import { addDays, sourceHealth, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 
@@ -115,7 +115,7 @@ describe('lo que dice la pantalla', () => {
     expect(t).toContain(PROMESA);
     const vencida = texto('2026-12-22', madrid(HOY, '11:05'), { metricsOk: false })!;
     expect(vencida).not.toContain(PROMESA);
-    expect(vencida).toContain('sale «sin comprobar»');
+    expect(vencida).toContain('verás «sin comprobar»');
     expect(texto('2026-12-22', madrid(HOY, '20:00'), { metricsOk: false })).toContain('Próxima descarga: mañana a las 06:30.');
   });
   it('no promete nada si la descarga llegó sin ayer, si no se sabe la salud o si faltan más días', () => {
@@ -125,10 +125,23 @@ describe('lo que dice la pantalla', () => {
     expect(texto('2026-12-19', madrid(HOY, '00:30'))).not.toContain(PROMESA);
   });
   it('dice cuántas cuentas van por detrás de la más adelantada', () => {
-    expect(texto(AYER, madrid(HOY, '07:00'), { behind: 1 })).toContain('1 cuenta va más atrasada');
+    expect(texto(AYER, madrid(HOY, '07:00'), { behind: 1 })).toContain('1 cuenta va por detrás.');
     const t = texto('2026-12-22', madrid(HOY, '00:30'), { behind: 2 })!;
-    expect(t).toContain('2 cuentas van más atrasadas');
+    expect(t).toContain('2 cuentas van por detrás.');
     expect(t).not.toContain(PROMESA);
+  });
+  it('«Ver cuáles» enseña las que van por detrás y las no comprobadas, con su motivo', () => {
+    const cta = (id: string, lastCoverage: string | null) => ({ id, name: `Cuenta ${id}`, customerIdLabel: id, lastCoverage });
+    const ok = (accountId: string) => ({ accountId, checked: true, problems: [] });
+    const lista = cuentasSinPonerAlDia(
+      [cta('a', AYER), cta('b', '2026-12-21'), cta('c', null), cta('d', AYER)],
+      [ok('a'), ok('b'), ok('c'), { accountId: 'd', checked: false, problems: [{ source: 'cambios', label: 'historial de cambios', health: 'caida', lastError: null }] }],
+      AYER
+    );
+    expect(lista.map((x) => x.id)).toEqual(['b', 'c', 'd']);
+    expect(lista[0].motivo).toMatch(/^Datos hasta el 21 dic/);
+    expect(lista[1].motivo).toBe('Sin ningún día completo');
+    expect(lista[2].motivo).toBe('Descarga caída: cambios');
   });
   it('con ayer descargado en todas, o sin ningún día, no hay aviso', () => {
     expect(texto(AYER, madrid(HOY, '07:00'))).toBeNull();
@@ -137,13 +150,13 @@ describe('lo que dice la pantalla', () => {
   it('cabecera del menú: día, cuentas por detrás y hora de la descarga', () => {
     const descarga = madrid(HOY, '06:34').toISOString();
     expect(dataDayText({ hasta: AYER, atras: 0, descarga }, madrid(HOY, '10:00'))).toMatch(/^datos hasta el 23 dic\.? · descarga: hoy 0?6:34$/);
-    expect(dataDayText({ hasta: AYER, atras: 2, descarga }, madrid(HOY, '10:00'))).toContain(' · 2 cuentas por detrás · ');
+    expect(dataDayText({ hasta: AYER, atras: 2, descarga }, madrid(HOY, '10:00'))).toContain(' · 2 por detrás · ');
     expect(dataDayText({ hasta: null, atras: 29, descarga: null })).toBeNull();
     expect(dataDayText(undefined)).toBeNull();
   });
   it('Medición da el motivo de cada cuenta sin comprobar', () => {
     const fila = (id: string, measurement: 'sin_datos' | 'no_comprobado') => ({ accountId: id, name: id, simulated: false, currency: 'EUR', measurement, cost30: 1, conv30: 1, conv7: 1, conv7Prev: 1 });
     const m = medicionV2([fila('a', 'sin_datos'), fila('b', 'no_comprobado')], { hacer: [], duda: [] }, new Map(), new Map());
-    expect(m.sinComprobar.map((x) => x.motivo)).toEqual(['Pocas conversiones para afirmarlo, o ninguna acción principal', 'Faltan datos para comprobarlo']);
+    expect(m.sinComprobar.map((x) => x.motivo)).toEqual(['Sin datos suficientes para afirmarlo', 'Faltan datos para comprobarlo']);
   });
 });

@@ -37,7 +37,7 @@ function UncheckedNotice({ unchecked }: { unchecked: string[] }) {
     <p role="status" className="mt-6 flex items-start gap-1.5 text-sm text-warning-strong">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
       <span>
-        <strong>Sin comprobar ahora mismo:</strong> {unchecked.join(', ')}. Lo que ves puede estar atrasado.
+        <strong>Sin comprobar ahora mismo.</strong> {unchecked.join('. ')}. Lo que ves puede estar atrasado.
       </span>
     </p>
   );

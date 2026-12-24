@@ -74,8 +74,19 @@ export const HEALTH_LABEL: Record<string, string> = { sana: 'al día', atrasada:
 /** ¿La fuente espera al cupo diario? El motivo queda anotado en `lastError` y se borra con la siguiente descarga buena.
  *  Una fuente caída no espera al cupo: ya fallaba antes, y la nota del cupo solo pisa el error que la tumbó. */
 export const waitsForQuota = (p: { health: string; lastError: string | null }): boolean => p.health !== 'caida' && /cupo diario|tope propio/i.test(p.lastError ?? '');
-/** Qué le pasa a una fuente, con el motivo si es el cupo: «atrasada» o «aplazada por el cupo diario». */
-export const problemLabel = (p: { health: string; lastError: string | null }): string => (waitsForQuota(p) ? 'aplazada por el cupo diario' : (HEALTH_LABEL[p.health] ?? p.health));
+const SOURCE_SHORT: Record<string, string> = { estructura: 'configuración', metricas: 'métricas', cambios: 'cambios', latido: 'latido horario' };
+/** Qué le falta a una cuenta, una frase por motivo y lo caído primero: «Descarga caída: métricas», «Aplazado por el cupo diario: cambios». */
+export function problemsText(problems: readonly { source: string; label: string; health: string; lastError: string | null }[]): string[] {
+  const frase = (titulo: string, ps: typeof problems) => (ps.length ? [`${titulo}: ${ps.map((p) => SOURCE_SHORT[p.source] ?? p.label).join(', ')}`] : []);
+  const otras = problems.filter((p) => !waitsForQuota(p));
+  const estado = (health: string) => otras.filter((p) => p.health === health);
+  return [
+    ...frase(`Descarga ${HEALTH_LABEL.caida}`, estado('caida')),
+    ...frase(`Descarga ${HEALTH_LABEL.atrasada}`, estado('atrasada')),
+    ...frase('Sin datos', estado('sin_datos')),
+    ...frase('Aplazado por el cupo diario', problems.filter(waitsForQuota))
+  ];
+}
 
 /** Semáforo (antes salía «ambar», «gris»). */
 export const LIGHT_LABEL: Record<string, string> = { verde: 'verde', ambar: 'ámbar', rojo: 'rojo', gris: NO_DATA };

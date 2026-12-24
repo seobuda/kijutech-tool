@@ -146,7 +146,7 @@ describe('U12: de cuándo son los datos', () => {
     expect(f.completeUntil).toBe('2026-11-28');
     expect(f.behind).toBe(2);
     expect(f.lastDownload).toBe('2026-11-29T05:30:00Z');
-    expect(f.text).toMatch(/^Datos completos hasta el 28 nov\.? · última descarga hoy 06:30 · 2 cuentas van más atrasadas$/);
+    expect(f.text).toMatch(/^Datos completos hasta el 28 nov\.? · última descarga hoy 06:30 · 2 cuentas van por detrás$/);
   });
   it('sin ningún día completo ni descarga no inventa fechas', () => {
     const f = dataFreshness({ lastComplete: [null, null], lastDownloads: [null] }, now);

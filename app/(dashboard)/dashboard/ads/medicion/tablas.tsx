@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { plural } from '@/lib/ads/format';
 import type { MedicionDatos } from '@/lib/ads/medicion-datos';
-import type { FilaMala } from '@/lib/ads/medicion-v2';
+import { apartaSinPrincipal, SIN_PRINCIPAL, type FilaMala } from '@/lib/ads/medicion-v2';
 import { Tabla, TituloSeccion, Vacio } from '../_ui/v2';
 
 const enlace = 'font-medium text-brand underline underline-offset-2';
@@ -26,7 +26,7 @@ export function Contadores({ m }: { m: MedicionDatos }) {
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <Contador etiqueta="No cuenta" valor={m.cuentas.no} nota={rotas.length === 0 ? 'Ninguna confirmada' : rotas.length === 1 ? rotas[0].nombre : 'Están las primeras en la tabla'} color="text-destructive" borde={m.cuentas.no ? 'border-destructive/40' : undefined} />
-      <Contador etiqueta="Sin comprobar" valor={m.cuentas.duda} nota="Brain aún no ha podido verlo" color="text-info" borde={m.cuentas.duda ? 'border-info/40' : undefined} />
+      <Contador etiqueta="Sin comprobar" valor={m.cuentas.duda} nota="Abajo, el motivo de cada una" color="text-info" borde={m.cuentas.duda ? 'border-info/40' : undefined} />
       <Contador etiqueta="Cuenta bien" valor={<>{m.cuentas.bien} <span className="text-base font-normal text-muted-foreground">de {m.total}</span></>} nota="Comprobado con datos" color="text-success" />
     </div>
   );
@@ -52,6 +52,7 @@ function motivos(lista: MedicionDatos['sinComprobar']): [string, number][] {
 }
 
 export function EnDuda({ m }: { m: MedicionDatos }) {
+  const { sinPrincipal, malas, resto } = apartaSinPrincipal(m, m.cuenta);
   const vacio = !m.malas.length && !m.sinComprobar.length;
   return (
     <section aria-labelledby="en-duda" className="flex flex-col gap-2.5">
@@ -60,7 +61,7 @@ export function EnDuda({ m }: { m: MedicionDatos }) {
         <Vacio titulo={m.total ? 'Todas las cuentas cuentan bien' : 'Todavía no hay cuentas'}>{m.total ? 'No hay nada que comprobar. Si algo deja de contarse, saldrá aquí y en Mi día.' : 'Cuando tu responsable añada una, aparecerá aquí.'}</Vacio>
       ) : (
         <Tabla etiqueta="Cuentas que no cuentan o están en duda" columnas={COLUMNAS('Qué hacer')}>
-          {m.malas.map((f) => {
+          {malas.map((f) => {
             const cuentan = [...new Set(f.accountIds.map((id) => m.cuenta.get(id)).filter(Boolean))];
             return (
               <tr key={f.id}>
@@ -74,20 +75,40 @@ export function EnDuda({ m }: { m: MedicionDatos }) {
               </tr>
             );
           })}
-          {m.sinComprobar.length > 0 && (
+          {sinPrincipal.length > 0 && (
+            <tr>
+              <th scope="row" className="font-semibold">
+                <ul className="space-y-1">
+                  {sinPrincipal.map((c) => (
+                    <li key={c.accountId}>
+                      <Link href={`/dashboard/ads/cuentas/${c.accountId}`} className="underline underline-offset-2">{c.nombre}</Link>{c.simulada && <Etiqueta>Simulada</Etiqueta>}
+                      {c.resumen && <span className="block font-normal text-muted-foreground">{c.resumen}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </th>
+              <td>
+                <span className="font-semibold text-info"><span aria-hidden>● </span>Por comprobar</span>
+                <span className="block text-muted-foreground">Sin acción de conversión principal</span>
+              </td>
+              <td>{SIN_PRINCIPAL}</td>
+              <td>Marca en Google Ads cuál es la principal. Si no sabes cuál es, consúltalo antes.</td>
+            </tr>
+          )}
+          {resto.length > 0 && (
             <tr>
               <th scope="row" className="font-semibold">
                 <details>
-                  <summary className="cursor-pointer">{m.malas.length ? 'Otras ' : ''}{plural(m.sinComprobar.length, 'cuenta')}</summary>
+                  <summary className="cursor-pointer">{malas.length + sinPrincipal.length ? `Otras ${resto.length}` : plural(resto.length, 'cuenta')}</summary>
                   <ul className="mt-2 space-y-1 font-normal">
-                    {m.sinComprobar.map((c) => <li key={c.accountId}><Link href={`/dashboard/ads/cuentas/${c.accountId}`} className="underline underline-offset-2">{c.nombre}</Link></li>)}
+                    {resto.map((c) => <li key={c.accountId}><Link href={`/dashboard/ads/cuentas/${c.accountId}`} className="underline underline-offset-2">{c.nombre}</Link></li>)}
                   </ul>
                 </details>
               </th>
               <td className="font-semibold"><span aria-hidden>○ </span>Sin comprobar</td>
               <td className="text-muted-foreground">—</td>
               <td className="text-muted-foreground">
-                <ul>{motivos(m.sinComprobar).map(([motivo, n]) => <li key={motivo}>{motivo}: {n}</li>)}</ul>
+                <ul>{motivos(resto).map(([motivo, n]) => <li key={motivo}>{motivo}: {n}</li>)}</ul>
                 Brain las mira cada día. No tienes que hacer nada.
               </td>
             </tr>
