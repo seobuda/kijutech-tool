@@ -72,27 +72,30 @@ export function useTabRow(activeKey: unknown) {
   return { rowRef, activeRef, edges, move };
 }
 
-const FLECHA = 'absolute inset-y-0 hidden w-8 cursor-pointer items-center justify-center bg-background text-muted-foreground hover:text-foreground md:flex';
+const FLECHA = 'flex w-8 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:text-muted-foreground';
 
 /**
- * Envoltorio de la fila con los degradados de «hay más» a cada lado. Con `onMove`, en escritorio cada lado con pestañas ocultas
- * lleva además una flecha para el ratón. Todo decorativo: el teclado y el lector ya recorren las pestañas una a una.
+ * Envoltorio de la fila con los degradados de «hay más» a cada lado. Con `onMove`, en escritorio y solo si no caben todas, dos
+ * flechas para el ratón al final. Van fuera de la fila, para no tapar ninguna pestaña, y al llegar al borde se desactivan en su
+ * sitio: un clic de más no abre la pestaña de debajo. El teclado y el lector ya recorren las pestañas una a una.
  */
 export function TabRowFrame({ edges, onMove, children }: { edges: { left: boolean; right: boolean }; onMove?: (dir: -1 | 1) => void; children: ReactNode }) {
   return (
-    <div className="relative min-w-0">
-      {children}
-      <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-background to-transparent transition-opacity', edges.left ? 'opacity-100' : 'opacity-0')} />
-      <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent transition-opacity', edges.right ? 'opacity-100' : 'opacity-0')} />
-      {onMove && edges.left && (
-        <button type="button" aria-hidden tabIndex={-1} onClick={() => onMove(-1)} className={cn(FLECHA, 'left-0')}>
-          <ChevronLeft className="size-4" />
-        </button>
-      )}
-      {onMove && edges.right && (
-        <button type="button" aria-hidden tabIndex={-1} onClick={() => onMove(1)} className={cn(FLECHA, 'right-0')}>
-          <ChevronRight className="size-4" />
-        </button>
+    <div className="flex min-w-0">
+      <div className="relative min-w-0 flex-1">
+        {children}
+        <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-background to-transparent transition-opacity', edges.left ? 'opacity-100' : 'opacity-0')} />
+        <span aria-hidden className={cn('pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-background to-transparent transition-opacity', edges.right ? 'opacity-100' : 'opacity-0')} />
+      </div>
+      {onMove && (edges.left || edges.right) && (
+        <div aria-hidden data-flechas="" className="hidden shrink-0 md:flex">
+          <button type="button" tabIndex={-1} disabled={!edges.left} onClick={() => onMove(-1)} className={FLECHA}>
+            <ChevronLeft className="size-4" />
+          </button>
+          <button type="button" tabIndex={-1} disabled={!edges.right} onClick={() => onMove(1)} className={FLECHA}>
+            <ChevronRight className="size-4" />
+          </button>
+        </div>
       )}
     </div>
   );

@@ -73,7 +73,7 @@ export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil' | 'behind' |
   const seConserva = unDia && f.metricsOk === true && Boolean(f.lastDownload) && !dayClosed(ayer, 'Europe/Madrid', new Date(f.lastDownload!));
   const manana = closeAt(z.date, 'Europe/Madrid');
   const cuando = `Próxima descarga: ${siguiente ? hora(siguiente) : `mañana, ${hora(manana ? zonedParts(manana, 'Europe/Madrid') : METRIC_SLOTS[0])}`}.`;
-  return { titulo: unDia ? 'Ayer sin cerrar.' : 'Faltan días por descargar.', texto: `${cuando} ${atras ?? (seConserva ? 'Mientras, ves la última comprobación.' : 'Mientras, verás «sin comprobar».')}` };
+  return { titulo: unDia ? 'Ayer sin cerrar.' : 'Faltan datos por descargar.', texto: `${cuando} ${atras ?? (seConserva ? 'Mientras, ves la última comprobación.' : 'Mientras, verás «sin comprobar».')}` };
 }
 
 /**

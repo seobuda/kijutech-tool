@@ -31,7 +31,7 @@ export default async function MedicionPage() {
       <Titulo bajada="¿Se cuentan bien los leads y las ventas de cada cuenta? Si no se cuentan, Google decide a ciegas y todo lo demás falla. Por eso esto va antes que cualquier otra mejora.">Medición</Titulo>
       {m ? (
         <>
-          {sinAyer && <Aviso titulo={sinAyer.titulo}>{sinAyer.texto}</Aviso>}
+          {sinAyer?.texto && <Aviso titulo={sinAyer.titulo}>{sinAyer.texto}</Aviso>}
           <Contadores m={m} />
           <EnDuda m={m} />
           <CuentanBien m={m} />

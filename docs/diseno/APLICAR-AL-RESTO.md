@@ -52,3 +52,4 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | Menú lateral plegado en móvil, para que el contenido sea lo primero que se ve. | Todas | L9 | Hecho en Ads (23 dic); pendiente en el resto |
 | Una sospecha nunca se cuenta como hecho: confirmado, probable o por comprobar, con texto en condicional. | Todas las que avisan | L3 | Hecho en Ads (23 dic); pendiente en el resto |
 | Días sin cerrar de Search Console y Analytics: enseñarlos aparte, con su fecha, en vez de callarlos o sumarlos. | SEO, Rendimiento del cliente | L23 | Pendiente |
+| Pestañas que no caben: más juntas y, si aun así faltan, flechas fuera de la fila que se desactivan al llegar al final (`TabRowFrame` con `onMove`). | SEO de un proyecto y demás filas de pestañas | L24 | Hecho en Ads (24 dic); pendiente en el resto |

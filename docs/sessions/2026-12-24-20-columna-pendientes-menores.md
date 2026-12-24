@@ -7,9 +7,10 @@ Encargo COLUMNA-UNICA, segunda parte: Enric pide borrar la letra Inter y corregi
 
 ## Qué se construyó
 - `public/fonts/inter/`: borrada (877 KB, sin uso).
-- `lib/ads/hoy-cartera.ts` (`avisoSinAyer`): en Mi día y Medición el aviso ya no repite hasta qué día hay datos. Con más de un día de retraso, el título es «Faltan días por descargar.»
-- `_navigation/account-tabs.tsx` y `view-tabs.tsx`: pestañas de cuenta más juntas por debajo de 1.400 px y flechas para el ratón cuando no caben. Las flechas no entran en el orden del teclado: las pestañas ya se recorren una a una.
+- `lib/ads/hoy-cartera.ts` (`avisoSinAyer`): en Mi día y Medición el aviso ya no repite hasta qué día hay datos. Con más de un día de retraso, el título es «Faltan datos por descargar.» Si solo hay cuentas por detrás, Medición no pinta aviso: ya lo dice la línea de arriba
+- `_navigation/account-tabs.tsx` y `view-tabs.tsx`: pestañas de cuenta más juntas por debajo de 1.536 px y flechas para el ratón cuando no caben, fuera de la fila y desactivadas al llegar al final. No entran en el orden del teclado: las pestañas ya se recorren una a una.
 - `architecture-map-client.tsx`: rótulos y botón de detalle del Mapa con el gris común, sin rebajar.
+- `scripts/deploy.sh`: `public` entra en las carpetas donde el despliegue borra del servidor lo que ya no está en `main`; sin esto, la letra seguiría en producción.
 - `docs/ESTADO.md` y `docs/SEGUIMIENTO.md`: la columna única figura como publicada, con las siete excepciones aceptadas por Enric.
 
 ## Migraciones aplicadas

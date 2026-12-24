@@ -129,7 +129,7 @@ describe('lo que dice la pantalla', () => {
       texto('2026-12-19', madrid(HOY, '00:30'))
     ];
     for (const t of sinPromesa) expect(t).toContain('verás «sin comprobar»');
-    expect(sinPromesa[3]).toMatch(/^Faltan días por descargar\./);
+    expect(sinPromesa[3]).toMatch(/^Faltan datos por descargar\./);
   });
   it('no repite la fecha de los datos: la dice la línea de arriba', () => {
     for (const hasta of [AYER, '2026-12-22', '2026-12-19']) {

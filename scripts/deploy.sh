@@ -158,7 +158,7 @@ scp -i "$KEY" -o BatchMode=yes -q "$TMP/kijutech.tgz" "$HOST:/tmp/kijutech.tgz"
 # Descomprimir encima NO borra los archivos que se quitaron de git: en las carpetas de código (solo código versionado)
 # se borran los que ya no están en `main`, si no la compilación los encuentra y puede fallar (pasó el 14 nov).
 "${SSH[@]}" "cd $REMOTE_DIR && tar -tzf /tmp/kijutech.tgz | grep -v '/\$' | sort > /tmp/kiju-new.list \
-  && find app lib components tests scripts modules -type f 2>/dev/null | sort > /tmp/kiju-old.list \
+  && find app lib components tests scripts modules public -type f 2>/dev/null | sort > /tmp/kiju-old.list \
   && comm -23 /tmp/kiju-old.list /tmp/kiju-new.list > /tmp/kiju-stale.list \
   && N=\$(wc -l < /tmp/kiju-stale.list) && if [ \"\$N\" -gt 0 ]; then echo \"  archivos que ya no están en main: \$N (se borran)\"; sed 's/^/    - /' /tmp/kiju-stale.list | head -20; xargs -r -d '\n' rm -f -- < /tmp/kiju-stale.list; fi \
   && tar -xzf /tmp/kijutech.tgz -C $REMOTE_DIR && chmod +x $REMOTE_DIR/scripts/*.sh && rm /tmp/kijutech.tgz /tmp/kiju-new.list /tmp/kiju-old.list /tmp/kiju-stale.list"
