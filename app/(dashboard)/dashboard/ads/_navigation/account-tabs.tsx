@@ -56,12 +56,12 @@ export function AccountTabs({ state, pathname, hrefFor }: AccountTabsProps) {
   const activeId = litEntry(state, pathname)
   // En una pantalla hija o en una dirección antigua, la pestaña indica de dónde cuelga, no la página exacta.
   const current = state.resolution.status === 'canonical' ? 'page' : 'true'
-  const { rowRef, activeRef, edges, move } = useTabRow(`${activeId} ${pathname}`)
+  const { rowRef, activeRef, edges, move, onFocus } = useTabRow(`${activeId} ${pathname}`)
 
   return (
     <div className="border-b">
       <TabRowFrame edges={edges} onMove={move}>
-        <nav ref={rowRef} aria-label="Apartados de la cuenta" className="relative flex overflow-x-auto overflow-y-hidden overscroll-x-contain">
+        <nav ref={rowRef} onFocus={onFocus} aria-label="Apartados de la cuenta" className="relative flex overflow-x-auto overflow-y-hidden overscroll-x-contain">
           {state.groups.map((group, i) => (
             <Fragment key={group.id}>
               {i > 0 && <span aria-hidden className="mx-1 my-2 w-px 2xl:mx-1.5 shrink-0 bg-border" />}

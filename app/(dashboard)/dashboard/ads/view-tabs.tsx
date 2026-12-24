@@ -12,7 +12,7 @@
 // fila (antes `scrollIntoView`, que también movía la página) y un degradado en cada borde dice que hay más pestañas.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useTransition, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useTransition, type FocusEvent, type MouseEvent, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { frenaPorSinGuardar, SIN_GUARDAR_ATTR, SIN_GUARDAR_AVISO } from '@/lib/ads/vistas';
@@ -35,19 +35,26 @@ export function useTabRow(activeKey: unknown) {
     setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
   }, []);
 
-  useEffect(() => {
+  const reveal = useCallback((el: HTMLElement | null) => {
     const row = rowRef.current;
-    const el = activeRef.current;
-    if (row && el && row.scrollWidth > row.clientWidth) {
-      const start = el.offsetLeft;
-      const end = start + el.offsetWidth;
-      // Solo si no se ve entera; se centra en la fila (con un trozo de la siguiente a la vista).
-      if (start < row.scrollLeft || end > row.scrollLeft + row.clientWidth) {
-        row.scrollLeft = Math.max(0, Math.min(start - (row.clientWidth - el.offsetWidth) / 2, row.scrollWidth - row.clientWidth));
-      }
+    if (!row || !el || row.scrollWidth <= row.clientWidth) return;
+    const start = el.offsetLeft;
+    const end = start + el.offsetWidth;
+    // Solo si no se ve entera; se centra en la fila (con un trozo de la siguiente a la vista).
+    if (start < row.scrollLeft || end > row.scrollLeft + row.clientWidth) {
+      row.scrollLeft = Math.max(0, Math.min(start - (row.clientWidth - el.offsetWidth) / 2, row.scrollWidth - row.clientWidth));
     }
+  }, []);
+
+  useEffect(() => {
+    reveal(activeRef.current);
     measure();
-  }, [activeKey, measure]);
+  }, [activeKey, measure, reveal]);
+
+  /** Con el teclado, la pestaña enfocada se ve entera (el navegador no mueve la fila si ya asoma un trozo). */
+  const onFocus = useCallback((e: FocusEvent<HTMLElement>) => {
+    if (e.target.matches('a:focus-visible')) reveal(e.target);
+  }, [reveal]);
 
   useEffect(() => {
     const row = rowRef.current;
@@ -69,7 +76,7 @@ export function useTabRow(activeKey: unknown) {
     row.scrollBy({ left: dir * row.clientWidth * 0.7, behavior: calm ? 'auto' : 'smooth' });
   }, []);
 
-  return { rowRef, activeRef, edges, move };
+  return { rowRef, activeRef, edges, move, onFocus };
 }
 
 const FLECHA = 'flex w-8 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-40 disabled:hover:text-muted-foreground';
@@ -109,7 +116,7 @@ export function ViewTabs({ tabs, active, label }: { tabs: ViewTab[]; active: str
   const [clicked, setClicked] = useState<string | null>(null);
   // La pestaña para la que ya se avisó de que hay cambios sin guardar (el segundo clic en ella sale).
   const [warned, setWarned] = useState<string | null>(null);
-  const { rowRef, activeRef, edges } = useTabRow(active);
+  const { rowRef, activeRef, edges, onFocus } = useTabRow(active);
   const shown = pending && clicked ? clicked : active;
 
   useEffect(() => {
@@ -144,7 +151,7 @@ export function ViewTabs({ tabs, active, label }: { tabs: ViewTab[]; active: str
   return (
     <>
     <TabRowFrame edges={edges}>
-      <nav ref={rowRef} aria-label={label} aria-busy={pending || undefined} data-vistas="" className="relative -mx-1 flex gap-1 overflow-x-auto overscroll-x-contain px-1 py-0.5">
+      <nav ref={rowRef} onFocus={onFocus} aria-label={label} aria-busy={pending || undefined} data-vistas="" className="relative -mx-1 flex gap-1 overflow-x-auto overscroll-x-contain px-1 py-0.5">
         {tabs.map((t) => {
           const on = t.key === shown;
           return (

@@ -186,7 +186,7 @@ function SectionLabel({ data }: NodeProps) {
     <div
       className={[
         'pointer-events-none text-xs font-semibold tracking-wide uppercase',
-        d.accent === 'support' ? 'text-chart-5' : 'text-muted-foreground',
+        d.accent === 'support' ? 'text-foreground' : 'text-muted-foreground',
       ].join(' ')}
     >
       {d.label}
