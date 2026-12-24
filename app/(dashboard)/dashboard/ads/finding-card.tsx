@@ -21,8 +21,7 @@ import { reopenAdsFindingAction, respondAdsFindingAction } from '@/lib/ads/actio
 import type { FindingView } from '@/lib/ads/views';
 import { primaryResponses, RESPONSE_OPTIONS as OPTIONS, type ResponseKey } from '@/lib/ads/hoy-cartera';
 import { adsDeepLink } from '@/lib/ads/links';
-import { FINDING_GUIDE } from '@/lib/ads/finding-guide';
-import type { FindingKind } from '@/lib/ads/finding-rules';
+import { guiaDe } from '@/lib/ads/finding-guide';
 import { day as fmtDay, money, when as fmtDate } from '@/lib/ads/format';
 import { FYI_SEEN_BUTTON } from '@/lib/ads/glossary';
 import { AccountIdCopy } from './account-id-copy';
@@ -111,7 +110,7 @@ export function FindingCard({
     window.addEventListener(OPEN_FINDING_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_FINDING_EVENT, onOpen);
   }, [f.id]);
-  const guide = FINDING_GUIDE[f.kind as FindingKind] ?? null;
+  const guide = guiaDe(f.kind, f.accountType ?? null) ?? null;
   const change = canEdit ? findingChange(f) : null;
   const live = f.status === 'abierto' || f.status === 'silenciado';
   const option = OPTIONS.find((o) => o.key === open);

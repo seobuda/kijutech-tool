@@ -52,6 +52,7 @@ function item(p: ProposalView, f?: CardData): ApprovalItem {
             uncheckedSince: f.uncheckedSince,
             clientName: p.clientName,
             accountName: p.accountName,
+            accountType: p.accountType,
             assigneeName: p.assigneeName,
             dueDate: p.dueDate,
             failedMessage: p.status === 'fallida' ? p.message : null,

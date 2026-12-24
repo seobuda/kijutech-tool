@@ -51,6 +51,7 @@ describe('plantillas sin IA (D4)', () => {
     uncheckedSince: null,
     clientName: 'Cliente',
     accountName: 'Cuenta X',
+    accountType: null,
     assigneeName: 'Eury',
     dueDate: '2026-12-15',
     failedMessage: null,

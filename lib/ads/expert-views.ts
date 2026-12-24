@@ -4,8 +4,7 @@ import 'server-only';
 // elige ni ve otra. Lee lo mismo que las pantallas (sin consultas propias ni llamadas a Google).
 import { getAccount } from '@/lib/ads/store';
 import { liveFindings } from '@/lib/ads/findings-store';
-import { FINDING_GUIDE } from '@/lib/ads/finding-guide';
-import type { FindingKind } from '@/lib/ads/finding-rules';
+import { guiaDe } from '@/lib/ads/finding-guide';
 import { perfView } from '@/lib/ads/perf-views';
 import { termBatchView } from '@/lib/ads/term-views';
 import { whyData } from '@/lib/ads/why-data';
@@ -36,7 +35,7 @@ export async function buildExpertPackage(tenantId: string, accountId: string, vi
   }
   if (view === 'pendientes') {
     const rows = await liveFindings(tenantId, acc.id);
-    const findings = rows.map((f) => ({ kind: f.kind, severity: f.severity, title: f.title, status: f.status, firstSeenAt: f.firstSeenAt, guide: FINDING_GUIDE[f.kind as FindingKind] ?? null }));
+    const findings = rows.map((f) => ({ kind: f.kind, severity: f.severity, title: f.title, status: f.status, firstSeenAt: f.firstSeenAt, guide: guiaDe(f.kind, acc.accountType ?? null) ?? null }));
     return findingsExpertPackage(findings, meta, accountHref);
   }
   if (view === 'terminos') {

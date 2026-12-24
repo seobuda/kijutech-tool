@@ -27,6 +27,7 @@ import {
 } from '@/lib/db/schema';
 import type { ActionIn, BudgetIn, CampaignIn, ChangeIn, ConversionIn, DailyIn, HourlyIn, LandingIn, PolicyIn } from '@/lib/ads/finding-rules';
 import { isFormOnlyFinding, storeFindingPresentation, withNotApplicableEvidence } from '@/lib/ads/form-finding-applicability';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 import type { BiddingDay } from '@/lib/ads/bidding-status';
 
 const n = (v: unknown) => (v === null || v === undefined ? 0 : Number(v));
@@ -254,21 +255,21 @@ export async function getFinding(tenantId: string, id: string): Promise<FindingR
   return r ?? null;
 }
 
-export type FindingListRow = FindingRow & { accountName: string | null; customerId: string | null; simulated: boolean | null; clientId: string | null; campaignName: string | null };
+export type FindingListRow = FindingRow & { accountName: string | null; accountType: TipoCuenta; customerId: string | null; simulated: boolean | null; clientId: string | null; campaignName: string | null };
 
 /** Hallazgos para las pantallas: vivos (y los resueltos o descartados de los últimos `recentDays` si se piden). */
 export async function listFindings(tenantId: string, opts: { accountId?: string; includeClosedDays?: number; id?: string } = {}): Promise<FindingListRow[]> {
   const live = inArray(adsFindings.status, ['abierto', 'silenciado']);
   const status = opts.includeClosedDays ? or(live, gte(adsFindings.lastSeenAt, new Date(Date.now() - opts.includeClosedDays * 86_400_000))) : live;
   const rows = await db
-    .select({ f: adsFindings, accountName: adsAccounts.name, customerId: adsAccounts.customerId, simulated: adsAccounts.simulated, clientId: adsAccounts.clientId, campaignName: adsCampaigns.name })
+    .select({ f: adsFindings, accountName: adsAccounts.name, accountType: adsAccounts.accountType, customerId: adsAccounts.customerId, simulated: adsAccounts.simulated, clientId: adsAccounts.clientId, campaignName: adsCampaigns.name })
     .from(adsFindings)
     .leftJoin(adsAccounts, eq(adsAccounts.id, adsFindings.accountId))
     .leftJoin(adsCampaigns, eq(adsCampaigns.id, adsFindings.campaignId))
     .where(and(eq(adsFindings.tenantId, tenantId), opts.accountId ? eq(adsFindings.accountId, opts.accountId) : sql`true`, opts.id ? eq(adsFindings.id, opts.id) : status))
     .orderBy(desc(adsFindings.firstSeenAt))
     .limit(500);
-  return rows.map((r) => ({ ...r.f, accountName: r.accountName, customerId: r.customerId, simulated: r.simulated, clientId: r.clientId, campaignName: r.campaignName }));
+  return rows.map((r) => ({ ...r.f, accountName: r.accountName, accountType: r.accountType, customerId: r.customerId, simulated: r.simulated, clientId: r.clientId, campaignName: r.campaignName }));
 }
 
 /** Interrupciones abiertas aún sin avisar (para la tarea de avisos). */
