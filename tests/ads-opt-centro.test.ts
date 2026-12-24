@@ -1,4 +1,4 @@
-import {MeasurementHelp} from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/measurement-help';
+import {MeasurementHelp,notaMedicion} from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/measurement-help';
 import {it,expect} from 'vitest';
 import {createElement as h} from 'react';
 import {renderToStaticMarkup as render} from 'react-dom/server';
@@ -85,6 +85,13 @@ it('explica el bloqueo en la propia tarjeta con o sin nota, sin saltar de págin
   expect(html).toContain('Muestra &lt;insuficiente&gt;');
   expect(html).not.toContain('href=');
   expect(render(h(MeasurementHelp,{}))).toContain('responsable de medición');
+});
+
+it('con la medición rota no se enseña la nota, que habla de otras acciones',()=>{
+  const nota=(measurement:string)=>notaMedicion({measurement,measurementNote:'sin datos para afirmar'});
+  expect(nota('rota')).toBeNull();
+  for(const m of ['sin_datos','no_comprobado']) expect(nota(m)).toBe('sin datos para afirmar');
+  expect(notaMedicion(null)).toBeNull();
 });
 
 it('una técnica bloqueada muestra la ayuda sin perder su filtro',()=>{
