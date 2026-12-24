@@ -1,6 +1,6 @@
 'use client';
 
-// Google Ads v2 · Informe: el documento (papel claro) y la lista «Antes de pasarlo». Se guarda como asunto y texto, igual que
+// Google Ads v2 · Informe: el documento (una tarjeta más, con el tema elegido) y la lista «Antes de pasarlo». Se guarda como asunto y texto, igual que
 // siempre. «Pasar a mi responsable» lo deja pendiente de su aprobación: no se envía nada al cliente.
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useState, useTransition } from 'react';
@@ -21,15 +21,16 @@ type Props = {
 };
 
 const LISTA = ['Las cifras coinciden con la factura de Google', 'He escrito qué hicimos, con mis palabras', 'No queda ninguna palabra técnica', 'No promete nada que no sepamos cumplir'] as const;
-const TONO = { nuevos: 'bg-brand text-brand-foreground', marca: 'bg-warning text-background', automatica: 'bg-info text-background' };
-const PAPEL = 'w-full rounded-lg border border-dashed border-background/40 bg-transparent px-3 py-2 text-sm text-background placeholder:text-background/65 focus-visible:outline-2 focus-visible:outline-ring read-only:border-transparent read-only:px-0';
+// Los mismos colores que `BarraOrigen` del Resumen: un origen, un color.
+const TONO = { nuevos: 'bg-brand', marca: 'bg-chart-2', automatica: 'bg-chart-3' };
+const CAMPO = 'w-full rounded-lg border border-dashed border-muted-foreground/80 bg-transparent px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring read-only:border-transparent read-only:px-0';
 
 function Apartado({ titulo, valor, onChange, soloLeer, placeholder, filas = 3 }: { titulo: string; valor: string; onChange: (v: string) => void; soloLeer: boolean; placeholder?: string; filas?: number }) {
   const id = useId();
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-semibold text-background/75">{titulo}</label>
-      <textarea id={id} className={PAPEL} rows={filas} maxLength={4000} value={valor} readOnly={soloLeer} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      <label htmlFor={id} className="mb-1 block text-sm font-semibold text-muted-foreground">{titulo}</label>
+      <textarea id={id} className={CAMPO} rows={filas} maxLength={4000} value={valor} readOnly={soloLeer} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </div>
   );
 }
@@ -67,13 +68,13 @@ export function Editor(p: Props) {
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]" {...(sinGuardar ? { [SIN_GUARDAR_ATTR]: '' } : {})}>
-      <article aria-label="Informe para el cliente" className="space-y-5 rounded-xl bg-foreground p-6 text-background">
+      <article aria-label="Informe para el cliente" className="space-y-5 rounded-xl border bg-card p-6 text-card-foreground">
         <div className="space-y-2">
-          <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-background/70">
+          <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
             <span>Para: {p.cliente ?? 'sin cliente'} ·</span>
             <label className="flex min-w-0 flex-1 basis-60 items-baseline gap-1.5">
               Asunto:
-              <input className="min-w-0 flex-1 border-b border-dashed border-background/40 bg-transparent text-background read-only:border-transparent focus-visible:outline-2 focus-visible:outline-ring" maxLength={300} value={asunto} readOnly={!p.canEdit} onChange={(e) => setAsunto(e.target.value)} />
+              <input className="min-w-0 flex-1 border-b border-dashed border-muted-foreground/80 bg-transparent text-foreground read-only:border-transparent focus-visible:outline-2 focus-visible:outline-ring" maxLength={300} value={asunto} readOnly={!p.canEdit} onChange={(e) => setAsunto(e.target.value)} />
             </label>
           </div>
           {porPartes && <p className="text-xl leading-snug font-bold text-pretty">{frase(datos)}</p>}
@@ -82,17 +83,17 @@ export function Editor(p: Props) {
           <>
             <dl className="grid gap-3 sm:grid-cols-3">
               {cifras(datos).map((c) => (
-                <div key={c.etiqueta} className="rounded-lg border border-background/15 px-4 py-3">
-                  <dt className="text-sm text-background/70">{c.etiqueta}</dt>
+                <div key={c.etiqueta} className="rounded-lg border px-4 py-3">
+                  <dt className="text-sm text-muted-foreground">{c.etiqueta}</dt>
                   <dd className="text-2xl font-bold tabular-nums">{c.valor}</dd>
                 </div>
               ))}
             </dl>
             <div>
-              <h2 className="mb-1.5 text-sm font-semibold text-background/75">{titulos(datos).origen}</h2>
+              <h2 className="mb-1.5 text-sm font-semibold text-muted-foreground">{titulos(datos).origen}</h2>
               {de.length ? (
                 <>
-                  <div aria-hidden className="flex h-6 overflow-hidden rounded-md">
+                  <div aria-hidden className="flex h-6 gap-0.5 overflow-hidden rounded-md">
                     {de.map((o) => <div key={o.clave} className={TONO[o.clave]} style={{ width: `${(o.n / total) * 100}%` }} />)}
                   </div>
                   <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm">
@@ -100,7 +101,7 @@ export function Editor(p: Props) {
                   </ul>
                 </>
               ) : (
-                <p className="text-sm text-background/70">Este mes no se puede separar: este apartado no sale en el informe.</p>
+                <p className="text-sm text-muted-foreground">Este mes no se puede separar: este apartado no sale en el informe.</p>
               )}
             </div>
             <Apartado titulo={titulos(datos).hicimos} valor={partes.hicimos} onChange={pon('hicimos')} soloLeer={!p.canEdit} filas={4} placeholder={`Escribe aquí 2 o 3 cosas, con tus palabras. Brain tiene ${plural(p.anotaciones.length, 'anotación', 'anotaciones')} de este mes para ayudarte: están debajo.`} />

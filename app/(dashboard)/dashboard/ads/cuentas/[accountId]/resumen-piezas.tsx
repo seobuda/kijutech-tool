@@ -68,8 +68,8 @@ export function FilaDuda({ t, href, mas }: { t: Tarea; href: string; mas: number
   );
 }
 
-const COLOR: Record<Tramo['clave'], string> = { sin_marca: 'bg-brand', busqueda: 'bg-brand', marca: 'bg-warning', pmax: 'bg-info', otras: 'bg-muted-foreground' };
-/** Barra de origen. El color nunca va solo: cada tramo tiene su nombre y su cifra debajo. */
+const COLOR: Record<Tramo['clave'], string> = { sin_marca: 'bg-brand', busqueda: 'bg-brand', marca: 'bg-chart-2', pmax: 'bg-chart-3', otras: 'bg-muted-foreground' };
+/** Barra de origen. El color nunca va solo: cada tramo tiene su nombre y su cifra debajo. El informe usa los mismos colores. */
 export function BarraOrigen({ tramos }: { tramos: Tramo[] }) {
   const total = tramos.reduce((s, t) => s + t.valor, 0);
   return (

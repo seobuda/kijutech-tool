@@ -76,10 +76,10 @@ const COLS = 'sm:grid sm:grid-cols-[minmax(0,1fr)_6rem_5rem_7.5rem_14rem] sm:ite
 
 /** Aspecto de control de la siguiente acción (la fila entera es el botón que abre el detalle). Solo tokens de color. */
 const ACTION_TONE: Record<Tone, string> = {
-  danger: 'border-destructive/50 bg-destructive-soft text-destructive',
-  warning: 'border-warning/50 bg-warning-soft text-warning-strong',
-  info: 'border-info/40 bg-info-soft text-info',
-  success: 'border-success/40 bg-success-soft text-success',
+  danger: 'border-destructive/80 bg-destructive-soft text-destructive',
+  warning: 'border-warning-strong/80 bg-warning-soft text-warning-strong',
+  info: 'border-info/80 bg-info-soft text-info',
+  success: 'border-success/80 bg-success-soft text-success',
   neutral: 'border-border bg-background text-foreground',
   outline: 'border-border bg-background text-foreground'
 };

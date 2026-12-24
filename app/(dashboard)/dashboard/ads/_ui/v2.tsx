@@ -1,5 +1,5 @@
 // Google Ads v2 · piezas comunes del rediseño (diseno-original/pantallas). Sin estado: valen en servidor y en cliente. Solo
-// tokens de color; el tema oscuro lo pone el marco. Una pantalla nueva se monta con esto antes que con estilos propios.
+// tokens de color; el tema claro u oscuro es el de toda la plataforma (app/globals.css). Una pantalla nueva se monta con esto antes que con estilos propios.
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/utils';

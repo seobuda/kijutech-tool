@@ -1,6 +1,6 @@
 // Product Architect · fase A (1 dic 2026): lo objetivo de la lista de control de docs/ads/PATRONES-UI-ADS.md, convertido en
 // comprobación sobre el código de app/(dashboard)/dashboard/ads, y la definición del arquitecto y del auditor.
-//  - Solo tokens de color (AP-11): cero colores fijos.
+//  - Solo tokens de color (AP-11): cero colores fijos, también en hojas de estilo y en la columna global (components/app-shell).
 //  - Trinquetes (AP-02, AP-03, AP-08, AP-09): el recuento de hoy no puede subir. Si arreglas casos, baja el número aquí en
 //    la misma rama. Si una pantalla nueva necesita uno más, no subas el número: usa la pieza común.
 //  - Los dos agentes no pueden escribir (solo Read, Grep, Glob) y la skill cabe en su presupuesto (< 500 líneas).
@@ -12,12 +12,12 @@ import { describe, expect, it } from 'vitest';
 const ROOT = process.cwd();
 const ADS = join(ROOT, 'app', '(dashboard)', 'dashboard', 'ads');
 
-function sources(dir = ADS): { file: string; src: string }[] {
+function sources(dir = ADS, ext = /\.(tsx|ts)$/): { file: string; src: string }[] {
   const out: { file: string; src: string }[] = [];
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
-    if (statSync(full).isDirectory()) out.push(...sources(full));
-    else if (/\.(tsx|ts)$/.test(name)) out.push({ file: relative(ROOT, full).split(sep).join('/'), src: readFileSync(full, 'utf8') });
+    if (statSync(full).isDirectory()) out.push(...sources(full, ext));
+    else if (ext.test(name)) out.push({ file: relative(ROOT, full).split(sep).join('/'), src: readFileSync(full, 'utf8') });
   }
   return out;
 }
@@ -36,12 +36,34 @@ function count(re: RegExp, files = sources()): { total: number; where: string[] 
 }
 
 describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () => {
-  it('solo tokens de color: ningún color fijo (hexadecimal, rgb/oklch suelto ni paleta de Tailwind) en las pantallas (AP-11)', () => {
-    const palette =
-      /\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|decoration|divide|shadow|accent|caret)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?\b/g;
-    const literal = /#[0-9a-fA-F]{3,8}\b(?![\w-])|\b(?:rgba?|hsla?|oklch)\(/g;
-    const hits = [...count(palette).where, ...count(literal).where];
-    expect(hits, 'usa los tokens de app/globals.css (bg-card, text-muted-foreground, bg-warning-soft…)').toEqual([]);
+  // Un solo tema para toda la plataforma (regla de Enric, 24 dic 2026): un color fijo no cambia entre claro y oscuro.
+  const EXCEPCIONES_COLOR: { file: string; uso: string; motivo: string }[] = [
+    { file: 'app/(dashboard)/dashboard/ads/expert-ask.tsx', uso: 'bg-black/40', motivo: 'velo del panel de la IA: oscurece en los dos temas, como el resto de ventanas' },
+    { file: 'components/app-shell/app-shell.tsx', uso: 'bg-black/40', motivo: 'velo del menú móvil: oscurece en los dos temas' },
+    { file: 'components/app-shell/command-palette.tsx', uso: 'bg-black/30', motivo: 'velo del buscador: oscurece en los dos temas' },
+    { file: 'components/app-shell/app-shell.tsx', uso: 'text-white', motivo: 'texto sobre la marca: en oscuro lo cambia la regla .dark .bg-brand.text-white de app/globals.css' },
+    { file: 'components/app-shell/nav-list.tsx', uso: 'text-white', motivo: 'contadores del menú sobre marca o rojo: en oscuro los cambia la misma hoja común' },
+    { file: 'components/app-shell/app-shell.tsx', uso: 'oklch(0.6_0.2_25)', motivo: 'degradado del logotipo: es la marca, igual en los dos temas' },
+    { file: 'components/app-shell/app-shell.tsx', uso: 'ring-black/5', motivo: 'filo del logotipo: decorativo' }
+  ];
+  const coloresFijos = (src: string): string[] => [
+    ...[...src.matchAll(
+      /\b(?:bg|text|border|ring|fill|stroke|from|to|via|outline|decoration|divide|shadow|accent|caret)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?\b(?:\/\d+)?/g
+    )].map((m) => m[0]),
+    ...[...src.matchAll(/#[0-9a-fA-F]{3,8}\b(?![\w-])|\b(?:rgba?|hsla?|oklch)\([^)]*\)?/g)].map((m) => m[0])
+  ];
+
+  it('solo tokens de color: ningún color fijo (hexadecimal, rgb/oklch suelto ni paleta de Tailwind) en las pantallas ni en la columna global (AP-11)', () => {
+    const ext = /\.(tsx|ts|css)$/;
+    const usos = [...sources(ADS, ext), ...sources(join(ROOT, 'components', 'app-shell'), ext)].flatMap(({ file, src }) => coloresFijos(src).map((uso) => ({ file, uso })));
+    const permitido = (u: { file: string; uso: string }) => EXCEPCIONES_COLOR.some((e) => e.file === u.file && e.uso === u.uso);
+    expect(usos.filter((u) => !permitido(u)).map((u) => `${u.file}: ${u.uso}`), 'usa los tokens de app/globals.css (bg-card, text-muted-foreground, bg-warning-soft…)').toEqual([]);
+    const sobran = EXCEPCIONES_COLOR.filter((e) => !usos.some((u) => u.file === e.file && u.uso === e.uso)).map((e) => `${e.file}: ${e.uso}`);
+    expect(sobran, 'excepciones de color que ya no hacen falta: quítalas de la lista').toEqual([]);
+  });
+  it('la comprobación de color caza de verdad, también en una hoja de estilos', () => {
+    expect(coloresFijos('.mode { --background: #111113; color: rgb(1 2 3); }')).toEqual(['#111113', 'rgb(1 2 3)']);
+    expect(coloresFijos('className="bg-[#2a1a10] text-white border-zinc-800 bg-card"')).toEqual(['text-white', 'border-zinc-800', '#2a1a10']);
   });
 
   it('copias locales de «function Flash» no crecen (AP-02, hoy 15)', () => {

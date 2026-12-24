@@ -104,7 +104,7 @@ export function CierrePasos(p: Props) {
             </>
           )}
           pie={confirma && !cerrado && (
-            <div className="mt-3 space-y-3 rounded-lg border border-warning/50 bg-warning-soft p-3 text-sm">
+            <div className="mt-3 space-y-3 rounded-lg border border-warning-strong/70 bg-warning-soft p-3 text-sm">
               <p><strong>¿Cerrar {p.mes}?</strong> Las cifras quedan fijas{lee.estado === 'ilegible' ? '. Corrige antes el importe de la factura' : importe !== null ? `, con la factura de ${money(importe, p.moneda)}` : ', sin factura'}. No se puede deshacer.</p>
               <label className="block">
                 Nota (opcional)

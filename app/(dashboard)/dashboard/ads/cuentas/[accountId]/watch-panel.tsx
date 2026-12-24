@@ -37,7 +37,7 @@ const ORDER: Record<Level, number> = { mal: 0, sin_comprobar: 1, bien: 2 };
 const WORD: Record<Level, string> = { mal: 'con problema', sin_comprobar: 'sin comprobar', bien: 'sin incidencias' };
 // «Sin comprobar» en gris (PA-06, tanda 2 del recorte): es un estado sin dato, no un aviso. El naranja queda para «nuestras descargas fallan».
 const TEXT: Record<Level, string> = { mal: 'text-destructive', sin_comprobar: 'text-muted-foreground', bien: 'text-success' };
-const DOT: Record<Level, string> = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/60', bien: 'bg-success' };
+const DOT: Record<Level, string> = { mal: 'bg-destructive', sin_comprobar: 'bg-muted-foreground/80', bien: 'bg-success' };
 const ICON: Record<Level, React.ReactNode> = {
   mal: <CircleAlert className="size-4 text-destructive" aria-hidden />,
   sin_comprobar: <CircleDashed className="size-4 text-muted-foreground" aria-hidden />,

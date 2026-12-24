@@ -190,7 +190,7 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     const barra = async (close: ReturnType<typeof cierre>) =>
       (await pinta(createElement(VaAsi, { d: { ...d, mes: { ...d.mes, computed: { ...d.mes.computed, close } } } }))).html.match(/rounded-full (bg-[a-z-]+)" style="width/)?.[1];
     expect(await barra(cierre('2026-10-20'))).toBe('bg-success');
-    expect(await barra(cierre('2026-10-20', { coste: 30 }))).toBe('bg-warning');
+    expect(await barra(cierre('2026-10-20', { coste: 30 }))).toBe('bg-warning-strong');
     expect(await barra(cierre('2026-10-20', { faltan: ['2026-10-05'] }))).toBe('bg-muted-foreground');
   });
   it('cerrado por el responsable, la pantalla lo refleja', async () => {

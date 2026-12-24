@@ -33,7 +33,7 @@ export function Sparkline({ values, immatureFrom, className, label }: { values: 
     <svg viewBox="0 0 100 28" preserveAspectRatio="none" className={cn('h-7 w-full overflow-visible text-brand', className)} role="img" aria-label={`${label}: de ${Math.min(...nums)} a ${Math.max(...nums)} en el periodo; último ${last}`}>
       <line x1={0} x2={100} y1={26} y2={26} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
       {mature && <path d={mature} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />}
-      {immature && <path d={immature} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeDasharray="2 2" opacity={0.6} />}
+      {immature && <path d={immature} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeDasharray="2 2" opacity={0.75} />}
     </svg>
   );
 }

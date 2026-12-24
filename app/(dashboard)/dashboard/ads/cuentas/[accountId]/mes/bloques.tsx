@@ -9,7 +9,7 @@ import { Caja, TituloSeccion, Vacio, boton } from '../../../_ui/v2';
 import { CierrePasos } from './cierre-pasos';
 
 const COLOR: Record<Lectura['tono'], string> = { bien: 'text-success', ojo: 'text-warning-strong', neutro: 'text-muted-foreground' };
-const BARRA: Record<Lectura['tono'], string> = { bien: 'bg-success', ojo: 'bg-warning', neutro: 'bg-muted-foreground' };
+const BARRA: Record<Lectura['tono'], string> = { bien: 'bg-success', ojo: 'bg-warning-strong', neutro: 'bg-muted-foreground' };
 /** «Noviembre», sin el año. */
 export const nombreMes = (label: string): string => {
   const m = label.split(' de ')[0];
@@ -22,7 +22,7 @@ export function AvisoCierre({ d }: { d: MesDatos }) {
   if (!cierre.finished || cierre.stored?.status === 'cerrado') return null;
   const bloqueo = cierre.computed.blockedReason;
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/50 bg-warning-soft px-4 py-3.5 text-sm">
+    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning-strong/70 bg-warning-soft px-4 py-3.5 text-sm">
       <p className="min-w-0">
         <strong className="text-warning-strong">{nombreMes(cierre.monthLabel)} está sin cerrar.</strong> {bloqueo ?? 'Tú preparas el cierre y el informe; tu responsable lo aprueba y lo envía.'}
       </p>
@@ -79,9 +79,9 @@ export function VaAsi({ d }: { d: MesDatos }) {
           </p>
           {barra ? (
             <div role="img" aria-label={`Brain esperaba entre ${num(p.bajo, 0)} y ${num(p.alto, 0)} ${w.varios}, lo más probable ${num(p.probable, 0)}.${ritmo === null ? '' : ` El ritmo actual apunta a ${num(ritmo, 0)}.`}`} className="relative h-2.5 rounded-full bg-secondary">
-              <div className="absolute inset-y-0 bg-input" style={{ left: `${barra.desde}%`, width: `${barra.hasta - barra.desde}%` }} />
+              <div className="absolute inset-y-0 border border-muted-foreground/80 bg-input" style={{ left: `${barra.desde}%`, width: `${barra.hasta - barra.desde}%` }} />
               <div className="absolute -inset-y-0.5 w-0.5 bg-foreground" style={{ left: `${barra.probable}%` }} />
-              {barra.ritmo !== null && <div className={cn('absolute -inset-y-0.5 w-0.5', lectura?.tono === 'ojo' ? 'bg-warning' : 'bg-success')} style={{ left: `${barra.ritmo}%` }} />}
+              {barra.ritmo !== null && <div className={cn('absolute -inset-y-0.5 w-0.5', lectura?.tono === 'ojo' ? 'bg-warning-strong' : 'bg-success')} style={{ left: `${barra.ritmo}%` }} />}
             </div>
           ) : (
             <div aria-hidden className="h-2.5 rounded-full border border-dashed border-input" />
