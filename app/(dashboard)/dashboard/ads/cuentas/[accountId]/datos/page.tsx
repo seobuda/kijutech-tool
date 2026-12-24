@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Clock, Table2, TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, StatCard } from '@/components/ui/page';
+import { PaginaAds } from '../../../_ui/pagina';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { PpcContext } from '../../../ppc-context';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -146,7 +147,7 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
   const slug = ready ? `${customerDigits}_${ready.period.from}_${ready.period.to}${ready.campaign ? `_${ready.campaign}` : ''}` : customerDigits;
 
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada. */}
       <Titulo>Datos de la cuenta</Titulo>
 
@@ -235,7 +236,7 @@ export default async function AdsDatosPage({ params, searchParams }: { params: P
             <HoursView v={ready} slug={slug} link={link} folded />
           </>
         ))}
-    </PageContainer>
+    </PaginaAds>
   );
 }
 

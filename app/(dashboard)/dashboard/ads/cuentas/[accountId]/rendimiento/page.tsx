@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { spendWithoutConversions } from '@/lib/ads/ppc-opportunities';
 import { notFound } from 'next/navigation';
-import { EmptyState, PageContainer } from '@/components/ui/page';
+import { EmptyState } from '@/components/ui/page';
+import { PaginaAds } from '../../../_ui/pagina';
 import { ViewSelect } from '../../../_ui/view-select';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { getAccount } from '@/lib/ads/store';
@@ -105,14 +106,14 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
 
   if (v.state === 'pendiente') {
     return (
-      <PageContainer className="space-y-4">
+      <PaginaAds className="space-y-4">
         {header}
         <EmptyState
           title="Sin días maduros"
           description="El periodo elegido aún no incluye días maduros."
           action={<OpenPeriodPicker />}
         />
-      </PageContainer>
+      </PaginaAds>
     );
   }
 
@@ -125,7 +126,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
   const backfillable = canEdit && Boolean(v.coverageFrom) && (level === 'grupos' || level === 'palabras' || level === 'anuncios');
 
   return (
-    <PageContainer className="space-y-4">
+    <PaginaAds className="space-y-4">
       {header}
 
       {v.coverage?.complete === false && (
@@ -210,6 +211,6 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         </Panel>
         </>
       )}
-    </PageContainer>
+    </PaginaAds>
   );
 }

@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { ArrowLeft, ClipboardList, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState, PageContainer } from '@/components/ui/page';
+import { EmptyState } from '@/components/ui/page';
+import { PaginaAds } from '../../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { altaView } from '@/lib/ads/alta';
@@ -22,7 +23,7 @@ export default async function AdsAltaCuentasPage({ searchParams }: { searchParam
   const pending = view.rows.filter((r) => r.incomplete);
   const rows = all ? view.rows : pending;
   return (
-    <PageContainer className="space-y-5">
+    <PaginaAds className="space-y-5">
       <PageHeader
         icon={ClipboardList}
         title="Cuentas: completar las fichas"
@@ -59,6 +60,6 @@ export default async function AdsAltaCuentasPage({ searchParams }: { searchParam
           <AltaView key={all ? 'todas' : 'pendientes'} view={view} rows={rows} showingAll={all} />
         </>
       )}
-    </PageContainer>
+    </PaginaAds>
   );
 }

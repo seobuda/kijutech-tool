@@ -2,7 +2,8 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { BellRing, ClipboardList, Eye, ListChecks, Medal, Plug, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState, PageContainer } from '@/components/ui/page';
+import { EmptyState } from '@/components/ui/page';
+import { PaginaAds } from '../_ui/pagina';
 import { PageHeader, Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { getTenantRoleNames, requirePagePermission, roleAllows } from '@/lib/auth/permissions';
 import { settingsView } from '@/lib/ads/access';
@@ -118,7 +119,7 @@ export default async function AdsAjustesPage({ searchParams }: { searchParams?: 
   }
 
   return (
-    <PageContainer className="space-y-5">
+    <PaginaAds className="space-y-5">
       <PageHeader
         icon={Settings}
         title="Ajustes de Google Ads"
@@ -145,6 +146,6 @@ export default async function AdsAjustesPage({ searchParams }: { searchParams?: 
         <p className="text-sm text-muted-foreground">{question}</p>
       </div>
       {body}
-    </PageContainer>
+    </PaginaAds>
   );
 }

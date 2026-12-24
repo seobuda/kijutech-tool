@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, ListChecks } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { dayZeroView } from '@/lib/ads/dia-cero';
@@ -16,7 +16,7 @@ export default async function AdsDiaCeroPage() {
   const user = await requirePagePermission('admin');
   const view = await dayZeroView(user.tenantId);
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={ListChecks}
         title="Google Ads · Día de la cuenta real"
@@ -30,6 +30,6 @@ export default async function AdsDiaCeroPage() {
         }
       />
       <DiaCeroView view={view} />
-    </PageContainer>
+    </PaginaAds>
   );
 }

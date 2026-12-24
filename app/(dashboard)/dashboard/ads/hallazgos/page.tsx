@@ -2,7 +2,8 @@ import { EvidenceForm } from './evidence-form';
 import Link from 'next/link';
 import { ArrowLeft, BellOff, CalendarDays, CircleCheck, Gauge, Inbox, Megaphone, Stethoscope, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge, EmptyState, PageContainer, StatCard } from '@/components/ui/page';
+import { Badge, EmptyState, StatCard } from '@/components/ui/page';
+import { PaginaAds } from '../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -33,7 +34,7 @@ export default async function AdsShadowPage() {
   const alerting = view.items.filter((i) => i.wouldAlert);
   const quiet = view.items.filter((i) => !i.wouldAlert);
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={Stethoscope}
         title="Diagnóstico de caídas: en pruebas"
@@ -202,6 +203,6 @@ export default async function AdsShadowPage() {
           </Section>
         </>
       )}
-    </PageContainer>
+    </PaginaAds>
   );
 }

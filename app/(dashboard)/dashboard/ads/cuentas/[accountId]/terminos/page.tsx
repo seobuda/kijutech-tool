@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../../_ui/pagina';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { termBatchView } from '@/lib/ads/term-views';
 import { TermBatch, type ApplyInfo } from './term-batch';
@@ -55,7 +55,7 @@ export default async function AdsTermsPage({ params, searchParams }: { params: P
     { key: 'listas', label: 'Listas y estado', href: terminosHref(accountId, 'listas'), note: failed ? 'error en la descarga' : null, warn: failed }
   ];
   return (
-    <PageContainer className="space-y-3">
+    <PaginaAds className="space-y-3">
       {/* Piloto PA-PRES-01: nombre, número y «Abrir Google Ads» van en la cabecera de la cuenta (layout); volver a la cuenta,
           en las sub-pestañas. Se queda el aviso SIMULADO propio de esta pantalla (dice algo más que «simulada»). */}
       <h2 className="sr-only">Lote de términos · {TERMINOS_VISTAS.find((v) => v.key === vista)?.label}</h2>
@@ -82,6 +82,6 @@ export default async function AdsTermsPage({ params, searchParams }: { params: P
       </p>
       {!dentro && <ViewTabs tabs={tabs} active={vista} label="Vistas del lote de términos" />}
       <TermBatch view={view} canEdit={canEdit} vista={vista} apply={apply} applyInfo={applyInfo} />
-    </PageContainer>
+    </PaginaAds>
   );
 }

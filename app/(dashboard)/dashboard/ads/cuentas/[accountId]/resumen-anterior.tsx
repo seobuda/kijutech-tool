@@ -1,7 +1,7 @@
 import { Titulo } from '../../_ui/v2';
 import { detectAccount } from '@/lib/ads/detect-account';
 import { notFound } from 'next/navigation';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../_ui/pagina';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { accountDetail } from '@/lib/ads/views';
 import { auditView } from '@/lib/ads/audit-views';
@@ -105,11 +105,11 @@ export async function ResumenAnterior({ params, searchParams }: { params: Promis
   }
 
   return (
-    <PageContainer className="space-y-4">
+    <PaginaAds className="space-y-4">
       <OpenFoldOnHash key={vista} accountId={accountId} vista={vista} />
       <Titulo>Resumen completo</Titulo>
       <ViewTabs tabs={tabs} active={vista} label="Vistas del resumen de la cuenta" />
       {body}
-    </PageContainer>
+    </PaginaAds>
   );
 }

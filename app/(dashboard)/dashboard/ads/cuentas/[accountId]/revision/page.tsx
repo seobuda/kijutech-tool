@@ -76,7 +76,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ accou
   const nivel = a.level ? `nivel ${a.level}: cada ${cada} días` : `sin nivel: cada ${cada} días`;
 
   return (
-    <Pantalla className="max-w-[1020px]">
+    <Pantalla lectura>
       <OpenFoldOnHash accountId={accountId} vista="revision" />
       <Titulo contexto={[a.name ?? a.customerIdLabel, `toca cada ${cada} días`, ultima ? `última el ${day(ultima)}` : 'nunca se ha hecho'].join(' · ')} bajada="4 preguntas. Brain contesta lo que puede y te enseña cómo lo sabe. Tú confirmas el resto.">
         {cada === 14 ? 'Revisión quincenal' : cada === 7 ? 'Revisión semanal' : 'Revisión mensual'}
