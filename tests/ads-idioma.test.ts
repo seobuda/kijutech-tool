@@ -93,7 +93,7 @@ describe('5C · glosario único (lib/ads/glossary.ts)', () => {
     expect(WORD.clientMessage).toBe('mensaje al cliente');
     expect(WORD.task).toBe('tarea');
     const terms = GLOSSARY.map((g) => g.term);
-    for (const t of ['Hallazgo', 'Aviso', 'Mensaje al cliente', 'Tarea', 'Tarea propuesta', 'Sin datos', 'Sin comprobar']) expect(terms).toContain(t);
+    for (const t of ['Hallazgo', 'Aviso', 'Mensaje al cliente', 'Tarea', 'Tarea propuesta', 'Sin datos', 'Sin comprobar', 'Cupo diario']) expect(terms).toContain(t);
     // «aviso» solo para lo interno: su definición dice que nunca le llega al cliente.
     expect(GLOSSARY.find((g) => g.term === 'Aviso')!.meaning).toMatch(/interno/);
     expect(GLOSSARY.find((g) => g.term === 'Mensaje al cliente')!.meaning).toMatch(/aprueba una persona/);

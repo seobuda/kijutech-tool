@@ -22,6 +22,7 @@ const PALABRAS: Record<'contactos' | 'tienda' | 'sin', Palabras> = {
   contactos: { muchas: 'leads', una: 'lead', Muchas: 'Leads', coste: 'Coste por lead', tipo: 'contactos', porClic: 'De cada 100 clics, dejan sus datos' },
   sin: { muchas: 'conversiones', una: 'conversión', Muchas: 'Conversiones', coste: 'Coste por conversión', tipo: 'tipo de cuenta sin elegir', porClic: 'De cada 100 clics, convierten' }
 };
+/** No es la de `palabras-tipo.ts`: comparten vocabulario, pero esta devuelve otros campos (`tipo`, `porClic`) y aquella, `costeUno`. */
 export const palabras = (tipo: TipoCuenta | undefined): Palabras => PALABRAS[tipo ?? 'sin'];
 export const cuantas = (n: number, p: Palabras): string => `${num(n)} ${num(n) === '1' ? p.una : p.muchas}`;
 

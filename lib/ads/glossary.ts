@@ -39,6 +39,7 @@ export const GLOSSARY: { term: string; meaning: string }[] = [
   { term: 'Sin cerrar', meaning: 'Un día que Google todavía no ha terminado de contar. Sus cifras se enseñan aparte.' },
   { term: 'Aún no cuenta', meaning: 'Hoy y los 2 últimos días: siguen llegando leads o ventas, y no entran en las cifras ni en las comparaciones.' },
   { term: 'Sin comprobar', meaning: 'No se pudo mirar (una descarga falló, una regla no se evaluó). No significa «todo bien».' },
+  { term: 'Cupo diario', meaning: 'Las consultas que Google deja hacer cada día. Si se agota, la descarga espera y sigue sola cuando se reinicia.' },
   { term: 'Avisos apagados (modo sombra)', meaning: 'Los hallazgos se ven en Hoy, pero no se avisa a nadie por Telegram hasta que un administrador encienda los avisos.' },
   { term: 'Diagnóstico de caídas: en pruebas', meaning: 'El porqué de una caída de leads se calcula y se puntúa aquí antes de usarlo en los avisos.' },
   { term: 'Vencido', meaning: 'Algo que se dio por arreglado, se pospuso o se esperaba del cliente, y la fecha ya pasó sin que desaparezca.' }
