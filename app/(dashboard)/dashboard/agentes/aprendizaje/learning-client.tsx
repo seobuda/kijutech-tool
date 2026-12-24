@@ -84,7 +84,7 @@ function useAct() {
         setMsg({ ok: false, text: 'No se pudo hacer. Recarga la página.' });
       }
     });
-  const note = msg ? <p className={`text-xs ${msg.ok ? 'text-emerald-700' : 'text-destructive'}`} role="status">{msg.text}</p> : null;
+  const note = msg ? <p className={`text-xs ${msg.ok ? 'text-success' : 'text-destructive'}`} role="status">{msg.text}</p> : null;
   return { pending, act, note };
 }
 
@@ -92,7 +92,7 @@ function useAct() {
 function Warnings({ external, risks, externalText }: { external: boolean; risks: string[]; externalText: string }) {
   if (!external && !risks.length) return null;
   return (
-    <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+    <div className="flex items-start gap-2 rounded-md border border-warning-strong/40 bg-warning-soft p-2 text-xs text-warning-strong">
       <ShieldAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div>
         {external && <p className="font-medium">{externalText}</p>}

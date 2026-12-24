@@ -389,7 +389,7 @@ export function ClusterReview({ projectId, analysis, existingClustersCount, onDi
             {clusters.length} clusters generados · Revisa y edita antes de confirmar
           </h3>
         </div>
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-purple-100 text-purple-700 px-2.5 py-1 rounded-full">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-chart-5/15 text-foreground px-2.5 py-1 rounded-full">
           <Bot className="h-3.5 w-3.5" />
           {analysis.modelUsed}
           {analysis.estimatedCost != null && ` · ~${analysis.estimatedCost.toFixed(4)}€`}

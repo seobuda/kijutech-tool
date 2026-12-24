@@ -135,7 +135,7 @@ function MapNode({ data }: NodeProps) {
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {isSupport && (
-            <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
+            <span className="rounded-full bg-chart-5/15 px-1.5 py-0.5 text-[10px] font-medium text-foreground">
               Apoyo
             </span>
           )}
@@ -186,7 +186,7 @@ function SectionLabel({ data }: NodeProps) {
     <div
       className={[
         'pointer-events-none text-xs font-semibold tracking-wide uppercase',
-        d.accent === 'support' ? 'text-violet-400' : 'text-muted-foreground/70',
+        d.accent === 'support' ? 'text-chart-5' : 'text-muted-foreground/70',
       ].join(' ')}
     >
       {d.label}
@@ -235,8 +235,8 @@ function edge(source: string, target: string, opts: Partial<Edge> = {}): Edge {
     source,
     target,
     animated: true,
-    markerEnd: { type: MarkerType.ArrowClosed, color: '#94a3b8' },
-    style: { stroke: '#94a3b8' },
+    markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--muted-foreground)' },
+    style: { stroke: 'var(--muted-foreground)' },
     ...opts,
   };
 }
@@ -290,9 +290,9 @@ function buildLevel1(systemNodes: SystemNode[]): FlowElements {
       source: 'keyword_research',
       target: 'competitor-analysis',
       animated: false,
-      style: { stroke: '#c4b5fd', strokeDasharray: '4 4' },
+      style: { stroke: 'var(--chart-5)', strokeDasharray: '4 4' },
       label: 'se usa desde',
-      labelStyle: { fill: '#a78bfa', fontSize: 10 },
+      labelStyle: { fill: 'var(--chart-5)', fontSize: 10 },
     });
   }
   // Conexiones extra declaradas en el registro (p. ej. Operaciones → Subagentes por área).
@@ -303,16 +303,16 @@ function buildLevel1(systemNodes: SystemNode[]): FlowElements {
         source: n.id,
         target: t.id,
         animated: false,
-        style: { stroke: '#c4b5fd', strokeDasharray: '4 4' },
+        style: { stroke: 'var(--chart-5)', strokeDasharray: '4 4' },
         label: t.label,
-        labelStyle: { fill: '#7c3aed', fontSize: 10 },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#c4b5fd' },
+        labelStyle: { fill: 'var(--chart-5)', fontSize: 10 },
+        markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--chart-5)' },
       });
     }
   }
   // Operaciones ↔ Integraciones: Operaciones usa las conexiones.
   if (coreNodes.some((n) => n.id === 'operaciones') && coreNodes.some((n) => n.id === 'integraciones')) {
-    edges.push(edge('operaciones', 'integraciones', { animated: false, label: 'usa', labelStyle: { fill: '#64748b', fontSize: 10 } }));
+    edges.push(edge('operaciones', 'integraciones', { animated: false, label: 'usa', labelStyle: { fill: 'var(--muted-foreground)', fontSize: 10 } }));
   }
 
   return { nodes, edges, flowOrder: stageNodes.map((n) => n.id) };

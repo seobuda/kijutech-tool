@@ -81,7 +81,7 @@ export function DirectorSection({ clientId, isAdmin }: { clientId: string; isAdm
       )}
       {/* «Preparando…» solo mientras se prepara (recorrido del 14 dic: seguía visible con la estrategia ya hecha). */}
       {msg && (!msg.ok || preparing) && (
-        <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'text-sm text-emerald-700' : 'text-sm text-destructive'}>
+        <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? 'text-sm text-success' : 'text-sm text-destructive'}>
           {msg.text}
         </p>
       )}

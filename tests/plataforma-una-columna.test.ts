@@ -97,11 +97,12 @@ const NOMBRE = `--(?:${TOKENS.join('|')}|color-[\\w-]+)`;
 const tokenPropio = casos(new RegExp(`(?<![\\w-])${NOMBRE}(?:['"\`]\\s*\\]?)?\\s*:`, 'g'), new RegExp(`setProperty\\(\\s*['"\`]${NOMBRE}['"\`]`, 'g'), new RegExp(`\\(${NOMBRE}\\):`, 'g'));
 
 const letraPropia = casos(/@font-face|next\/font|font-family|\bfontFamily\b|fonts\.googleapis\.com|\bnew FontFace\b/g, /\bfont-\[(?!\d)[^\]]+\]/g);
-// Fondo, texto o borde con un color fijo: es como se fuerza un oscuro (o un claro) sin tocar el tema. El velo de un diálogo (bg-black/40) sí vale.
-const FIJO = String.raw`(?:\[(?:#|rgb|hsl|oklch|oklab|color-mix)[^\]]*\]|\((?:#|rgb|hsl|oklch)[^)]*\)|(?:slate|gray|zinc|neutral|stone)-\d{2,3}(?:\/\d+)?|(?:black|white)(?![\w/-]))`;
+// Fondo, texto o borde con un color fijo: es como se fuerza un oscuro (o un claro) sin tocar el tema. El velo de un diálogo (hasta bg-black/60) sí vale.
+const FIJO = String.raw`(?:\[(?:#|rgb|hsl|oklch|oklab|color-mix)[^\]]*\]|\((?:#|rgb|hsl|oklch)[^)]*\)|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?:\/\d+)?|(?:black|white)(?:\/(?:6[1-9]|[7-9]\d|100))?(?![\w/-]))`;
 const colorFijo = casos(
   new RegExp(`(?<![\\w-])(?:[a-z0-9-]+:)*(?:bg|from|via|to|border)-${FIJO}`, 'g'),
-  new RegExp(`(?<![\\w-])(?:[a-z0-9-]+:)*text-${FIJO.replace('|white', '')}`, 'g')
+  new RegExp(`(?<![\\w-])(?:[a-z0-9-]+:)*text-${FIJO.replace('|white', '')}`, 'g'),
+  /\b(?:background|backgroundColor|color|borderColor)\s*:\s*(['"`])(?:#[0-9a-fA-F]{3,8}|(?!rgb\(0 0 0 \/ 0\.[0-6]\))(?:rgb|hsl|oklch|oklab)a?\([^'"`]*|black|white)\1/g
 );
 const claseColumna = casos(/\b[a-z]+-sidebar(?:-[a-z-]+)?(?:\/\d+)?\b(?=['"`\s])|var\(--(?:color-)?sidebar[\w-]*\)/g);
 const armazon = casos(/<AppShell\b|createElement\(\s*AppShell\b/g);
@@ -136,7 +137,6 @@ const anchoFijo = (t: string) =>
     return px >= 160 && px <= 480;
   });
 const pegada = (t: string) => /(?<![\w-])(?:[a-z0-9-]+:)*(?:sticky|fixed)(?![\w-])/.test(t);
-const noEncoge = (t: string) => /(?<![\w-])(?:[a-z0-9-]+:)*(?:shrink-0|flex-none)(?![\w-])/.test(t);
 const esMenu = (nombre: string) => /^(?:nav|aside)$|(?:Nav|Menu|Sidebar|Rail|Columna)$/.test(nombre);
 const PRIMERA_FIJA = /grid-cols-\[(?:minmax\(\d+(?:\.\d+)?(?:px|rem|em)?,)?(\d+(?:\.\d+)?)(px|rem|em)\)?_/;
 
@@ -149,7 +149,7 @@ function columnaPropia(src: string): string[] {
     // Lo que hay entre la etiqueta y la siguiente no puede ser contenido: solo espacios o una condición («{x && (»).
     const directo = hijo && /^\s*(?:\{[^<]*)?$/.test(src.slice(e.fin, hijo.fin - hijo.texto.length)) ? hijo : null;
     const conMenu = esMenu(e.nombre) || (directo !== null && esMenu(directo.nombre));
-    if (anchoFijo(e.texto) && (/^(?:nav|aside)$/.test(e.nombre) || pegada(e.texto) || (noEncoge(e.texto) && conMenu))) out.push(e.texto);
+    if (anchoFijo(e.texto) && (pegada(e.texto) || conMenu)) out.push(e.texto);
     const rejilla = e.texto.match(PRIMERA_FIJA);
     if (rejilla && directo && esMenu(directo.nombre) && Number(rejilla[1]) * REM[rejilla[2]] >= 160) out.push(e.texto);
   });
@@ -197,7 +197,7 @@ describe('una sola columna y un solo tema · el código', () => {
     expect(infracciones(tokenPropio, [GLOBALS]), `Token redefinido fuera de globals.css. ${REGLA}`).toEqual([]);
   });
   it('c2) ninguna pantalla pinta fondos, bordes o textos con colores fijos: así se fuerza un tema sin nombrarlo', () => {
-    const vistas = infracciones(colorFijo, [GLOBALS]);
+    const vistas = infracciones(colorFijo, [GLOBALS, RAIZ]);
     const vale = (v: string, e: (typeof EXCEPCIONES_COLOR)[number]) => v.startsWith(`${e.file}: `) && e.solo.test(v);
     expect(vistas.filter((v) => !EXCEPCIONES_COLOR.some((e) => vale(v, e))), `Color fijo: usa los tokens comunes. ${REGLA}`).toEqual([]);
     expect(EXCEPCIONES_COLOR.filter((e) => !vistas.some((v) => vale(v, e))).map((e) => e.file), 'Excepciones que ya no hacen falta: quítalas de la lista.').toEqual([]);
@@ -211,8 +211,8 @@ describe('una sola columna y un solo tema · el código', () => {
   it('f) el armazón se monta una sola vez, en el marco del panel', () => {
     expect(ARCHIVOS.flatMap(({ file, src }) => armazon(src).map(() => file)), `AppShell solo se pinta en ${PANEL}. ${REGLA}`).toEqual([PANEL]);
   });
-  it('f2) la página «no encontrada» del panel existe y conserva la columna (sin ella se pinta la general, sin menú)', () => {
-    expect(ARCHIVOS.some((a) => a.file === 'app/(dashboard)/dashboard/not-found.tsx')).toBe(true);
+  it('f2) la página «no encontrada» del panel existe y conserva la columna, también con una dirección mal escrita (sin ellas se pinta la general, sin menú)', () => {
+    for (const f of ['not-found.tsx', '[...resto]/page.tsx']) expect(ARCHIVOS.some((a) => a.file === `app/(dashboard)/dashboard/${f}`), f).toBe(true);
   });
   it('g) ninguna sección tiene su propia columna de navegación', () => {
     const vistas = infracciones(columnaPropia, [ARMAZON]);
@@ -238,7 +238,7 @@ describe('una sola columna y un solo tema · cada regla caza de verdad', () => {
   it.each([
     ['b', temaPropio, ['.x { color-scheme: dark; }', "document.documentElement.classList.add('dark')", '<div className="dark min-h-screen">', "<div className={cn('dark', x)}>", "localStorage.setItem('theme', 'dark')", "localStorage.setItem('sidebar', 'open')", '<main data-theme="ads">']],
     ['c', tokenPropio, ['.mode { --background: #111; }', "<div style={{ '--background': '#111' }}>", "<div style={{ ['--sidebar']: 'red' }}>", '<div className="[--card:#111]">', '.x { --color-loquesea: red; }', "el.style.setProperty('--brand', 'red')"]],
-    ['c2', colorFijo, ['<div className="min-h-dvh bg-[#0b0b0c] text-[#e4e4e7]">', 'bg-zinc-950 text-zinc-100', 'bg-black text-white', 'md:border-neutral-800', 'bg-[rgb(11,11,12)]']],
+    ['c2', colorFijo, ['<div className="min-h-dvh bg-[#0b0b0c] text-[#e4e4e7]">', 'bg-zinc-950 text-zinc-100', 'bg-black text-white', 'md:border-neutral-800', 'bg-[rgb(11,11,12)]', "<div style={{ background: '#0b0b0c', color: '#e4e4e7' }}>", 'bg-black/95', 'bg-white/90', 'bg-blue-950']],
     ['d', letraPropia, ['@font-face { }', "import { Inter } from 'next/font/google';", '.x { font-family: Inter; }', "<p style={{ fontFamily: 'Inter' }}>", "<p className=\"font-['Inter']\">"]],
     ['e', claseColumna, ['<nav className="bg-sidebar p-2">', "cn('text-sidebar-foreground')", '<div className="border-r border-sidebar-border">', 'bg-[var(--sidebar)]']],
     ['f', armazon, ['<AppShell>', 'createElement(AppShell, null)']],
@@ -251,6 +251,7 @@ describe('una sola columna y un solo tema · cada regla caza de verdad', () => {
         '<aside className="hidden w-64 shrink-0 border-r lg:block">',
         '<aside className="w-60 border-r"><nav>',
         '<nav className="md:w-56">',
+        '<div className="w-60 border-r"><nav aria-label="Secciones">',
         '<div className="w-56 shrink-0"><nav aria-label="Secciones">',
         '<div className="lg:grid lg:grid-cols-[14rem_1fr]"><nav aria-label="Secciones">',
         '<div className="grid md:grid-cols-[minmax(12rem,16rem)_1fr]">{abierto && (<ModuloSidebar />)}',
@@ -266,7 +267,7 @@ describe('una sola columna y un solo tema · cada regla caza de verdad', () => {
   it.each([
     ['b', temaPropio, ['<p className="dark:bg-card bg-muted">', "localStorage.getItem('theme')", "localStorage.setItem('borrador', x)", "el.classList.add('ring-2')"]],
     ['c', tokenPropio, ['<p className="bg-[var(--chart-2)]">', "<i style={{ color: 'var(--brand)' }}>", "<i style={{ '--tour-target': 'x' }}>"]],
-    ['c2', colorFijo, ['<div className="bg-black/40">', '<p className="bg-brand text-white">', 'bg-[var(--chart-2)] text-[13px]', 'border-white/10']],
+    ['c2', colorFijo, ['<div className="bg-black/40">', '<p className="bg-brand text-white">', 'bg-[var(--chart-2)] text-[13px]', 'border-white/10', 'bg-black/60', "<i style={{ background: 'var(--chart-2)' }}>"]],
     ['d', letraPropia, ['<p className="font-mono font-[550]">']],
     ['e', claseColumna, ['<p className="bg-card">']],
     [
