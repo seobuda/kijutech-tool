@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **24 dic 2026 · [Ads: datos frescos y avisos urgentes](sessions/2026-12-24-12-ads-datos-frescos.md).** Cierre de ayer a las 03:10 por cuenta, estado cada 3 h, conversiones de ayer desde las 15:00, cuenta nueva útil el primer día, relleno de 13 meses, aviso de cuenta sin conversiones. Acceso Basic (15.000 al día), tope propio 6.500. Sin migración; el registro de Brain indica si está desplegada. Avisos por Telegram, apagados.
+
 > **24 dic 2026 · [Ads: madrugada sin vacío, reparto del cupo, tipo de cuenta y errores del panel](sessions/2026-12-24-12-ads-datos-cupo-errores.md).** Rama `fix/ads-24dic`, sin migración; el registro de Brain indica si ya está desplegada (base: `6477ab80`). En producción, las 29 cuentas ya tienen tipo: 28 de contactos y Flippo, tienda.
 
 > **23 dic 2026, 23:24 · Google Ads v2 EN PRODUCCIÓN** (`23fd7882`, y desde las 00:31 `6477ab80`, 122 migraciones, `0123` aditiva). Recorrido con las 29 cuentas reales, solo mirando: 11 pantallas de agencia y 319 de cuenta sin errores. [Cierre y tres textos corregidos después](sessions/2026-12-24-00-ads-v2-produccion.md).
@@ -2232,7 +2234,7 @@ Lo pidió Enric el 1 dic, tras conectar su correo:
   - El mensaje de `DEVELOPER_TOKEN_*` habla del nivel de acceso.
   - Prueba nueva en `tests/ads-oauth.test.ts`.
 - **Buscador de «Elegir cuentas»:** `type=search` y sin autocompletar, y el secreto con `new-password`. Chrome lo tomaba por el usuario del campo de contraseña.
-- **Acceso a la API:** Google aprobó el nivel Explorer el 1 dic, con 2.880 operaciones al día en cuentas reales. Detalle en `docs/ads/ACCESO-API-GOOGLE-ADS.md`.
+- **Acceso a la API:** nivel Basic desde el 24 dic, 15.000 operaciones al día en producción (antes Explorer, 2.880). Detalle en `docs/ads/ACCESO-API-GOOGLE-ADS.md`.
 
 ### 6.92 Product Architect · piloto de estructura de Hoy y de la ficha de cuenta, tanda 1 (1 dic 2026, sin migración)
 
