@@ -9,7 +9,7 @@ import 'server-only';
 //    del Pacífico. No está verificado si Google reinicia a medianoche o cuenta 24 h seguidas: por eso se prueba y no se supone;
 //  - al vencer, un UPDATE atómico elige la sonda y le da 10 minutos: si el proceso cae, otra consulta lo intenta. No puede
 //    quedarse cerrado para siempre;
-//  - lo que confirma una persona (pausar, reanudar, negativas y sus lecturas previas) NO se frena: son muy pocas operaciones y su
+//  - lo que confirma una persona (pausar, reanudar, negativas, optimización y sus lecturas de antes y de después) NO se frena: son muy pocas operaciones y su
 //    error, si lo hay, debe darlo Google en ese momento. Si van bien, además abren el paso a todo lo demás.
 // El rechazo sale como `cupo_dia`: quien llama ya lo trata como «aplazado», nunca como fallo de la fuente.
 import { sql } from 'drizzle-orm';

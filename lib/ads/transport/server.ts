@@ -221,7 +221,8 @@ export function liveSnapshotReader(conn: AdsConnection, scope: ExecScope, opts: 
       } catch {
         throw new AdsApiError('consulta', 'Consulta de la foto no reconocida.');
       }
-      return runQuery(conn, scope.customerId, query, { kind: 'escritura', signal: opts.signal, now: opts.now });
+      // `person`: la foto se lee para un cambio de una persona (`checkSnapshotAccess`); no la frena el cortacircuitos del cupo.
+      return runQuery(conn, scope.customerId, query, { kind: 'escritura', person: true, signal: opts.signal, now: opts.now });
     }
   };
 }

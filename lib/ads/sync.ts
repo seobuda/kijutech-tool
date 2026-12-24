@@ -56,7 +56,7 @@ import {
 import { AdsApiError, runQuery, runQueryVariants, type AdsConnection, type QuotaOpts } from '@/lib/ads/client';
 import { discoverOAuthAccounts, isOAuthConn } from '@/lib/ads/oauth-discovery';
 import { maybeProbeAfterDiscover, preferredDatesVariant, PROBE_JOB } from '@/lib/ads/compat';
-import { BACKFILL_OPS_PER_DAY, DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, historyToEnqueue, QUOTA_WINDOW, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
+import { BACKFILL_OPS_PER_DAY, DEFAULT_HISTORY_OPS_PER_DAY, firstRunInQuotaWindow, historyToEnqueue, QUOTA_WINDOW, quotaDayBounds, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
 import { esCuentaNueva, quedaUrgente, type CursorMetricas } from '@/lib/ads/backfill-rules';
 import { lastHourWithImpressions, pushLagSample } from '@/lib/ads/hourly-lag';
 import { DQX, parseDetailDaily, parseDetailWindow, parseSegmentDaily } from '@/lib/ads/detail-queries';
@@ -586,6 +586,17 @@ export function detailRange(today: string, lastOkTo: string | null | undefined):
  * y también se anota; nunca tumba las métricas.
  */
 export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx = {}): Promise<{ saved: number; errors: Record<string, string> } | { skipped: string }> {
+  // Una sola descarga de detalle por cuenta: la pasada normal y el relleno leen y reescriben la misma marca (`detail`).
+  const turno = await detailStore.claimDetailTurn(tenantId, acc.id);
+  if (!turno) return { skipped: DETAIL_BUSY };
+  try {
+    return await takeDetail(tenantId, acc, conn, today, ctx);
+  } finally {
+    await detailStore.releaseDetailTurn(tenantId, acc.id, turno).catch((e) => console.error('[ads] turno del detalle:', e instanceof Error ? e.message : e));
+  }
+}
+
+async function takeDetail(tenantId: string, acc: AdsAccount, conn: AdsConnection, today: string, ctx: SyncCtx): Promise<{ saved: number; errors: Record<string, string> } | { skipped: string }> {
   const cursor = (((await store.getSyncState(tenantId, acc.id, 'metricas'))?.cursor ?? {}) as { detail?: { day?: string; since?: string | null; segmentSince?: string | null; matureWindowDays?: number; lastOk?: Partial<Record<DetailLevel, string>> } }).detail;
   if (!ctx.progress && cursor?.day === today) return { skipped: 'ya intentada hoy' };
   if (!ctx.progress && zonedParts(ctx.now ?? new Date(), tzOf(acc)).hour < SHARE_SNAPSHOT_FROM_HOUR) return { skipped: 'se hace en la pasada de mediodía' };
@@ -664,6 +675,8 @@ export async function snapshotDetail(tenantId: string, acc: AdsAccount, conn: Ad
   }
   return { saved, errors };
 }
+
+export const DETAIL_BUSY = 'ya hay otra descarga de detalle de esta cuenta en marcha';
 
 /** Bloque 3 (3 dic): días que cubre el relleno bajo petición (los 90 de Rendimiento y los 2 inmaduros del «¿por qué?»). */
 export const DETAIL_BACKFILL_DAYS = 92;
@@ -906,10 +919,25 @@ export async function syncHourly(tenantId: string, accountId: string, ctx: SyncC
  * Cierre de `day` (ayer) en cuanto acaba en el huso de la cuenta: las métricas de siempre, que lo dejan completo, y sus 24
  * horas (el último latido sale a las 22: la hora 22 quedaba a medias y la 23 no se guardaba). Las horas son un extra: si
  * fallan, el día sigue cerrado y no cuentan como fallo del latido.
+ *
+ * Sin cupo se repite UNA vez tras el reinicio, entero o solo las horas (`repesca`): el día ya está marcado como encolado y las
+ * horas 22 y 23 no las pide nadie más. La repesca no pasa por `dueClose`, así que no la corta CLOSE_UNTIL_HOUR.
  */
-export async function syncClose(tenantId: string, accountId: string, day: string, ctx: SyncCtx = {}) {
-  const metrics = await syncMetrics(tenantId, accountId, ctx);
-  if ('skipped' in metrics) return metrics;
+export async function syncClose(tenantId: string, accountId: string, day: string, ctx: SyncCtx & { repesca?: 'todo' | 'horas' } = {}): Promise<Record<string, unknown>> {
+  const aplazar = async (que: 'todo' | 'horas') => {
+    if (ctx.repesca) return;
+    const runAt = new Date(quotaDayBounds(ctx.now ?? new Date()).end.getTime() + (10 + stableOffsetMinutes(`${ADS_JOB.sincronizar}:${accountId}`, 15)) * 60_000);
+    try {
+      await enqueueJob({ tenantId, kind: ADS_JOB.sincronizar, payload: { accountId, cierre: day, repesca: que }, scopeType: 'cuenta', scopeId: accountId, priority: 4, maxAttempts: 2, runAt, dedupeKey: `${ADS_JOB.sincronizar}:${accountId}:cierre:${day}:aplazado` });
+    } catch (e) {
+      reportError({ source: 'ads', area: 'cierre', tenantId, message: 'Google Ads: no se pudo aplazar el cierre del día', error: e, severity: 'aviso' });
+    }
+  };
+  const metrics: Record<string, unknown> = ctx.repesca === 'horas' ? {} : await syncMetrics(tenantId, accountId, ctx);
+  if ('skipped' in metrics) {
+    await aplazar('todo');
+    return metrics;
+  }
   try {
     const { conn, state } = await needConn(tenantId);
     const acc = await needAccount(tenantId, accountId);
@@ -918,6 +946,7 @@ export async function syncClose(tenantId: string, accountId: string, day: string
     return { ...metrics, cierre: day, horas: await store.upsertHourly(tenantId, accountId, day, rows, ids) };
   } catch (e) {
     if (!(e instanceof AdsApiError)) reportError({ source: 'ads', area: 'latido', tenantId, message: 'Google Ads: error interno al guardar las horas de ayer', error: e, severity: 'aviso' });
+    else if (e.code === 'cupo_dia' || e.code === 'cupo_propio') await aplazar('horas');
     return { ...metrics, cierre: day, horas: null };
   }
 }

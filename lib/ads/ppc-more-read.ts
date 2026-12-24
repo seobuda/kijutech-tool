@@ -12,7 +12,7 @@ export async function readAdditional(conn:AdsConnection,customer:string,campaign
  id.parse(campaignId);
  const root='customers/'+customer;
  const rows=async<T extends z.ZodTypeAny>(sql:string,schema:T):Promise<z.output<T>[]>=>{
-   const data=await runQuery(conn,customer,execq('exec_snapshot_criteria',sql+' LIMIT 1001'));
+   const data=await runQuery(conn,customer,execq('exec_snapshot_criteria',sql+' LIMIT 1001'),{person:true});
    if(data.length>1000)throw new Error('Inventario incompleto, acota la selección.');
    return data.map(r=>schema.parse(r)).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
  };

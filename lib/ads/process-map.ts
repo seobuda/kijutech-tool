@@ -66,7 +66,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/sync.ts',
     when: 'Al cerrar ayer en el huso de cada cuenta (medianoche + 3 h + 10 min: 03:10 en Madrid; lib/ads/cierre.ts) y tres veces al día por reloj de Madrid: 06:30, 13:00 y 19:00 (tarea del planificador «google ads»). El latido cubre el día en curso.',
     ai: 'Nada.',
-    code: '5 operaciones por cuenta y pasada, clase de cupo «vigilancia». El cierre se anota como hecho solo si su trabajo quedó encolado y también baja las horas 22 y 23 de ayer. Las conversiones de ayer no cuentan en las reglas ni en el diagnóstico hasta las 15:00 de la cuenta (lib/ads/cierre-rules.ts). Lote 3A: la consulta por campaña y la de conversiones tienen versión mínima de respaldo (solo coste, impresiones, clics y conversiones): si Google rechaza un campo de la completa, entra la mínima, lo que no trae queda «sin dato» y se anota (Ajustes lo enseña); al día siguiente se vuelve a probar la completa. La fuente se da por atrasada a las 16 h. Las campañas eliminadas que salen en las métricas se dan de alta (el histórico no pierde nada). Las acciones de la MCC se guardan por su nombre de recurso. La foto de estado guarda la peor del día.',
+    code: '5 operaciones por cuenta y pasada, clase de cupo «vigilancia». El cierre se anota como hecho solo si su trabajo quedó encolado y también baja las horas 22 y 23 de ayer; sin cupo se repite una sola vez tras el reinicio (09:10-09:25 de Madrid). Las conversiones de ayer no cuentan en las reglas ni en el diagnóstico hasta las 15:00 de la cuenta (lib/ads/cierre-rules.ts). Lote 3A: la consulta por campaña y la de conversiones tienen versión mínima de respaldo (solo coste, impresiones, clics y conversiones): si Google rechaza un campo de la completa, entra la mínima, lo que no trae queda «sin dato» y se anota (Ajustes lo enseña); al día siguiente se vuelve a probar la completa. La fuente se da por atrasada a las 16 h. Las campañas eliminadas que salen en las métricas se dan de alta (el histórico no pierde nada). Las acciones de la MCC se guardan por su nombre de recurso. La foto de estado guarda la peor del día.',
     tables: ['ads_daily_campaign', 'ads_daily_conversion', 'ads_daily_coverage', 'ads_campaign_status_daily']
   },
   {
@@ -91,7 +91,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/backfill.ts',
     when: 'La tarea «google ads» lo encola cada hora si a alguna cuenta le queda algo (a los 15 minutos de añadir una cuenta). Cada vuelta dura 4 minutos como mucho y sigue donde se quedó.',
     ai: 'Nada: no evalúa reglas, no crea lotes ni avisos y no usa el juez ni embeddings.',
-    code: 'lib/ads/backfill-rules.ts (puro) decide el tramo: hacia atrás, 31 días como mucho y menos si la cuenta tiene muchas filas; si la respuesta pasa de 50.000 filas no se guarda y se parte por la mitad. El cursor va en ads_sync_state (métricas → «relleno») y solo avanza con el tramo guardado, que se sustituye entero: un corte no duplica. Lo urgente de una cuenta nueva usa la clase de cupo «diaria»; lo demás, «fondo» con 300 operaciones al día. Se para en 396 días, por debajo de los 400 que se guardan, y no se reabre. El avance que ve la gestora sale de lib/ads/avance-descarga.ts.',
+    code: 'lib/ads/backfill-rules.ts (puro) decide el tramo: hacia atrás, 31 días como mucho y menos si la cuenta tiene muchas filas; si la respuesta pasa de 50.000 filas no se guarda y se parte por la mitad. El cursor va en ads_sync_state (métricas → «relleno») y solo avanza con el tramo guardado, que se sustituye entero: un corte no duplica. Lo urgente de una cuenta nueva usa la clase de cupo «diaria»; lo demás, «fondo» con 300 operaciones al día; gastado ese tope, sigue solo con lo urgente de otras cuentas nuevas. La primera carga de detalle y la pasada de mediodía se turnan por cuenta. Se para en 396 días, por debajo de los 400 que se guardan, y no se reabre. El avance que ve la gestora sale de lib/ads/avance-descarga.ts.',
     tables: ['ads_hourly_campaign', 'ads_daily_ad_group', 'ads_daily_keyword', 'ads_daily_ad', 'ads_detail_entity', 'ads_term_daily', 'ads_sync_state', 'ads_api_usage'],
     live: 'ads_relleno'
   },
@@ -104,7 +104,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/ads/quota-breaker.ts',
     when: 'Antes de cada consulta a Google Ads y al recibir un «cupo agotado».',
     ai: 'Nada.',
-    code: 'Espera 1, 2 y 4 horas (o lo que diga Google), sin pasar del cambio de día del Pacífico; al vencer, un cambio atómico elige la consulta que prueba y le da 10 minutos. Lo aplazado no cuenta como fallo de la fuente. Pausar, reanudar y las negativas que confirma una persona no se frenan. El tope propio de Ajustes llega a 13.500 de las 15.000 de Google.',
+    code: 'Espera 1, 2 y 4 horas (o lo que diga Google), sin pasar del cambio de día del Pacífico; al vencer, un cambio atómico elige la consulta que prueba y le da 10 minutos. Lo aplazado no cuenta como fallo de la fuente. Lo que confirma una persona (pausar, reanudar, negativas y optimización, con sus lecturas) no se frena. El tope propio de Ajustes llega a 13.500 de las 15.000 de Google.',
     tables: ['ads_settings', 'ads_api_usage']
   },
   {

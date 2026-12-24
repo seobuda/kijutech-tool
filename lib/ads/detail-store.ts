@@ -2,9 +2,10 @@ import 'server-only';
 // Módulo Google Ads · rediseño E6 (2 dic 2026, migración 0099): guardar y leer el rendimiento por grupo, palabra y anuncio.
 // Los hechos diarios solo traen filas con impresiones: al volver a descargar un tramo se sustituye ENTERO (borrar e insertar
 // en una transacción), para que una pieza que dejó de tener impresiones no se quede con la cifra vieja.
+import { randomUUID } from 'node:crypto';
 import { and, eq, gte, lt, lte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsDailyAd, adsDailyAdGroup, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsDetailWindow } from '@/lib/db/schema';
+import { adsDailyAd, adsDailyAdGroup, adsDailyKeyword, adsDailySegment, adsDetailEntity, adsDetailWindow, adsSyncState } from '@/lib/db/schema';
 import { addDays } from '@/lib/ads/rules';
 import type { DetailEntity, DetailFact, DetailWindowRow, SegmentFact } from '@/lib/ads/detail-queries';
 
@@ -35,6 +36,7 @@ export async function replaceDetailFacts(tenantId: string, accountId: string, le
   });
   const inRange = facts.filter((f) => f.day >= from && f.day <= to);
   await db.transaction(async (tx) => {
+    await lockDetail(tx, accountId);
     if (level === 'grupo') {
       await tx.delete(adsDailyAdGroup).where(and(eq(adsDailyAdGroup.tenantId, tenantId), eq(adsDailyAdGroup.accountId, accountId), gte(adsDailyAdGroup.day, from), lte(adsDailyAdGroup.day, to)));
       for (const part of chunk(inRange.map(base))) await tx.insert(adsDailyAdGroup).values(part);
@@ -49,6 +51,32 @@ export async function replaceDetailFacts(tenantId: string, accountId: string, le
     await tx.delete(t).where(and(eq(t.tenantId, tenantId), eq(t.accountId, accountId), lt(t.day, addDays(to, -DETAIL_KEEP_DAYS))));
   });
   return inRange.length;
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** Candado de transacción por cuenta: dos sustituciones que se solapan van una detrás de otra (si no, chocan en la clave única). */
+async function lockDetail(tx: Tx, accountId: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'ads_detalle:' + accountId}))`);
+}
+
+/** Lo que dura el turno si el proceso cae sin soltarlo (más que el tiempo máximo del trabajo de métricas). */
+const DETAIL_TURN_MS = 20 * 60_000;
+
+/** Pide el turno de la descarga de detalle de una cuenta (atómico). Devuelve su marca, o null si lo tiene otro. */
+export async function claimDetailTurn(tenantId: string, accountId: string, now = new Date()): Promise<string | null> {
+  const mark = `${new Date(now.getTime() + DETAIL_TURN_MS).toISOString()}|${randomUUID()}`;
+  // Aún sin fila de estado no hay turno que pedir: se crea vacía, como hace cualquier marca del cursor.
+  await db.insert(adsSyncState).values({ tenantId, scopeKey: accountId, accountId, source: 'metricas', cursor: {} }).onConflictDoNothing();
+  const rows = await db.execute<{ ok: number }>(sql`
+    UPDATE ads_sync_state SET cursor = coalesce(cursor, '{}'::jsonb) || jsonb_build_object('detalleTurno', ${mark}::text)
+    WHERE tenant_id = ${tenantId} AND scope_key = ${accountId} AND source = 'metricas'
+      AND coalesce(split_part(cursor ->> 'detalleTurno', '|', 1), '') < ${now.toISOString()}
+    RETURNING 1 AS ok`);
+  return [...rows].length ? mark : null;
+}
+
+export async function releaseDetailTurn(tenantId: string, accountId: string, mark: string): Promise<void> {
+  await db.execute(sql`UPDATE ads_sync_state SET cursor = cursor - 'detalleTurno' WHERE tenant_id = ${tenantId} AND scope_key = ${accountId} AND source = 'metricas' AND cursor ->> 'detalleTurno' = ${mark}`);
 }
 
 /** La última versión de cada pieza (nombre, texto, concordancia, estado). */

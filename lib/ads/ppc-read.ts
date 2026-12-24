@@ -16,7 +16,7 @@ function unique(items:string[]){ensure(items.length===new Set(items).size);}
 function reader(conn:AdsConnection, customer:string){
   ensure(/^\d{10}$/.test(customer) && typeof customer==='string' && conn.mode!=='sim');
   return async <T extends z.ZodTypeAny>(key:ExecSnapshotQueryKey,sql:string,schema:T,max=5000):Promise<z.output<T>[]>=>{
-    const rows=await runQuery(conn,customer,execq(key,sql+' LIMIT '+(max+1)));
+    const rows=await runQuery(conn,customer,execq(key,sql+' LIMIT '+(max+1)),{person:true});
     ensure(Array.isArray(rows)&&rows.length<=max);
     return rows.map(row=>{
       const parsed=schema.safeParse(row);

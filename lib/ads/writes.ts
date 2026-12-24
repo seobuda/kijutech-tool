@@ -251,9 +251,9 @@ async function verifyFixtureScope(ctx:Ctx,plan:AdsWriteConfirmationRow){
   const original=(plan.context.before as {campaigns:{id:string}[]}).campaigns.map(c=>c.id).filter(id=>id!==copy.campaign);
   const names=await readFixtures(ctx,copy.campaign,copy.group,copy.fixture.tag);
   const q=SNAPSHOT_GAQL.adGroups([copy.campaign]);
-  const groups=await runQuery(ctx.conn,customerId,execq(q.key,q.gaql));
-  const budgets=await runQuery(ctx.conn,customerId,Q.budgets());
-  const live=await runQuery(ctx.conn,customerId,Q.campaigns());
+  const groups=await runQuery(ctx.conn,customerId,execq(q.key,q.gaql),{person:true});
+  const budgets=await runQuery(ctx.conn,customerId,Q.budgets(),{person:true});
+  const live=await runQuery(ctx.conn,customerId,Q.campaigns(),{person:true});
   if(opsHash(names)!==opsHash(copy.fixture.names)||
      !trialReadback(customerId,String(plan.context.label),original,{campaign,group,budget},live,groups,budgets))
     throw new AdsWriteError('La copia ha cambiado durante la validación. Escritura cancelada.');
@@ -263,12 +263,12 @@ async function readFixtures(ctx:Ctx,campaign:string,group:string,tag:string){
   const customer=ctx.acc.customerId;
   fixtureOps(customer,campaign,group,tag);
   const q=SNAPSHOT_GAQL.criteria([campaign]);
-  const rows=await runQuery(ctx.conn,customer,execq(q.key,q.gaql));
+  const rows=await runQuery(ctx.conn,customer,execq(q.key,q.gaql),{person:true});
   readDeviceIds(rows,customer,campaign);
   const locations=rows.filter(r=>(r.campaignCriterion as Record<string,unknown>).type==='LOCATION');
   if(rows.length!==locations.length+3)throw new AdsWriteError('La programación de la copia ha cambiado.');
-  const keywords=await runQuery(ctx.conn,customer,TQ.trialKeywords(campaign,group));
-  const ads=await runQuery(ctx.conn,customer,Q.adPolicies());
+  const keywords=await runQuery(ctx.conn,customer,TQ.trialKeywords(campaign,group),{person:true});
+  const ads=await runQuery(ctx.conn,customer,Q.adPolicies(),{person:true});
   if(ads.some(r=>(r.campaign as Record<string,unknown>).id===campaign))
     throw new AdsWriteError('La copia contiene anuncios. Ensayo bloqueado.');
   const names=fixtureInventory(customer,campaign,group,tag,locations,keywords);
@@ -293,11 +293,11 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
   if(!config.trial||!config.analysis||(checks==='pausedAds'?(!scope||create||ctx.acc.simulated):!trialTarget(config,customerId)))
     throw new AdsWriteError('La cuenta no pertenece al laboratorio.');
   const checkedAt=Date.now();
-  const rows=await runQuery(ctx.conn,customerId,Q.customer());
+  const rows=await runQuery(ctx.conn,customerId,Q.customer(),{person:true});
   const c=rows[0]?.customer as Record<string,unknown>|undefined;
   if(rows.length!==1||c?.id!==customerId||c.currencyCode!=='EUR'||c.manager!==false||
      c.testAccount!==false||c.status!=='ENABLED') throw new AdsWriteError('Cuenta sin verificar.');
-  const live=await runQuery(ctx.conn,customerId,Q.campaigns());
+  const live=await runQuery(ctx.conn,customerId,Q.campaigns(),{person:true});
   const campaigns=live.map(row=>{
     const campaign=row.campaign as Record<string,unknown>;
     if(!checks&&campaign?.name===label) throw new AdsWriteError('El nombre del laboratorio ya existe.');
@@ -308,7 +308,7 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
     const campaign=live.find(x=>(x.campaign as {id:string}).id===scope.campaign)?.campaign as {name:string;status:string}|undefined;
     if(campaign?.status!=='PAUSED')throw new AdsWriteError('La campaña debe estar pausada.');
     const rows=await runQuery(ctx.conn,customerId,execq('exec_snapshot_adGroups',
-      `SELECT campaign.id, campaign.status, ad_group.id, ad_group_ad.status, ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.final_urls FROM ad_group_ad WHERE campaign.id = ${scope.campaign} AND ad_group.id = ${scope.group} AND campaign.status = 'PAUSED' AND ad_group_ad.status = 'ENABLED'`));
+      `SELECT campaign.id, campaign.status, ad_group.id, ad_group_ad.status, ad_group_ad.ad.id, ad_group_ad.ad.type, ad_group_ad.ad.final_urls FROM ad_group_ad WHERE campaign.id = ${scope.campaign} AND ad_group.id = ${scope.group} AND campaign.status = 'PAUSED' AND ad_group_ad.status = 'ENABLED'`), { person: true });
     const enabled=adInventory(scope,rows);
     return {ctx,kind:'laboratorio',accountId,customerId,operations:adChecks(scope,enabled),
       context:{before,label:'paused-ads',currency:'EUR',enabled},
@@ -328,8 +328,8 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
     const {campaign,group,budget}=write.resources;
     const campaignId=campaign.split('/').pop()!,groupId=group.split('/').pop()!;
     const query=SNAPSHOT_GAQL.adGroups([campaignId]);
-    const groups=await runQuery(ctx.conn,customerId,execq(query.key,query.gaql));
-    const budgets=await runQuery(ctx.conn,customerId,Q.budgets());
+    const groups=await runQuery(ctx.conn,customerId,execq(query.key,query.gaql),{person:true});
+    const budgets=await runQuery(ctx.conn,customerId,Q.budgets(),{person:true});
     const ids=(receipt.context.before as {campaigns:{id:string}[]}).campaigns.map(c=>c.id);
     const name=String(receipt.context.label);
     if(!trialReadback(customerId,name,ids,{campaign,group,budget},live,groups,budgets)||
@@ -352,7 +352,7 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
           throw new AdsWriteError('No se pudo contrastar el alta de los cuatro recursos.');
       }else{
         if(log.length||names.length)throw new AdsWriteError('El ensayo ya existe o está pendiente de revisión.');
-        if(!verifiedCountries(parsePlanGeoNames(await runQuery(ctx.conn,customerId,PQ.geoNames(['2724','2620'])))))
+        if(!verifiedCountries(parsePlanGeoNames(await runQuery(ctx.conn,customerId,PQ.geoNames(['2724','2620']),{person:true}))))
           throw new AdsWriteError('No se pudieron comprobar las dos ubicaciones.');
       }
       if(checks==='verify')return {ctx,kind:'laboratorio',accountId,customerId,
@@ -379,13 +379,13 @@ export async function planTrial(tenantId:string,user:Who,accountId:string,
     }
     if(checks==='devices'||checks==='coverage'){
       const q=SNAPSHOT_GAQL.criteria([campaignId]);
-      const rows=await runQuery(ctx.conn,customerId,execq(q.key,q.gaql));
+      const rows=await runQuery(ctx.conn,customerId,execq(q.key,q.gaql),{person:true});
       let devices:string[];
       try { devices=readDeviceIds(rows,customerId,campaignId); }
       catch { throw new AdsWriteError('No se han verificado los tres dispositivos con su puja inicial.'); }
       if(checks==='coverage'){
         if(rows.length!==3)throw new AdsWriteError('La copia ya tiene segmentación adicional.');
-        const countries=parsePlanGeoNames(await runQuery(ctx.conn,customerId,PQ.geoNames(['2724','2620'])));
+        const countries=parsePlanGeoNames(await runQuery(ctx.conn,customerId,PQ.geoNames(['2724','2620']),{person:true}));
         if(!verifiedCountries(countries))throw new AdsWriteError('No se han verificado las ubicaciones del ensayo.');
         return {ctx,kind:'laboratorio',accountId,customerId,operations:coverageChecks(customerId,campaignId,groupId),
           context:{before,label:name,currency:'EUR',copy:{campaign:campaignId,group:groupId,writeId:write.id,devices,coverage:true}},
@@ -731,11 +731,11 @@ export async function executeConfirmed(tenantId: string, user: Who, ticketId: st
     }
     const [budget,campaign,group]=response.results.map(r=>r.resourceName);
     await ws.finishWrite(tenantId,writeId,{status:'incierta',resources:{budget,campaign,group},responses:response.results});
-    const live=await runQuery(ctx.conn,ctx.acc.customerId,Q.campaigns());
+    const live=await runQuery(ctx.conn,ctx.acc.customerId,Q.campaigns(),{person:true});
     const ids=(fresh.context.before as {campaigns:{id:string}[]}).campaigns.map(c=>c.id);
     const query=SNAPSHOT_GAQL.adGroups([campaign.split('/').pop()!]);
-    const groups=await runQuery(ctx.conn,ctx.acc.customerId,execq(query.key,query.gaql));
-    const budgets=await runQuery(ctx.conn,ctx.acc.customerId,Q.budgets());
+    const groups=await runQuery(ctx.conn,ctx.acc.customerId,execq(query.key,query.gaql),{person:true});
+    const budgets=await runQuery(ctx.conn,ctx.acc.customerId,Q.budgets(),{person:true});
     if(!trialReadback(ctx.acc.customerId,String(fresh.context.label),ids,{budget,campaign,group},live,groups,budgets))
       throw new AdsWriteError('Alta sin verificar. Revisa la campaña, el grupo y el presupuesto antes de continuar.');
     await ws.finishWrite(tenantId,writeId,{status:'aplicada'});
@@ -1027,7 +1027,7 @@ export async function planPpc(tenantId:string,user:Who,accountId:string,raw:unkn
     const term=input.term!.trim().toLowerCase().replace(/\s+/g,' ');
     if(!/^[a-z0-9áéíóúüñç ]+$/.test(term))throw new AdsWriteError('Término inválido.');
     const rows=await runQuery(ctx.conn,customerId,execq('exec_snapshot_criteria',
-      `SELECT search_term_view.search_term,metrics.clicks,metrics.conversions FROM search_term_view WHERE campaign.id = ${input.campaignId} AND segments.date DURING LAST_30_DAYS AND search_term_view.search_term = '${term}' LIMIT 5001`));
+      `SELECT search_term_view.search_term,metrics.clicks,metrics.conversions FROM search_term_view WHERE campaign.id = ${input.campaignId} AND segments.date DURING LAST_30_DAYS AND search_term_view.search_term = '${term}' LIMIT 5001`),{person:true});
     if(!rows.length||rows.length>5000||rows.some(row=>Number((row.metrics as {conversions?:number})?.conversions)!==0)||
       !rows.some(row=>Number((row.metrics as {clicks?:string})?.clicks)>0))
       throw new AdsWriteError('Se necesitan clics comprobados y cero conversiones del término en los últimos 30 días.');

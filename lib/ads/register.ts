@@ -125,7 +125,7 @@ export function registerAdsCapabilities(): void {
     }
     // Cierre de ayer (24 dic 2026): las mismas métricas y sus 24 horas.
     const cierre=typeof p.cierre==='string'?p.cierre:null;
-    return summary(await thenEvaluate(tenantId,id,async ()=>summary(cierre?await syncClose(tenantId,id,cierre,opts):await syncMetrics(tenantId,id,opts))));
+    return summary(await thenEvaluate(tenantId,id,async ()=>summary(cierre?await syncClose(tenantId,id,cierre,{...opts,...(p.repesca==='todo'||p.repesca==='horas'?{repesca:p.repesca}:{})}):await syncMetrics(tenantId,id,opts))));
   }});
   // Estado cada 3 horas; al terminar se evalúa: un rechazo con gasto o una cuenta suspendida interrumpen como siempre.
   registerJobKind({ kind: ADS_JOB.estado, timeoutS: 120, maxConcurrent: 2, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncStatus(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }))) });

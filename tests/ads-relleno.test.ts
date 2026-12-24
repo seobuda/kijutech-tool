@@ -8,20 +8,21 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsApiUsage, adsFindings, adsTermBatches, adsTermDaily, tenants } from '@/lib/db/schema';
+import { adsApiUsage, adsDailyAdGroup, adsFindings, adsTermBatches, adsTermDaily, jobs, tenants } from '@/lib/db/schema';
 import { oauthHandle, runQuery, type AdsConnection } from '@/lib/ads/client';
-import { avanceDescarga, estadoPaso } from '@/lib/ads/avance-descarga';
+import { avanceDescarga, avancesDescarga, estadoPaso } from '@/lib/ads/avance-descarga';
 import { runBackfill, terminosDesde } from '@/lib/ads/backfill';
 import { avanzar, diasEntre, fallar, nuevaEtapa, partir, siguienteEtapa, tramoDe, type CursorMetricas, type Relleno } from '@/lib/ads/backfill-rules';
+import { claimDetailTurn, releaseDetailTurn, replaceDetailFacts } from '@/lib/ads/detail-store';
 import { patchSettingsState } from '@/lib/ads/findings-store';
 import { BACKFILL_OPS_PER_DAY, historyToEnqueue, quotaDayBounds, RECENT_HISTORY_DAYS } from '@/lib/ads/quota';
 import { claimPass, currentCut, nextCut, PROBE_LEASE_MS } from '@/lib/ads/quota-breaker';
 import { Q } from '@/lib/ads/queries';
 import { addDays, pacificDay, zonedParts } from '@/lib/ads/rules';
-import { LIMITS, saveCredentials, saveGeneral } from '@/lib/ads/settings';
+import { connectionFor, LIMITS, saveCredentials, saveGeneral } from '@/lib/ads/settings';
 import { simQuery } from '@/lib/ads/sim';
 import * as store from '@/lib/ads/store';
-import { syncMetrics } from '@/lib/ads/sync';
+import { ADS_JOB, DETAIL_BUSY, snapshotDetail, syncMetrics } from '@/lib/ads/sync';
 import { parseTermsDaily, TQ } from '@/lib/ads/term-queries';
 import { termConversionsBefore } from '@/lib/ads/term-store';
 import { syncTerms } from '@/lib/ads/terms';
@@ -273,4 +274,91 @@ describe('ads relleno con base de datos (simulado)', () => {
     expect(a.pasos[4]).toMatchObject({ hecho: null, objetivo: null });
     expect(a).toMatchObject({ hechos: 2, campanasListas: false });
   });
+});
+
+describe('ads relleno con dos cuentas nuevas (simulado)', () => {
+  const day = pacificDay();
+  const hoy = zonedParts(new Date(), 'Europe/Madrid').date;
+  let tid = '';
+  let a = '';
+  let b = '';
+  const cursor = async (id: string) => ((await store.getSyncState(tid, id, 'metricas'))?.cursor ?? {}) as CursorMetricas & { detalleTurno?: string };
+
+  beforeAll(async () => {
+    tid = await crear('ads-test-relleno-dos');
+    await saveGeneral(tid, { dailyOpsBudget: 13_500 }, 'prueba');
+    for (const customerId of ['9990000002', '9990000003']) await store.upsertAccount(tid, { customerId, name: 'SIM', currency: 'EUR', timeZone: 'Europe/Madrid', status: 'ENABLED', isTest: false, simulated: true });
+    // Por id: así atiende el relleno a dos cuentas con la misma prioridad.
+    [a, b] = (await store.listAccounts(tid)).map((x) => x.id).sort((x, y) => x.localeCompare(y));
+    for (const id of [a, b]) {
+      await syncMetrics(tid, id);
+      await store.mergeSyncCursor(tid, id, 'metricas', { alta: { desde: new Date().toISOString() } });
+    }
+  }, 60_000);
+  afterAll(async () => {
+    if (tid) await db.delete(tenants).where(eq(tenants.id, tid));
+  });
+
+  it('avance agrupado: igual que de una en una, solo cuentas nuevas, y «descargando» solo la que se está tratando', async () => {
+    const [j] = await db.insert(jobs).values({ tenantId: tid, kind: ADS_JOB.relleno, scopeId: '', status: 'en_curso', lockedBy: 'prueba', lockedAt: new Date(), heartbeatAt: new Date(), timeoutS: 900 }).returning();
+    await patchSettingsState(tid, { rellenoCuenta: b });
+    const m = await avancesDescarga(tid, [a, b, 'no-es-un-id']);
+    const detalle = (id: string) => m.get(id)?.pasos.find((p) => p.paso === 'detalle')?.estado;
+    expect([detalle(a), detalle(b)]).toEqual(['en_cola', 'descargando']);
+    for (const id of [a, b]) expect(m.get(id)).toEqual(await avanceDescarga(tid, id));
+    await db.delete(jobs).where(and(eq(jobs.tenantId, tid), eq(jobs.id, j.id)));
+    expect((await avancesDescarga('00000000-0000-4000-8000-000000000001', [a, b])).size).toBe(0);
+    const alta = (await cursor(a)).alta;
+    await store.mergeSyncCursor(tid, a, 'metricas', { alta: { desde: '2020-01-01T00:00:00Z' } });
+    expect([...(await avancesDescarga(tid, [a, b])).keys()]).toEqual([b]);
+    await store.mergeSyncCursor(tid, a, 'metricas', { alta });
+  }, 60_000);
+
+  it('el detalle de una cuenta lo descarga uno cada vez, y dos sustituciones a la vez no chocan', async () => {
+    const antes = (await cursor(a)).detail;
+    const turnos = await Promise.all([claimDetailTurn(tid, a), claimDetailTurn(tid, a), claimDetailTurn(tid, a)]);
+    const turno = turnos.find(Boolean)!;
+    expect(turnos.filter(Boolean)).toHaveLength(1);
+    const acc = (await store.getAccount(tid, a))!;
+    const { conn } = await connectionFor(tid);
+    expect(await snapshotDetail(tid, acc, conn!, hoy, { progress: async () => undefined })).toEqual({ skipped: DETAIL_BUSY });
+    expect((await cursor(a)).detail).toEqual(antes);
+    await releaseDetailTurn(tid, a, 'el turno de otro');
+    expect((await cursor(a)).detalleTurno).toBe(turno);
+    // Si el proceso cayó sin soltarlo, vence solo.
+    const nuevo = await claimDetailTurn(tid, a, new Date(Date.now() + 3_600_000));
+    expect(nuevo).not.toBeNull();
+    await releaseDetailTurn(tid, a, nuevo!);
+    expect((await cursor(a)).detalleTurno).toBeUndefined();
+
+    const dia = '2020-02-01';
+    const hechos = Array.from({ length: 40 }, (_, i) => ({ level: 'grupo' as const, day: dia, campaignNativeId: '1', adGroupNativeId: String(i + 1), entityId: String(i + 1), m: { impressions: 1, clicks: 1, cost: 1, conversions: 0, value: 0 } }));
+    await Promise.all([1, 2, 3, 4].map(() => replaceDetailFacts(tid, a, 'grupo', dia, dia, hechos)));
+    const filas = and(eq(adsDailyAdGroup.tenantId, tid), eq(adsDailyAdGroup.accountId, a), eq(adsDailyAdGroup.day, dia));
+    expect(await db.select().from(adsDailyAdGroup).where(filas)).toHaveLength(40);
+    await db.delete(adsDailyAdGroup).where(filas);
+  }, 60_000);
+
+  it('con el cupo de fondo gastado, la siguiente cuenta nueva recibe lo urgente en la misma vuelta', async () => {
+    const corte = addDays(hoy, -92);
+    const fin = { ...nuevaEtapa(hoy, corte), hecho: true };
+    // A: lo urgente espera a mañana y lo que le toca es de fondo.
+    await store.mergeSyncCursor(tid, a, 'metricas', {
+      relleno: { creado: hoy, corte, etapas: { horas: { ...nuevaEtapa(hoy, addDays(hoy, -28)), reintentar: new Date(Date.now() + 86_400_000).toISOString() }, grupo: fin, anuncio: fin, palabra: fin, pmax: fin, busquedas: nuevaEtapa(corte, addDays(hoy, -396)) } }
+    });
+    const [u] = await db.select().from(adsApiUsage).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, day)));
+    const byKind = u.byKind as Record<string, Record<string, number>>;
+    await db.update(adsApiUsage).set({ byKind: { ...byKind, fondo: { ...byKind.fondo, relleno: BACKFILL_OPS_PER_DAY } } }).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, day)));
+
+    const r = await runBackfill(tid);
+    expect(r).toMatchObject({ parado: 'cupo', motivo: expect.stringMatching(/tope propio/) });
+    expect((r as { tramos: number }).tramos).toBeGreaterThanOrEqual(5); // dos de horas y al menos uno por nivel de detalle
+    const eb = (await cursor(b)).relleno!.etapas;
+    expect(eb.horas?.hecho).toBe(true);
+    for (const k of ['grupo', 'anuncio', 'palabra'] as const) expect(eb[k]!.siguiente < (await cursor(b)).relleno!.corte, k).toBe(true);
+    expect(eb.palabra?.hecho).toBe(false); // el resto de palabras es de fondo: otro día
+    expect((await cursor(a)).relleno!.etapas.busquedas?.siguiente).toBe(addDays(corte, -1));
+    expect((await store.getUsage(tid, day)).byKind.fondo?.relleno).toBe(BACKFILL_OPS_PER_DAY);
+    expect(((await store.getSettingsRow(tid))?.state as { rellenoCuenta?: string | null }).rellenoCuenta).toBeNull();
+  }, 120_000);
 });

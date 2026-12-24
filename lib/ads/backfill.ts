@@ -6,7 +6,8 @@ import 'server-only';
 // en todas, 13 meses de búsquedas y palabras clave. Reglas (el cálculo de tramos, en backfill-rules.ts):
 //  - una cuenta y un tramo cada vez (máximo 31 días y 50.000 filas en memoria), primero lo urgente de las cuentas nuevas;
 //  - lo antiguo va con la clase de cupo «fondo» y su tope propio (300 al día); lo urgente de una cuenta nueva, con la «diaria»;
-//  - sin cupo se para sin mover el cursor; un fallo se reintenta tres veces y luego al día siguiente. No cuenta como fallo de
+//  - sin cupo no se mueve el cursor (si lo gastado es solo el de fondo, sigue con lo urgente de otras cuentas nuevas);
+//    un fallo se reintenta tres veces y luego al día siguiente. No cuenta como fallo de
 //    ninguna fuente: es un extra, y la salud de la cuenta la dan las descargas de cada día;
 //  - solo guarda filas. No evalúa reglas, no crea lotes ni avisos y no usa IA ni embeddings. El lote de términos empieza donde
 //    empezó su propia descarga (terms.ts, `historyFrom`) y de lo anterior solo usa las conversiones, para proteger.
@@ -25,6 +26,7 @@ import { replaceTermDays, termAccount } from '@/lib/ads/term-store';
 import { connectionFor } from '@/lib/ads/settings';
 import { DETAIL_FIRST_DAYS, snapshotDetail } from '@/lib/ads/sync';
 import * as store from '@/lib/ads/store';
+import { patchSettingsState } from '@/lib/ads/findings-store';
 import { reportError } from '@/lib/core/errors';
 import { avanzar, DIAS_DETALLE, DIAS_FONDO, DIAS_HORAS, esCuentaNueva, esUrgente, fallar, MAX_FILAS_TRAMO, nuevaEtapa, partir, quedaUrgente, siguienteEtapa, todoHecho, tramoDe, type CursorMetricas, type EtapaRelleno, type Relleno } from '@/lib/ads/backfill-rules';
 
@@ -61,8 +63,8 @@ async function preparar(tenantId: string, acc: AdsAccount, conn: AdsConnection, 
   if (!e.grupo && !effectiveDetailSince(c) && !(r.detalleAt && now.getTime() - Date.parse(r.detalleAt) < 86_400_000)) {
     const res = await snapshotDetail(tenantId, acc, conn, hoy, { now, signal, progress: async () => undefined });
     c = cursorDe(await store.getSyncState(tenantId, acc.id, 'metricas'));
-    // Aplazada por cupo no es un intento: se repite en la próxima vuelta.
-    if (!('errors' in res && Object.values(res.errors).some((m) => /cupo diario|tope propio/i.test(m)))) r.detalleAt = now.toISOString();
+    // Aplazada por cupo, o porque la estaba haciendo la pasada normal, no es un intento: se repite en la próxima vuelta.
+    if (!('skipped' in res) && !Object.values(res.errors).some((m) => /cupo diario|tope propio/i.test(m))) r.detalleAt = now.toISOString();
   }
   const comun = effectiveDetailSince(c);
   for (const [key, objetivo] of [['grupo', r.corte], ['anuncio', r.corte], ['palabra', addDays(hoy, -DIAS_FONDO)]] as const) {
@@ -105,29 +107,44 @@ async function guardar(tenantId: string, accountId: string, key: EtapaRelleno, f
 }
 
 /** Cuentas con relleno pendiente, por orden: nuevas con algo urgente, después la que ya estaba a medias y las demás. */
-async function pendientes(tenantId: string, simulado: boolean, now: Date): Promise<AdsAccount[]> {
+async function pendientes(tenantId: string, simulado: boolean, now: Date, soloUrgente: boolean): Promise<AdsAccount[]> {
   const cursores = new Map((await store.listSyncStates(tenantId)).filter((s) => s.source === 'metricas' && s.accountId && s.lastOkAt).map((s) => [s.accountId!, cursorDe(s)]));
   const rango = (id: string) => {
     const c = cursores.get(id)!;
     return esCuentaNueva(c, now) && quedaUrgente(c.relleno) ? 0 : c.relleno ? 1 : 2;
   };
   return (await store.listAccounts(tenantId, { trackedOnly: true, simulated: simulado }))
-    .filter((a) => cursores.has(a.id) && !cursores.get(a.id)!.relleno?.hecho)
+    .filter((a) => cursores.has(a.id) && !cursores.get(a.id)!.relleno?.hecho && (!soloUrgente || rango(a.id) === 0))
     .sort((a, b) => rango(a.id) - rango(b.id) || a.id.localeCompare(b.id));
 }
 
-/** Una vuelta del relleno: tramos hasta agotar el tiempo, el cupo o lo pendiente. */
+/**
+ * Una vuelta del relleno: tramos hasta agotar el tiempo, el cupo o lo pendiente. Mientras dura, `ads_settings.state.rellenoCuenta`
+ * dice qué cuenta se está tratando (el trabajo es uno para toda la agencia; lo lee avance-descarga.ts).
+ */
 export async function runBackfill(tenantId: string, opts: RellenoOpts = {}): Promise<RellenoResumen | { skipped: string }> {
+  try {
+    return await vuelta(tenantId, opts);
+  } finally {
+    await patchSettingsState(tenantId, { rellenoCuenta: null }).catch((e) => console.error('[ads] relleno:', e instanceof Error ? e.message : e));
+  }
+}
+
+async function vuelta(tenantId: string, opts: RellenoOpts): Promise<RellenoResumen | { skipped: string }> {
   const { conn, reason, row } = await connectionFor(tenantId);
   if (!conn || !row) return { skipped: reason ?? 'Google Ads no está configurado' };
   const empezado = Date.now();
   const out: RellenoResumen = { tramos: 0, filas: 0, parado: null };
   const vistas = new Set<string>();
+  let actual = '';
+  // Con el cupo de fondo gastado se sigue solo con lo urgente de las cuentas nuevas, que va con la clase «diaria».
+  let sinFondo: string | null = null;
   for (;;) {
     if (opts.signal?.aborted || Date.now() - empezado > (opts.maxMs ?? 240_000) || out.tramos >= (opts.maxTramos ?? Infinity)) return { ...out, parado: 'tiempo' };
     const now = opts.now ?? new Date();
-    const acc = (await pendientes(tenantId, row.authMode === 'sim', now)).find((a) => !vistas.has(a.id));
-    if (!acc) return out;
+    const acc = (await pendientes(tenantId, row.authMode === 'sim', now, sinFondo !== null)).find((a) => !vistas.has(a.id));
+    if (!acc) return sinFondo === null ? out : { ...out, parado: 'cupo', motivo: sinFondo };
+    if (acc.id !== actual) await patchSettingsState(tenantId, { rellenoCuenta: (actual = acc.id) });
     const hoy = zonedParts(now, acc.timeZone || 'Europe/Madrid').date;
     const { r, c } = await preparar(tenantId, acc, conn, hoy, now, opts.signal);
     const anotar = (extra: Record<string, unknown> = {}) => store.mergeSyncCursor(tenantId, acc.id, 'metricas', { relleno: { ...r, hecho: todoHecho(r) }, ...extra });
@@ -145,6 +162,11 @@ export async function runBackfill(tenantId: string, opts: RellenoOpts = {}): Pro
       continue;
     }
     const cupo: QuotaOpts = esCuentaNueva(c, now) && esUrgente(key, etapa, r.corte) ? { cls: 'diaria', kind: 'relleno' } : { cls: 'fondo', kind: 'relleno', kindCap: BACKFILL_OPS_PER_DAY };
+    if (sinFondo !== null && cupo.cls === 'fondo') {
+      await anotar();
+      vistas.add(acc.id);
+      continue;
+    }
     try {
       const rows = await runQuery(conn, acc.customerId, consulta(key, tramo.from, tramo.to), { now: opts.now, signal: opts.signal, ...cupo });
       if (rows.length > MAX_FILAS_TRAMO) {
@@ -164,6 +186,11 @@ export async function runBackfill(tenantId: string, opts: RellenoOpts = {}): Pro
       const msg = e instanceof AdsApiError ? e.message : 'Error interno (detalle en el registro de errores).';
       if (esCupo(e) || esConexion(e)) {
         await anotar();
+        if (e instanceof AdsApiError && e.code === 'cupo_propio' && cupo.cls === 'fondo') {
+          sinFondo = msg;
+          vistas.add(acc.id);
+          continue;
+        }
         return { ...out, parado: esCupo(e) ? 'cupo' : 'conexion', motivo: msg };
       }
       if (!(e instanceof AdsApiError)) reportError({ source: 'ads', area: 'relleno', tenantId, message: `Google Ads: error interno en el relleno de meses anteriores (${key})`, error: e, severity: 'aviso' });

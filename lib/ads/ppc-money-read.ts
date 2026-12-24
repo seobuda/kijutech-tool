@@ -38,7 +38,7 @@ export async function readMoney(conn: AdsConnection, customer: string, today: st
   if (typeof customer !== 'string' || !/^(?!0{10}$)\d{10}$/.test(customer)) fail('cliente inválido');
   const days = remainingDays(today);
   const budgets = parse(BudgetRow, await runQuery(conn, customer, execq('exec_snapshot_budgets',
-    "SELECT campaign.id, campaign.resource_name, campaign.name, campaign.status, campaign.campaign_budget, campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.bidding_strategy_system_status, campaign.maximize_conversions.target_cpa_micros, campaign.target_cpa.target_cpa_micros, campaign_budget.resource_name, campaign_budget.amount_micros, campaign_budget.explicitly_shared, campaign_budget.reference_count, campaign_budget.period FROM campaign WHERE campaign.status IN ('ENABLED','PAUSED') LIMIT 1001")), 'presupuestos');
+    "SELECT campaign.id, campaign.resource_name, campaign.name, campaign.status, campaign.campaign_budget, campaign.bidding_strategy_type, campaign.bidding_strategy, campaign.bidding_strategy_system_status, campaign.maximize_conversions.target_cpa_micros, campaign.target_cpa.target_cpa_micros, campaign_budget.resource_name, campaign_budget.amount_micros, campaign_budget.explicitly_shared, campaign_budget.reference_count, campaign_budget.period FROM campaign WHERE campaign.status IN ('ENABLED','PAUSED') LIMIT 1001"), { person: true }), 'presupuestos');
   if (budgets.length > 1000) fail('demasiadas campañas para una lectura completa');
   const seen = new Set<string>();
   const all: State[] = budgets.map(({ campaign: c, campaignBudget: b }) => {
@@ -59,11 +59,11 @@ export async function readMoney(conn: AdsConnection, customer: string, today: st
     };
   });
   const spendRows = parse(SpendRow, await runQuery(conn, customer, execq('exec_snapshot_budgets',
-    'SELECT metrics.cost_micros FROM customer WHERE segments.date DURING THIS_MONTH')), 'gasto');
+    'SELECT metrics.cost_micros FROM customer WHERE segments.date DURING THIS_MONTH'), { person: true }), 'gasto');
   if (spendRows.length !== 1) fail('gasto mensual ambiguo');
   const spent = Math.ceil((spendRows[0]?.metrics.costMicros ?? 0) / 10_000) / 100;
   const convRows = parse(ConvRow, await runQuery(conn, customer, execq('exec_snapshot_budgets',
-    "SELECT campaign.id, metrics.conversions FROM campaign WHERE campaign.status IN ('ENABLED','PAUSED') AND segments.date DURING LAST_30_DAYS")), 'conversiones');
+    "SELECT campaign.id, metrics.conversions FROM campaign WHERE campaign.status IN ('ENABLED','PAUSED') AND segments.date DURING LAST_30_DAYS"), { person: true }), 'conversiones');
   const conversions: Record<string, number> = {};
   for (const r of convRows) {
     if (!seen.has(r.campaign.id) || r.campaign.id in conversions) fail('conversiones duplicadas o de campaña desconocida');

@@ -92,6 +92,7 @@ describe('liveSnapshotReader: cuenta como lectura previa a una escritura', () =>
       expect(customerId).toBe(CID);
       expect(query).toEqual({ key: s.key, gaql: s.gaql, params: {} });
       expect(opts.kind).toBe('escritura');
+      expect(opts.person).toBe(true); // el cortacircuitos del cupo no frena lo de una persona
       expect(KIND_CLASS[opts.kind as keyof typeof KIND_CLASS]).toBe(KIND_CLASS[kindForQuery('write_campaigns')]);
     }
   });

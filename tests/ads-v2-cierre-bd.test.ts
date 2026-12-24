@@ -3,11 +3,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsAdGroupPolicyDaily, adsCampaigns, adsSettings, adsSyncState, jobs, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsAdGroupPolicyDaily, adsApiUsage, adsCampaigns, adsSettings, adsSyncState, jobs, tenants } from '@/lib/db/schema';
 import { enqueueCloseAndStatus } from '@/lib/ads/cierre';
-import { localToUtc } from '@/lib/ads/rules';
+import { quotaDayBounds } from '@/lib/ads/quota';
+import { localToUtc, pacificDay } from '@/lib/ads/rules';
+import { getUsage } from '@/lib/ads/store';
 import { saveCredentials, saveGeneral } from '@/lib/ads/settings';
-import { syncStatus } from '@/lib/ads/sync';
+import { syncClose, syncStatus } from '@/lib/ads/sync';
 
 const SLUG = 'ads-test-cierre';
 const at = (hora: string, tz = 'Europe/Madrid') => localToUtc(`2030-03-13 ${hora}:00`, tz)!;
@@ -63,5 +65,39 @@ describe('cierre y estado (base de datos)', () => {
     expect((s.state as { cierres: Record<string, string> }).cierres[id.madrid]).toBeDefined();
     await enqueueCloseAndStatus(tid, at('03:12', 'America/New_York'));
     expect(await cierres('ny')).toHaveLength(1);
+  }, 60_000);
+
+  it('sin cupo, el cierre se repite una sola vez tras el reinicio: entero o solo las horas', async () => {
+    const now = at('03:12');
+    const dia = '2030-03-12';
+    const reinicio = quotaDayBounds(now).end.getTime();
+    await saveGeneral(tid, { dailyOpsBudget: 2500 }, 'prueba');
+    const clave = eq(jobs.dedupeKey, `ads.sincronizar:${id.madrid}:cierre:${dia}:aplazado`);
+    const aplazados = () => db.select().from(jobs).where(and(eq(jobs.tenantId, tid), clave));
+    const gastadas = async () => (await getUsage(tid, pacificDay(now))).operations;
+    const poner = (operations: number) => db.update(adsApiUsage).set({ operations }).where(and(eq(adsApiUsage.tenantId, tid), eq(adsApiUsage.day, pacificDay(now))));
+
+    const antes = await gastadas();
+    expect((await syncClose(tid, id.madrid, dia, { now })).horas).toEqual(expect.any(Number));
+    const cuesta = (await gastadas()) - antes;
+    expect(await aplazados()).toHaveLength(0);
+
+    await poner(2500);
+    expect(await syncClose(tid, id.madrid, dia, { now })).toHaveProperty('skipped');
+    const [todo] = await aplazados();
+    expect(todo.payload).toMatchObject({ cierre: dia, repesca: 'todo' });
+    expect(todo.runAt.getTime()).toBeGreaterThanOrEqual(reinicio + 10 * 60_000);
+    expect(todo.runAt.getTime()).toBeLessThan(reinicio + 30 * 60_000);
+    await db.delete(jobs).where(and(eq(jobs.tenantId, tid), clave));
+    await syncClose(tid, id.madrid, dia, { now, repesca: 'todo' });
+    expect(await aplazados()).toHaveLength(0); // la repesca no se vuelve a aplazar
+
+    // Caben las métricas y no las horas.
+    await poner(2500 - (cuesta - 1));
+    expect(await syncClose(tid, id.madrid, dia, { now })).toMatchObject({ cierre: dia, horas: null });
+    expect((await aplazados())[0].payload).toMatchObject({ cierre: dia, repesca: 'horas' });
+    await poner(0);
+    expect((await syncClose(tid, id.madrid, dia, { now, repesca: 'horas' })).horas).toEqual(expect.any(Number));
+    expect(await gastadas()).toBe(1);
   }, 60_000);
 });

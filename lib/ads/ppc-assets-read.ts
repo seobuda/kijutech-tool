@@ -36,7 +36,7 @@ export async function readAssets(conn: AdsConnection, customer: string, campaign
     + 'asset.call_asset.call_conversion_action, asset.call_asset.call_conversion_reporting_state, asset.call_asset.ad_schedule_targets '
     + `FROM campaign_asset WHERE campaign.id = ${campaignId} AND campaign_asset.status = 'ENABLED' `
     + "AND campaign_asset.field_type IN ('SITELINK','CALLOUT','PROMOTION','CALL') LIMIT 501";
-  const rows = await runQuery(conn, customer, execq('exec_snapshot_criteria', sql));
+  const rows = await runQuery(conn, customer, execq('exec_snapshot_criteria', sql), { person: true });
   if (!Array.isArray(rows) || rows.length > 500) fail();
   const base = `customers/${customer}`, seen = new Set<string>(), out: Out[] = [];
   for (const raw of rows) {

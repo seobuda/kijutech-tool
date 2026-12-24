@@ -25,8 +25,9 @@ const seed=()=>({
 let rows:Record<string,Record<string,unknown>[]>;
 beforeEach(()=>{
   rows=seed();
-  run.mockReset().mockImplementation(async(_conn,c,q)=>{
+  run.mockReset().mockImplementation(async(_conn,c,q,opts)=>{
     expect(c).toBe(customer);
+    expect(opts?.person).toBe(true);
     expect(q.gaql).toMatch(/^SELECT .* LIMIT \d+$/);
     const table=q.gaql.match(/ FROM (\w+)/)![1];
     if(['ad_group','ad_group_criterion','ad_group_ad','campaign_criterion','campaign_shared_set'].includes(table))

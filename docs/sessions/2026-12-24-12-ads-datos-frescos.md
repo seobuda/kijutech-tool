@@ -36,6 +36,9 @@ Ninguna.
   solo cuenta que no sirve, campaña parada o desbocada, rechazo con gasto y medición rota.
 
 ## Pendientes detectados
+- **Vuelta atrás con el relleno avanzado:** el `buildBatch` anterior lee todas las búsquedas guardadas (hasta 13 meses), no las de su
+  ventana: lotes más pesados y conversiones de por vida más altas (protege de más). Antes de generar un lote con ese código, parar el
+  proceso de términos o volver a subir la versión nueva; no hace falta borrar datos.
 - Sin comprobar contra Google real: LIMIT, segments.hour por rango y la hora exacta de reinicio del cupo.
 - Una página caída en toda la cuenta tapa el aviso de «sin conversiones».
 - Cuentas con conversiones subidas desde un CRM: sin ese aviso, por no conocerse su retraso.
