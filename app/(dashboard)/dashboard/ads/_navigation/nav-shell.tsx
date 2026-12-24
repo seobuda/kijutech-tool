@@ -58,7 +58,7 @@ export function AdsNavShell({ accounts, isAdmin, children }: Props) {
   const account: NavDatum<NavAccount> = accounts === null ? { status: 'error' } : found ? { status: 'ready', value: found } : { status: 'unavailable' }
   const badges: NavigationStateInput['badges'] = {}
   for (const key of BADGES) {
-    const value = data?.[key as keyof Contadores]
+    const value = data?.[key as Exclude<keyof Contadores, 'datos'>]
     if (value !== undefined) badges[key] = { status: 'ready', value }
     else if (error && (key === 'todayTasks' || key === 'accountTasks')) badges[key] = { status: 'error' }
     else if (isLoading && key === 'accountTasks') badges[key] = { status: 'loading' }

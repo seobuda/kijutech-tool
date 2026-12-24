@@ -70,7 +70,7 @@ describe('la espera de los datos de ayer', () => {
 
   it('sin una evaluación firme de ayer no hay nada que conservar', () => {
     const a = cuenta(madrid(HOY, '00:30'), madrid(AYER, '19:02'), addDays(HOY, -2));
-    expect(decide(a, undefined)).toBe('normal');
+    expect(trasEsperar(runRule(medicion, a), undefined, a.today, TZ)).toBe('normal');
     expect(decide(a, { outcome: 'no_comprobado', evaluatedAt: madrid(AYER, '19:10') })).toBe('normal');
     expect(decide(a, { outcome: 'ok', evaluatedAt: madrid(addDays(HOY, -2), '19:10') })).toBe('normal');
   });

@@ -37,7 +37,7 @@ describe('cambios', () => {
 });
 
 const fila = (n: string, o: Partial<PortfolioRow> = {}) =>
-  ({ accountId: n, name: `Cuenta ${n}`, customerIdLabel: '123-456-7890', clientId: null, clientName: null, checked: true, simulated: false, currency: 'EUR', goalKind: 'provisional', target: { value: 20, kind: 'provisional' }, paceRatio: null, reference: null, paceComplete: true, pacePending: false, paceBand: 0.1, ...o }) as PortfolioRow;
+  ({ accountId: n, name: `Cuenta ${n}`, customerIdLabel: '123-456-7890', clientId: null, clientName: null, checked: true, simulated: false, currency: 'EUR', goalKind: 'provisional', target: { value: 20, kind: 'provisional' }, paceRatio: null, reference: null, paceComplete: true, pacePending: false, paceBand: 0.1, problems: [], ...o }) as PortfolioRow;
 const t = (accountIds: string[], o: Partial<Tarea> = {}) => ({ id: accountIds.join(), titulo: 'Algo que hacer', confianza: 'confirmado', accountIds, avisoIds: ['x'], ...o }) as Tarea;
 
 describe('todas las cuentas', () => {

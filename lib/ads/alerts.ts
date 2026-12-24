@@ -135,7 +135,7 @@ export async function runAdsAlerts(tenantId: string, now: Date = new Date()): Pr
     const info = new Map(all.map((f) => [f.id, f]));
     const pending: Pending[] = (await pendingInterruptions(tenantId))
       .filter((f) => !f.simulated)
-      .map((f) => ({ ...f, customerId: info.get(f.id)?.customerId ?? null, clientId: info.get(f.id)?.clientId ?? null, campaignName: info.get(f.id)?.campaignName ?? null }));
+      .map((f) => ({ ...f, customerId: info.get(f.id)?.customerId ?? null, clientId: info.get(f.id)?.clientId ?? null, campaignName: info.get(f.id)?.campaignName ?? null, accountType: info.get(f.id)?.accountType ?? null }));
     const tech = pending.filter((f) => f.recipient === 'tecnico');
 
     // Técnicos: una causa = un aviso. Si cae la MCC entera (agencia), las cuentas sin datos son esa misma causa: no avisan
