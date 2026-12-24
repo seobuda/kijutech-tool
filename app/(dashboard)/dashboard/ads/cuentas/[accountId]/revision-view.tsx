@@ -16,7 +16,7 @@ import { LIGHT_LABEL } from '@/lib/ads/plan-labels';
 import { REVIEW_DAYS, REVIEW_DAYS_NO_LEVEL } from '@/lib/ads/finding-rules';
 import { changeFieldsText, changeLabel } from '@/lib/ads/glossary';
 import { when } from '@/lib/ads/format';
-import { resumenHref } from '@/lib/ads/vistas';
+import { planHref, resumenHref } from '@/lib/ads/vistas';
 import { Block } from '../../block';
 import { Fold } from '../../fold';
 import { AuditSection } from './audit-section';
@@ -115,11 +115,11 @@ export function RevisionView({ d, canEdit, audit, signals, script, margin, visib
                 ))}
               </div>
             ) : (
-              <EmptyState icon={Compass} title={margin?.reviewAt ? 'Nada con margen claro' : 'Sin revisión de planificación todavía'} description={margin?.reviewAt ? 'La revisión de planificación no ve margen que proponer (mira el semáforo en Planificación).' : 'Se hace sola según el nivel del cliente; también desde Planificación → «Hacer la revisión ahora».'} className="py-8" />
+              <EmptyState icon={Compass} title={margin?.reviewAt ? 'Nada con margen claro' : 'Sin revisión de planificación todavía'} description={margin?.reviewAt ? 'La revisión de planificación no ve margen que proponer (mira el semáforo en Técnicas y ensayos).' : 'Se hace sola según el nivel del cliente; también desde Técnicas y ensayos → «Hacer la revisión ahora».'} className="py-8" />
             )}
             <p className="text-sm">
-              <Link className="underline-offset-2 hover:underline" href={`/dashboard/ads/cuentas/${a.id}/planificacion`}>
-                Ver la planificación completa
+              <Link className="underline-offset-2 hover:underline" href={planHref(a.id, 'margen')}>
+                Ver Técnicas y ensayos
               </Link>
               {margin?.lights && ` · Semáforo para escalar: medición ${LIGHT_LABEL[margin.lights.medicion.state] ?? margin.lights.medicion.state}, calidad del lead ${LIGHT_LABEL[margin.lights.calidad.state] ?? margin.lights.calidad.state}, capacidad ${LIGHT_LABEL[margin.lights.capacidad.state] ?? margin.lights.capacidad.state}.`}
             </p>

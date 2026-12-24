@@ -28,6 +28,7 @@ const fail = (e: unknown, fallback: string): { ok: false; error: string } => ({ 
 const refresh = (accountId: string) => {
   revalidatePath(`/dashboard/ads/cuentas/${accountId}`);
   revalidatePath(`/dashboard/ads/cuentas/${accountId}/planificacion`);
+  revalidatePath(`/dashboard/ads/cuentas/${accountId}/tecnicas`);
 };
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 

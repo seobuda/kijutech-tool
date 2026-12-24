@@ -27,6 +27,19 @@ export function sendClientError(kind: string, message: string, stack?: string | 
   }
 }
 
+/**
+ * Para las páginas de error (24 dic 2026): informa del fallo al registro y dice si es solo una pestaña con la versión
+ * anterior tras un despliegue. En ese caso no informa, y la página ofrece recargar: «Reintentar» volvería a fallar.
+ */
+export function usePageError(error: Error & { digest?: string }, fallback: string): { stale: boolean } {
+  const stale = isStaleDeploymentError(error);
+  useEffect(() => {
+    if (stale) return;
+    sendClientError('pantalla', error.message || fallback, error.stack ?? null, error.digest ?? null);
+  }, [error, stale, fallback]);
+  return { stale };
+}
+
 export function ErrorReporter() {
   useEffect(() => {
     const onError = (e: ErrorEvent) => {

@@ -84,7 +84,7 @@ describe('Planificación · manual de técnicas', () => {
     const html = renderToStaticMarkup(createElement(GuidanceView, { v: view([item(1, { title: 'Campañas pequeñas' })]) }));
     expect(rowsOf(html)).toBe(1);
     expect(html).toContain('T26 · Estructura ni demasiado partida ni demasiado junta');
-    expect(html).toContain(`href="/dashboard/ads/cuentas/${ACC}/planificacion?vista=dinero#sec-dinero"`);
+    expect(html).toContain(`href="/dashboard/ads/cuentas/${ACC}/tecnicas?vista=dinero#sec-dinero"`);
     expect(html).toContain('Campañas pequeñas');
     expect(html).toContain('Copiar preparación');
     expect(html).toContain('Fuera de la herramienta:');

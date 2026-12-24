@@ -18,6 +18,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 const refresh = (accountId: string) => {
   revalidatePath(`/dashboard/ads/cuentas/${accountId}`);
   revalidatePath(`/dashboard/ads/cuentas/${accountId}/planificacion`);
+  revalidatePath(`/dashboard/ads/cuentas/${accountId}/tecnicas`);
 };
 async function accountOf(tenantId: string, accountId: string): Promise<string> {
   if (!UUID.test(String(accountId))) throw new AdsPlanError('Cuenta no válida.');

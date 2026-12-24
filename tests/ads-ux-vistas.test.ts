@@ -123,8 +123,8 @@ describe('Google Ads · vistas: el estado va en la dirección (CA10)', () => {
     expect(mesHref(id, 'informe')).toBe(`${base}/mes?vista=informe`);
     expect(mesHref(id, 'informe', '2026-11-01')).toBe(`${base}/mes?vista=informe&mes=2026-11-01`);
     expect(mesHref(id, 'informe', null)).toBe(`${base}/mes?vista=informe`);
-    expect(planHref(id, 'margen')).toBe(`${base}/planificacion`);
-    expect(planHref(id, 'ajustes')).toBe(`${base}/planificacion?vista=ajustes`);
+    expect(planHref(id, 'margen')).toBe(`${base}/tecnicas`);
+    expect(planHref(id, 'ajustes')).toBe(`${base}/tecnicas?vista=ajustes`);
     expect(parseVista(TERMINOS_VISTAS, 'otra')).toBe('lote');
     expect(parseVista(MES_VISTAS, undefined)).toBe('cierre');
     expect(parseVista(PLAN_VISTAS, ['cliente'])).toBe('cliente');

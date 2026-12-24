@@ -27,6 +27,10 @@ export function announceNewVersion(): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** Textos comunes de las páginas de error cuando la causa es esta (app/error.tsx, Ads y proyectos). */
+export const NEW_VERSION_TITLE = 'Hay una versión nueva';
+export const NEW_VERSION_TEXT = 'La herramienta se ha actualizado y la última acción no se ha completado. Recarga la página y repítela.';
+
 /** Cabecera con la que Next contesta a una acción que ya no existe en esta versión (app-router-headers.js, 16.4.5). */
 const ACTION_NOT_FOUND = 'x-nextjs-action-not-found';
 

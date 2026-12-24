@@ -965,6 +965,7 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 - **Cola de trabajos:** los trabajos cerrados por un proveedor en pausa se cuentan aparte y no abren aviso en Salud. `server-status.sh` dice qué tipo de trabajo falló.
 - **Pestaña con la versión anterior:** la barra «Hay una versión nueva · Recargar» sale también cuando la pantalla captura el fallo de su acción; la página de error ofrece recargar y no lo informa como fallo. No recarga sola, para no perder lo escrito.
 - **Embeddings de Gemini:** con el límite diario, la ronda siguiente espera a que se renueve el cupo en vez de gastar las seis en el mismo día. Si no se calculó ninguno por un límite, ahora también se programa.
+- **Un solo nombre:** la pantalla de Ads que salía como «Planificación» en migas, enlaces y ayudas se llama «Técnicas y ensayos», como en el menú, y los enlaces nuevos van a `/tecnicas`. `/planificacion` abre la misma página. Las páginas de error de Ads y de proyectos también reconocen la versión nueva.
 - **Escáneres:** un formulario «multipart» sin separador va a un grupo fijo de aviso. Se decide por la cabecera, no solo por el texto.
 - **No verificado:** la hora de renovación del cupo de Gemini y qué trabajo falló en producción el 24 dic.
 

@@ -95,6 +95,7 @@ export type ExpertAskEventDetail = { level: ExpertLevel; rowId: string; name: st
 export function sectionFromPath(path: string): ExpertSection {
   const seg = path.split('/dashboard/ads/cuentas/')[1]?.split('/')[1] ?? '';
   if (seg === '' || seg === 'porque') return 'resumen';
+  if (seg === 'tecnicas') return 'planificacion'; // la misma pantalla con su dirección nueva
   if (seg === 'rendimiento' || seg === 'terminos' || seg === 'datos' || seg === 'planificacion') return seg;
   return 'ficha';
 }
