@@ -3,8 +3,8 @@ import { accountViewsCached } from '@/lib/ads/views';
 import { AdsNavShell } from './_navigation/nav-shell';
 import type { NavAccount } from './_navigation/types';
 
-// Google Ads v2 · marco del módulo: menú lateral con dos modos (ESPECIFICACION §3). Cada página sigue comprobando su permiso;
-// aquí solo se decide qué entradas se enseñan. Al navegador va lo mínimo de cada cuenta, nunca notas ni campos internos.
+// Google Ads v2 · marco del módulo. El menú es la columna global de Brain; aquí solo van la línea de datos o, en una cuenta, su barra y sus
+// pestañas. Cada página sigue comprobando su permiso: aquí solo se decide qué pestañas se enseñan. Al navegador va lo mínimo de cada cuenta, nunca notas ni campos internos.
 export default async function AdsLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePagePermission('view');
   const [isAdmin, accounts] = await Promise.all([

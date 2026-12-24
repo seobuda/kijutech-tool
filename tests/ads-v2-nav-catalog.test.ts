@@ -10,7 +10,7 @@ import type { NavGroupDefinition, NavId } from '../app/(dashboard)/dashboard/ads
 
 const items = (groups: readonly NavGroupDefinition[]) => groups.flatMap((group) => group.items)
 const outline = (groups: readonly NavGroupDefinition[]) =>
-  groups.map((group) => [group.label, group.items.map((i) => getNavLabel(i.id, 'tienda'))])
+  groups.map((group) => [group.label, group.items.map((i) => getNavLabel(i.id))])
 const all = [...items(GLOBAL_NAV_GROUPS), ...items(ACCOUNT_NAV_GROUPS)]
 
 describe('catálogo de navegación Ads v2', () => {
@@ -30,11 +30,11 @@ describe('catálogo de navegación Ads v2', () => {
     expect(outline(ACCOUNT_NAV_GROUPS)).toEqual([
       [
         'Esta cuenta',
-        ['Resumen', 'Qué hacer', 'Por qué cambian las ventas', 'Campañas', 'Búsquedas'],
+        ['Resumen', 'Qué hacer', 'Por qué cambia', 'Campañas', 'Búsquedas'],
       ],
       [
         'Cada mes',
-        ['Mes y presupuesto', 'Informe al cliente', 'Revisión quincenal', 'Objetivo'],
+        ['Mes', 'Informe', 'Revisión', 'Objetivo'],
       ],
       ['Responsable', ['Técnicas y ensayos', 'Integraciones']],
     ])
@@ -66,16 +66,13 @@ describe('catálogo de navegación Ads v2', () => {
     }
   })
 
-  it('adapta «porque» al tipo de cuenta y no lo supone si falta', () => {
-    expect(getNavLabel('porque', 'tienda')).toBe('Por qué cambian las ventas')
-    expect(getNavLabel('porque', 'contactos')).toBe('Por qué cambian los leads')
-    expect(getNavLabel('porque', null)).toBeNull()
-    expect(getNavLabel('resumen', null)).toBe('Resumen')
+  it('«porque» no supone el tipo de cuenta: ni ventas ni leads', () => {
+    expect(getNavLabel('porque')).toBe('Por qué cambia')
   })
 
   it('lanza un error con un id inválido', () => {
     expect(() => getNavDefinition('inventado' as NavId)).toThrow()
-    expect(() => getNavLabel('constructor' as NavId, null)).toThrow()
+    expect(() => getNavLabel('constructor' as NavId)).toThrow()
   })
 })
 

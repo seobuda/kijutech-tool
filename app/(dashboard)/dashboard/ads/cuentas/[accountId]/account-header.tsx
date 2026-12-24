@@ -4,18 +4,17 @@
 // cabecera nunca tumba la página. Una cuenta inexistente tampoco la pinta (la página da «no encontrada»).
 import { cache } from 'react';
 import Link from 'next/link';
-import { CalendarClock, ExternalLink, IdCard, Megaphone, TriangleAlert, UserRoundCheck } from 'lucide-react';
+import { CalendarClock, ExternalLink, IdCard, TriangleAlert, UserRoundCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/page';
 import { accountHeaderView, type AccountHeaderView as HeaderData } from '@/lib/ads/account-header';
 import { day } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
-import { AccountIdCopy } from '../../account-id-copy';
 import { AccountCrumb } from './account-crumb';
 import { CheckAccount } from './check-account';
 
-// Ads v2 (22 dic 2026): cada pantalla lleva su propio título, así que lo que identifica a la cuenta va en el menú y sus datos
-// (número, cliente, frescura, «Abrir Google Ads», comprobar ahora) plegados al pie. Arriba solo queda lo que puede engañar:
+// Ads v2 (22 dic 2026): cada pantalla lleva su propio título, así que lo que identifica a la cuenta (nombre, tipo, número) va en su barra
+// y el resto de sus datos (cliente, frescura, «Abrir Google Ads», comprobar ahora) plegados al pie. Arriba solo queda lo que puede engañar:
 // las fuentes sin comprobar. Las dos partes comparten una lectura.
 const headerData = cache(accountHeaderView);
 
@@ -62,24 +61,18 @@ export function AccountHeaderView({ h, canEdit }: { h: HeaderData; canEdit: bool
     <details data-cabecera-cuenta="" className="rounded-xl border px-4 py-3">
       <summary className="cursor-pointer text-sm font-semibold">Datos de la cuenta</summary>
       <div className="space-y-2 pt-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="flex min-w-0 items-center gap-2 font-semibold">
-          <Megaphone className="size-4 shrink-0 text-brand" aria-hidden />
-          <span className="truncate">{h.name}</span>
-        </span>
-        <AccountIdCopy label={h.customerIdLabel} />
+      {(h.level || h.gads) && <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {h.level && <Badge tone="outline">nivel {h.level}</Badge>}
-        {h.simulated && <Badge tone="warning">Simulada</Badge>}
         {h.gads && (
           <Button asChild variant="outline" size="sm">
             {/* Mientras el enlace profundo no esté verificado (lib/ads/links.ts), Google abre la última cuenta usada:
-                hay que comprobar el número que está al lado. */}
+                hay que comprobar el número, que por eso va en el propio botón. */}
             <a href={h.gads.url} target="_blank" rel="noreferrer noopener">
-              <ExternalLink aria-hidden /> {h.gads.label}
+              <ExternalLink aria-hidden /> {h.gads.label} <span className="font-normal text-muted-foreground tabular-nums">{h.customerIdLabel}</span>
             </a>
           </Button>
         )}
-      </div>
+      </div>}
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
         <span>
           Cliente:{' '}

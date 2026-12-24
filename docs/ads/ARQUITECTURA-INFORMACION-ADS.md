@@ -41,23 +41,23 @@ la primera, segunda y tercera columna.
 | `/dashboard/ads/equipo` | menú | Equipo y avisos | admin | ¿Aciertan los avisos y quién necesita ayuda? |
 | `/dashboard/ads/alta` | menú | Añadir una cuenta | admin | ¿Qué falta para empezar a vigilar una cuenta? |
 | `/dashboard/ads/ajustes` | menú | Ajustes | admin | Conexión, descarga, cuentas, umbrales, escrituras y casos de oro |
-| `/dashboard/ads/cuentas/[accountId]` | menú de cuenta | Resumen | gestora | ¿Cómo va esta cuenta y qué es lo primero? |
-| `/dashboard/ads/cuentas/[accountId]/tareas` | menú de cuenta | Qué hacer | gestora | ¿Qué tareas tiene esta cuenta? |
-| `/dashboard/ads/cuentas/[accountId]/porque` | menú de cuenta | Por qué cambian los resultados | gestora, dueño | ¿Qué ha movido los resultados y dónde miro? |
-| `/dashboard/ads/cuentas/[accountId]/campanas` | menú de cuenta | Campañas | gestora | ¿Qué campaña rinde y cuál no? |
-| `/dashboard/ads/cuentas/[accountId]/busquedas` | menú de cuenta | Búsquedas | gestora | ¿Qué búsquedas excluyo y con qué pruebas? |
-| `/dashboard/ads/cuentas/[accountId]/mes` | menú de cuenta | Mes y presupuesto | gestora | ¿Cómo va a acabar el mes? |
-| `/dashboard/ads/cuentas/[accountId]/informe` | menú de cuenta | Informe al cliente | gestora | ¿Qué le cuento al cliente? |
-| `/dashboard/ads/cuentas/[accountId]/revision` | menú de cuenta | Revisión quincenal | gestora | ¿Qué repaso y cómo cierro la revisión? |
-| `/dashboard/ads/cuentas/[accountId]/objetivo` | menú de cuenta | Objetivo | gestora, admin | ¿Cuánto puede costar cada resultado? |
-| `/dashboard/ads/cuentas/[accountId]/tecnicas` | menú de cuenta | Técnicas y ensayos | admin | ¿Qué técnicas y pruebas hay en marcha? |
-| `/dashboard/ads/cuentas/[accountId]/integraciones` | menú de cuenta | Integraciones | admin | ¿Qué formularios de GoHighLevel corresponden a esta cuenta? |
+| `/dashboard/ads/cuentas/[accountId]` | pestaña de cuenta | Resumen | gestora | ¿Cómo va esta cuenta y qué es lo primero? |
+| `/dashboard/ads/cuentas/[accountId]/tareas` | pestaña de cuenta | Qué hacer | gestora | ¿Qué tareas tiene esta cuenta? |
+| `/dashboard/ads/cuentas/[accountId]/porque` | pestaña de cuenta | Por qué cambia | gestora, dueño | ¿Qué ha movido los resultados y dónde miro? |
+| `/dashboard/ads/cuentas/[accountId]/campanas` | pestaña de cuenta | Campañas | gestora | ¿Qué campaña rinde y cuál no? |
+| `/dashboard/ads/cuentas/[accountId]/busquedas` | pestaña de cuenta | Búsquedas | gestora | ¿Qué búsquedas excluyo y con qué pruebas? |
+| `/dashboard/ads/cuentas/[accountId]/mes` | pestaña de cuenta | Mes | gestora | ¿Cómo va a acabar el mes? |
+| `/dashboard/ads/cuentas/[accountId]/informe` | pestaña de cuenta | Informe | gestora | ¿Qué le cuento al cliente? |
+| `/dashboard/ads/cuentas/[accountId]/revision` | pestaña de cuenta | Revisión | gestora | ¿Qué repaso y cómo cierro la revisión? |
+| `/dashboard/ads/cuentas/[accountId]/objetivo` | pestaña de cuenta | Objetivo | gestora, admin | ¿Cuánto puede costar cada resultado? |
+| `/dashboard/ads/cuentas/[accountId]/tecnicas` | pestaña de cuenta | Técnicas y ensayos | admin | ¿Qué técnicas y pruebas hay en marcha? |
+| `/dashboard/ads/cuentas/[accountId]/integraciones` | pestaña de cuenta | Integraciones | admin | ¿Qué formularios de GoHighLevel corresponden a esta cuenta? |
 | `/dashboard/ads/hallazgos` | hija | Mi día | dueño | ¿El diagnóstico de caídas acierta lo bastante para encenderlo? (se titula «Diagnóstico de caídas: en pruebas»; ver P4) |
 | `/dashboard/ads/hallazgos/[findingId]` | hija | Mi día | gestora | ¿Por qué pasa, qué se descartó, qué no se pudo mirar? |
 | `/dashboard/ads/cartera` | anterior | Todas las cuentas | gestora, dueño | ¿Cómo va cada cuenta de un vistazo y cuál abro primero? |
 | `/dashboard/ads/cuentas/[accountId]/optimizacion` | anterior | Qué hacer | gestora | ¿Qué oportunidades propias hay, qué técnicas puedo revisar y cómo evolucionan los cambios? |
 | `/dashboard/ads/cuentas/[accountId]/rendimiento` | anterior | Campañas | gestora | ¿Qué campaña, grupo, palabra clave o anuncio rinde y cuál no? (E7 del rediseño: la mesa de trabajo) |
-| `/dashboard/ads/cuentas/[accountId]/datos` | anterior | Por qué cambian los resultados | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
+| `/dashboard/ads/cuentas/[accountId]/datos` | anterior | Por qué cambia | gestora | ¿Es verdad lo que dice el hallazgo? ¿Qué pasó tal día? |
 | `/dashboard/ads/cuentas/[accountId]/terminos` | anterior | Búsquedas | gestora | ¿Qué búsquedas excluyo esta semana? (3 vistas: §2 bis) |
 | `/dashboard/ads/cuentas/[accountId]/planificacion` | anterior | Técnicas y ensayos | gestora, dueño | ¿Dónde hay margen y qué le argumento al cliente? (5 vistas: §2 bis) |
 | `/dashboard/ads/cuentas/[accountId]/acuerdo` | anterior | Objetivo | dueño, gestora | ¿Cuál es el CPL máximo y el presupuesto pactados? |

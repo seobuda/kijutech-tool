@@ -1,5 +1,4 @@
 import type {
-  NavAccount,
   NavBadgeKey,
   NavGroupDefinition,
   NavId,
@@ -60,7 +59,7 @@ export const ACCOUNT_NAV_GROUPS: readonly NavGroupDefinition[] = [
   ]),
 ]
 
-const LABELS: Readonly<Record<Exclude<NavId, 'porque'>, string>> = {
+const LABELS: Readonly<Record<NavId, string>> = {
   dia: 'Mi día',
   cambios: 'Cambios por revisar',
   cuentas: 'Todas las cuentas',
@@ -72,11 +71,12 @@ const LABELS: Readonly<Record<Exclude<NavId, 'porque'>, string>> = {
   ajustes: 'Ajustes',
   resumen: 'Resumen',
   tareas: 'Qué hacer',
+  porque: 'Por qué cambia',
   campanas: 'Campañas',
   'busquedas-cuenta': 'Búsquedas',
-  mes: 'Mes y presupuesto',
-  informe: 'Informe al cliente',
-  revision: 'Revisión quincenal',
+  mes: 'Mes',
+  informe: 'Informe',
+  revision: 'Revisión',
   objetivo: 'Objetivo',
   tecnicas: 'Técnicas y ensayos',
   integraciones: 'Integraciones',
@@ -94,11 +94,6 @@ export function getNavDefinition(id: NavId): NavItemDefinition {
   return definition
 }
 
-/** Devuelve null si el texto depende del tipo de cuenta y este no se conoce. */
-export function getNavLabel(id: NavId, accountType: NavAccount['accountType']): string | null {
-  const { labelKey } = getNavDefinition(id)
-  if (labelKey !== 'porque') return LABELS[labelKey]
-  if (accountType === 'tienda') return 'Por qué cambian las ventas'
-  if (accountType === 'contactos') return 'Por qué cambian los leads'
-  return null
+export function getNavLabel(id: NavId): string {
+  return LABELS[getNavDefinition(id).labelKey]
 }
