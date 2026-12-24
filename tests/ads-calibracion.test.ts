@@ -311,8 +311,10 @@ describe('N1: foto «como si hoy fuera el día X»', () => {
     const t = r.rules.medicion_rota!;
     expect(r.days).toBe(90);
     expect(t.episodes).toBe(1);
-    expect(t.parte).toBe(1);
-    expect(t.interrupciones).toBe(0);
+    // La cuenta entera a cero (2 leads al día): avisa el tercer día completo, una sola vez (pedido de Enric, 24 dic).
+    expect(t.examples[0]?.day).toBe('2026-11-13');
+    expect(t.parte).toBe(0);
+    expect(t.interrupciones).toBe(1);
     expect(t.examples).toHaveLength(1);
     expect(t.examples[0].day > '2026-11-10').toBe(true);
     expect(t.findingDays).toBeGreaterThan(5);

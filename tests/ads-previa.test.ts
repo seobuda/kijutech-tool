@@ -304,7 +304,7 @@ describe('6.3 · lista del día de la cuenta real', () => {
   });
 
   it('pendientes y avisos: sin conexión, sin BASE_URL, más de dos cuentas, cobertura floja, coste alto', () => {
-    const s = dayZeroSteps(facts({ calibration: null, authMode: 'none', hasCredentials: false, lastTest: null, baseUrlHost: null, accounts: { total: 25, tracked: 6, missingCurrencyOrTz: 1 }, coverage: [{ name: 'A', incomplete: 3, days: 14 }], usage: { todayOps: 0, todayRegimeOps: 0, todayTop: [], yesterdayOps: 6 * 120, yesterdayRegimeOps: 6 * 120 } }));
+    const s = dayZeroSteps(facts({ calibration: null, authMode: 'none', hasCredentials: false, lastTest: null, baseUrlHost: null, accounts: { total: 25, tracked: 6, missingCurrencyOrTz: 1 }, coverage: [{ name: 'A', incomplete: 3, days: 14 }], usage: { todayOps: 0, todayRegimeOps: 0, todayTop: [], yesterdayOps: 6 * 140, yesterdayRegimeOps: 6 * 140 } }));
     expect(step(s, 'credencial').status).toBe('pendiente');
     expect(step(s, 'probar').status).toBe('pendiente');
     expect(step(s, 'base_url').status).toBe('pendiente');
@@ -312,7 +312,7 @@ describe('6.3 · lista del día de la cuenta real', () => {
     expect(step(s, 'descubrir').status).toBe('revisar');
     expect(step(s, 'cobertura').status).toBe('revisar');
     expect(step(s, 'coste_24h').status).toBe('revisar');
-    expect(step(s, 'coste_24h').detail[0]).toMatch(/proyección a 25 cuentas: 3\.000/);
+    expect(step(s, 'coste_24h').detail[0]).toMatch(/proyección a 25 cuentas: 3\.500/);
   });
 
   it('marcas guardadas: solo pasos conocidos y del modo actual; BASE_URL solo con su servidor', () => {

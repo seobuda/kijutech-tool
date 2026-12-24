@@ -544,10 +544,10 @@ describe('Google Ads · diagnóstico con la base de datos (modo simulado)', () =
     // al 25 nov 2026 ni se detecta; (2) la «llamadas a cero» de la misma cuenta (paso 5) también va justo (p0 ≈ α) y,
     // cuando se abre, el árbol la cita como hecho y calla, que es lo correcto (no avisa dos veces). Con la hora real la
     // prueba pasaba solo los días en que se daban las dos cosas (26 y 29 nov–1 dic) y falló el 2 dic. El 1 dic 2026
-    // a las 13:00 de Madrid (martes, día cerrado, ya desplegado ese día) la clínica avisa con «competencia»; el resto
+    // a las 17:00 de Madrid (con las conversiones de ayer ya contadas, desde las 15:00; martes, día cerrado, ya desplegado ese día) la clínica avisa con «competencia»; el resto
     // calla por sus hechos y la academia se anota. Si se cambia el simulado, se vuelve a elegir y documentar la fecha.
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+    vi.setSystemTime(new Date('2026-12-01T16:00:00Z'));
     const now = new Date();
     await saveCredentials(tid, 'SIM', 'prueba');
     // Sin encender la descarga: así ningún proceso se encola y el trabajador del contenedor (con la imagen anterior) no
