@@ -721,7 +721,7 @@ function HoursView({ v, slug, link, folded }: { v: DatosBase; slug: string; link
             <p role="note" className="text-sm text-warning-strong">
               Conversiones: {HOURLY_CONV_PROVISIONAL}
             </p>
-            {st.partial && <p className="text-sm text-muted-foreground">{h.lectura?.at ? <>Hoy, a las {horaDe(h.lectura.at)}{h.lectura.atrasada && <span className="text-warning-strong"> · atrasado</span>}.</> : <>Datos hasta las {String(st.lastHour).padStart(2, '0')}:59.</>} Las horas siguientes no se descargaron (—): no son ceros. Una hora anterior sin filas es un 0 (no hubo impresiones).</p>}
+            {st.partial && <p className="text-sm text-muted-foreground">{h.lectura?.at ? <>Leído a las {horaDe(h.lectura.at)}{h.lectura.atrasada && <span className="text-warning-strong"> (atrasado)</span>}; horas completas hasta las {String(st.lastHour).padStart(2, '0')}:59.</> : <>Datos hasta las {String(st.lastHour).padStart(2, '0')}:59.</>} Las horas siguientes no se descargaron (—): no son ceros. Una hora anterior sin filas es un 0 (no hubo impresiones).</p>}
             <div className={TABLE_BOX}>
               <table className="w-full text-sm">
                 <thead className={STICKY_HEAD}>

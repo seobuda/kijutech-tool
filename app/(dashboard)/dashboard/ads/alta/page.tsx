@@ -97,7 +97,7 @@ export default async function AltaPage({ searchParams }: { searchParams?: Promis
               {e.reglas.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{e.reglas.map((r) => <li key={r} className="whitespace-pre-line">{r}</li>)}</ul>}
               <p className="text-sm">Se guardan con el acuerdo del cliente. <Link className="underline" href={`${base}/objetivo#completo`}>{e.reglas.length ? 'Cambiarlas' : 'Escribirlas'} en el acuerdo completo</Link></p>
             </Paso>
-            <Paso p={a.pasos[5]} toca={a.toca === 6} titulo="Primera revisión completa" texto={e.estado.revisada ? <span className="text-success">Hecha. <Link className="underline" href={`${base}/revision`}>Verla</Link></span> : e.fila.tracked ? 'La hace Brain sola. Cuando termine, verás el resultado en Revisión quincenal.' : 'La hace Brain sola en cuanto descargue los datos de la cuenta (paso 3).'}>{verAvance}</Paso>
+            <Paso p={a.pasos[5]} toca={a.toca === 6} titulo="Primera revisión completa" texto={e.estado.revisada ? <span className="text-success">Hecha. <Link className="underline" href={`${base}/revision`}>Verla</Link></span> : e.fila.tracked ? 'La hace Brain sola. Cuando termine, verás el resultado en Revisión quincenal.' : 'La hace Brain sola en cuanto descargue los datos de la cuenta (paso 3).'} />
           </ol>
           <aside className="space-y-4">
             <Caja className="p-4 text-sm"><h2 className="font-semibold">Por qué este orden</h2><p className="mt-1 text-muted-foreground">Si nadie dice que una cuenta es una tienda, Brain puede avisar de que «ya no tiene formulario». Con el paso 2 eso no ocurre.</p></Caja>

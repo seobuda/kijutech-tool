@@ -109,10 +109,10 @@ export function AunNoCuentan({ hoy, dias, today, moneda, tipo, href }: { hoy: (L
   const anteriores = [...(dias ?? [])].sort((a, b) => b.day.localeCompare(a.day));
   return (
     <section className="flex flex-col rounded-xl border bg-card px-5 py-4" data-dias={[...(dias ?? []).map((d) => d.day), today].join(' ')}>
-      <h2 className="flex items-center gap-1 text-sm text-muted-foreground">
-        Aún no cuentan{' '}
-        <InfoTip label="Por qué no cuentan">Hoy va 1-3 h por detrás de Google. {palabras(tipo).Muchas} de estos días siguen llegando: entran en las cifras a los 3 días.</InfoTip>
-      </h2>
+      <div className="flex items-center gap-1 text-sm text-muted-foreground">
+        <h2>Aún no cuentan</h2>
+        <InfoTip label="Por qué no cuentan">Hoy va 1-3 h por detrás de Google. {palabras(tipo).Muchas} de estos días siguen llegando: entran en las cifras a los 3 días. «Sin cerrar»: Google aún no ha terminado de contar ese día.</InfoTip>
+      </div>
       {!hoy && !dias ? <p className="mt-0.5 text-lg font-semibold">No se ha podido cargar</p> : (
         <>
           <p className="mt-0.5 text-lg font-semibold tabular-nums">
@@ -126,10 +126,10 @@ export function AunNoCuentan({ hoy, dias, today, moneda, tipo, href }: { hoy: (L
           <ul className="mt-1.5 space-y-0.5 text-sm text-muted-foreground tabular-nums">
             {anteriores.map((d, i) => (
               <li key={d.day}>
-                {i === 0 ? 'Ayer' : diaSemana(d.day)} {d.cifras ? cifrasTexto(d.cifras, moneda, tipo) : '—'}{!d.cerrado && (d.cifras ? ' · sin cerrar' : ' sin cerrar')}
+                {i === 0 ? 'Ayer' : diaSemana(d.day)} · {d.cifras ? `${cifrasTexto(d.cifras, moneda, tipo)}${d.cerrado ? '' : ' · sin cerrar'}` : i === 0 ? 'sin cerrar' : 'sin datos'}
               </li>
             ))}
-            {!dias && <li>Ayer — no se ha podido cargar</li>}
+            {!dias && <li>Ayer · no se ha podido cargar</li>}
           </ul>
         </>
       )}
@@ -175,7 +175,7 @@ export function PuestaAlDia({ avance, base }: { avance: AvanceDescarga; base: st
       <p className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">Mientras:</span>
         <Link href={`${base}/objetivo`} className={boton('secundario')}>Objetivo rápido · 2 min</Link>
-        <Link href="/dashboard/ads/medicion" className={boton('borde')}>Comprobar la medición</Link>
+        <Link href={`${base}/integraciones`} className={boton('borde')}>Comprobar la medición</Link>
         {listas && <Link href={`${base}/campanas`} className={boton('borde')}>Ver campañas</Link>}
       </p>
     </Caja>
