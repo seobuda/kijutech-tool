@@ -1,9 +1,10 @@
 // Tarjeta de Acción (F1, 13 dic 2026; docs/PLAN-TARJETA-ACCION.md): la propuesta de tarea de un hallazgo de Google Ads
-// explicada para decidir de un vistazo. Pura y sin IA (D4): plantilla por tipo de hallazgo (FINDING_GUIDE) rellenada con
+// explicada para decidir de un vistazo. Pura y sin IA (D4): plantilla por tipo de hallazgo y de cuenta (guiaDe) rellenada con
 // los datos del caso. Aplicar crea la tarea en ClickUp (clase «interno»): nunca toca la cuenta de Google Ads (D1).
 import type { ActionCard } from '@/lib/core/capabilities';
-import { FINDING_GUIDE } from '@/lib/ads/finding-guide';
+import { guiaDe } from '@/lib/ads/finding-guide';
 import { KIND_INFO, type FindingKind } from '@/lib/ads/finding-rules';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 
 export const ADS_TASK_TYPE = 'ads.tarea';
 
@@ -21,6 +22,8 @@ export type AdsCardInput = {
   uncheckedSince: Date | null;
   clientName: string | null;
   accountName: string | null;
+  /** Obligatorio a propósito: sin él, una tienda leería «rellena el formulario». */
+  accountType: TipoCuenta;
   assigneeName: string | null;
   dueDate: string | null;
   failedMessage: string | null;
@@ -35,7 +38,7 @@ const day = (d: string) => {
 };
 
 export function adsTaskCard(i: AdsCardInput): ActionCard {
-  const guide = FINDING_GUIDE[i.kind as FindingKind];
+  const guide = guiaDe(i.kind, i.accountType);
   const label = KIND_INFO[i.kind as FindingKind]?.label ?? null;
   const conf = i.confidence === 'alta' || i.confidence === 'media' || i.confidence === 'baja' ? i.confidence : 'media';
   const missing: string[] = [];

@@ -5,6 +5,7 @@ import 'server-only';
 import { and, desc, eq, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsAlertDeliveries, adsAlertPeople, adsAlertRoutes, adsFindings, adsTaskProposals, adsTaskRules, clients, type AdsTaskProposalRow } from '@/lib/db/schema';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 
 export type RoutingConfig = {
   routes: { kind: string; target: string; channels: string }[];
@@ -279,11 +280,11 @@ export async function pendingAutomatic(tenantId: string): Promise<AdsTaskProposa
   return db.select().from(adsTaskProposals).where(and(eq(adsTaskProposals.tenantId, tenantId), eq(adsTaskProposals.status, 'pendiente'), eq(adsTaskProposals.mode, 'automatica'))).limit(10);
 }
 
-export type ProposalView = AdsTaskProposalRow & { findingTitle: string; accountName: string | null; clientName: string | null; findingStatus: string };
+export type ProposalView = AdsTaskProposalRow & { findingTitle: string; accountName: string | null; accountType: TipoCuenta; clientName: string | null; findingStatus: string };
 /** Propuestas para Hoy: las abiertas y las que se están creando, con su hallazgo, cuenta y cliente. */
 export async function listOpenProposals(tenantId: string): Promise<ProposalView[]> {
   const rows = await db
-    .select({ p: adsTaskProposals, findingTitle: adsFindings.title, findingStatus: adsFindings.status, accountName: adsAccounts.name, clientName: clients.name })
+    .select({ p: adsTaskProposals, findingTitle: adsFindings.title, findingStatus: adsFindings.status, accountName: adsAccounts.name, accountType: adsAccounts.accountType, clientName: clients.name })
     .from(adsTaskProposals)
     .innerJoin(adsFindings, eq(adsFindings.id, adsTaskProposals.findingId))
     .leftJoin(adsAccounts, eq(adsAccounts.id, adsTaskProposals.accountId))
@@ -291,7 +292,7 @@ export async function listOpenProposals(tenantId: string): Promise<ProposalView[
     .where(and(eq(adsTaskProposals.tenantId, tenantId), inArray(adsTaskProposals.status, ['pendiente', 'fallida', 'creando'])))
     .orderBy(adsTaskProposals.createdAt)
     .limit(100);
-  return rows.map((r) => ({ ...r.p, findingTitle: r.findingTitle, findingStatus: r.findingStatus, accountName: r.accountName, clientName: r.clientName }));
+  return rows.map((r) => ({ ...r.p, findingTitle: r.findingTitle, findingStatus: r.findingStatus, accountName: r.accountName, accountType: r.accountType, clientName: r.clientName }));
 }
 
 /** Tarjeta de Acción: los datos de los hallazgos de unas propuestas (para explicar la tarjeta sin IA). */

@@ -23,6 +23,7 @@ import { findingDatosHref, type Period } from '@/lib/ads/datos';
 import { maturePeriod } from '@/lib/ads/periodo';
 import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
 import type { CarteraFigures } from '@/lib/ads/cartera-rules';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 
 const DEFAULT_TZ = 'Europe/Madrid';
 
@@ -50,6 +51,8 @@ export type FindingView = {
   related: string[];
   accountId: string | null;
   accountName: string | null;
+  /** Las palabras de la guía dependen del tipo (R9). */
+  accountType?: TipoCuenta;
   /** G4/U5: número de la cuenta de Google Ads (sin guiones) para el enlace y «comprueba arriba que estás en…». */
   customerId: string | null;
   campaignName: string | null;
@@ -102,6 +105,7 @@ function toView(f: fs.FindingListRow, responses: fs.ResponseRow[], now: Date): F
     related: Array.isArray(ev.related) ? ev.related.map(String) : [],
     accountId: f.accountId,
     accountName: f.accountName,
+    accountType: f.accountType,
     customerId: f.customerId,
     campaignName: f.campaignName,
     campaignNativeId: typeof ev.campaignNativeId==='string' && /^\d+$/.test(ev.campaignNativeId) ? ev.campaignNativeId : undefined,
