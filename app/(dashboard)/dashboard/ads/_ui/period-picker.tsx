@@ -7,7 +7,7 @@
 // Las opciones rápidas son enlaces de verdad (valen con clic central); mientras llega la pantalla, la opción pulsada ya
 // se marca y la barra lleva `aria-busy`. Siempre a la vista, en texto, las fechas exactas y con qué se compara.
 // Con `maturity` (R2 / D2), opciones, fechas y enlaces siguen lo pedido, y el texto dice qué días cuentan las cifras. Sin
-// ella, la pantalla aún no sigue la regla y el texto lleva «prov.».
+// ella, la pantalla aún no sigue la regla y el texto lo dice.
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type FormEvent, type MouseEvent } from 'react';
@@ -15,7 +15,7 @@ import { CalendarDays, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { dayRange } from '@/lib/ads/format';
-import { matureComparisonLabel, maturePeriodLabel, PROVISIONAL_LABEL } from '@/lib/ads/period-labels';
+import { matureComparisonLabel, maturePeriodLabel, SIN_REGLA_LABEL } from '@/lib/ads/period-labels';
 import { PERIOD_OPTIONS, PERIOD_PARAMS, periodName, type MaturePeriod, type PeriodQuery } from '@/lib/ads/periodo';
 import type { Period } from '@/lib/ads/datos';
 
@@ -175,7 +175,7 @@ export function PeriodPicker({
         <span className="text-xs text-muted-foreground" role="status">
           {pending ? 'Cargando…' : matureText ?? <>{period.days} día{period.days === 1 ? '' : 's'}
             {compare && (period.compare ? ` · frente a ${dayRange(period.prevFrom, period.prevTo)}` : ' · sin comparar')}
-            {` · ${PROVISIONAL_LABEL}`}</>}
+            {` · ${SIN_REGLA_LABEL}`}</>}
         </span>
         {note}
       </div>

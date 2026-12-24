@@ -514,7 +514,7 @@ function daysBetweenYmd(a: string, b: string): number {
 export function statusLine(s: { syncEnabled: boolean; total: number; checked: number; completeYesterday: number; opsPctYesterday: number; deferredWatch?: number }): string {
   if (!s.syncEnabled) return 'La descarga está apagada: no se comprueba ninguna cuenta.';
   if (!s.total) return 'Aún no hay cuentas descargadas de la MCC.';
-  const data = s.completeYesterday >= s.total ? 'datos completos hasta ayer' : `datos completos hasta ayer en ${s.completeYesterday} de ${s.total}`;
+  const data = s.completeYesterday >= s.total ? 'datos cerrados hasta ayer' : `datos cerrados hasta ayer en ${s.completeYesterday} de ${s.total}`;
   const deferred = s.deferredWatch ? ` · ${s.deferredWatch} de vigilancia aplazada${s.deferredWatch === 1 ? '' : 's'} por cupo` : '';
   return `Comprobadas ${s.checked} de ${s.total} cuentas · ${data} · cupo de ayer al ${Math.round(s.opsPctYesterday)} %${deferred}`;
 }

@@ -8,7 +8,7 @@
 //  - Una celda sin ningún día visto es «sin datos» (null), nunca 0. Si solo se vieron algunos de sus días, es «parcial».
 //  - El CPL sin conversiones no es 0 ni infinito: «sin conversiones».
 //  - La matriz describe; no recomienda excluir horas ni días (eso lo decide la persona, con más contexto).
-//  - Conversiones y CPL son capturas intradía provisionales: el latido solo refresca el día local y las conversiones tardías
+//  - Conversiones y CPL son capturas intradía sin cerrar: el latido solo refresca el día local y las conversiones tardías
 //    NO vuelven a estas filas. Una fila con conversiones null («Google no dio la cifra») no es 0: la celda queda «sin dato
 //    de conversiones» (ni conversiones ni CPL), aunque coste y clics sí se enseñen.
 //
@@ -50,9 +50,9 @@ export type HourRowIn = { day: string; hour: number; impressions: number; clicks
  * Aviso de las conversiones por horas (matriz, un día y CSV). Va ANTES de las cifras: son capturas del latido, que solo
  * refresca el día local; lo que Google atribuya después no vuelve a estas filas.
  */
-export const HOURLY_CONV_PROVISIONAL = 'capturas intradía provisionales. Pueden faltar conversiones tardías: no vuelven a estas filas. No sirven para excluir horas.';
+export const HOURLY_CONV_PROVISIONAL = 'capturas del mismo día, sin cerrar. Pueden faltar conversiones tardías: no vuelven a estas filas. No sirven para excluir horas.';
 /** Sufijo de los encabezados de CSV con conversiones o CPL por horas. */
-export const HOURLY_CONV_CSV_SUFFIX = ' (provisional, intradía)';
+export const HOURLY_CONV_CSV_SUFFIX = ' (sin cerrar, intradía)';
 /**
  * Lo que la descarga vio de un día, a nivel de cuenta (todas las campañas, también con una campaña elegida: si la cuenta
  * tuvo filas y esa campaña no, la campaña hizo 0). `lastSeenHour`: última hora con filas. `lastSyncHour`: hora local de la
@@ -271,7 +271,7 @@ export function hourMatrixEmptyReason(m: Pick<HourMatrix, 'from' | 'daysSeen' | 
  */
 export type HourCellValue = { kind: 'sin_datos' } | { kind: 'sin_dato_conversiones' } | { kind: 'sin_conversiones' } | { kind: 'valor'; value: number };
 
-/** La cifra depende de las conversiones (que son provisionales y pueden faltar). */
+/** La cifra depende de las conversiones (que no se cierran y pueden faltar). */
 export const isConversionMetric = (metric: HourMatrixMetric) => metric === 'conversions' || metric === 'cpl';
 
 /**

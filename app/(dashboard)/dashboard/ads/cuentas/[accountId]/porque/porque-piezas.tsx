@@ -60,7 +60,7 @@ export function Barras({ filas, enlace }: { filas: AntesAhora[]; enlace?: (f: An
   );
 }
 
-export type DiaBarra = DiaCifras & { cuenta: boolean; cambios: boolean };
+export type DiaBarra = DiaCifras & { cuenta: boolean; cambios: boolean; sinCerrar?: boolean };
 /** Gasto en barras y resultados encima. Lo que aún no cuenta va con trazo discontinuo; un día sin datos no es un 0. */
 export function DiaADia({ dias, moneda, muchas }: { dias: DiaBarra[]; moneda: string | null; muchas: string }) {
   const max = Math.max(...dias.map((d) => d.gasto ?? 0), 1);
@@ -71,9 +71,9 @@ export function DiaADia({ dias, moneda, muchas }: { dias: DiaBarra[]; moneda: st
         <ol className="flex min-w-[36rem] gap-3">
           {dias.map((d) => (
             <li key={d.day} className="flex flex-1 flex-col items-center gap-1 text-xs">
-              <span className="sr-only">{day(d.day)}: gasto {d.gasto === null ? 'sin datos' : money(d.gasto, moneda)}, {muchas} {d.resultados === null ? 'sin datos' : num(d.resultados)}{d.cambios ? ', hubo cambios' : ''}{d.cuenta ? '' : ', aún no cuenta'}</span>
+              <span className="sr-only">{day(d.day)}: {d.sinCerrar ? 'sin cerrar' : <>gasto {d.gasto === null ? 'sin datos' : money(d.gasto, moneda)}, {muchas} {d.resultados === null ? 'sin datos' : num(d.resultados)}</>}{d.cambios ? ', hubo cambios' : ''}{d.cuenta ? '' : ', aún no cuenta'}</span>
               <span aria-hidden className="flex h-36 w-full flex-col items-center justify-end gap-1">
-                <span className={cn('font-semibold tabular-nums', !d.cuenta || d.resultados === null ? 'text-muted-foreground' : d.resultados > 0 ? 'text-success' : 'text-destructive')}>{d.resultados === null ? 's/d' : num(d.resultados)}</span>
+                <span className={cn('font-semibold tabular-nums', !d.cuenta || d.resultados === null ? 'text-muted-foreground' : d.resultados > 0 ? 'text-success' : 'text-destructive')}>{d.sinCerrar ? '…' : d.resultados === null ? 's/d' : num(d.resultados)}</span>
                 <span className={cn('w-full max-w-9 rounded-t', d.cuenta && d.gasto !== null ? 'bg-muted-foreground/40' : 'border border-b-0 border-dashed border-input')} style={{ height: `${Math.max(3, ((d.gasto ?? 0) / max) * 80)}%` }} />
               </span>
               <span aria-hidden className="w-full border-t pt-1.5 text-center text-muted-foreground tabular-nums">{day(d.day)}</span>

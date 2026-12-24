@@ -11,7 +11,7 @@ import { carteraPeriod, carteraPeriodOf, carteraToday } from '@/lib/ads/cartera-
 import type { CarteraMaturity } from '@/lib/ads/cartera-maturity';
 import { periodShort } from '@/lib/ads/cartera-rules';
 import { dayRange } from '@/lib/ads/format';
-import { matureComparisonLabel, maturePeriodLabel, PROVISIONAL_LABEL } from '@/lib/ads/period-labels';
+import { matureComparisonLabel, maturePeriodLabel, SIN_REGLA_LABEL } from '@/lib/ads/period-labels';
 import { periodParams, periodQuery, type RawPeriodQuery } from '@/lib/ads/periodo';
 import { PeriodPicker } from '../_ui/period-picker';
 import { CarteraPanel } from './cartera-panel';
@@ -70,7 +70,7 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
       return {};
     })
   ]);
-  // Si la carga de cifras falló no hay regla que rotular: el periodo se queda como provisional.
+  // Si la carga de cifras falló no hay regla que rotular: se dice que incluye días que aún no cuentan.
   const mature = maturityLabels(figures?.maturity);
   return (
     <PageContainer className="space-y-6">
@@ -101,9 +101,9 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
           <div id="cuentas" className="scroll-mt-24">
             <Section
               title={`${rows.length} cuenta${rows.length > 1 ? 's' : ''}`}
-              description={`${coverage.headline} Las cifras son del periodo elegido; el resto de columnas, de hoy. «Sale en»: cuota de impresiones de Búsqueda, 30 días · ${PROVISIONAL_LABEL}`}
+              description={`${coverage.headline} Las cifras son del periodo elegido; el resto de columnas, de hoy. «Sale en»: cuota de impresiones de Búsqueda, 30 días · ${SIN_REGLA_LABEL}`}
             >
-              <CarteraTable rows={rows} shares={shares} periods={figures?.periods ?? null} period={{ label: periodShort(period), range: mature?.range ?? `${dayRange(period.from, period.to)} · ${PROVISIONAL_LABEL}`, compare: period.compare, q: periodParams(period) }} />
+              <CarteraTable rows={rows} shares={shares} periods={figures?.periods ?? null} period={{ label: periodShort(period), range: mature?.range ?? `${dayRange(period.from, period.to)} · ${SIN_REGLA_LABEL}`, compare: period.compare, q: periodParams(period) }} />
             </Section>
           </div>
         </>

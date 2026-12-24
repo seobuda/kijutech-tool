@@ -161,9 +161,9 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
         </Panel>
 
         <Panel
-          title="Ritmo del mes · prov."
+          title="Ritmo del mes"
           icon={<Gauge />}
-          help="Proyección frente al presupuesto pactado o los presupuestos diarios. «prov.»: incluye días aún inmaduros. «Sin afirmar»: falta referencia o cobertura, o cambió el presupuesto."
+          help="Proyección frente al presupuesto pactado o los presupuestos diarios. Incluye días que aún no cuentan. «Sin afirmar»: falta referencia o cobertura, o cambió el presupuesto."
         >
           <ul className="space-y-1 text-sm">
             {(['dentro', 'encima', 'debajo', 'sin_afirmar'] as const).map((s) => (

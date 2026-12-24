@@ -183,7 +183,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         )}
         <Panel
           title={PERF_LEVEL_LABEL[level]}
-          help={`${incomplete ? 'Faltan días del periodo: las métricas sin datos completos quedan vacías, sin sumas parciales.' : 'Cada fila suma los días del periodo; CTR y tasa de conversión se recalculan de las sumas.'}${SHARE_HELP[level] ?? ''} Pulsa una cabecera para ordenar.`}
+          help={`${incomplete ? 'Faltan días del periodo: las métricas a las que les falta alguno quedan vacías, sin sumas parciales.' : 'Cada fila suma los días del periodo; CTR y tasa de conversión se recalculan de las sumas.'}${SHARE_HELP[level] ?? ''} Pulsa una cabecera para ordenar.`}
           action={
             <span className="text-xs text-muted-foreground">
               {day(v.from)} – {day(v.to)}

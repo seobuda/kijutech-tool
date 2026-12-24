@@ -80,7 +80,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
                 </>
               )}
               {' '}
-              <Badge tone="neutral">prov.</Badge> <span className="text-xs text-muted-foreground">incluye días aún no maduros</span>
+              <span className="text-xs text-muted-foreground">incluye días que aún no cuentan</span>
             </p>
             <p>
               {tienda ? `${w.coste}, 30 días` : 'CPL 30 días'}:{' '}

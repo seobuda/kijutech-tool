@@ -140,7 +140,7 @@ describe('lo que dice la pantalla', () => {
     );
     expect(lista.map((x) => x.id)).toEqual(['b', 'c', 'd']);
     expect(lista[0].motivo).toMatch(/^Datos hasta el 21 dic/);
-    expect(lista[1].motivo).toBe('Sin ningún día completo');
+    expect(lista[1].motivo).toBe('Sin ningún día cerrado');
     expect(lista[2].motivo).toBe('Descarga caída: cambios');
   });
   it('con ayer descargado en todas, o sin ningún día, no hay aviso', () => {

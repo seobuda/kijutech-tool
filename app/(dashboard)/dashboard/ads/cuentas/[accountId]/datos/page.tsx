@@ -11,6 +11,7 @@ import { datosView, type DatosBase, type DatosReady } from '@/lib/ads/datos-view
 import type React from 'react';
 import { changeActorLabel, DAY_STATUS_LABEL, datosHref, HOURLY_KEEP_DAYS, METRIC_LABEL, type DatosQuery, type DatosVista, type Delta, type DayRow, type MetricKey } from '@/lib/ads/datos';
 import { HOURLY_CONV_CSV_SUFFIX, HOURLY_CONV_PROVISIONAL, hourMatrixEmptyReason, type HourMatrixEmpty } from '@/lib/ads/hour-matrix';
+import { horaDe } from '@/lib/ads/dias-frescos';
 import { lostShort, shareShort, type CsvValue } from '@/lib/ads/datos-csv';
 import { day as fmtDay, dayRange, money, NONE, num, pct } from '@/lib/ads/format';
 import { OpenPeriodPicker, PeriodPicker } from '../../../_ui/period-picker';
@@ -520,7 +521,7 @@ function ConversionsView({ v, slug }: { v: DatosReady; slug: string }) {
                     {r.cells.map((c, i) => (
                       <td key={i} className="px-3 py-1.5 text-right tabular-nums">
                         {c.value === null ? NONE : num(c.value, 1)}
-                        {c.late && <><span aria-hidden>*</span><span className="sr-only"> Cifra provisional</span></>}
+                        {c.late && <><span aria-hidden>*</span><span className="sr-only"> Aún puede cambiar</span></>}
                       </td>
                     ))}
                   </tr>
@@ -720,7 +721,7 @@ function HoursView({ v, slug, link, folded }: { v: DatosBase; slug: string; link
             <p role="note" className="text-sm text-warning-strong">
               Conversiones: {HOURLY_CONV_PROVISIONAL}
             </p>
-            {st.partial && <p className="text-sm text-muted-foreground">Datos hasta las {String(st.lastHour).padStart(2, '0')}:59. Las horas siguientes no se descargaron (—): no son ceros. Una hora anterior sin filas es un 0 (no hubo impresiones).</p>}
+            {st.partial && <p className="text-sm text-muted-foreground">{h.lectura?.at ? <>Hoy, a las {horaDe(h.lectura.at)}{h.lectura.atrasada && <span className="text-warning-strong"> · atrasado</span>}.</> : <>Datos hasta las {String(st.lastHour).padStart(2, '0')}:59.</>} Las horas siguientes no se descargaron (—): no son ceros. Una hora anterior sin filas es un 0 (no hubo impresiones).</p>}
             <div className={TABLE_BOX}>
               <table className="w-full text-sm">
                 <thead className={STICKY_HEAD}>
@@ -763,7 +764,7 @@ function HoursView({ v, slug, link, folded }: { v: DatosBase; slug: string; link
               </table>
             </div>
             <p className="text-xs text-muted-foreground">
-              {h.daily ? `El día completo (descarga diaria) suma ${money(h.daily.cost, cur)}, ${num(h.daily.clicks, 0)} clics y ${num(h.daily.impressions, 0)} impresiones; si no coincide con la suma de las horas, la diferencia son las horas que el latido no llegó a ver.` : 'La descarga diaria de este día aún no está: solo hay lo que vio el latido.'}
+              {h.daily ? `${h.day === v.today ? 'La descarga diaria, sin cerrar,' : 'El día entero (descarga diaria)'} suma ${money(h.daily.cost, cur)}, ${num(h.daily.clicks, 0)} clics y ${num(h.daily.impressions, 0)} impresiones; si no coincide con la suma de las horas, la diferencia son las horas que el latido no llegó a ver.` : 'La descarga diaria de este día aún no está: solo hay lo que vio el latido.'}
             </p>
           </>
         )}

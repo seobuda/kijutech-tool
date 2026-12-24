@@ -33,7 +33,7 @@ export type DataFreshness = {
 const porDetras = (n: number): string => `${n} cuenta${n > 1 ? 's van' : ' va'} por detrás`;
 
 /**
- * «Datos completos hasta el 28 nov · última descarga hoy 06:30», y si alguna cuenta va por detrás, cuántas. Nunca dice
+ * «Datos cerrados hasta el 28 nov · última descarga hoy 06:30», y si alguna cuenta va por detrás, cuántas. Nunca dice
  * más de lo que hay: sin ningún día completo, lo dice.
  */
 export function dataFreshness(input: { lastComplete: (string | null)[]; lastDownloads: (string | null)[] }, now: Date = new Date()): DataFreshness {
@@ -43,7 +43,7 @@ export function dataFreshness(input: { lastComplete: (string | null)[]; lastDown
   const downloads = input.lastDownloads.filter((d): d is string => Boolean(d)).sort();
   const lastDownload = downloads.length ? downloads[downloads.length - 1] : null;
   const parts = [
-    completeUntil ? `Datos completos hasta el ${dayEs(completeUntil)}` : 'Aún no hay ningún día completo descargado',
+    completeUntil ? `Datos cerrados hasta el ${dayEs(completeUntil)}` : 'Aún no hay ningún día cerrado descargado',
     lastDownload ? `última descarga ${whenEs(lastDownload, now)}` : 'sin ninguna descarga correcta'
   ];
   if (completeUntil && behind > 0) parts.push(porDetras(behind));
@@ -86,7 +86,7 @@ export function cuentasSinPonerAlDia(
   return cuentas
     .map((a) => {
       const c = de.get(a.id);
-      const dias = completeUntil && (!a.lastCoverage || a.lastCoverage < completeUntil) ? [a.lastCoverage ? `Datos hasta el ${dayEs(a.lastCoverage)}` : 'Sin ningún día completo'] : [];
+      const dias = completeUntil && (!a.lastCoverage || a.lastCoverage < completeUntil) ? [a.lastCoverage ? `Datos hasta el ${dayEs(a.lastCoverage)}` : 'Sin ningún día cerrado'] : [];
       return { id: a.id, nombre: a.name ?? a.customerIdLabel, motivo: [...dias, ...(c && !c.checked ? problemsText(c.problems) : [])].join('. ') };
     })
     .filter((x) => x.motivo)

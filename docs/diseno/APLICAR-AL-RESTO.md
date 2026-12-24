@@ -34,6 +34,7 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | L20 | Cada aviso dice cuánto se fía Brain de él (Confirmado, Probable, Por comprobar), con sus pruebas. Lo dudoso va aparte y no suma como trabajo. | Las alarmas falsas se leían como hechos. | Mi día, Tarea, Qué hacer | Ads v2 (23 dic) |
 | L21 | Una causa, una tarea: el mismo problema en varias cuentas se enseña una vez. | Se repetía cuenta por cuenta. | Mi día, Todas las cuentas | Ads v2 (23 dic) |
 | L22 | Todos los contadores salen de la misma lista que pinta la pantalla. | El número del menú y el de la pantalla no coincidían. | Menú, Mi día, Cambios | Ads v2 (23 dic) |
+| L23 | Lo que aún puede cambiar se enseña aparte, con la hora de su lectura, y nunca se suma ni se compara con lo cerrado. Mientras algo se descarga, se dice qué falta y qué se puede hacer entre tanto. | O se escondía («sin datos») o se leía como una caída. | Resumen de la cuenta, Mi día, Todas las cuentas | Datos frescos (24 dic) |
 
 ## Pendiente en el resto de la herramienta
 
@@ -48,3 +49,4 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | SEO de un proyecto: Resumen con tira de 5 cifras, «Ahora» (≤ 3 líneas por reglas), metodología en 7 fases siempre a la vista; navegación por momentos del trabajo; sin párrafo de cabecera. | SEO | L1, L2, L4, L5, L9 | Hecho 13 dic (rama `feature/seo-panel-metodologia`); quedan las sub-vistas con `PageHeader description` |
 | Menú lateral plegado en móvil, para que el contenido sea lo primero que se ve. | Todas | L9 | Hecho en Ads (23 dic); pendiente en el resto |
 | Una sospecha nunca se cuenta como hecho: confirmado, probable o por comprobar, con texto en condicional. | Todas las que avisan | L3 | Hecho en Ads (23 dic); pendiente en el resto |
+| Días sin cerrar de Search Console y Analytics: enseñarlos aparte, con su fecha, en vez de callarlos o sumarlos. | SEO, Rendimiento del cliente | L23 | Pendiente |

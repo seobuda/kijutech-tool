@@ -4,7 +4,8 @@ import { requirePagePermission } from '@/lib/auth/permissions';
 import { accountDetail } from '@/lib/ads/views';
 import { auditView } from '@/lib/ads/audit-views';
 import { cambioTexto, cuantas, factores, lectura, palabras, ritmoResultados, veredicto } from '@/lib/ads/cuenta-v2';
-import { mesResumen, origenResultados, terminosPeriodo } from '@/lib/ads/cuenta-v2-datos';
+import { avanceDescarga } from '@/lib/ads/avance-descarga';
+import { diasRecientes, hoyDeCuenta, mesResumen, origenResultados, terminosPeriodo } from '@/lib/ads/cuenta-v2-datos';
 import { day, money, month, num, pct } from '@/lib/ads/format';
 import { adsDeepLink } from '@/lib/ads/links';
 import { maturePeriodLabel } from '@/lib/ads/period-labels';
@@ -18,7 +19,7 @@ import { PeriodPicker } from '../../_ui/period-picker';
 import { boton, Caja, ChipConfianza, Cifra, Cifras, Fallo, Pantalla, Titulo, TituloSeccion, Vacio } from '../../_ui/v2';
 import { AnclasAnteriores } from './anclas-anteriores';
 import { ResumenAnterior } from './resumen-anterior';
-import { BarraMes, BarraOrigen, enlace, FactoresLinea, FilaDuda, FilaTarea, Tarjeta } from './resumen-piezas';
+import { AunNoCuentan, BarraMes, BarraOrigen, enlace, FactoresLinea, FilaDuda, FilaTarea, PuestaAlDia, Tarjeta } from './resumen-piezas';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,10 +59,16 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
   const ready = why?.status === 'ready' ? why : null;
   const hoy = zonedParts(now, a.timeZone || 'Europe/Madrid').date;
   const terminos = ready ? await terminosPeriodo(user.tenantId, accountId, ready.cur.period, now).catch(cae('búsquedas')) : null;
-  const [origen, mes] = await Promise.all([
+  const [origen, mes, lecturaHoy, recientes, avance] = await Promise.all([
     ready && !ready.cur.totals.daysGap ? origenResultados(user.tenantId, accountId, ready.cur.period, terminos).catch(cae('origen')) : null,
-    mesResumen(user.tenantId, accountId, hoy).catch(cae('mes'))
+    mesResumen(user.tenantId, accountId, hoy).catch(cae('mes')),
+    hoyDeCuenta(user.tenantId, a, now).catch(cae('hoy')),
+    diasRecientes(user.tenantId, accountId, hoy).catch(cae('últimos días')),
+    avanceDescarga(user.tenantId, accountId).catch(cae('avance de la descarga'))
   ]);
+  // Cuenta recién añadida: sin las campañas del periodo no hay veredicto ni cifras que dar, y su sitio lo ocupa el avance.
+  const poniendo = avance && !avance.terminado ? avance : null;
+  const sinCifras = poniendo !== null && !poniendo.campanasListas;
   const con = (ruta: string) => withPeriod(`${base}${ruta}`, hasPeriod(sp) ? pq : null);
   const r = d.row;
   const google = adsDeepLink({ customerId: a.customerId });
@@ -84,7 +91,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
         ¿Cómo va {nombre}?
       </Titulo>
 
-      {pactado === null && (
+      {pactado === null && !sinCifras && (
         <Caja className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
           <p>
             <strong>Sin objetivo fiable.</strong>{' '}
@@ -94,8 +101,9 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
         </Caja>
       )}
 
-      <Veredicto why={why} tipo={a.accountType} href={con('/porque')} reintentar={con('')} mes={mes} />
-      {ready && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending } : null} />}
+      {!sinCifras && <Veredicto why={why} tipo={a.accountType} href={con('/porque')} reintentar={con('')} mes={mes} />}
+      {ready && !sinCifras && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending } : null} />}
+      {poniendo && <PuestaAlDia avance={poniendo} base={base} />}
 
       <Tareas comprobada={d.coverage?.checked ?? false} tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
 
@@ -111,19 +119,23 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       )}
 
       <div className="grid gap-3 md:grid-cols-2">
-        <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r && (r.spentMonth > 0 || mes?.enCurso) ? `${money(r.spentMonth, a.currency)} gastados hasta hoy${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)} hasta el ${day(mes.enCurso.hasta)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
+        <AunNoCuentan hoy={lecturaHoy} dias={recientes} today={hoy} moneda={a.currency} tipo={a.accountType} href={`${base}/datos?vista=horas&dia=${hoy}`} />
+        <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r && (r.spentMonth > 0 || mes?.enCurso) ? `${money(r.spentMonth, a.currency)} gastados este mes${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)} hasta el ${day(mes.enCurso.hasta)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
           {r?.reference && <BarraMes gastado={r.spentMonth} previsto={r.reference.amount} />}
           <p>{r && r.paceRatio !== null && !r.pacePending ? `Acabará en unos ${money(r.projection, a.currency)}${r.reference ? ` (previsto ${money(r.reference.amount, a.currency)})` : ''}.` : 'Todavía no se puede decir cómo acabará.'}</p>
         </Tarjeta>
         <Tarjeta etiqueta="Revisión quincenal" valor={!r?.lastReview ? 'Nunca se ha hecho' : r.reviewOverdue ? 'Toca hacerla' : `Al día · próxima el ${day(r.nextReview)}`} tono={!r?.lastReview || r.reviewOverdue ? 'aviso' : 'bien'} href={`${base}/revision`} accion={r && !r.reviewOverdue ? 'Ver la revisión →' : 'Empezar la revisión →'}>
           <p>{r?.lastReview ? `Última: ${day(r.lastReview.at)}. ` : ''}4 preguntas, unos 15 minutos.</p>
+          <p>
+            Revisión completa de Brain:{' '}
+            {audit?.audit
+              ? <><Link href={`${base}/revision#comprobaciones`} className="font-medium text-brand underline underline-offset-4">{num(audit.counts.bien)} de {num(audit.items.length)} comprobaciones bien</Link>, el {day(audit.audit.createdAt)}{audit.counts.noComprobado > 0 && ` · ${num(audit.counts.noComprobado)} sin comprobar`}.</>
+              : audit ? 'todavía no se ha hecho.' : 'no se ha podido cargar.'}
+          </p>
         </Tarjeta>
         <Tarjeta etiqueta="Medición" {...MEDICION[r?.measurement ?? 'sin_evaluar'](p.muchas)}>
           {r?.measurementNote && r.measurement !== 'sana' && r.measurement !== 'rota' && <p>{r.measurementNote}</p>}
           {a.accountType === null && <p>Falta elegir el tipo de cuenta: contactos o tienda online.</p>}
-        </Tarjeta>
-        <Tarjeta etiqueta={`Revisión completa de Brain${audit?.audit ? ` · ${day(audit.audit.createdAt)}` : ''}`} valor={audit?.audit ? `${num(audit.counts.bien)} de ${num(audit.items.length)} comprobaciones bien` : audit ? 'Todavía no se ha hecho' : 'No se ha podido cargar'} href={`${base}/revision#comprobaciones`} accion={audit?.audit ? 'Ver las comprobaciones →' : undefined}>
-          {audit?.audit && audit.counts.noComprobado > 0 && <p>{num(audit.counts.noComprobado)} sin comprobar: no cuentan como bien.</p>}
         </Tarjeta>
       </div>
 

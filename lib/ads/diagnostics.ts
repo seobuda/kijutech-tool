@@ -11,7 +11,7 @@ import 'server-only';
 //   4. Interruptor (ads_settings.state.diagnosis.enabled, admin): apagado = SOMBRA, nada sale ni se ve en Hoy; encendido =
 //      hallazgo 13 «caida_leads» con su ciclo de vida normal (findings.applyRuleResults).
 //   5. Una vez por semana, la calibración con 90 días de histórico (propuesta de umbral, nunca automática).
-import { addDays, sourceHealth, zonedParts, type SourceHealth } from '@/lib/ads/rules';
+import { addDays, daysBetween, sourceHealth, zonedParts, type SourceHealth } from '@/lib/ads/rules';
 import { calibrateDiagnosis, detect, diagnose, factConfidence, HARD_FACT_KINDS, lagCurve, type Calibration, type DiagEvent, type DiagInput, type Diagnosis } from '@/lib/ads/diagnosis';
 import { DQ, parseConversionLag } from '@/lib/ads/diagnosis-queries';
 import * as ds from '@/lib/ads/diagnosis-store';
@@ -22,6 +22,9 @@ import { connectionFor } from '@/lib/ads/settings';
 import { AdsApiError, runQuery } from '@/lib/ads/client';
 import { reportError } from '@/lib/core/errors';
 import type { FindingDraft, RuleResult } from '@/lib/ads/finding-rules';
+import { fraseAno, veredictoAno } from '@/lib/ads/ano-pasado';
+import { haceUnAno } from '@/lib/ads/ano-pasado-datos';
+import { palabras } from '@/lib/ads/cuenta-v2';
 import { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
 import { sql } from 'drizzle-orm';
@@ -181,6 +184,7 @@ export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?:
       d.reason = 'cuenta en alta: las primeras 4 semanas solo hay interrupciones (7.3)';
     }
     if (d.wouldAlert) summary.wouldAlert++;
+    if (d.wouldAlert && d.kpi === 'leads') await anotaHaceUnAno(tenantId, acc, d);
     const id = await ds.upsertDiagnosis({ tenantId, accountId: acc.id, asOf: d.asOf, status: d.status, kpi: d.kpi, wouldAlert: d.wouldAlert, fyi: d.fyi, confidence: d.confidence, causeKind: d.causes[0]?.kind ?? null, title: d.title.slice(0, 300), exposure: d.exposure === null ? null : d.exposure.toFixed(2), currency: acc.currency, diagnosis: d as unknown as Record<string, unknown>, findingId: null });
     // El interruptor se relee en cada cuenta: si un administrador lo apaga durante la pasada, no se abre ningún 13.
     if (await enabledNow(tenantId)) {
@@ -195,6 +199,21 @@ export async function runDiagnosis(tenantId: string, opts: { now?: Date; force?:
     summary.calibrated = true;
   }
   return summary;
+}
+
+/** Lo que hizo la misma semana hace un año. Solo se anota: no toca causa, confianza, gravedad ni si se avisa. */
+type ConAno = Diagnosis & { haceUnAno?: { frase: string; hayDatos: boolean } };
+async function anotaHaceUnAno(tenantId: string, acc: AdsAccount, d: ConAno): Promise<void> {
+  const { from, to } = d.window;
+  const prevTo = addDays(from, -1);
+  try {
+    const c = (await haceUnAno(tenantId, new Map([[acc.id, { from, to, prevTo, prevFrom: addDays(prevTo, -daysBetween(from, to)) }]]))).get(acc.id);
+    d.haceUnAno = { frase: fraseAno(c, palabras(acc.accountType)), hayDatos: veredictoAno(c) !== 'sin_datos' };
+    d.observations = [...d.observations, d.haceUnAno.frase];
+  } catch (e) {
+    // El aviso de la caída sale igual, sin esta línea.
+    reportError({ source: 'ads', area: 'diagnostico', tenantId, message: 'Google Ads: no se pudo leer lo de hace un año', error: e, severity: 'aviso' });
+  }
 }
 
 /** Interruptor encendido: el diagnóstico pasa por el ciclo de vida normal de los hallazgos como el 13. */
@@ -216,7 +235,10 @@ async function applyFinding(tenantId: string, acc: AdsAccount, d: Diagnosis, dia
   return live?.id ?? null;
 }
 
-export function draftOf(d: Diagnosis, diagnosisId: string): FindingDraft {
+export function draftOf(d: ConAno, diagnosisId: string): FindingDraft {
+  // Telegram y correo enseñan las cuatro primeras líneas: con datos, lo de hace un año va dentro de la primera; sin datos, en
+  // una quinta que solo se ve en pantalla.
+  const ano = d.haceUnAno;
   return {
     kind: 'caida_leads',
     scope: 'cuenta',
@@ -227,7 +249,7 @@ export function draftOf(d: Diagnosis, diagnosisId: string): FindingDraft {
     severity: d.confidence === 'alta' ? 'alta' : 'media',
     fyi: d.fyi,
     title: d.title,
-    lines: [`Qué pasa. ${d.lines.que}`, `Por qué te lo digo ahora. ${d.lines.porQue}`, `Qué creo que es y qué he descartado. ${d.lines.creo}`, `Qué haría yo. ${d.lines.haria}`],
+    lines: [`Qué pasa. ${d.lines.que}${ano?.hayDatos ? ` ${ano.frase}` : ''}`, `Por qué te lo digo ahora. ${d.lines.porQue}`, `Qué creo que es y qué he descartado. ${d.lines.creo}`, `Qué haría yo. ${d.lines.haria}`, ...(ano && !ano.hayDatos ? [ano.frase] : [])],
     data: { diagnosisId },
     exposure: d.exposure,
     confidence: (d.confidence === 'posible' ? 'baja' : (d.confidence ?? 'baja')) as FindingDraft['confidence']

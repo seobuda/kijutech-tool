@@ -36,6 +36,8 @@ export const GLOSSARY: { term: string; meaning: string }[] = [
   { term: 'Tarea', meaning: 'Una tarea en ClickUp para el equipo, en la lista del cliente, con el hallazgo dentro.' },
   { term: 'Tarea propuesta', meaning: 'Una tarea que la herramienta propone y espera a que la apruebe quien lleva las operaciones o un administrador.' },
   { term: 'Sin datos', meaning: 'No hay datos con los que decir nada (pocas conversiones, nada descargado todavía). No es un cero.' },
+  { term: 'Sin cerrar', meaning: 'Un día que Google todavía no ha terminado de contar. Sus cifras se enseñan aparte.' },
+  { term: 'Aún no cuenta', meaning: 'Hoy y los 2 últimos días: siguen llegando leads o ventas, y no entran en las cifras ni en las comparaciones.' },
   { term: 'Sin comprobar', meaning: 'No se pudo mirar (una descarga falló, una regla no se evaluó). No significa «todo bien».' },
   { term: 'Avisos apagados (modo sombra)', meaning: 'Los hallazgos se ven en Hoy, pero no se avisa a nadie por Telegram hasta que un administrador encienda los avisos.' },
   { term: 'Diagnóstico de caídas: en pruebas', meaning: 'El porqué de una caída de leads se calcula y se puntúa aquí antes de usarlo en los avisos.' },

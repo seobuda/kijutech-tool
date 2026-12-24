@@ -22,7 +22,7 @@ export async function VistaCompleta({ tenantId, rows, figures, period, contexto,
     <div className="space-y-6">
       <PeriodPicker period={period} periodContext={contexto} today={today} />
       <CarteraPanel rows={rows} figures={figures} period={period} today={today} />
-      <p className="text-sm text-muted-foreground">{cobertura} Las cifras son del periodo elegido; el resto de columnas, de hoy. «Sale en» es de los últimos 30 días, provisional.</p>
+      <p className="text-sm text-muted-foreground">{cobertura} Las cifras son del periodo elegido; el resto de columnas, de hoy. «Sale en»: últimos 30 días, incluidos los que aún no cuentan.</p>
       <CarteraTable rows={rows} shares={shares} periods={figures?.periods ?? null} period={{ label: periodShort(period), range: rango, compare: period.compare, q: periodParams(period) }} />
       <WeekSummary tenantId={tenantId} />
     </div>

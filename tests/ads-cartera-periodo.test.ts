@@ -416,7 +416,7 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
       { band: 'urgente', count: 2, label: '2 urgentes' },
       { band: 'por_decidir', count: 3, label: '3 por decidir' }
     ],
-    view: { freshness: { completeUntil: '2026-12-03', behind: 1, lastDownload: null, text: 'Datos completos hasta el 3 dic · última descarga hoy 06:30' }, shadow: true, evaluatedAt: '2026-12-04T08:12:00.000Z', unchecked: { accounts: 1, lines: ['Cuenta A · El lead no llega: sin CRM'] }, afterClick: { total: 3, lead: 1, calls: 2 } },
+    view: { freshness: { completeUntil: '2026-12-03', behind: 1, lastDownload: null, text: 'Datos cerrados hasta el 3 dic · última descarga hoy 06:30' }, shadow: true, evaluatedAt: '2026-12-04T08:12:00.000Z', unchecked: { accounts: 1, lines: ['Cuenta A · El lead no llega: sin CRM'] }, afterClick: { total: 3, lead: 1, calls: 2 } },
     coverage,
     hasAccounts: true,
     isAdmin: true,
@@ -446,7 +446,7 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
 
   it('no se pierde nada del bloque antiguo: frescura, modo sombra, pendiente aparte, lectura, cobertura y «después del clic»', () => {
     const html = render();
-    expect(html).toContain('Datos completos hasta el 3 dic · última descarga hoy 06:30.');
+    expect(html).toContain('Datos cerrados hasta el 3 dic · última descarga hoy 06:30.');
     expect(html).toContain('Avisos apagados (modo sombra)');
     expect(html).toContain('href="/dashboard/ads/ajustes?vista=avisos#avisos"');
     expect(html).toContain('Pendiente aparte:');
@@ -495,7 +495,7 @@ describe('Ads · Hoy · franja de arriba (pintado)', () => {
   it('sin cuentas no hay tarjetas, pero el titular, la frescura y la cobertura siguen', () => {
     const html = render({ hasAccounts: false, hacer: 0, bands: [] });
     expect(html).not.toContain('Salud de la cartera');
-    expect(html).toContain('Datos completos hasta el 3 dic');
+    expect(html).toContain('Datos cerrados hasta el 3 dic');
     expect(html).toContain('2 de 3 cuentas comprobadas');
   });
 });

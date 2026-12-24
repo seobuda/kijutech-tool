@@ -1,20 +1,22 @@
 import 'server-only';
 // Google Ads v2 · lecturas propias de las pantallas de una cuenta (Resumen, Por qué, Campañas y Búsquedas). Solo lo que no
-// daban las cargas de siempre: búsquedas sumadas por texto, reparto con y sin marca, días recientes que aún no cuentan y el
-// mismo periodo del año pasado. Quien llama ya comprobó el permiso. Sin llamadas a Google.
-import { and, asc, eq, gte, lte, ne, sql } from 'drizzle-orm';
+// daban las cargas de siempre: búsquedas sumadas por texto, reparto con y sin marca, y los días que aún no cuentan (hoy, por
+// la lectura por horas ya guardada). Quien llama ya comprobó el permiso. Sin llamadas a Google.
+import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsBudgets, adsCampaigns, adsDailyCampaign, adsTermDaily } from '@/lib/db/schema';
+import { adsAccounts, adsBudgets, adsCampaigns, adsDailyCampaign, adsHourlyCampaign, adsTermDaily } from '@/lib/db/schema';
 import { fichaFor } from '@/lib/ads/audit';
 import { classifyTerm } from '@/lib/ads/audit-rules';
 import { redCampana, tramos, type MesEnCurso, type Tramo } from '@/lib/ads/cuenta-v2';
 import { coveredDaysByAccount, dailyTotalsByAccount } from '@/lib/ads/findings-store';
 import { changeRowText } from '@/lib/ads/glossary';
+import { diasSinContar, lecturaDe, type CifrasDia, type DiaReciente, type HoyCuenta, type Lectura } from '@/lib/ads/dias-frescos';
 import { maturePeriod } from '@/lib/ads/periodo';
 import { previsionDelMes } from '@/lib/ads/prevision-mes';
 import { loadAccountData } from '@/lib/ads/revision';
-import { addDays, daysBetween } from '@/lib/ads/rules';
-import { getAccount } from '@/lib/ads/store';
+import type { TipoCuenta } from '@/lib/ads/cuenta-v2';
+import { addDays, daysBetween, zonedParts } from '@/lib/ads/rules';
+import { getAccount, getSyncState } from '@/lib/ads/store';
 import * as rs from '@/lib/ads/revision-store';
 import * as ts from '@/lib/ads/term-store';
 
@@ -89,29 +91,61 @@ export async function mesResumen(tenantId: string, accountId: string, today: str
 }
 
 export type DiaCifras = { day: string; gasto: number | null; resultados: number | null };
-/** Los días cerrados que aún reciben resultados: se enseñan aparte y no cuentan. */
-export async function diasRecientes(tenantId: string, accountId: string, today: string): Promise<DiaCifras[]> {
-  const desde = addDays(maturePeriod({ p: '7' }, today).latestMatureDay, 1);
-  const hasta = addDays(today, -1);
-  if (desde > hasta) return [];
+/**
+ * Los días anteriores a hoy que aún no cuentan. De uno sin cerrar se dan las cifras que haya, marcadas; de uno cerrado sin
+ * filas, un 0 de verdad.
+ */
+export async function diasRecientes(tenantId: string, accountId: string, today: string): Promise<DiaReciente[]> {
+  const lista = diasSinContar(today).filter((d) => d < today);
+  if (!lista.length) return [];
+  const [desde, hasta] = [lista[0], lista[lista.length - 1]];
   const [dias, cubiertos] = await Promise.all([dailyTotalsByAccount([accountId], desde, hasta, tenantId), coveredDaysByAccount([accountId], desde, hasta, tenantId)]);
-  const out: DiaCifras[] = [];
-  for (let d = desde; d <= hasta; d = addDays(d, 1)) {
-    const ok = cubiertos.get(accountId)?.has(d) ?? false;
+  return lista.map((d) => {
+    const cerrado = cubiertos.get(accountId)?.has(d) ?? false;
     const x = dias.find((y) => y.day === d);
-    out.push({ day: d, gasto: ok ? (x?.cost ?? 0) : null, resultados: ok ? (x?.conversions ?? 0) : null });
-  }
-  return out;
+    return { day: d, cerrado, cifras: x ? { gasto: x.cost, clics: x.clicks, resultados: x.conversions } : cerrado ? { gasto: 0, clics: 0, resultados: 0 } : null };
+  });
 }
 
-export type AnoPasado = { from: string; to: string; gasto: number; resultados: number } | null;
-/** El mismo periodo un año antes (364 días: mismos días de la semana). null si Brain no lo tiene entero. */
-export async function anoPasado(tenantId: string, accountId: string, r: Rango): Promise<AnoPasado> {
-  const from = addDays(r.from, -364);
-  const to = addDays(r.to, -364);
-  const [dias, cubiertos] = await Promise.all([dailyTotalsByAccount([accountId], from, to, tenantId), coveredDaysByAccount([accountId], from, to, tenantId)]);
-  if ((cubiertos.get(accountId)?.size ?? 0) < daysBetween(from, to) + 1) return null;
-  return { from, to, gasto: dias.reduce((s, d) => s + d.cost, 0), resultados: dias.reduce((s, d) => s + d.conversions, 0) };
+const HOY = {
+  gasto: sql<string>`coalesce(sum(${adsHourlyCampaign.cost}), 0)`,
+  clics: sql<string>`coalesce(sum(${adsHourlyCampaign.clicks}), 0)`,
+  resultados: sql<string>`coalesce(sum(${adsHourlyCampaign.conversions}), 0)`
+};
+const cifrasDe = (r: Record<keyof CifrasDia, string>): CifrasDia => ({ gasto: n(r.gasto), clics: n(r.clics), resultados: n(r.resultados) });
+const ZONA = 'Europe/Madrid';
+
+/** Hoy en una cuenta: la suma de las horas ya leídas (la misma de Datos, por horas) y cuándo se leyeron. */
+export async function hoyDeCuenta(tenantId: string, cuenta: { id: string; timeZone: string | null }, now: Date = new Date()): Promise<Lectura & { cifras: CifrasDia | null }> {
+  const tz = cuenta.timeZone || ZONA;
+  const [[r], estado] = await Promise.all([
+    db
+      .select({ ...HOY, filas: sql<string>`count(*)`, at: sql<string | null>`extract(epoch from max(${adsHourlyCampaign.syncedAt}) AT TIME ZONE 'UTC')::text` })
+      .from(adsHourlyCampaign)
+      .where(and(eq(adsHourlyCampaign.tenantId, tenantId), eq(adsHourlyCampaign.accountId, cuenta.id), eq(adsHourlyCampaign.day, zonedParts(now, tz).date))),
+    getSyncState(tenantId, cuenta.id, 'latido')
+  ]);
+  return { ...lecturaDe(estado, now, tz, r?.at ? new Date(Number(r.at) * 1000) : null), cifras: r && n(r.filas) > 0 ? cifrasDe(r) : null };
+}
+
+type CuentaCartera = { id: string; currency: string | null; accountType: TipoCuenta; timeZone: string | null; /** Su última lectura por horas, si está al día. */ lecturaAt: string | null };
+/** Hoy en toda la cartera con una sola consulta. Solo entran las cuentas con una lectura de hoy al día. */
+export async function hoyDeCartera(tenantId: string, cuentas: readonly CuentaCartera[], now: Date = new Date()): Promise<HoyCuenta[]> {
+  const conLectura = cuentas.flatMap((c) => {
+    const tz = c.timeZone || ZONA;
+    const day = zonedParts(now, tz).date;
+    return c.lecturaAt && zonedParts(new Date(c.lecturaAt), tz).date === day ? [{ ...c, at: c.lecturaAt, day }] : [];
+  });
+  if (!conLectura.length) return [];
+  const rows = await db
+    .select({ accountId: adsHourlyCampaign.accountId, day: adsHourlyCampaign.day, ...HOY })
+    .from(adsHourlyCampaign)
+    .where(and(eq(adsHourlyCampaign.tenantId, tenantId), inArray(adsHourlyCampaign.accountId, conLectura.map((c) => c.id)), inArray(adsHourlyCampaign.day, [...new Set(conLectura.map((c) => c.day))])))
+    .groupBy(adsHourlyCampaign.accountId, adsHourlyCampaign.day);
+  return conLectura.map((c) => {
+    const r = rows.find((x) => x.accountId === c.id && x.day === c.day);
+    return { moneda: c.currency, tipo: c.accountType, at: c.at, cifras: r ? cifrasDe(r) : null };
+  });
 }
 
 export type CambioLinea = { at: string; actor: string; texto: string };

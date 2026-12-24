@@ -1,18 +1,22 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { rangosDe, recuentoAno } from '@/lib/ads/ano-pasado';
+import { haceUnAno } from '@/lib/ads/ano-pasado-datos';
+import { avanceDescarga } from '@/lib/ads/avance-descarga';
 import { bajadaCartera, cambioConversiones } from '@/lib/ads/cartera-aviso';
 import type { CarteraMaturity } from '@/lib/ads/cartera-maturity';
 import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
 import type { CarteraAccountPeriod } from '@/lib/ads/cartera-rules';
 import { agrupaCuentas, filasCuentas, filtraCuentas, VER, verDe, type VerCuentas } from '@/lib/ads/cuentas-vista';
-import { dayRange, money, num, pct, plural } from '@/lib/ads/format';
+import { dayRange, money, num, plural } from '@/lib/ads/format';
 import { matureComparisonLabel, maturePeriodLabel } from '@/lib/ads/period-labels';
 import { hasPeriod, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
 import { hrefTarea } from '@/lib/ads/tarea-respuesta';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
 import { Fold } from '../fold';
 import { Aviso, boton, Cifra, Cifras, Fallo, Pantalla, Titulo, TituloSeccion, Vacio } from '../_ui/v2';
+import { AvisoBajada } from './_lista/aviso-bajada';
 import { TablaCuentas, type Fila } from './_lista/tabla-cuentas';
 import { VistaCompleta } from './_lista/vista-completa';
 
@@ -66,10 +70,25 @@ export default async function CuentasPage({ searchParams }: { searchParams?: Pro
   const periodos: Periodos = figures?.periods ?? null;
   const rotulo = rotulos(figures?.maturity);
   const ver = verDe(sp.ver), buscar = (sp.buscar ?? '').slice(0, 80);
-  const todas = filasCuentas(rows, tablero, new Map(full.accounts.map((a) => [a.id, a.accountType])));
+  const bajada = figures ? bajadaCartera(Object.values(figures.periods)) : null;
+  // El avance se lee cuenta a cuenta: solo se pregunta por las que no tienen todo el periodo.
+  const [ano, avances] = await Promise.all([
+    bajada && figures ? haceUnAno(user.tenantId, rangosDe(figures.periods, bajada.ids)).then((m) => recuentoAno(bajada.ids, m)).catch((e) => {
+      console.error('[ads] cuentas · hace un año:', e instanceof Error ? e.message : e);
+      return null;
+    }) : null,
+    Promise.all(rows.filter((r) => (periodos ? !periodos[r.accountId]?.cur || periodos[r.accountId].gapCur > 0 : !r.lastComplete)).map(async (r) => ({
+      id: r.accountId,
+      avance: await avanceDescarga(user.tenantId, r.accountId).catch((e) => {
+        console.error('[ads] cuentas · avance de la descarga:', e instanceof Error ? e.message : e);
+        return null;
+      })
+    })))
+  ]);
+  const descargando = new Set(avances.filter((x) => x.avance && !x.avance.terminado && !x.avance.campanasListas).map((x) => x.id));
+  const todas = filasCuentas(rows, tablero, new Map(full.accounts.map((a) => [a.id, a.accountType])), descargando);
   const filas = filtraCuentas(todas, ver, buscar);
   const { grupos, otras } = agrupaCuentas(filas);
-  const bajada = figures ? bajadaCartera(Object.values(figures.periods)) : null;
   const [total, ...masMonedas] = figures?.totals ?? [];
   const pactados = rows.filter((r) => r.goalKind === 'acordado').length;
   const medidas = rows.filter((r) => r.measurement === 'sana').length;
@@ -81,7 +100,7 @@ export default async function CuentasPage({ searchParams }: { searchParams?: Pro
   return (
     <Pantalla>
       <Titulo
-        bajada={`${plural(rows.length, 'cuenta')} · ${rotulo.label}${hasPeriod(sp) ? '' : ', que aún reciben leads o ventas'}`}
+        bajada={`${plural(rows.length, 'cuenta')} · ${rotulo.label}`}
         acciones={
           <form action={RUTA} method="get" role="search" className="flex flex-wrap items-end gap-2">
             {ver !== 'cliente' && <input type="hidden" name="ver" value={ver} />}
@@ -97,11 +116,7 @@ export default async function CuentasPage({ searchParams }: { searchParams?: Pro
         Todas las cuentas
       </Titulo>
       {coverage.mode === 'sim' && <Aviso titulo="SIMULADO.">Cuentas y cifras inventadas; no generan avisos.</Aviso>}
-      {bajada && (
-        <Aviso titulo={`${bajada.bajan} de ${bajada.comparables} cuentas bajan a la vez; la mitad de ellas, un ${pct(bajada.mediana)} o más.`}>
-          Eso no son {bajada.bajan} problemas: suele ser la época del año o la medición. Frente al mismo periodo del año pasado: Brain aún no lo compara.
-        </Aviso>
-      )}
+      {bajada && <AvisoBajada bajada={bajada} ano={ano} nombres={new Map(rows.map((r) => [r.accountId, r.name]))} />}
       {figures ? (
         <Cifras>
           <Cifra etiqueta="Gasto" valor={total?.cur ? money(total.cur.cost, total.currency) : 'sin datos'} sinDato={!total?.cur} nota={notaTotal(total, masMonedas.map((m) => (m.cur ? money(m.cur.cost, m.currency) : m.currency)))} />
