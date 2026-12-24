@@ -19,7 +19,7 @@ control (UX Quality Gate). Creado el 1 dic 2026 (Product Architect, fase A) a pa
 
 | ID | Patrón | Dónde está | Por qué |
 |---|---|---|---|
-| PA-01 | Pestañas como enlaces con `aria-current`, sin estado de cliente | `ads-tabs.tsx` | Funcionan en servidor, se comparten y respetan «atrás» |
+| PA-01 | Pestañas como enlaces con `aria-current`, sin estado de cliente | `_navigation/account-tabs.tsx` | Funcionan en servidor, se comparten y respetan «atrás» |
 | PA-02 | Explicación plegable accesible (`Explain`, `<details>`) en vez de `title` | `explain.tsx` | Llega a teclado y táctil |
 | PA-03 | Banda «SIMULADO» encima de lo simulado | 13 usos (`rounded-xl border bg-warning-soft`) | No mezclar simulado con real |
 | PA-04 | Estado en la dirección: filtros, orden, periodo, vista, «Solo lo mío» | `cartera-table.tsx`, `datos/page.tsx`, `page.tsx` | Se comparte y sobrevive a «atrás» |
@@ -40,7 +40,7 @@ control (UX Quality Gate). Creado el 1 dic 2026 (Product Architect, fase A) a pa
 | AP-01 | Dos estilos de cabecera de tabla; ninguna tabla usa `.data-table` | V1, V2 | `.data-table` o una pieza de tabla de la carpeta de Ads | No |
 | AP-02 | Copias locales de `function Flash` | V3 (15 hoy) | Una pieza común del módulo (o `useFlash` de `components/ui/flash`) | **Sí: no crece** |
 | AP-03 | Formateadores locales que esquivan `lib/ads/format.ts` | V4 | `lib/ads/format.ts` | **Sí: no crece** |
-| AP-04 | Pestañas reimplementadas a mano | V5 (`datos/page.tsx`) | Reutilizar el componente de `ads-tabs.tsx` | No |
+| AP-04 | Pestañas reimplementadas a mano | V5 (`datos/page.tsx`) | Reutilizar `view-tabs.tsx` (`useTabRow`, `TabRowFrame`) | No |
 | AP-05 | Tres piezas de plegado distintas | V6 | `Explain` o una sola pieza de plegado | No |
 | AP-06 | Semáforo de gravedad propio | V7 | Pendiente de decidir si se adopta `SeverityBadge` | No |
 | AP-07 | `<select>` y `<input type="date">` con la cadena de clases copiada | V8 (40 y 17 veces) | Pieza propia en la carpeta de Ads | No |

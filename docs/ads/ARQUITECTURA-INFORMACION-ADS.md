@@ -9,7 +9,7 @@ informe `docs/ads/INFORME-FASE1-PRODUCT-ARCHITECT.md`. Código de referencia: `m
 | | |
 |---|---|
 | **Es fuente de verdad de** | Dónde va cada función (página, pestaña, sección) y por qué. Para quién es cada pantalla: `PRODUCTO-ADS.md`. Cómo se construye: `PATRONES-UI-ADS.md` |
-| **Manda sobre él** | El código. La tabla de rutas se comprueba contra `app/(dashboard)/dashboard/ads/**/page.tsx` y `ads-tabs.tsx` con `tests/ads-ux-navegacion.test.ts`: si no coinciden, la prueba falla y no se despliega |
+| **Manda sobre él** | El código. La tabla de rutas se comprueba contra `app/(dashboard)/dashboard/ads/**/page.tsx` y `_navigation/catalog.ts` con `tests/ads-ux-navegacion.test.ts`: si no coinciden, la prueba falla y no se despliega |
 | **Lo actualiza** | Quien construye (la sesión que ejecuta), en el mismo commit que cambia la navegación. El agente `arquitecto-producto` propone el texto; no lo edita (solo lee) |
 | **Cuándo** | En cada cambio medio o mayor de pantallas de Ads, y siempre que se añada, quite o mueva una ruta |
 | **Contradicciones** | Manda el código; después, el documento más reciente; el antiguo se marca como superado |

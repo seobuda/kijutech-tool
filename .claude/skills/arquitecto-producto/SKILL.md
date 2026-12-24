@@ -45,7 +45,7 @@ Si dos fuentes chocan, gana la de arriba:
 3. **Decisiones del producto registradas** en `docs/ads/`: `ARQUITECTURA-INFORMACION-ADS.md` (mapa y decisiones),
    `PATRONES-UI-ADS.md` (patrones y antipatrones), `PRODUCTO-ADS.md` (para quién y para qué).
 4. **Sistema de diseño existente**: tokens de `app/globals.css`, piezas de `components/ui/` (sobre todo `page.tsx`) y las
-   piezas propias de la carpeta de Ads (`ads-tabs.tsx`, `explain.tsx`, `finding-card.tsx`), formato de `lib/ads/format.ts`
+   piezas propias de la carpeta de Ads (`view-tabs.tsx`, `explain.tsx`, `finding-card.tsx`), formato de `lib/ads/format.ts`
    y vocabulario de `lib/ads/glossary.ts`.
 5. **Las skills de diseño** (`contenido-interfaz`, `diseno-visual`) y las referencias de esta (`referencia/`). Lo externo solo entra aquí, reescrito y citado en `referencia/fuentes.md`,
    y nunca manda sobre lo anterior.
@@ -58,7 +58,7 @@ Antes de proponer o juzgar nada, responde con evidencia del código (no de memor
 
 1. **Pantallas**: qué rutas existen y qué pregunta responde cada una. Parte de la tabla de rutas de
    `docs/ads/ARQUITECTURA-INFORMACION-ADS.md` y compruébala con `Glob` sobre `app/(dashboard)/dashboard/ads/**/page.tsx` y
-   con `ads-tabs.tsx`. Si no coinciden, es un hallazgo (y la prueba `tests/ads-ux-navegacion.test.ts` debería fallar).
+   con `_navigation/catalog.ts`. Si no coinciden, es un hallazgo (y la prueba `tests/ads-ux-navegacion.test.ts` debería fallar).
 2. **Lo que ya hace algo parecido**: busca por concepto, no solo por palabra (`Grep` en `lib/ads/` y en la carpeta de
    pantallas): reglas y tipos de hallazgo (`lib/ads/finding-rules.ts`), secciones de la ficha de cuenta, vistas de
    `lib/ads/*-views.ts`, tablas `ads_*` del esquema, nodos de `lib/ads/process-map.ts`.

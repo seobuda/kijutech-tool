@@ -2,7 +2,7 @@
 
 Antes de crear nada: `components/ui/page.tsx` (`PageHeader`, `Section`, `Badge`, `StatCard`, `EmptyState`, `Skeleton`),
 `components/ui/kpi.tsx`, y en Ads `_ui/` (`metric-card`, `panel`, `figure-row`, `health-split`, `perf-table`,
-`period-picker`, `sparkline`), `explain.tsx`, `info-tip`, `ads-tabs.tsx`.
+`period-picker`, `sparkline`), `explain.tsx`, `info-tip`, `view-tabs.tsx`.
 
 ## Tarjeta de cifra
 

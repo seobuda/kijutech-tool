@@ -63,7 +63,7 @@ legítimos aquí: una cifra con su objetivo y su tendencia es trabajo, no decora
 Orden de preferencia: HTML nativo → pieza de `components/ui/` → pieza de la carpeta de Ads → algo nuevo dentro de la
 carpeta de Ads (nunca en `components/ui/` sin aprobación).
 - `components/ui/page.tsx`: `PageHeader`, `Section`, `Badge`, `StatCard`, `EmptyState`, `Skeleton`.
-- Carpeta de Ads: pestañas como enlaces (`ads-tabs.tsx`), explicación plegable accesible (`explain.tsx`), tarjeta de hallazgo.
+- Carpeta de Ads: pestañas como enlaces (`_navigation/account-tabs.tsx`, `view-tabs.tsx`), explicación plegable accesible (`explain.tsx`), tarjeta de hallazgo.
 - Formato en `lib/ads/format.ts`; vocabulario en `lib/ads/glossary.ts`. Un formateador local es una copia que se desvía.
 - Solo tokens de color (`bg-card`, `text-muted-foreground`, `bg-warning-soft`…), nunca colores fijos.
 - Nada de `<div onClick>`: botón o enlace.
