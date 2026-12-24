@@ -8,6 +8,7 @@ import type { AccountDetail } from '@/lib/ads/views';
 import { resumenHref } from '@/lib/ads/vistas';
 import { MEASUREMENT_TITLE } from '@/lib/ads/glossary';
 import { cplCell, cplText } from '@/lib/ads/cpl-display';
+import { palabras } from '@/lib/ads/palabras-tipo';
 import type { ScriptView } from '@/lib/ads/revision-views';
 import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
 import { day as fmtDay, money as fmtMoney, num as fmtNum, when as fmtWhen } from '@/lib/ads/format';
@@ -34,6 +35,7 @@ function Point({ n, title, icon: Icon, children, later }: { n: number; title: st
 export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
   const r = d.row;
   const cur = s.currency;
+  const w = palabras(s.tipo ?? null);
   const measurementFinding = d.findings.find((f) => f.kind === 'medicion_rota' && (f.status === 'abierto' || f.status === 'silenciado'));
   return (
     <div className="grid gap-3 lg:grid-cols-3">
@@ -96,15 +98,15 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
             </p>
             {s.forecast && s.forecast.p50 !== null ? (
               <p className="text-xs text-muted-foreground">
-                Previsión del mes completo: {s.forecast.p10}-{s.forecast.p90} leads (lo más probable {s.forecast.p50}){s.forecast.retro ? ', reconstruida' : ''}.
+                Previsión del mes completo: {s.forecast.p10}-{s.forecast.p90} {w.varios} (lo más probable {s.forecast.p50}){s.forecast.retro ? ', reconstruida' : ''}.
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">Sin previsión para este mes (se hace sola desde el día −5 del anterior).</p>
             )}
             <p className="text-xs text-muted-foreground">
               {s.monthConv !== null && s.monthPeriod
-                ? `Leads realizados del ${fmtDay(s.monthPeriod.from)} al ${fmtDay(s.monthPeriod.to)}, sin los 2 últimos días: ${fmtNum(s.monthConv)}.`
-                : 'Leads realizados: Datos maduros pendientes.'}
+                ? `${w.Varios} del ${fmtDay(s.monthPeriod.from)} al ${fmtDay(s.monthPeriod.to)}, sin los 2 últimos días: ${fmtNum(s.monthConv)}.`
+                : `${w.Varios}: datos maduros pendientes.`}
             </p>
           </>
         ) : (

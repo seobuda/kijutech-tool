@@ -2,8 +2,9 @@
 // Puro: sin base de datos. Convierte los avisos de la bandeja (`TodayView`) en tareas con confianza, nivel, prioridad y una
 // sola causa por tarea. Mi día, Qué hacer, Todas las cuentas y los contadores del menú leen TODOS de aquí: si una pantalla
 // necesita otra cuenta, se cambia aquí, no se vuelve a contar allí.
-import { FINDING_GUIDE } from '@/lib/ads/finding-guide';
+import { guiaDe } from '@/lib/ads/finding-guide';
 import type { FindingKind } from '@/lib/ads/finding-rules';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 
 export type Confianza = 'confirmado' | 'probable' | 'por_comprobar';
 export type Nivel = 'tu' | 'revision' | 'responsable';
@@ -68,7 +69,7 @@ export function landingDe(kind: string, causeKey: string): Landing | null {
 export function comprobacionesDe(avisos: readonly { id: string; kind: string; landing?: Landing | null }[]): number {
   return new Set(avisos.map((a) => (a.landing ? `${a.landing.tipo}:${a.landing.direccion}` : a.id))).size;
 }
-export type CuentaIn = { id: string; clientId: string | null; clientName: string | null };
+export type CuentaIn = { id: string; clientId: string | null; clientName: string | null; accountType?: TipoCuenta };
 
 export type Tarea = {
   /** Estable mientras viva la causa: `tipo:cuenta` o `tipo:grupo:cliente`. */
@@ -165,7 +166,9 @@ function tareaDe(id: string, list: AvisoIn[], cuentas: ReadonlyMap<string, Cuent
   const accountIds = [...new Set(list.map((a) => a.accountId).filter((x): x is string => Boolean(x)))];
   const varias = accountIds.length > 1;
   const cliente = first.accountId ? cuentas.get(first.accountId)?.clientName : null;
-  const guia = first.landing?.tipo === 'formulario' ? GUIA_FORMULARIO : FINDING_GUIDE[first.kind as FindingKind];
+  // Con cuentas de tipos distintos en la misma tarea, la explicación general.
+  const tienda = accountIds.length > 0 && accountIds.every((x) => cuentas.get(x)?.accountType === 'tienda');
+  const guia = first.landing?.tipo === 'formulario' ? GUIA_FORMULARIO : guiaDe(first.kind, tienda ? 'tienda' : null);
   const esperaDatos = list.every((a) => Boolean(a.uncheckedSince));
   const confianza: Confianza = list.some((a) => a.uncheckedSince) ? 'por_comprobar' : perfil.confianza;
   const lineas = varias ? list.map((a) => `${a.accountName ?? 'Cuenta'}: ${a.title}`) : list.length > 1 ? list.map((a) => a.title) : first.lines;

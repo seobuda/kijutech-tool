@@ -497,4 +497,77 @@ describe('Google Ads · escritura con la base de datos (modo simulado; desde el 
     expect(await writesCount()).toBe(n0);
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 240_000);
+
+  it('pausa de emergencia: se pide la dirección sin marcas de Google; la no comprobable no es ni caída ni recuperada', async () => {
+    const w = await import('@/lib/ads/writes');
+    const pp = await import('@/lib/ads/pause-proposals');
+    const fonta = await accountId('9990000002');
+    const t0 = new Date();
+    const CLEAN = 'https://sim2.example/2200001';
+    const IGNORE = `${CLEAN}%7Bignore%7D`;
+    const MACRO = 'https://sim2.example/{keyword}';
+    const page = (status: number) => vi.fn(async (_u: string) => ({ status, location: null, contentType: 'text/html', xRobots: null, body: 'x', bytes: 1, ms: 1 }));
+    const probe = (status: number) => vi.fn(async (_u: string) => ({ status, body: 'x' }));
+    const pedidas = (f: { mock: { calls: [string][] } }) => f.mock.calls.map((c) => c[0]).filter((u) => u.includes('sim2.example'));
+    const urg = (await db.select().from(adsLandingUrls).where(eq(adsLandingUrls.accountId, fonta))).filter((l) => l.campaignNativeIds.includes('2200001'));
+    const guarda = async (patch: Partial<typeof adsLandingUrls.$inferInsert>) => {
+      for (const l of urg) await db.update(adsLandingUrls).set(patch).where(eq(adsLandingUrls.id, l.id));
+    };
+    const writesCount = async () => (await db.select().from(adsWriteLog).where(eq(adsWriteLog.tenantId, tid))).length;
+    const n0 = await writesCount();
+    await w.saveWriteSettings(tid, { writesEnabled: true, pauseEnabled: true }, user);
+
+    // Consta caída (dato antiguo), pero la dirección no se puede comprobar: ni se pide ni se propone pausar.
+    await guarda({ url: MACRO, lastCheckAt: new Date(t0.getTime() - 5 * 60_000), lastCheckOk: false, lastCheckStatus: '404', consecutiveFailures: 2, cost7d: '80' });
+    let f = page(404);
+    let p = probe(404);
+    expect((await pp.proposeEmergencyPauses(tid, { now: t0, fetcher: f, probe: p })).proposedPause).toBe(0);
+    expect([...pedidas(f), ...pedidas(p)]).toEqual([]);
+
+    // {ignore}: si la página limpia funciona, no hay propuesta; si falla de verdad, sí, y sin escribir nada.
+    await guarda({ url: IGNORE });
+    f = page(200);
+    expect((await pp.proposeEmergencyPauses(tid, { now: t0, fetcher: f, probe: probe(200) })).proposedPause).toBe(0);
+    expect(new Set(pedidas(f))).toEqual(new Set([CLEAN]));
+    p = probe(404);
+    expect((await pp.proposeEmergencyPauses(tid, { now: t0, fetcher: page(404), probe: p })).proposedPause).toBe(1);
+    expect(new Set(pedidas(p))).toEqual(new Set([CLEAN]));
+    expect(await writesCount()).toBe(n0);
+
+    // Al preparar la pausa, la misma regla.
+    const [prop] = await db.select().from(adsPauseProposals).where(and(eq(adsPauseProposals.tenantId, tid), eq(adsPauseProposals.kind, 'pausar'), eq(adsPauseProposals.status, 'abierta')));
+    await db.update(adsPauseProposals).set({ urls: [MACRO] }).where(eq(adsPauseProposals.id, prop.id));
+    f = page(404);
+    await expect(w.planPause(tid, user, prop.id, { now: t0, fetcher: f, probe: probe(404) })).rejects.toThrow(/no se puede comprobar/);
+    expect(f).not.toHaveBeenCalled();
+    await db.update(adsPauseProposals).set({ urls: [IGNORE] }).where(eq(adsPauseProposals.id, prop.id));
+    await expect(w.planPause(tid, user, prop.id, { now: t0, fetcher: page(200), probe: probe(200) })).rejects.toThrow(/vuelve a responder/);
+    f = page(404);
+    const o = { now: t0, fetcher: f, probe: probe(404) };
+    await prepareAndConfirm(() => w.planPause(tid, user, prop.id, o), user, o);
+    expect(new Set(pedidas(f))).toEqual(new Set([CLEAN]));
+    const n1 = await writesCount();
+
+    // Reanudar: sin comprobar no cuenta como recuperada, ni aunque ya constaran dos comprobaciones buenas.
+    const at = (h: number) => new Date(t0.getTime() + h * 3_600_000);
+    const vuelta = (h: number, fetcher = page(200)) => pp.proposeEmergencyPauses(tid, { now: new Date(at(h).getTime() + 60_000), fetcher, probe: probe(200) });
+    for (const h of [1, 2]) {
+      await guarda({ lastCheckAt: at(h), lastCheckOk: null, lastCheckStatus: 'no comprobable: marca', consecutiveFailures: 0 });
+      expect((await vuelta(h)).proposedResume).toBe(0);
+    }
+    await guarda({ url: MACRO });
+    for (const h of [3, 4]) {
+      await guarda({ lastCheckAt: at(h), lastCheckOk: true, lastCheckStatus: '200' });
+      f = page(200);
+      expect((await vuelta(h, f)).proposedResume).toBe(0);
+      expect(pedidas(f)).toEqual([]);
+    }
+    // Con {ignore} sí se puede comprobar: se propone reanudar, y sigue sin escribir nada.
+    await guarda({ url: IGNORE });
+    f = page(200);
+    expect((await vuelta(4, f)).proposedResume).toBe(1);
+    expect(new Set(pedidas(f))).toEqual(new Set([CLEAN]));
+    expect(await writesCount()).toBe(n1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  }, 240_000);
 });

@@ -323,7 +323,8 @@ export function forecastFor(d: AccountData, target: string, opts: { asOf?: strin
     base: { cost: round2(base.reduce((s, x) => s + x.cost, 0)), conversions: round2(base.reduce((s, x) => s + x.conversions, 0)), from: baseFrom, to: baseTo },
     months,
     season: seasonIndex(months, target),
-    openFraction: (daysInMonth(target) - closed) / daysInMonth(target)
+    openFraction: (daysInMonth(target) - closed) / daysInMonth(target),
+    tipo: d.acc.accountType ?? null
   });
   if (opts.retro && f.ok) return { ...f, method: `${f.method}_retro`, note: `Reconstruida después con los datos anteriores al mes y su gasto real (no se publicó en su momento) · ${f.note}`, inputs: { ...f.inputs, retro: true } };
   if (!opts.retro && opts.asOf && d.today >= target && f.ok) return { ...f, note: `Calculada con el mes ya empezado, solo con los datos de antes · ${f.note}`, inputs: { ...f.inputs, late: true } };
@@ -719,7 +720,7 @@ export async function sendNoticeToApproval(tenantId: string, user: Who, findingI
   if (acc.simulated) throw new AdsRevisionError('Cuenta simulada: el aviso es de muestra y no se envía a nadie.');
   if (!acc.clientId) throw new AdsRevisionError('La cuenta no tiene cliente vinculado: no hay a quién avisar.');
   const name = await clientNameOf(tenantId, acc, now);
-  const draft = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: ((f.evidence as { lines?: string[] })?.lines ?? []).map(String), evidence: f.evidence, confidence: f.confidence });
+  const draft = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: ((f.evidence as { lines?: string[] })?.lines ?? []).map(String), evidence: f.evidence, confidence: f.confidence, tienda: acc.accountType === 'tienda' });
   if (!draft) throw new AdsRevisionError('Este hallazgo no es de los que se avisan al cliente.');
   const text = (body ?? '').trim().length >= 20 ? body!.trim().slice(0, 20000) : draft.body;
   const res = await createClientMessage({ tenantId, clientId: acc.clientId, kind: 'avisos', subject: draft.subject, body: text, author: { kind: 'persona', name: user.name || user.email, userId: user.id }, dedupeKey: `ads-aviso:${f.id}:${f.episodeStartedAt.toISOString().slice(0, 10)}`, forceApproval: true });
@@ -797,7 +798,8 @@ export async function churnFor(tenantId: string, d: AccountData, now: Date): Pro
     clientBudgetChanges30: recent.filter((c) => c.actorClass === 'cliente' && (c.resourceType ?? '').includes('BUDGET')).length,
     newUsers30: newUsers,
     overduePendings: pendings.filter((p) => p.dueOn && p.dueOn < d.today).length,
-    reportUnsentDays: rep && rep.status === 'borrador' ? daysBetween(monthStart(d.today), d.today) : null
+    reportUnsentDays: rep && rep.status === 'borrador' ? daysBetween(monthStart(d.today), d.today) : null,
+    tipo: d.acc.accountType ?? null
   });
 }
 

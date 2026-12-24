@@ -34,7 +34,7 @@ export function TablaCuentas({ etiqueta, filas, periodos }: { etiqueta: string; 
         { texto: 'Cuenta', ancho: 'w-[24%]' },
         { texto: 'Estado' },
         { texto: comun === 'contactos' ? 'Leads' : comun === 'tienda' ? 'Ventas' : 'Leads o ventas', derecha: true },
-        { texto: comun === 'contactos' ? 'Coste por lead' : comun === 'tienda' ? 'Coste por venta' : 'Coste por cada uno', derecha: true },
+        { texto: comun === 'contactos' ? 'Coste por lead' : comun === 'tienda' ? 'Coste por venta' : 'Coste por lead o venta', derecha: true },
         { texto: 'Gasto del mes', derecha: true },
         { texto: 'Lo siguiente', ancho: 'w-[24%]' }
       ]}

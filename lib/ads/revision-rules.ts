@@ -6,11 +6,12 @@
 //  - INF-02/03/04/08: textos (resumen de la semana, informe mensual, aviso al cliente y ficha de reunión), todo por
 //    código y sin IA: son borradores que revisa y envía una persona.
 // Todo en la moneda de la cuenta. Nada de esto escribe en Google Ads.
-// Solo importa módulos puros (lib/ads/medicion-rama.ts y lib/ads/periodo.ts, la regla común de cifras maduras): el
+// Solo importa módulos puros (lib/ads/medicion-rama.ts, lib/ads/palabras-tipo.ts y lib/ads/periodo.ts, la regla común de cifras maduras): el
 // formulario del acuerdo usa este archivo también en el navegador (cálculo en vivo del CPL máximo). Las tres utilidades
 // de fechas son las mismas que en lib/ads/rules.ts.
 import { isInflatedMeasurement, isTentativeMeasurement } from '@/lib/ads/medicion-rama';
 import { maturePeriod } from '@/lib/ads/periodo';
+import { palabras, type TipoCuenta } from '@/lib/ads/palabras-tipo';
 function addDays(ymd: string, n: number): string {
   const d = new Date(`${ymd}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -141,9 +142,9 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 /**
  * Fórmula 2.2: valor del lead = ticket × margen × tasa de cierre × recurrencia (por servicio, ponderado por su parte de
  * los leads); CPL máximo de medios = valor × % del margen que se invierte − cuota de agencia por lead. La cuota por lead
- * se reparte con el volumen de los últimos 90 días (se mueve: se enseña aparte).
+ * se reparte con el volumen de los últimos 90 días (se mueve: se enseña aparte). `tienda` solo cambia las palabras del error.
  */
-export function agreementCpl(f: Pick<AgreementForm, 'services' | 'investShare' | 'investShareQuality' | 'agencyFeeMonthly'>, leadsPerMonth: number | null): CplBreakdown {
+export function agreementCpl(f: Pick<AgreementForm, 'services' | 'investShare' | 'investShareQuality' | 'agencyFeeMonthly'>, leadsPerMonth: number | null, tienda = false): CplBreakdown {
   const base: CplBreakdown = { ok: false, error: null, services: [], leadValue: null, cplGross: null, feePerLead: null, cplMax: null, quality: 'sector', leadsPerMonth };
   const svc = f.services.filter((s) => s.name.trim());
   if (!svc.length) return { ...base, error: 'Añade al menos un servicio con su economía.' };
@@ -175,9 +176,9 @@ export function agreementCpl(f: Pick<AgreementForm, 'services' | 'investShare' |
   if (!finite(f.investShare) || f.investShare <= 0 || f.investShare > 1) return { ...base, services: out, leadValue: round2(value), quality: worst, error: 'Falta el % del margen que el cliente acepta invertir en captar (entre 1 y 100 %).' };
   const gross = value * f.investShare;
   const fee = finite(f.agencyFeeMonthly) && f.agencyFeeMonthly > 0 ? (leadsPerMonth && leadsPerMonth > 0 ? f.agencyFeeMonthly / leadsPerMonth : null) : 0;
-  if (fee === null) return { ...base, services: out, leadValue: round2(value), cplGross: round2(gross), quality: worst, error: 'Hay cuota de agencia pero ningún lead en los últimos 90 días para repartirla: no se puede calcular el CPL máximo.' };
+  if (fee === null) return { ...base, services: out, leadValue: round2(value), cplGross: round2(gross), quality: worst, error: `Hay cuota de agencia pero ${tienda ? 'ninguna venta' : 'ningún lead'} en los últimos 90 días para repartirla: no se puede calcular el ${tienda ? 'coste' : 'CPL'} máximo.` };
   const cpl = gross - fee;
-  if (cpl <= 0) return { ...base, services: out, leadValue: round2(value), cplGross: round2(gross), feePerLead: round2(fee), quality: worst, error: 'La cuota de agencia por lead se come todo lo que el cliente acepta invertir: con estos números no hay CPL máximo positivo.' };
+  if (cpl <= 0) return { ...base, services: out, leadValue: round2(value), cplGross: round2(gross), feePerLead: round2(fee), quality: worst, error: `La cuota de agencia por ${tienda ? 'venta' : 'lead'} se come todo lo que el cliente acepta invertir: con estos números no hay ${tienda ? 'coste' : 'CPL'} máximo positivo.` };
   return { ok: true, error: null, services: out, leadValue: round2(value), cplGross: round2(gross), feePerLead: round2(fee), cplMax: round2(cpl), quality: worst, leadsPerMonth };
 }
 
@@ -452,7 +453,7 @@ export type Forecast = {
  * atiende. Dispersión de la binomial negativa estimada con la variación mensual de esa tasa (con menos de 3 meses, k = 2:
  * rango ancho a propósito). Con menos de 5 conversiones en la base no se prevé.
  */
-export function forecastMonth(x: { month: string; spendPlanned: number | null; base: { cost: number; conversions: number; from: string; to: string }; months: MonthAgg[]; season: { index: number; note: string }; openFraction: number }): Forecast {
+export function forecastMonth(x: { month: string; spendPlanned: number | null; base: { cost: number; conversions: number; from: string; to: string }; months: MonthAgg[]; season: { index: number; note: string }; openFraction: number; tipo?: TipoCuenta }): Forecast {
   const empty = (note: string): Forecast => ({ ok: false, month: x.month, method: 'sin_datos', spendPlanned: x.spendPlanned, p10: null, p50: null, p90: null, note, inputs: { base: x.base } });
   if (!x.spendPlanned || x.spendPlanned <= 0) return empty('Sin gasto previsto (ni acuerdo ni presupuestos activos): no hay previsión.');
   if (x.base.conversions < 5 || x.base.cost <= 0) return empty(`Con ${n1(x.base.conversions)} conversiones en la base no hay datos para prever: se dice así en vez de inventar una cifra.`);
@@ -470,7 +471,7 @@ export function forecastMonth(x: { month: string; spendPlanned: number | null; b
     k = cv2 > 0.005 ? Math.min(200, Math.max(2, 1 / cv2)) : 200;
   }
   const [p10, p50, p90] = nbQuantiles(mu, k, [0.1, 0.5, 0.9]);
-  const parts = [`media ${n1(mu)} leads`, x.season.note, x.openFraction < 1 ? `el cliente atiende el ${Math.round(x.openFraction * 100)} % del mes` : null, `dispersión k = ${n1(k)}${rates.length < 3 ? ' (pocos meses: rango ancho)' : ''}`].filter(Boolean);
+  const parts = [`media ${n1(mu)} ${palabras(x.tipo ?? null).varios}`, x.season.note, x.openFraction < 1 ? `el cliente atiende el ${Math.round(x.openFraction * 100)} % del mes` : null, `dispersión k = ${n1(k)}${rates.length < 3 ? ' (pocos meses: rango ancho)' : ''}`].filter(Boolean);
   return {
     ok: true,
     month: x.month,
@@ -500,18 +501,18 @@ export function forecastErrorLine(f: { month: string; p10: number | null; p50: n
 
 export type MarginCampaign = { nativeId: string; name: string | null; limitedByBudget: boolean; budgetLostShare: number | null; cost30: number; conv30: number };
 /** `campaigns` o `leadsPerWeek` a null: periodo sin leer por completo (distinto de una lista vacía o de cero leads). */
-export function marginItems(x: { campaigns: MarginCampaign[] | null; targetCpl: number | null; measurement: string; capacityPerWeek: number | null; leadsPerWeek: number | null; currency: string | null }): { blocked: string | null; items: { name: string; line: string }[] } {
+export function marginItems(x: { campaigns: MarginCampaign[] | null; targetCpl: number | null; measurement: string; capacityPerWeek: number | null; leadsPerWeek: number | null; currency: string | null; tipo?: TipoCuenta }): { blocked: string | null; items: { name: string; line: string }[] } {
   if (x.measurement === 'rota') return { blocked: 'La medición está rota: no se propone escalar nada hasta arreglarla (semáforo ESC-03).', items: [] };
   if (x.campaigns === null) return { blocked: 'Faltan días por leer en los últimos 30 días, sin los 2 últimos: no se propone subir nada hasta completarlos.', items: [] };
   if (x.leadsPerWeek === null) return { blocked: 'Faltan días por leer en los últimos 7 días, sin los 2 últimos: no se puede comprobar la capacidad del cliente ni proponer subidas.', items: [] };
-  if (x.capacityPerWeek !== null && x.capacityPerWeek > 0 && x.leadsPerWeek >= x.capacityPerWeek) return { blocked: `El cliente está a su capacidad (${n1(x.leadsPerWeek)} leads/semana frente a ${x.capacityPerWeek} que puede atender): no subir; si acaso, bajar o pausar el servicio lleno (NEG-02).`, items: [] };
+  if (x.capacityPerWeek !== null && x.capacityPerWeek > 0 && x.leadsPerWeek >= x.capacityPerWeek) return { blocked: `El cliente está a su capacidad (${n1(x.leadsPerWeek)} ${palabras(x.tipo ?? null).varios} por semana frente a ${x.capacityPerWeek} que puede atender): no subir; si acaso, bajar o pausar el servicio lleno (NEG-02).`, items: [] };
   const items = x.campaigns
     .filter((c) => c.limitedByBudget && c.conv30 > 0 && (x.targetCpl === null || c.cost30 / c.conv30 <= x.targetCpl))
     .sort((a, b) => (b.budgetLostShare ?? 0) - (a.budgetLostShare ?? 0))
     .slice(0, 3)
     .map((c) => ({
       name: c.name ?? c.nativeId,
-      line: `Limitada por presupuesto${c.budgetLostShare !== null ? ` (pierde el ${Math.round(c.budgetLostShare * 100)} % de las impresiones por presupuesto)` : ''} con CPL ${money(c.cost30 / c.conv30, x.currency)} en 30 días${x.targetCpl !== null ? ` frente a ${money(x.targetCpl, x.currency)} de objetivo` : ''}. El coste del lead adicional será mayor que el medio: el escenario con rango llega en el paso 10 (PLAN-02); subir es decisión del cliente (RC).`
+      line: `Limitada por presupuesto${c.budgetLostShare !== null ? ` (pierde el ${Math.round(c.budgetLostShare * 100)} % de las impresiones por presupuesto)` : ''} con CPL ${money(c.cost30 / c.conv30, x.currency)} en 30 días${x.targetCpl !== null ? ` frente a ${money(x.targetCpl, x.currency)} de objetivo` : ''}. El coste de ${palabras(x.tipo ?? null).costeUno} más será mayor que el medio: el escenario con rango llega en el paso 10 (PLAN-02); subir es decisión del cliente (RC).`
     }));
   return { blocked: null, items };
 }
@@ -528,6 +529,8 @@ export function churnRisk(x: {
   newUsers30: string[];
   overduePendings: number;
   reportUnsentDays: number | null;
+  /** Solo cambia las palabras de la señal (R9). */
+  tipo?: TipoCuenta;
 }): { level: 'verde' | 'ambar' | 'rojo'; signals: ChurnSignal[]; statsPending: boolean } {
   const s: ChurnSignal[] = [];
   const { conv30, convPrev30 } = x;
@@ -537,7 +540,7 @@ export function churnRisk(x: {
   const cplOver = finals.length === 2 && finals.every((c) => c.cpl !== null && c.targetCpl !== null && c.cpl > c.targetCpl);
   if (cplOver) s.push({ key: 'cpl_alto_2m', label: 'CPL por encima del objetivo dos meses seguidos' });
   const down = conv30 !== null && convPrev30 !== null && convPrev30 >= 5 && conv30 < 0.7 * convPrev30;
-  if (down) s.push({ key: 'leads_bajan', label: `Leads a la baja (${n1(conv30)} en 30 días frente a ${n1(convPrev30)} los 30 anteriores)` });
+  if (down) s.push({ key: 'leads_bajan', label: `${palabras(x.tipo ?? null).Varios} a la baja (${n1(conv30)} en 30 días frente a ${n1(convPrev30)} los 30 anteriores)` });
   if (x.clientBudgetChanges30 > 0) s.push({ key: 'presupuesto_cliente', label: `El cliente ha tocado presupuestos (${x.clientBudgetChanges30} cambio(s) en 30 días)` });
   if (x.newUsers30.length) s.push({ key: 'usuario_nuevo', label: `Usuario nuevo en la cuenta: ${x.newUsers30.slice(0, 2).join(', ')}` });
   if (x.overduePendings > 0) s.push({ key: 'cliente_no_contesta', label: `${x.overduePendings} petición(es) al cliente vencida(s) sin respuesta` });
@@ -617,6 +620,8 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
   const w = leadWord(r.goal, r.tienda);
   const cosas = r.tienda ? 'ventas' : 'contactos';
   const unit = w.slice(0, -1);
+  // «Ventas» y «citas» son femeninas; «contactos», no.
+  const fem = w !== 'contactos';
   // R7: solo un objetivo pactado permite decir si se cumple; lo provisional y la línea base son referencia.
   const agreedCpl = r.goal?.kind === 'acordado' && r.goal.cpl ? r.goal.cpl : null;
   const ml = monthLabel(r.month);
@@ -627,7 +632,7 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
   else L.push('- Aún no tenemos un objetivo pactado contigo. Nos gustaría fijarlo juntos.');
   const noData = !r.close.complete && r.close.missingDays >= daysInMonth(r.month);
   if (noData) L.push(`- Faltan los datos de todo el mes. Aún no podemos confirmar la inversión ni ${r.tienda ? 'las' : 'los'} ${cosas}.`);
-  else L.push(`- ${r.close.complete ? 'Este mes' : 'Resultado provisional'}: ${n1(r.close.conversions)} ${w} con ${money(r.close.spend, r.currency)} invertidos${r.close.cpl !== null ? ` (${money(r.close.cpl, r.currency)} cada uno)` : ''}${r.prevMonth ? `; el mes anterior, ${n1(r.prevMonth.conversions)} con ${money(r.prevMonth.spend, r.currency)}` : ''}.`);
+  else L.push(`- ${r.close.complete ? 'Este mes' : 'Resultado provisional'}: ${n1(r.close.conversions)} ${w} con ${money(r.close.spend, r.currency)} invertidos${r.close.cpl !== null ? ` (${money(r.close.cpl, r.currency)} ${fem ? 'cada una' : 'cada uno'})` : ''}${r.prevMonth ? `; el mes anterior, ${n1(r.prevMonth.conversions)} con ${money(r.prevMonth.spend, r.currency)}` : ''}.`);
   if (agreedCpl === null) L.push(`- Sin objetivo fiable: aún no podemos valorar el coste por ${unit} contra un objetivo pactado.`);
   else if (r.close.complete && !r.measurementBroken && r.close.cpl !== null) L.push(`- ${r.close.cpl <= agreedCpl ? 'Dentro del objetivo.' : `Por encima del objetivo (${pct(r.close.cpl / agreedCpl - 1)}).`}`);
   if (r.measurementBroken) L.push(`- La medición de ${cosas} falló algunos días. El coste por ${cosas.slice(0, -1)} puede ser impreciso.`);
@@ -637,7 +642,7 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
     L.push(`- Búsquedas que no nombran tu marca (clientes nuevos): ${n1(r.split.nonBrand.conversions)} ${w} con ${money(r.split.nonBrand.cost, r.currency)}.`);
     L.push(`- Búsquedas de tu marca (gente que ya te conocía; es gasto de defensa, no captación): ${n1(r.split.brand.conversions)} ${w} con ${money(r.split.brand.cost, r.currency)}.`);
   } else L.push('- Este mes no hemos podido separar las búsquedas de tu marca de las demás (faltan los datos de búsquedas).');
-  if (r.split.automatic.cost > 0) L.push(`- Campañas automáticas de Google sin desglose (${r.split.automaticNames.slice(0, 3).join(', ') || 'Performance Max'}): ${n1(r.split.automatic.conversions)} ${w} con ${money(r.split.automatic.cost, r.currency)}. Google no dice qué búsquedas o anuncios los trajeron, y no está probado que sean adicionales a los que llegarían igualmente.`);
+  if (r.split.automatic.cost > 0) L.push(`- Campañas automáticas de Google sin desglose (${r.split.automaticNames.slice(0, 3).join(', ') || 'Performance Max'}): ${n1(r.split.automatic.conversions)} ${w} con ${money(r.split.automatic.cost, r.currency)}. Google no dice qué búsquedas o anuncios ${fem ? 'las' : 'los'} trajeron, y no está probado que sean adicionales a ${fem ? 'las' : 'los'} que llegarían igualmente.`);
   L.push('', '3. QUÉ HEMOS HECHO Y QUÉ EFECTO HA TENIDO');
   for (const v of r.value.slice(0, 8)) L.push(`- ${v}`);
   L.push('', '4. QUÉ HEMOS VISTO FUERA DE LOS ANUNCIOS');
@@ -658,16 +663,30 @@ export function clientReportText(r: ReportInput): { subject: string; body: strin
 
 /** Kinds de hallazgo que suelen ser «algo suyo está roto» (su web, su formulario, su forma de pago). */
 export const CLIENT_NOTICE_KINDS = new Set(['landing_caida', 'medicion_rota', 'cuenta_no_sirve']);
-export function clientNoticeText(x: { clientName: string; kind: string; title: string; lines: string[]; data?: unknown; evidence?: unknown; confidence?: string | null }):{ subject: string; body: string } | null {
+/** En una tienda no hay formulario ni contactos que contar: se habla de ventas y pedidos. */
+const NOTICE_STORE = {
+  inflada: {
+    duda: 'puede que Google esté contando más ventas de las que hay de verdad (por ejemplo, el mismo pedido contado varias veces). Aún no es seguro; nos gustaría revisarlo contigo',
+    hecho: 'Google está contando más ventas de las que hay de verdad (por ejemplo, el mismo pedido contado varias veces). Así la puja persigue ventas que no existen; necesitamos revisar contigo la página de confirmación del pedido'
+  },
+  rota: {
+    duda: 'puede que las ventas de la tienda hayan dejado de registrarse como antes (por ejemplo, tras un cambio en la web). Aún no es seguro; nos gustaría comprobarlo contigo',
+    hecho: 'las ventas de la tienda han dejado de registrarse como antes. Puede ser un cambio en la web; necesitamos comprobarlo contigo'
+  }
+} as const;
+export function clientNoticeText(x: { clientName: string; kind: string; title: string; lines: string[]; data?: unknown; evidence?: unknown; confidence?: string | null; tienda?: boolean }): { subject: string; body: string } | null {
   if (!CLIENT_NOTICE_KINDS.has(x.kind)) return null;
   // Mejora D9: la medición inflada es lo contrario de la rota (se cuentan contactos de más), con su propio texto.
   const inflated = isInflatedMeasurement(x);
+  const cosas = x.tienda ? 'ventas' : 'contactos';
   // Mejora N5 (tanda 3): una sospecha, una alarma sin segunda señal o la etiqueta que desaparece no son un fallo seguro:
   // el borrador lo dice como posibilidad («puede que»), no como hecho.
   const soft = x.kind === 'medicion_rota' && isTentativeMeasurement(x);
   const what =
     x.kind === 'landing_caida'
-      ? 'una de las páginas de tu web a la que llevan los anuncios no carga. Mientras siga así, los anuncios gastan y los clientes no pueden contactar'
+      ? 'una de las páginas de tu web a la que llevan los anuncios no carga. Mientras siga así, los anuncios gastan y los clientes no pueden ' + (x.tienda ? 'comprar' : 'contactar')
+      : x.tienda && x.kind === 'medicion_rota'
+        ? NOTICE_STORE[inflated ? 'inflada' : 'rota'][soft ? 'duda' : 'hecho']
       : inflated
         ? soft
           ? 'puede que Google esté contando más contactos de los que llegan de verdad (por ejemplo, el mismo formulario contado varias veces). Aún no es seguro; nos gustaría revisarlo contigo'
@@ -689,7 +708,7 @@ export function clientNoticeText(x: { clientName: string; kind: string; title: s
     'Un saludo,',
     'El equipo de Kijutech'
   ];
-  return { subject: `${x.clientName}: ${x.kind === 'landing_caida' ? 'una página de la web no carga' : inflated ? (soft ? 'puede que se cuenten contactos de más' : 'se están contando contactos de más') : x.kind === 'medicion_rota' ? (soft ? 'puede que no se estén registrando los contactos' : 'no se están registrando los contactos') : 'los anuncios no se están mostrando'}`, body: body.join('\n') };
+  return { subject: `${x.clientName}: ${x.kind === 'landing_caida' ? 'una página de la web no carga' : inflated ? (soft ? `puede que se cuenten ${cosas} de más` : `se están contando ${cosas} de más`) : x.kind === 'medicion_rota' ? (soft ? `puede que no se estén registrando ${x.tienda ? 'las' : 'los'} ${cosas}` : `no se están registrando ${x.tienda ? 'las' : 'los'} ${cosas}`) : 'los anuncios no se están mostrando'}`, body: body.join('\n') };
 }
 
 // --- INF-08: ficha de reunión ----------------------------------------------------------------------------------------
@@ -779,7 +798,7 @@ export function weeklyAccountText(a: WeekAccount): string | null {
   const bits: string[] = [];
   if (a.urgent) bits.push(`${a.urgent} urgente(s)`);
   if (a.churn === 'rojo') bits.push('riesgo de baja');
-  if (a.churnStatsPending) bits.push('Riesgo de baja por completar: faltan leads de los 60 días que se comparan');
+  if (a.churnStatsPending) bits.push(`Riesgo de baja por completar: faltan ${a.tienda ? 'ventas' : 'leads'} de los 60 días que se comparan`);
   if (a.prevConversions === null) {
     bits.push(`Comparación pendiente${prevPeriod ? `: faltan ${a.tienda ? 'las ventas' : 'los leads'}${prevPeriod}` : ''}`);
   } else if (a.conversions !== null && a.prevConversions >= 3) {

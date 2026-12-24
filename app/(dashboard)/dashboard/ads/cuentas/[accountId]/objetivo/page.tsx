@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { money, plural } from '@/lib/ads/format';
-import { FORMULA, respuestasDe, type TipoObjetivo } from '@/lib/ads/objetivo-rapido';
+import { faltaRestar, FORMULA, respuestasDe, type TipoObjetivo } from '@/lib/ads/objetivo-rapido';
 import { objetivoDatos } from '@/lib/ads/objetivo-datos';
 import { palabras } from '@/lib/ads/palabras-tipo';
 import { Fold } from '../../../fold';
@@ -50,7 +50,7 @@ export default async function ObjetivoPage({ params }: { params: Promise<{ accou
       ) : (
         <Rapido
           accountId={accountId} cuenta={v.accountName} tipo={tipo} base={v.form} inicial={respuestasDe(v.form, tipo)} moneda={v.currency} leadsPorMes={v.leadsPerMonth}
-          canEdit={canEdit} isAdmin={isAdmin} noSePuede={v.cannotSave} necesitaMotivo={v.versions.length > 0} hoy={d.hoy} cuotaOculta={v.feeHidden} version={version} completo={pactado && respuestasDe(v.form, tipo) === null}
+          canEdit={canEdit} isAdmin={isAdmin} noSePuede={v.cannotSave} necesitaMotivo={v.versions.length > 0} hoy={d.hoy} faltaCuota={v.feeHidden && v.hasFee} version={version} completo={pactado && respuestasDe(v.form, tipo) === null}
           ahora={d.ahora} media90={d.media90}
           lateral={
             <>
@@ -58,6 +58,7 @@ export default async function ObjetivoPage({ params }: { params: Promise<{ accou
                 <h2 className="font-semibold">Cómo se calcula</h2>
                 <p>{FORMULA[tipo].texto}</p>
                 <p className="text-muted-foreground">Ejemplo con números inventados: {FORMULA[tipo].ejemplo}</p>
+                {faltaRestar(tipo, { hay: v.hasFee, oculta: v.feeHidden }).map((x) => <p key={x} className="mt-2">{x}</p>)}
               </Caja>
               <Caja tono="duda" className="p-4 text-sm">
                 <h2 className="font-semibold">Por qué hace falta</h2>

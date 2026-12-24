@@ -81,7 +81,7 @@ export default async function CuentasPage({ searchParams }: { searchParams?: Pro
   return (
     <Pantalla>
       <Titulo
-        bajada={`${plural(rows.length, 'cuenta')} · ${rotulo.label}${hasPeriod(sp) ? '' : ', que aún reciben leads'}`}
+        bajada={`${plural(rows.length, 'cuenta')} · ${rotulo.label}${hasPeriod(sp) ? '' : ', que aún reciben leads o ventas'}`}
         acciones={
           <form action={RUTA} method="get" role="search" className="flex flex-wrap items-end gap-2">
             {ver !== 'cliente' && <input type="hidden" name="ver" value={ver} />}

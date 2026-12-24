@@ -21,7 +21,7 @@ import { classifyLanding } from '@/lib/ads/finding-rules';
 import { detectForms, formCheckDue, FORM_FAIL_GAP_MS } from '@/lib/ads/form-check';
 import { extractTagIds, readTagHistory, updateTagHistory } from '@/lib/ads/tag-check';
 import { SERVICE_HOURS, zonedParts } from '@/lib/ads/rules';
-import { landingToCheck, updateLanding } from '@/lib/ads/findings-store';
+import { downLandingsToRecheck, landingToCheck, updateLanding } from '@/lib/ads/findings-store';
 import { simLandingHtml } from '@/lib/ads/sim';
 import { checkableLandingUrl } from '@/lib/ads/landing-url';
 import { getAccount, markSyncFail, markSyncOk } from '@/lib/ads/store';
@@ -145,6 +145,8 @@ export async function checkLandings(tenantId: string, accountId: string, opts: {
         rows = await landingToCheck(accountId);
       }
     }
+    // Una alarma vieja no se queda colgada: también las caídas con aviso vivo que ya no están entre las de más gasto.
+    rows = [...rows, ...(await downLandingsToRecheck(tenantId, accountId, rows.map((r) => r.id)))];
     for (const u of rows) {
       // D1: se pide la dirección comprobable (sin marcas de Google). Si no la hay, no se pide nada (no cuenta como
       // comprobada) y la ausencia antigua de formulario deja de valer como evidencia actual (sin borrar formSeenAt ni huellas).

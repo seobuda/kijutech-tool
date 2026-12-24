@@ -13,6 +13,7 @@ import { createClientMessage } from '@/lib/core/comms';
 import type { NewLeadClick } from '@/lib/core/capabilities';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { keyHint, parseServiceAccountKey, type ServiceAccountKey } from '@/lib/ads/rules';
+import { checkableLandingUrl } from '@/lib/ads/landing-url';
 import { LEAD_CAPTURE_MARKERS } from '@/lib/ads/lead-capture-script';
 import { adsGhlIngest } from '@/lib/ads/ghl/store';
 import { decideIngest } from '@/lib/ads/ghl/rules';
@@ -428,24 +429,25 @@ export async function checkCaptureLandings(tenantId: string, clientId: string, f
     .where(inArray(adsLandingUrls.accountId, accounts.map((a) => a.id)))
     .orderBy(desc(sql`coalesce(${adsLandingUrls.cost7d}, 0)`))
     .limit(5);
+  let checked = 0;
   const testId = `KJTESTMED15${Date.now().toString(36)}`;
   const results: { url: string; carries: boolean | null; script: string | null; note: string }[] = [];
   for (const u of urls) {
-    let target: string;
-    try {
-      const x = new URL(u.url);
-      if (!/^https?:$/.test(x.protocol)) continue;
-      x.searchParams.set('gclid', testId);
-      target = x.toString();
-    } catch {
+    // La misma dirección que comprueba landing.ts (sin marcas de Google). Si no la hay, no se pide nada ni se afirma nada.
+    const c = checkableLandingUrl(u.url);
+    if (!c.ok) {
+      results.push({ url: u.url.replace(/[?#].*$/, '').slice(0, 300), carries: null, script: null, note: `No comprobable: ${c.reason}.` });
       continue;
     }
-    const r = await followWith(fetcher, target);
+    const x = new URL(c.url);
+    x.searchParams.set('gclid', testId);
+    checked++;
+    const r = await followWith(fetcher, x.toString());
     const v = landingCarryVerdict(r, LEAD_CAPTURE_MARKERS, testId);
-    results.push({ url: u.url.replace(/[?#].*$/, '').slice(0, 300), carries: v.carries, script: v.script, note: v.note });
+    results.push({ url: c.url.replace(/[?#].*$/, '').slice(0, 300), carries: v.carries, script: v.script, note: v.note });
   }
   await upsertLeadClient(tenantId, clientId, { captureCheck: { at: new Date().toISOString(), results } });
-  return { checked: results.length, carrying: results.filter((r) => r.carries).length, script: results.filter((r) => r.script === 'visible').length };
+  return { checked, carrying: results.filter((r) => r.carries).length, script: results.filter((r) => r.script === 'visible').length };
 }
 
 // --- Supresión y purga (L.4; auditoría Opus, puntos 8, 9 y 11) ---------------------------------------------------------

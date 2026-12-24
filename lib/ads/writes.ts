@@ -53,6 +53,7 @@ import { TQ, parseKeywords } from '@/lib/ads/term-queries';
 import { normTerm, proposalKey } from '@/lib/ads/term-rules';
 import { maybeCloseBatch } from '@/lib/ads/terms';
 import { WQ, parseExisting, parseLiveCampaigns } from '@/lib/ads/write-queries';
+import { checkableLandingUrl } from '@/lib/ads/landing-url';
 import { browserProbe, panelLink, simPageCheckers, writerEmailFor, type Probe } from '@/lib/ads/pause-proposals';
 import { MAX_TOOL_LISTS_ACCOUNT, checkApplyRequest, negativeConflicts, opsHash, probeVerdict, toolListName, type MutateOperation, type ProtectionCtx } from '@/lib/ads/write-rules';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
@@ -566,7 +567,13 @@ export async function planPause(tenantId: string, user: Who, proposalId: string,
   if (!live || live.status !== 'ENABLED') throw new AdsWriteError(`La campaña ya no está activa en Google Ads (${live?.status?.toLowerCase() ?? 'no existe'}): no hace falta pausarla.`);
   const { fetcher, probe } = await pageCheckers(ctx.acc, ctx.conn, opts);
   const evidence: string[] = [];
-  for (const url of prop.urls.slice(0, 5)) {
+  // La misma dirección sin marcas de Google que usó la propuesta. Una no comprobable nunca cuenta como caída.
+  const urls = prop.urls.map((raw) => {
+    const t = checkableLandingUrl(raw);
+    if (!t.ok) throw new AdsWriteError(`La página ${raw} no se puede comprobar: no se pausa.`);
+    return t.url;
+  });
+  for (const url of urls.slice(0, 5)) {
     const again = await fetcher(url);
     if (classifyLanding({ status: again.status, error: again.error ?? null }) !== 'caida') throw new AdsWriteError(`La página ${url} vuelve a responder: no se pausa.`);
     const pr = await probe(url);
