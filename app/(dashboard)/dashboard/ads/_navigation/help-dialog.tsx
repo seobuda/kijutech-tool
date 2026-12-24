@@ -7,13 +7,16 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { DIALOG } from './dialog-class'
 
-/** Botón «Pedir ayuda» y su diálogo: dice desde dónde se pide, para que llegue con sus pruebas. */
+/** Botón «Preguntar a mi responsable» (el «Ayuda» de arriba es la guía de Brain) y su diálogo: dice desde dónde se pide, para que llegue con sus pruebas. */
 export function HelpDialog({ tasksHref, inAccount, className }: { tasksHref: string; inAccount: boolean; className?: string }) {
   const [open, setOpen] = useState(false)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className={className}>Pedir ayuda</Button>
+        <Button type="button" variant="outline" aria-label="Preguntar a mi responsable" className={className}>
+          <span className="max-md:hidden">Preguntar a mi responsable</span>
+          <span className="md:hidden">A mi responsable</span>
+        </Button>
       </DialogTrigger>
       <DialogContent className={DIALOG}>
         <DialogHeader className="pr-10 text-left">

@@ -114,7 +114,7 @@ export function SpaceMenuItems({ item, pathname, search = '', paraTi, counts }: 
   const current = activeChild(item, pathname);
   return (
     <>
-      <DM.Label className="px-2 py-1.5 text-sm font-semibold">{item.label}</DM.Label>
+      <DM.Label className="px-3 py-1.5 text-sm font-semibold">{item.label}</DM.Label>
       {spaceEntries(item).map((c) => {
         const on = current !== null && c.href === current.href && c.label === current.label;
         return (
@@ -123,10 +123,11 @@ export function SpaceMenuItems({ item, pathname, search = '', paraTi, counts }: 
               href={hrefWith(c, search, inside)}
               aria-current={on ? currentOf(c, pathname) : undefined}
               className={cn(
-                'flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-sm outline-none data-[highlighted]:bg-accent [@media(pointer:coarse)]:min-h-11',
-                on && 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                'relative flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 pl-3 text-sm outline-none data-[highlighted]:bg-accent [@media(pointer:coarse)]:min-h-11',
+                on && 'font-semibold'
               )}
             >
+              {on && <span className="absolute left-0 top-1.5 bottom-1.5 w-1 rounded-full bg-brand" aria-hidden />}
               <span className="min-w-0 flex-1">{c.label}</span>
               <Pill mark={paraTiMark(c, paraTi) ?? countMark(c, inside ? counts : undefined)} />
             </Link>

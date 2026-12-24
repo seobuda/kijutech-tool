@@ -150,7 +150,7 @@ describe('Google Ads · barra de la cuenta', () => {
     expect(text).toContain(esperado)
     expect(text).not.toContain('Tienda online')
     expect(text).not.toContain('Preguntar a la IA')
-    expect(text).toContain('Pedir ayuda')
+    expect(text).toContain('Preguntar a mi responsable')
   })
 
   it('el marco no toma otra cuenta cuando la lista falla o no la incluye', () => {
@@ -162,10 +162,10 @@ describe('Google Ads · barra de la cuenta', () => {
 })
 
 describe('Google Ads · pantallas generales y columna única', () => {
-  it('una línea con la fecha de los datos y «Pedir ayuda», sin barra ni pestañas de cuenta', () => {
+  it('una línea con la fecha de los datos y a quién preguntar, sin barra ni pestañas de cuenta', () => {
     const { html, text } = shell('/dashboard/ads', { swr: { data: { datos: { hasta: '2026-12-23', atras: 0, descarga: null } } } })
     expect(text).toContain('Datos hasta el 23 dic')
-    expect(text).toContain('Pedir ayuda')
+    expect(text).toContain('Preguntar a mi responsable')
     expect(html).not.toContain('Cuenta actual')
     expect(html).not.toContain('<nav')
   })
