@@ -1,7 +1,7 @@
 # Ads: madrugada sin vacío, reparto del cupo, tipo de cuenta y errores del panel
 **Fecha:** 2026-12-24
 **Rama:** fix/ads-24dic (une fix/ads-24dic-datos, -permisos y -tipo)
-**Commit:** 45c61335 (unión de las tres ramas; los arreglos posteriores de la revisión van en la misma rama)
+**Commit:** d1fd1ffd (último de código de las tres ramas; las uniones van después en `fix/ads-24dic`)
 
 Construyen tres agentes Opus 5.6 en paralelo (regla de Enric del 24 dic: 3 agentes hasta que diga lo contrario). Revisan
 `revisor-codigo` (Sonnet 5.6) y `auditor-ux` (Fable 5.2) sobre la versión exacta; los dictámenes quedan en el registro de Brain.
@@ -20,7 +20,11 @@ Construyen tres agentes Opus 5.6 en paralelo (regla de Enric del 24 dic: 3 agent
 - **Textos de tienda:** ventas en lugar de leads en revisión, informe, guías y objetivo.
 - **Errores:** barra de versión nueva cuando una pantalla captura el fallo; DataForSEO sin saldo como aviso de Salud;
   formularios sin separador (escáneres) como aviso; Gemini con límite diario espera al cupo nuevo.
-- **Menú:** «Técnicas y ensayos».
+- **Consejos de recuento en tiendas:** con una medición inflada ya no se aconseja contar «una» en una compra, ni pasar a
+  secundaria una acción que podría ser la compra. La escritura en Google Ads ya rechazaba tocar compras.
+- **Menú:** «Técnicas y ensayos» en todas partes; `/planificacion` sigue funcionando y los enlaces van a `/tecnicas`.
+- **Página de error de Ads:** con una versión nueva ofrece «Recargar» y no lo registra como error.
+- **Medición:** fila propia para las cuentas sin acción de conversión principal, con qué hacer.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -36,6 +40,12 @@ Ninguna.
   el día y gasta más cupo).
 - No se sube el tope de 2.500 operaciones: el acceso real es de 2.880 y el problema era el reparto.
 
+## Revisión de la primera versión completa
+- Código (dos pasadas de `revisor-codigo`, sobre `ae4f47c7`): APROBAR CON CAMBIOS, sin críticos ni altos. Corregidos: guía de
+  leads en tiendas, avería tapada por el cupo, menú que no decía cuántas cuentas van por detrás y prueba con base de datos.
+- Diseño (`auditor-ux`, sobre `fc46756d`): APROBAR CON CAMBIOS, ninguno alto demostrado. Corregidos H1 a H9. Sin navegador.
+- El dictamen de la versión que se despliega está en el registro de Brain.
+
 ## Qué verificar manualmente
 - Mi día y Medición entre las 00:00 y las 06:30: tareas de la víspera y aviso con la fecha.
 - Que ninguna cuenta quede con la estructura atrasada más de 48 h (Operaciones → Salud).
@@ -47,4 +57,7 @@ Ninguna.
 - Una descarga cuyo proceso muere justo al encolar se pierde hasta la siguiente (`register.ts:248`).
 - Club Pilates Alicante no tiene acciones de conversión principales.
 - Siete cuentas de Club Pilates con el formulario a cero de 7 a 13 días y los clics normales: posible causa común.
-- `finding-card.tsx` y `action-card.ts` conservan «leads» en tiendas.
+- **Flippo, decisión de Enric:** si la compra cuenta también las renovaciones, «más conversiones que clics» puede dar una
+  falsa «Medición inflada»; y si los pedidos no entran en el CRM, «CRM muy por debajo» también. Sin cambiar.
+- Algunas líneas de reglas que cuentan leads del CRM siguen diciendo «leads» en tiendas, porque el dato son leads.
+- H10 y H11 de la auditoría: «cupo diario» sin entrada en el glosario; dos funciones `palabras()` y tres vistas sin uso.
