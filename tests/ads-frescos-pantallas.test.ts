@@ -38,7 +38,7 @@ describe('días que aún no cuentan', () => {
     expect((cuerpo.match(/^ {6}[{<][^/]/gm) ?? []).length).toBeLessThanOrEqual(12);
     expect(cuerpo).not.toContain('<ul className="flex flex-wrap gap-x-5');
     expect(cuerpo).toContain('<InfoTip label="Qué significa cada etiqueta">');
-    expect(cuerpo).toContain('textoHoyCartera(hoy)');
+    expect(cuerpo).toContain('textoHoyCartera(hoy,');
   });
 
   it('criterio 2: ninguna pantalla llama «provisional» a un día ni a unas cifras, ni dice «Datos completos»', () => {
@@ -76,10 +76,10 @@ describe('días que aún no cuentan', () => {
 
   it('criterio 6: ayer descargado y sin cerrar enseña sus cifras marcadas; cerrado, sin palabra', () => {
     const t = texto(pinta());
-    expect(t).toContain('Ayer 8,50 € · 19 clics · sin leads todavía · sin cerrar');
-    expect(t).toMatch(/mar 22 9 € · 20 clics · 2 leads(?! · sin cerrar)/);
+    expect(t).toContain('Ayer · 8,50 € · 19 clics · sin leads todavía · sin cerrar');
+    expect(t).toMatch(/mar 22 · 9 € · 20 clics · 2 leads(?! · sin cerrar)/);
     expect(t).not.toContain('aún no han llegado');
-    expect(texto(pinta({ dias: [{ day: '2026-12-23', cerrado: false, cifras: null }] }))).toContain('Ayer — sin cerrar');
+    expect(texto(pinta({ dias: [{ day: '2026-12-23', cerrado: false, cifras: null }] }))).toContain('Ayer · sin cerrar');
   });
 
   it('la lectura de hoy: sin lectura, de madrugada, sin filas, atrasada y con fallo', () => {
@@ -102,12 +102,14 @@ describe('días que aún no cuentan', () => {
 
   it('la línea de Mi día no suma monedas, nombra lo que cuenta cada tipo y calla si no hay nada', () => {
     const c = (o: Partial<HoyCuenta> = {}): HoyCuenta => ({ moneda: 'EUR', tipo: 'contactos', at: AT, cifras: { gasto: 100, clics: 10, resultados: 4 }, ...o });
-    expect(textoHoyCartera([])).toBeNull();
-    expect(textoHoyCartera([c({ cifras: null })])).toBeNull();
-    expect(limpio(textoHoyCartera([c(), c({ cifras: { gasto: 112, clics: 3, resultados: 5 } }), c({ moneda: 'USD' })])!)).toBe('Hoy, a las 11:20: 212 € y 9 leads en 2 cuentas + 1 en otra moneda');
-    expect(textoHoyCartera([c(), c({ tipo: 'tienda' })])).toContain('8 leads y ventas');
-    expect(textoHoyCartera([c(), c({ tipo: null })])).toContain('8 conversiones');
-    expect(textoHoyCartera([c({ cifras: { gasto: 3, clics: 1, resultados: 0 } })])).toContain('sin leads todavía');
+    expect(textoHoyCartera([], ['EUR'])).toBeNull();
+    expect(textoHoyCartera([c({ cifras: null })], ['EUR'])).toBeNull();
+    expect(limpio(textoHoyCartera([c(), c({ cifras: { gasto: 112, clics: 3, resultados: 5 } }), c({ moneda: 'USD' })], ['EUR', null, 'USD'])!)).toBe('Hoy, a las 11:20: 212 € y 9 leads en 2 cuentas + 1 en otra moneda');
+    // A la tercera en euros le falta la lectura: se dice.
+    expect(limpio(textoHoyCartera([c(), c({ moneda: 'USD' })], ['EUR', 'EUR', 'EUR', 'USD'])!)).toContain('en 1 de 3 cuentas + 1 en otra moneda');
+    expect(textoHoyCartera([c(), c({ tipo: 'tienda' })], ['EUR', 'EUR'])).toContain('8 leads y ventas');
+    expect(textoHoyCartera([c(), c({ tipo: null })], ['EUR', 'EUR'])).toContain('8 conversiones');
+    expect(textoHoyCartera([c({ cifras: { gasto: 3, clics: 1, resultados: 0 } })], ['EUR'])).toContain('sin leads todavía');
   });
 });
 
@@ -124,16 +126,37 @@ describe('hace un año también bajó', () => {
     expect(t).toContain('5 de 6 cuentas bajan a la vez; la mitad, un 22 % o más.');
     expect(t).toMatch(/también bajó 1 de esas 5\. La que no: Clínica B ?\. Sin datos de entonces, o muy pocos: 3\./);
     const dia = texto(renderToStaticMarkup(createElement(AvisoBajadaDia, { bajada, ano: r })));
-    expect(dia).toContain('Bajan 5 de 6 cuentas; hace un año, 1 de ellas también.');
+    expect(dia).toContain('5 de 6 cuentas con menos leads o ventas que los 30 días anteriores; hace un año, 1 también.');
     expect(dia).toContain('Ver la que no');
   });
 
-  it('sin datos de hace un año se dice; si falla la lectura, no se afirma nada', () => {
+  it('sin datos de hace un año se dice; si falla la lectura, también', () => {
     const bajada = { bajan: 2, comparables: 5, mediana: 0.3, ids: ['a', 'b'] };
     const nada = recuentoAno(bajada.ids, new Map());
     expect(texto(renderToStaticMarkup(createElement(AvisoBajada, { bajada, ano: nada, nombres: new Map() })))).toContain('Hace un año: sin datos para comparar.');
     expect(texto(renderToStaticMarkup(createElement(AvisoBajadaDia, { bajada, ano: nada })))).toContain('de hace un año no hay datos para comparar');
-    for (const P of [AvisoBajada, AvisoBajadaDia]) expect(texto(renderToStaticMarkup(createElement(P as typeof AvisoBajada, { bajada, ano: null, nombres: new Map() })))).not.toMatch(/año/);
+    for (const P of [AvisoBajada, AvisoBajadaDia]) expect(texto(renderToStaticMarkup(createElement(P as typeof AvisoBajada, { bajada, ano: null, nombres: new Map() })))).toMatch(/no se pudo leer/);
+  });
+
+  it('ninguna bajó entonces: se dice sobre las que se pueden comparar; y siempre se llega a ver todas las que no', () => {
+    const ids = Array.from({ length: 8 }, (_, i) => `c${i}`);
+    const bajada = { bajan: 8, comparables: 9, mediana: 0.3, ids };
+    const pinta = (P: typeof AvisoBajada | typeof AvisoBajadaDia, ano: ReturnType<typeof recuentoAno>) => renderToStaticMarkup(createElement(P as typeof AvisoBajada, { bajada, ano, nombres: new Map(ids.map((x) => [x, `Cuenta ${x}`])) }));
+    const ninguna = recuentoAno(ids, new Map(ids.map((x) => [x, c(10, 12)])));
+    expect(texto(pinta(AvisoBajada, ninguna))).toContain('Hace un año no bajó ninguna de esas 8.');
+    expect(texto(pinta(AvisoBajadaDia, ninguna))).toContain('; hace un año no bajó ninguna.');
+    expect(texto(pinta(AvisoBajada, recuentoAno(ids, new Map([['c0', c(10, 12)]]))))).toContain('Hace un año no bajó la única que se puede comparar.');
+    const una = recuentoAno(ids, new Map(ids.map((x, i) => [x, i ? c(10, 12) : c(20, 10)])));
+    const h = pinta(AvisoBajada, una);
+    expect(texto(h)).toContain('Ver las 7 que no');
+    for (const x of ids.slice(1)) expect(h).toContain(`/dashboard/ads/cuentas/${x}"`);
+    expect(h).toContain('id="hace-un-ano"');
+    expect(pinta(AvisoBajadaDia, una)).toContain('/dashboard/ads/cuentas#hace-un-ano');
+  });
+
+  it('una bajada mínima de hace un año no cuenta como «también bajó»', () => {
+    expect([veredictoAno(c(100, 99)), veredictoAno(c(100, 91)), veredictoAno(c(100, 90)), veredictoAno(c(20, 18))]).toEqual(['no', 'no', 'tambien', 'tambien']);
+    expect(fraseAno(c(100, 99), leads)).toBe('Hace un año apenas cambió: 100 → 99 leads.');
   });
 
   it('criterio 9: la misma comparación 364 días antes, y sin cobertura de los dos periodos no se compara', () => {
@@ -182,9 +205,10 @@ describe('puesta al día de una cuenta nueva', () => {
   it('criterio 10: cinco pasos con su estado, sin porcentajes ni hora de llegada', () => {
     const h = renderToStaticMarkup(createElement(PuestaAlDia, { avance: avance(), base: '/dashboard/ads/cuentas/a' }));
     const t = texto(h);
-    for (const x of ['Poniendo al día la cuenta · 2 de 5', '14 de 14 meses', 'descargando · 3 de 12 meses', 'sin cupo hoy: sigue mañana', '29 días (Google no da más)', 'al acabar la descarga', 'Objetivo rápido · 2 min', 'Ver campañas']) expect(t).toContain(x);
+    for (const x of ['Poniendo al día la cuenta · 2 de 5', '14 de 14 meses', 'descargando · 3 de 12 meses', 'sin cupo hoy: sigue mañana', '29 días (Google no da más)', 'al acabar la descarga', 'Objetivo rápido · 2 min', 'Comprobar la medición', 'Ver campañas']) expect(t).toContain(x);
     expect(t).not.toMatch(/%|\d{1,2}:\d{2}|Faltan días por descargar/);
     expect(h).toContain('text-warning-strong');
+    expect(h).toContain('/dashboard/ads/cuentas/a/integraciones');
     const vacia = avance({ hechos: 0, campanasListas: false, pasos: avance().pasos.map((p) => ({ ...p, estado: 'fallo' as const })) });
     expect(texto(renderToStaticMarkup(createElement(PuestaAlDia, { avance: vacia, base: '/x' })))).not.toContain('Ver campañas');
   });

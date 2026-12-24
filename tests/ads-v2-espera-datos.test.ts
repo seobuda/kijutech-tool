@@ -106,6 +106,12 @@ describe('lo que dice la pantalla', () => {
   it('hasta la hora del cierre (03:10) no falta nada: sin aviso', () => {
     expect(texto('2026-12-22', madrid(HOY, '00:30'))).toBeNull();
     expect(texto('2026-12-22', madrid(HOY, '03:09'))).toBeNull();
+    // Tampoco con la descarga atrasada: «Ayer sin cerrar» no sale nunca antes de su hora.
+    for (const h of ['00:00', '01:30', '03:09']) {
+      expect(texto('2026-12-22', madrid(HOY, h), { metricsOk: false })).toBeNull();
+      expect(texto('2026-12-22', madrid(HOY, h), { metricsOk: false, behind: 3 })).toMatch(/^3 cuentas van por detrás\. El resto tiene datos hasta el 22 dic/);
+    }
+    expect(texto('2026-12-22', madrid(HOY, '03:10'), { metricsOk: false })).toMatch(/^Ayer sin cerrar\./);
   });
   it('pasada su hora y sin cerrar, dice la próxima descarga; la promesa dura lo que dura la espera', () => {
     expect(texto('2026-12-22', madrid(HOY, '03:30'))).toBe('Ayer sin cerrar. Próxima descarga: 06:30. Mientras, ves la última comprobación.');

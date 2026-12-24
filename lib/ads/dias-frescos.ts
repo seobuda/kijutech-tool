@@ -47,9 +47,9 @@ export type HoyCuenta = { moneda: string | null; tipo: TipoCuenta; at: string; c
 
 /**
  * «Hoy, a las 11:20: 212 € y 9 leads en 29 cuentas». Las monedas no se suman: va la de más cuentas y se dice cuántas quedan
- * fuera. Sin ninguna fila de hoy, `null`: antes de que haya algo que contar no se escribe un 0.
+ * fuera. `seguidas`: la moneda de cada cuenta que se sigue; si a alguna le falta la lectura, «en 29 de 40». Sin ninguna fila de hoy, `null`: antes de que haya algo que contar no se escribe un 0.
  */
-export function textoHoyCartera(cuentas: readonly HoyCuenta[]): string | null {
+export function textoHoyCartera(cuentas: readonly HoyCuenta[], seguidas: readonly (string | null)[]): string | null {
   if (!cuentas.some((c) => c.cifras)) return null;
   const grupos = new Map<string, HoyCuenta[]>();
   for (const c of cuentas) grupos.set(c.moneda ?? 'EUR', [...(grupos.get(c.moneda ?? 'EUR') ?? []), c]);
@@ -60,6 +60,7 @@ export function textoHoyCartera(cuentas: readonly HoyCuenta[]): string | null {
   // Leads y ventas juntos se nombran los dos; con alguna cuenta sin tipo no se dice ninguno.
   const que = tipos.size === 1 ? resultadosTexto(n, suyas[0].tipo) : tipos.has(null) ? resultadosTexto(n, null) : num(n) === '0' ? 'sin leads ni ventas todavía' : `${num(n)} ${num(n) === '1' ? 'lead o venta' : 'leads y ventas'}`;
   const hora = horaDe(suyas.map((c) => c.at).sort().at(-1)!);
+  const todas = seguidas.filter((m) => (m ?? 'EUR') === moneda).length;
   const fuera = otras.reduce((s, [, l]) => s + l.length, 0);
-  return `Hoy, a las ${hora}: ${money(suma('gasto'), moneda)} y ${que} en ${plural(suyas.length, 'cuenta')}${fuera ? ` + ${fuera} en otra moneda` : ''}`;
+  return `Hoy, a las ${hora}: ${money(suma('gasto'), moneda)} y ${que} en ${todas > suyas.length ? `${suyas.length} de ${plural(todas, 'cuenta')}` : plural(suyas.length, 'cuenta')}${fuera ? ` + ${fuera} en otra moneda` : ''}`;
 }

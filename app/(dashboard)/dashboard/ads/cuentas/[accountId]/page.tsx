@@ -105,7 +105,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       {ready && !sinCifras && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending } : null} />}
       {poniendo && <PuestaAlDia avance={poniendo} base={base} />}
 
-      <Tareas comprobada={d.coverage?.checked ?? false} tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
+      <Tareas comprobada={d.coverage?.checked ?? false} poniendo={poniendo !== null} tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
 
       {origen && origen.total >= 0.05 && (
         <Caja className="flex flex-col gap-3">
@@ -120,11 +120,11 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
 
       <div className="grid gap-3 md:grid-cols-2">
         <AunNoCuentan hoy={lecturaHoy} dias={recientes} today={hoy} moneda={a.currency} tipo={a.accountType} href={`${base}/datos?vista=horas&dia=${hoy}`} />
-        <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r && (r.spentMonth > 0 || mes?.enCurso) ? `${money(r.spentMonth, a.currency)} gastados este mes${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)} hasta el ${day(mes.enCurso.hasta)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
+        <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r && (r.spentMonth > 0 || mes?.enCurso) ? `${money(r.spentMonth, a.currency)} hasta hoy${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)} hasta el ${day(mes.enCurso.hasta)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
           {r?.reference && <BarraMes gastado={r.spentMonth} previsto={r.reference.amount} />}
           <p>{r && r.paceRatio !== null && !r.pacePending ? `Acabará en unos ${money(r.projection, a.currency)}${r.reference ? ` (previsto ${money(r.reference.amount, a.currency)})` : ''}.` : 'Todavía no se puede decir cómo acabará.'}</p>
         </Tarjeta>
-        <Tarjeta etiqueta="Revisión quincenal" valor={!r?.lastReview ? 'Nunca se ha hecho' : r.reviewOverdue ? 'Toca hacerla' : `Al día · próxima el ${day(r.nextReview)}`} tono={!r?.lastReview || r.reviewOverdue ? 'aviso' : 'bien'} href={`${base}/revision`} accion={r && !r.reviewOverdue ? 'Ver la revisión →' : 'Empezar la revisión →'}>
+        <Tarjeta etiqueta="Revisión quincenal" valor={!r?.lastReview ? (poniendo ? 'Cuando acabe la descarga' : 'Nunca se ha hecho') : r.reviewOverdue ? 'Toca hacerla' : `Al día · próxima el ${day(r.nextReview)}`} tono={!r?.lastReview && poniendo ? undefined : !r?.lastReview || r.reviewOverdue ? 'aviso' : 'bien'} href={`${base}/revision`} accion={(!r?.lastReview && poniendo) || (r && !r.reviewOverdue) ? 'Ver la revisión →' : 'Empezar la revisión →'}>
           <p>{r?.lastReview ? `Última: ${day(r.lastReview.at)}. ` : ''}4 preguntas, unos 15 minutos.</p>
           <p>
             Revisión completa de Brain:{' '}
@@ -225,7 +225,7 @@ function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<
   );
 }
 
-function Tareas({ comprobada, tablero, accountId, base }: { comprobada: boolean; tablero: Awaited<ReturnType<typeof cargaTablero>>['tablero'] | null; accountId: string; base: string }) {
+function Tareas({ comprobada, poniendo, tablero, accountId, base }: { comprobada: boolean; poniendo: boolean; tablero: Awaited<ReturnType<typeof cargaTablero>>['tablero'] | null; accountId: string; base: string }) {
   if (!tablero) return <Fallo que="las tareas" href={base} />;
   const hacer = deCuenta(tablero.hacer, accountId);
   const duda = deCuenta(tablero.duda, accountId);
@@ -235,6 +235,8 @@ function Tareas({ comprobada, tablero, accountId, base }: { comprobada: boolean;
       <TituloSeccion accion={hacer.length > 0 ? <Link href={`${base}/tareas`} className={enlace}>{hacer.length === 1 ? 'Ver la tarea →' : `Ver las ${num(hacer.length)} tareas →`}</Link> : undefined}>Lo primero que hay que hacer</TituloSeccion>
       {hacer.length > 0 ? (
         <ol className="flex flex-col gap-2.5">{hacer.slice(0, 3).map((t, i) => <FilaTarea key={t.id} t={t} n={i + 1} href={a(t.avisoIds)} />)}</ol>
+      ) : !comprobada && poniendo ? (
+        <Vacio titulo="Aún no hay tareas">Brain comprobará la cuenta cuando acabe la descarga.</Vacio>
       ) : (
         <Vacio titulo={comprobada ? 'Hoy no hay tareas en esta cuenta' : 'Sin comprobar: no se sabe si hay algo que hacer'}>{comprobada ? 'Brain la ha comprobado y no ha visto nada que hacer.' : 'Brain no ha podido comprobar esta cuenta. Que no salgan tareas no quiere decir que esté bien.'}</Vacio>
       )}

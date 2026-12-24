@@ -63,11 +63,12 @@ export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil' | 'behind' |
   const ayer = addDays(z.date, -1);
   const hasta = `Datos hasta el ${dayEs(f.completeUntil)}.`;
   const atras = f.behind > 0 ? `${porDetras(f.behind)}.` : null;
-  if (f.completeUntil >= ayer) return atras ? { titulo: hasta, texto: atras } : null;
+  const soloAtras = atras ? { titulo: atras, texto: `El resto tiene datos hasta el ${dayEs(f.completeUntil)}.` } : null;
+  if (f.completeUntil >= ayer) return soloAtras;
   const unDia = f.completeUntil === addDays(ayer, -1);
   const cierre = closeAt(ayer, 'Europe/Madrid');
-  // Antes de su hora no falta nada: ayer aún no ha cerrado.
-  if (unDia && f.metricsOk !== false && cierre && now < cierre) return atras ? { titulo: hasta, texto: atras } : null;
+  // Antes de su hora no falta nada: ayer aún no ha cerrado, vaya como vaya la descarga (su fallo lo dice la cobertura).
+  if (unDia && cierre && now < cierre) return soloAtras;
   const hora = (s: { hour: number; minute: number }) => `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`;
   const siguiente = METRIC_SLOTS.find((s) => s.hour * 60 + s.minute > z.hour * 60 + z.minute);
   const seConserva = unDia && f.metricsOk === true && Boolean(f.lastDownload) && !dayClosed(ayer, 'Europe/Madrid', new Date(f.lastDownload!));

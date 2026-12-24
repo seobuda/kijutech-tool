@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { rangosDe, recuentoAno } from '@/lib/ads/ano-pasado';
 import { haceUnAno } from '@/lib/ads/ano-pasado-datos';
-import { avanceDescarga } from '@/lib/ads/avance-descarga';
+import { avancesDescarga } from '@/lib/ads/avance-descarga';
 import { bajadaCartera, cambioConversiones } from '@/lib/ads/cartera-aviso';
 import type { CarteraMaturity } from '@/lib/ads/cartera-maturity';
 import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
@@ -71,21 +71,17 @@ export default async function CuentasPage({ searchParams }: { searchParams?: Pro
   const rotulo = rotulos(figures?.maturity);
   const ver = verDe(sp.ver), buscar = (sp.buscar ?? '').slice(0, 80);
   const bajada = figures ? bajadaCartera(Object.values(figures.periods)) : null;
-  // El avance se lee cuenta a cuenta: solo se pregunta por las que no tienen todo el periodo.
   const [ano, avances] = await Promise.all([
     bajada && figures ? haceUnAno(user.tenantId, rangosDe(figures.periods, bajada.ids)).then((m) => recuentoAno(bajada.ids, m)).catch((e) => {
       console.error('[ads] cuentas · hace un año:', e instanceof Error ? e.message : e);
       return null;
     }) : null,
-    Promise.all(rows.filter((r) => (periodos ? !periodos[r.accountId]?.cur || periodos[r.accountId].gapCur > 0 : !r.lastComplete)).map(async (r) => ({
-      id: r.accountId,
-      avance: await avanceDescarga(user.tenantId, r.accountId).catch((e) => {
-        console.error('[ads] cuentas · avance de la descarga:', e instanceof Error ? e.message : e);
-        return null;
-      })
-    })))
+    avancesDescarga(user.tenantId, rows.map((r) => r.accountId)).catch((e) => {
+      console.error('[ads] cuentas · avance de la descarga:', e instanceof Error ? e.message : e);
+      return null;
+    })
   ]);
-  const descargando = new Set(avances.filter((x) => x.avance && !x.avance.terminado && !x.avance.campanasListas).map((x) => x.id));
+  const descargando = new Set([...(avances ?? [])].filter(([, a]) => !a.terminado && !a.campanasListas).map(([id]) => id));
   const todas = filasCuentas(rows, tablero, new Map(full.accounts.map((a) => [a.id, a.accountType])), descargando);
   const filas = filtraCuentas(todas, ver, buscar);
   const { grupos, otras } = agrupaCuentas(filas);

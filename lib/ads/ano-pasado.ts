@@ -1,6 +1,5 @@
 // Google Ads · «hace un año también bajó» (24 dic 2026). PURO. La misma comparación (un periodo y el anterior) desplazada 364
 // días, para que casen los días de la semana. Es un dato, no una causa: solo anota, nunca rebaja ni esconde un aviso.
-import { cambioConversiones } from '@/lib/ads/cartera-aviso';
 import type { CarteraAccountPeriod } from '@/lib/ads/cartera-rules';
 import { cuantas, type Palabras } from '@/lib/ads/cuenta-v2';
 import { num, pct } from '@/lib/ads/format';
@@ -9,6 +8,11 @@ import { addDays, daysBetween } from '@/lib/ads/rules';
 export const UN_ANO = 364;
 /** Con menos de esto en el periodo de partida, subir o bajar es ruido. */
 export const MIN_BASE_ANO = 10;
+/**
+ * Bajada mínima de entonces para decir «también bajó». Hoy una cuenta cuenta como que baja con cualquier descenso, y eso no
+ * sirve de explicación: 100 → 99 no es «la época». Un 10 % es, con la base mínima de 10, un lead entero.
+ */
+export const MIN_BAJADA_ANO = 0.1;
 
 export type RangoComparado = { from: string; to: string; prevFrom: string; prevTo: string };
 export type ComparadoAno = { cur: { conversions: number }; prev: { conversions: number }; /** Días sin cobertura completa. */ gapCur: number; gapPrev: number };
@@ -30,7 +34,8 @@ export type VeredictoAno = 'tambien' | 'no' | 'pocos' | 'sin_datos';
 export function veredictoAno(c: ComparadoAno | undefined | null): VeredictoAno {
   if (!c || c.gapCur > 0 || c.gapPrev > 0) return 'sin_datos';
   if (c.prev.conversions < MIN_BASE_ANO) return 'pocos';
-  return (cambioConversiones(c) ?? 0) < 0 ? 'tambien' : 'no';
+  // En unidades y con holgura: 9 / 10 − 1 en coma flotante no llega a −0,1.
+  return c.prev.conversions - c.cur.conversions >= c.prev.conversions * MIN_BAJADA_ANO - 1e-9 ? 'tambien' : 'no';
 }
 
 /** «Hace un año también bajó: 14 → 9 leads.» */
@@ -38,7 +43,9 @@ export function fraseAno(c: ComparadoAno | undefined | null, p: Palabras): strin
   const v = veredictoAno(c);
   if (v === 'sin_datos') return 'Hace un año: sin datos.';
   const cifras = `${num(c!.prev.conversions)} → ${cuantas(c!.cur.conversions, p)}`;
-  return v === 'pocos' ? `Hace un año: ${cifras} (pocos para comparar).` : `Hace un año ${v === 'tambien' ? 'también' : 'no'} bajó: ${cifras}.`;
+  if (v === 'pocos') return `Hace un año: ${cifras} (pocos para comparar).`;
+  if (v === 'tambien') return `Hace un año también bajó: ${cifras}.`;
+  return c!.cur.conversions < c!.prev.conversions ? `Hace un año apenas cambió: ${cifras}.` : `Hace un año no bajó: ${cifras}.`;
 }
 
 const conCambio = (antes: number, ahora: string, cambio: number | null) => `${num(antes)} → ${ahora}${cambio === null || antes < MIN_BASE_ANO || Math.abs(cambio) < 0.005 ? '' : ` (${cambio > 0 ? '▲' : '▼'} ${pct(Math.abs(cambio))})`}`;

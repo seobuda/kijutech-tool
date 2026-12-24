@@ -223,11 +223,12 @@ describe('Ads v2 · pantallas de cuenta con base de datos', () => {
       const html = await abre(await PAGINAS[0][1](), llena);
       const t = html.replace(/<[^>]+>/g, ' ').replace(/[\u00a0\u202f]/g, ' ').replace(/\s+/g, ' ');
       expect(t).toContain('Hoy 6,20 € · 14 clics · 1 venta');
-      expect(t).toMatch(/Ayer 30 € · 40 clics · 1 venta · sin cerrar/);
+      expect(t).toMatch(/Ayer · 30 € · 40 clics · 1 venta · sin cerrar/);
       expect(html).toContain(`data-dias="${[-2, -1, 0].map((n) => addDays(hoy, n)).join(' ')}"`);
       expect(html).toContain(`vista=horas&amp;dia=${hoy}`);
       const horas = await abre(await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/datos/page'), llena, { vista: 'horas', dia: hoy });
       expect(horas).toContain('Suma de las horas');
+      if (st.ok && st.partial) expect(horas).toMatch(/Leído a las \d\d:\d\d; horas completas hasta las \d\d:59/);
       expect(horas).not.toContain('provisional');
     } finally {
       await db.delete(adsHourlyCampaign).where(eq(adsHourlyCampaign.accountId, llena));
@@ -242,7 +243,7 @@ describe('Ads v2 · pantallas de cuenta con base de datos', () => {
       descarga.avance = avance;
       const html = await abre(mod, vacia);
       expect(html).toContain('Poniendo al día la cuenta · 0 de 5');
-      expect(html).not.toMatch(/Faltan días por descargar|Sin objetivo fiable/);
+      expect(html).not.toMatch(/Faltan días por descargar|Sin objetivo fiable|no ha podido comprobar esta cuenta|Nunca se ha hecho/);
       descarga.avance = { ...avance, campanasListas: true };
       const conCifras = await abre(mod, llena);
       expect(conCifras).toContain('Poniendo al día la cuenta');

@@ -132,7 +132,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
             </div>
           )}
         </div>,
-        hoy && textoHoyCartera(hoy)
+        hoy && textoHoyCartera(hoy, seguidas.map((a) => a.currency))
       )}
 
       {coverage.mode === 'sim' && <Aviso titulo="SIMULADO.">Cuentas y cifras inventadas; no generan avisos.</Aviso>}
@@ -162,14 +162,14 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
 
       {hacer.length > 0 ? (
         <section aria-label="Tareas de hoy" className="space-y-3">
-          <TituloSeccion>
-            Empieza por aquí{' '}
+          <div className="flex items-center gap-1">
+            <TituloSeccion>Empieza por aquí</TituloSeccion>
             <InfoTip label="Qué significa cada etiqueta">
               <span className="block"><ChipConfianza valor="confirmado" /> Brain lo ha comprobado con datos</span>
               <span className="mt-1.5 block"><ChipConfianza valor="probable" /> hay indicios, falta una prueba</span>
               <span className="mt-1.5 block"><ChipConfianza valor="por_comprobar" /> míralo tú antes de tocar nada</span>
             </InfoTip>
-          </TituloSeccion>
+          </div>
           <TareaVista
             t={primera}
             modo="foco"
