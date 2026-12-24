@@ -22,6 +22,7 @@ import { checkMutateOperations, opsHash, type MutateOperation } from '@/lib/ads/
 import type { AdsQuery, ApiRow } from '@/lib/ads/queries';
 import { admitUsage, getUsage, markOAuthStatus, recordDeferred, recordUsageError, rememberLoginRoute } from '@/lib/ads/store';
 import { classCap, KIND_CLASS, kindForQuery, rejectionMessage, type QuotaClass, type QuotaKind } from '@/lib/ads/quota';
+import { claimPass, clearCut, currentCut, cutIsOpen, cutMessage, tripCut, type CutPass } from '@/lib/ads/quota-breaker';
 import { consumeConfirmation } from '@/lib/ads/write-ticket';
 import { checkTrialBatch, trialReceipt, exactTrialChecks } from '@/lib/ads/trial-channel';
 import { fixtureReceipt } from '@/lib/ads/execution/trial-fixtures';
@@ -276,7 +277,7 @@ export function translateApiError(status: number, raw: unknown): AdsApiError {
   const retry = retryDelayMs(first?.details?.quotaErrorDetails?.retryDelay);
   if (/^DEVELOPER_TOKEN/.test(value)) return new AdsApiError('token_desarrollador', withLiteral('Google no deja leer esta cuenta con el nivel de acceso actual: si el acceso a la API (del proyecto de Google Cloud o del token de desarrollador) sigue en el nivel de prueba, solo se pueden leer cuentas de prueba. Hay que pedir el acceso Explorer o Basic (o poner un token aprobado en las opciones avanzadas de la conexión).'), googleCode);
   if (value === 'USER_PERMISSION_DENIED') return new AdsApiError('permiso', withLiteral('La conexión no tiene acceso a esa cuenta por esa MCC: comprueba que el correo conectado (o la cuenta de servicio) sigue teniendo acceso.'), googleCode);
-  if (value === 'RESOURCE_EXHAUSTED' && codeEntry?.[0] === 'quotaError') return new AdsApiError('cupo_dia', 'Se ha agotado el cupo diario de la API de Google Ads; la descarga sigue cuando se reinicie (medianoche del Pacífico).', googleCode);
+  if (value === 'RESOURCE_EXHAUSTED' && codeEntry?.[0] === 'quotaError') return new AdsApiError('cupo_dia', 'Se ha agotado el cupo diario de la API de Google Ads; la descarga sigue cuando se reinicie (medianoche del Pacífico).', googleCode, retryDelayMs(first?.details?.quotaErrorDetails?.retryDelay, 4 * 3_600_000));
   if (value === 'RESOURCE_TEMPORARILY_EXHAUSTED' || status === 429) return new AdsApiError('ritmo', 'Google pide ir más despacio; se reintenta solo.', googleCode, retry);
   if (codeEntry?.[0] === 'authenticationError' || status === 401) return new AdsApiError('auth', withLiteral('Google no acepta la credencial conectada.'), googleCode);
   // 5 dic 2026: no es un problema del proyecto ni de la conexión. Google reserva algunas cifras (p. ej. el informe de
@@ -297,8 +298,39 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * del tipo; `kindCap` es el tope propio del tipo en el día (el histórico antiguo).
  */
 export type QuotaOpts = { cls?: QuotaClass; kind?: QuotaKind; kindCap?: number | null };
-/** `loginCustomerId`: entrar por esa cuenta (el descubrimiento OAuth pregunta a cada gestora por sí misma). */
-export type QueryOpts = { signal?: AbortSignal; now?: Date; loginCustomerId?: string } & QuotaOpts;
+/**
+ * `loginCustomerId`: entrar por esa cuenta (el descubrimiento OAuth pregunta a cada gestora por sí misma).
+ * `person`: lectura previa a un cambio que está confirmando una persona; no la frena el cortacircuitos del cupo.
+ */
+export type QueryOpts = { signal?: AbortSignal; now?: Date; loginCustomerId?: string; person?: boolean } & QuotaOpts;
+
+/**
+ * Cortacircuitos del cupo de Google (lib/ads/quota-breaker.ts), antes de contar la operación: con el corte abierto no se llama.
+ * Devuelve cómo pedir el pase una vez contada (si el corte venció, solo una consulta hace de sonda). El modo simulado no lo usa.
+ */
+async function quotaGate(conn: AdsConnection, person: boolean): Promise<() => Promise<CutPass>> {
+  if (conn.mode === 'sim') return async () => ({ until: null });
+  const cut = await currentCut(conn.tenantId);
+  if (person) return async () => ({ until: cut?.until ?? null });
+  if (cut && cutIsOpen(cut)) throw new AdsApiError('cupo_dia', cutMessage(cut));
+  return async () => {
+    const pass = await claimPass(conn.tenantId, cut).catch(() => ({ until: null }));
+    if (!pass) throw new AdsApiError('cupo_dia', cutMessage((await currentCut(conn.tenantId)) ?? cut!));
+    return pass;
+  };
+}
+
+/** Lo que ha dicho Google cierra o abre el corte. `error` null: respondió bien. Nunca tumba la consulta. */
+async function settleQuota(conn: AdsConnection, pass: CutPass, error: AdsApiError | null): Promise<void> {
+  if (conn.mode === 'sim') return;
+  try {
+    if (error?.code === 'cupo_dia') await tripCut(conn.tenantId, pass, error.retryAfterMs);
+    // «Consulta mal formada» o «sin permiso» también prueban que hay cupo; un fallo de red no prueba nada.
+    else if (!error || error.code === 'consulta' || error.code === 'permiso') await clearCut(conn.tenantId, pass);
+  } catch (e) {
+    console.error('[ads] cortacircuitos del cupo:', e instanceof Error ? e.message : e);
+  }
+}
 
 /** Rutas de acceso (login-customer-id) a una cuenta, por orden: las guardadas, o la MCC (y la propia cuenta con OAuth). */
 export function loginRoutesFor(conn: AdsConnection, customerId: string): string[] {
@@ -317,9 +349,13 @@ export async function runQuery(conn: AdsConnection, customerId: string, query: A
   const cls = opts.cls ?? KIND_CLASS[kind];
   const kindCap = opts.kindCap ?? null;
   const routes = opts.loginCustomerId ? [opts.loginCustomerId] : loginRoutesFor(conn, customerId);
-  const admit = async () => {
+  const admit = async (): Promise<CutPass> => {
+    const claim = await quotaGate(conn, opts.person === true).catch(async (e) => {
+      await recordDeferred(conn.tenantId, day, kind).catch(() => undefined);
+      throw e;
+    });
     const used = await admitUsage(conn.tenantId, day, { cls, kind, cap: classCap(conn.dailyOpsBudget, cls), kindCap });
-    if (used !== null) return;
+    if (used !== null) return claim();
     await recordDeferred(conn.tenantId, day, kind).catch(() => undefined);
     // ¿Lo frenó el tope del tipo o el techo de la clase? (solo se mira al rechazar, que es raro).
     const byKindCap = kindCap !== null && ((await getUsage(conn.tenantId, day).catch(() => null))?.byKind[cls]?.[kind] ?? 0) >= kindCap;
@@ -341,9 +377,10 @@ export async function runQuery(conn: AdsConnection, customerId: string, query: A
   // I6: si Google dice «sin permiso» por esa MCC, se prueba la ruta siguiente y se recuerda la que funcionó.
   const throughRoutes = async (): Promise<ApiRow[]> => {
     for (let i = 0; ; i++) {
-      await admit();
+      const pass = await admit();
       try {
         const rows = await callOnce(routes[i]);
+        await settleQuota(conn, pass, null);
         if (i > 0 && !opts.loginCustomerId) {
           conn.loginRoutes?.set(customerId, [routes[i], ...routes.filter((r) => r !== routes[i])]);
           await rememberLoginRoute(conn.tenantId, customerId, routes[i], routes).catch(() => undefined);
@@ -351,6 +388,7 @@ export async function runQuery(conn: AdsConnection, customerId: string, query: A
         return rows;
       } catch (e) {
         const err = e instanceof AdsApiError ? e : new AdsApiError('red', 'Fallo de red al hablar con Google Ads.');
+        await settleQuota(conn, pass, err);
         await recordUsageError(conn.tenantId, day, err.message).catch(() => undefined);
         if (err.code === 'permiso' && i < routes.length - 1) continue;
         throw err;
@@ -437,9 +475,11 @@ async function callApi(conn: AdsConnection, customerId: string, query: AdsQuery,
  */
 export async function listAccessibleCustomers(conn: AdsConnection, opts: { signal?: AbortSignal; now?: Date } = {}): Promise<string[]> {
   const day = pacificDay(opts.now ?? new Date());
+  const claim = await quotaGate(conn, false);
   const used = await admitUsage(conn.tenantId, day, { cls: KIND_CLASS.descubrir, kind: 'descubrir', cap: classCap(conn.dailyOpsBudget, KIND_CLASS.descubrir), kindCap: null });
   if (used === null) throw new AdsApiError('cupo_propio', rejectionMessage(conn.dailyOpsBudget, KIND_CLASS.descubrir, null));
   if (conn.mode === 'sim') return simAccessibleCustomers();
+  const pass = await claim();
   const token = await authorization(conn, null, opts.signal);
   let res: Response;
   try {
@@ -451,9 +491,11 @@ export async function listAccessibleCustomers(conn: AdsConnection, opts: { signa
   const body = (await res.json().catch(() => null)) as { resourceNames?: string[] } | null;
   if (!res.ok) {
     const err = translateApiError(res.status, body);
+    await settleQuota(conn, pass, err);
     await recordUsageError(conn.tenantId, day, err.message).catch(() => undefined);
     throw err;
   }
+  await settleQuota(conn, pass, null);
   return [...new Set((body?.resourceNames ?? []).map((r) => String(r).split('/').pop() ?? '').filter((x) => /^\d{10}$/.test(x)))];
 }
 
@@ -584,14 +626,18 @@ export async function runMutate(
     // Cada operación cuenta en el cupo (la de validación también). `budget` lo pone quien llama.
     const used = await opts.countUsage(operations.length);
     if (used > opts.budget) throw new AdsApiError('cupo_propio', `Se ha llegado al tope propio de ${opts.budget} operaciones al día: la escritura no se ha hecho.`);
+    // El cortacircuitos no frena lo que ha confirmado una persona: solo se apunta con qué corte salió.
+    const pass: CutPass = { until: conn.mode === 'sim' ? null : ((await currentCut(conn.tenantId))?.until ?? null) };
     try {
       const results=conn.mode==='sim' ? (lab ? [] : simMutate(customerId,operations,validateOnly))
         : await callMutate(conn,writeKey,customerId,operations,validateOnly,proof,opts.signal);
+      await settleQuota(conn, pass, null);
       if(ppc&&validateOnly) PPC_VALIDATED.add(proof);
       if(lab&&validateOnly) TRIAL_VALIDATED.add(proof);
       return {results,simulated:conn.mode==='sim'};
     } catch (e) {
       const err = e instanceof AdsApiError ? e : new AdsApiError('red', 'Fallo de red al hablar con Google Ads.');
+      if (err.code === 'cupo_dia') await settleQuota(conn, pass, err);
       await recordUsageError(conn.tenantId, day, err.message).catch(() => undefined);
       const safeRetry = err.code === 'ritmo' || (validateOnly && err.code === 'red');
       if (lab || ppc || !safeRetry || attempt >= 3 || opts.signal?.aborted) throw err;

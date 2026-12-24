@@ -54,6 +54,7 @@ import { ACCOUNT_PROCESSES, ADS_JOB, backfillDetail, discoverAccounts, enqueueAc
 import { runProbeNow } from '@/lib/ads/compat';
 import { dueMetricSlot, firstRunInQuotaWindow, QUOTA_WINDOW } from '@/lib/ads/quota';
 import { stableOffsetMinutes } from '@/lib/core/jobs';
+import { runBackfill } from '@/lib/ads/backfill';
 
 const accountOf = (payload: Record<string, unknown>) => String(payload.accountId ?? '');
 const summary = (r: unknown) => (r && typeof r === 'object' ? (r as Record<string, unknown>) : { r });
@@ -137,8 +138,9 @@ export function registerAdsCapabilities(): void {
   });
   // Bloque 3 (3 dic): los 90 días de grupos, palabras y anuncios bajo petición (botón de Rendimiento). De uno en uno, un intento.
   registerJobKind({ kind: ADS_JOB.detalle90, timeoutS: 300, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await backfillDetail(ctx.tenantId, accountOf(p), { signal: ctx.signal })) });
+  // En la pasada del alta (`alta`) solo descarga: el primer lote sale en su ventana, ya con la línea base de la cuenta.
   // Paso 4: lote de términos. Un solo intento y de uno en uno: un reintento no debe duplicar el lote.
-  registerJobKind({ kind: ADS_JOB.terminos, timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await syncTerms(ctx.tenantId, accountOf(p), { signal: ctx.signal, forceBatch: p.forceBatch === true })) });
+  registerJobKind({ kind: ADS_JOB.terminos, timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await syncTerms(ctx.tenantId, accountOf(p), { signal: ctx.signal, forceBatch: p.forceBatch === true, readOnlyRefresh: Boolean(p.alta) })) });
   // Paso 5: llamadas y formularios de Google, una vez al día; después se evalúan las reglas de esa cuenta.
   registerJobKind({ kind: ADS_JOB.senales, timeoutS: 300, maxConcurrent: 2, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncSignals(ctx.tenantId, accountOf(p), { signal: ctx.signal }))) });
   // Paso 10 y final: planificación (datos, nivel de calidad diario, revisión según el nivel) y, una vez al día por cuenta
@@ -164,7 +166,19 @@ export function registerAdsCapabilities(): void {
   registerJobKind({ kind: ADS_JOB.latido, timeoutS: 120, maxConcurrent: 3, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncHourly(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat, quota: manualQuota(p) }))) });
   registerJobKind({ kind: ADS_JOB.landing, timeoutS: 300, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => checkLandings(ctx.tenantId, accountOf(p)))) });
   // Paso 3: auditoría de higiene (la primera vez crea la de entrada; después, vigilancia diaria). `fresh` = «Repetir». Un solo intento y de uno en uno: un reintento de «Repetir» no debe crear otra auditoría.
-  registerJobKind({ kind: ADS_JOB.auditar, timeoutS: 300, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => summary(await runAudit(ctx.tenantId, accountOf(p), { fresh: p.fresh === true, userId: typeof p.userId === 'number' ? p.userId : null, signal: ctx.signal })) });
+  registerJobKind({ kind: ADS_JOB.auditar, timeoutS: 300, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => {
+    // Cuenta recién añadida: la auditoría de entrada fija la línea base, así que espera a la estructura, las métricas y el primer
+    // tramo del histórico (dos repeticiones a la media hora; después queda para su ventana de siempre).
+    const intento = Number(p.alta) || 0;
+    if (intento > 0) {
+      const [e, m, h] = await Promise.all((['estructura', 'metricas', 'historico'] as const).map((s) => getSyncState(ctx.tenantId, accountOf(p), s)));
+      if (!e?.lastOkAt || !m?.lastOkAt || !(Number((h?.cursor as { chunks?: number } | undefined)?.chunks) > 0)) {
+        if (intento < 3) await enqueueJob({ tenantId: ctx.tenantId, kind: ADS_JOB.auditar, payload: { accountId: accountOf(p), alta: intento + 1 }, scopeType: 'cuenta', scopeId: accountOf(p), priority: 5, runAt: new Date(Date.now() + 30 * 60_000), dedupeKey: `${ADS_JOB.auditar}:${accountOf(p)}:alta:${intento + 1}` });
+        return { skipped: 'esperando la primera descarga y el primer tramo del histórico' };
+      }
+    }
+    return summary(await runAudit(ctx.tenantId, accountOf(p), { fresh: p.fresh === true, userId: typeof p.userId === 'number' ? p.userId : null, signal: ctx.signal }));
+  } });
   registerJobKind({ kind: ADS_JOB.evaluar, timeoutS: 180, maxConcurrent: 2, maxAttempts: 2, run: async (ctx, p) => summary(await evaluateAccount(ctx.tenantId, accountOf(p), { mode: p.mode === 'todas' ? 'todas' : 'auto' })) });
   // Histórico: tramos de 90 días mientras quede tiempo; si no termina, se encola la continuación.
   registerJobKind({
@@ -282,6 +296,23 @@ export function registerAdsCapabilities(): void {
   // Director de cuenta (M3): los límites acordados del cliente, para Estrategia.
   registerClientLimitsProvider(adsClientLimits);
   // --- fin Avisos y tareas
+
+  // --- Relleno de fondo (24 dic 2026): meses anteriores de búsquedas y palabras, y lo urgente de una cuenta nueva. Una vuelta de
+  // 4 minutos para toda la agencia; si queda trabajo, la siguiente la encola `syncSchedules` (cada hora) o, por tiempo, él mismo.
+  registerJobKind({
+    kind: ADS_JOB.relleno,
+    timeoutS: 900,
+    maxConcurrent: 1,
+    maxAttempts: 1,
+    run: async (ctx) => {
+      if (!(await getSettingsRow(ctx.tenantId))?.syncEnabled) return { skipped: 'la descarga está apagada' };
+      const r = summary(await runBackfill(ctx.tenantId, { signal: ctx.signal, heartbeat: ctx.heartbeat }));
+      if (r.parado === 'tiempo' && Number(r.tramos) > 0)
+        await enqueueJob({ tenantId: ctx.tenantId, kind: ADS_JOB.relleno, payload: {}, scopeType: 'cuenta', scopeId: '', priority: 9, runAt: new Date(Date.now() + 5 * 60_000), dedupeKey: `${ADS_JOB.relleno}:${ctx.job.id}` });
+      return r;
+    }
+  });
+  // --- fin relleno
 
   // --- Escritura (paquete C, decisión 10a; desde el 30 nov 2026 SOLO PROPONE): detecta páginas caídas y páginas que vuelven
   // y crea propuestas de pausar o reanudar que una persona confirma en el panel (aviso con enlace, nunca botón). Las pausas

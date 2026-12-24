@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsLeadClients, adsLeadLinks, adsLeadLists, adsLeadSettings, adsLeadUploads, adsSettings, adsTermBatches, adsTermProposals, clientLeads, clients, tenants } from '@/lib/db/schema';
-import { dayZeroSteps, dayZeroSummary, EXPLORER_OPS, MANUAL_STEP_IDS, purgeEnabledOf, type DayZeroFacts } from '@/lib/ads/dia-cero-rules';
+import { dayZeroSteps, dayZeroSummary, MANUAL_STEP_IDS, purgeEnabledOf, type DayZeroFacts } from '@/lib/ads/dia-cero-rules';
 import { ctlNegativeConflicts, negativeConflicts, type AuditInput, type DataSlot } from '@/lib/ads/audit-rules';
 import { DEFAULT_THRESHOLDS } from '@/lib/ads/finding-rules';
 import { isByHand, BY_HAND_PREFIX } from '@/lib/ads/term-labels';
@@ -77,13 +77,12 @@ describe('a1 · los pasos del cupo cuentan el régimen, no el histórico ni la s
 });
 
 describe('a4 · el paso 1 (nivel de acceso) y la prueba de conexión con su modo', () => {
-  it('el paso 1 dice qué comprobar en los dos casos (proyecto de Google Cloud o token) sin afirmar cuál vale', () => {
+  it('el paso 1 dice el nivel concedido, dónde se comprueba y el tope propio', () => {
     const b = step(dayZeroSteps(facts()), 'basic');
-    expect(b.title).toMatch(/proyecto de Google Cloud o del token/);
+    expect(b.title).toMatch(/Basic/);
     const d = b.detail.join(' ');
-    expect(d).toMatch(/Sin verificar cuál de las dos vale/);
+    expect(d).toMatch(/15\.000 operaciones al día/);
     expect(d).toMatch(/consola de Google Cloud/);
-    expect(d).toMatch(/Centro de API/);
     expect(d).toMatch(/no se puede leer desde aquí/);
     expect(step(dayZeroSteps(facts()), 'probar').accept).toMatch(/nivel de acceso/);
   });
@@ -110,15 +109,15 @@ describe('b7 · la lista llega hasta el final del plan', () => {
     expect(new Set(s.map((x) => x.id)).size).toBe(s.length);
   });
 
-  it('ampliar a 5: proyección por debajo del 70 % del cupo Explorer; si no, «Revisar» con qué hacer', () => {
-    const cap = Math.round(EXPLORER_OPS * 0.7);
+  it('ampliar a 5: proyección por debajo del 70 % del tope propio; si no, «Revisar» con qué hacer', () => {
+    const switches = { ...facts().switches, opsBudget: 6500 }; // 70 %: 4.550
     // 7 cuentas, 70 por cuenta → 1.750 a 25: bien.
-    expect(step(dayZeroSteps(facts({ accounts: { total: 25, tracked: 7, missingCurrencyOrTz: 0 }, usage: { todayOps: 0, todayRegimeOps: 0, todayTop: [], yesterdayOps: 900, yesterdayRegimeOps: 490 } })), 'ampliar_5').status).toBe('ok');
-    // 7 cuentas, 100 por cuenta → 2.500 a 25: por encima del límite.
-    const hi = step(dayZeroSteps(facts({ accounts: { total: 25, tracked: 7, missingCurrencyOrTz: 0 }, usage: { todayOps: 0, todayRegimeOps: 0, todayTop: [], yesterdayOps: 700, yesterdayRegimeOps: 700 } })), 'ampliar_5');
+    expect(step(dayZeroSteps(facts({ switches, accounts: { total: 25, tracked: 7, missingCurrencyOrTz: 0 }, usage: { todayOps: 0, todayRegimeOps: 0, todayTop: [], yesterdayOps: 900, yesterdayRegimeOps: 490 } })), 'ampliar_5').status).toBe('ok');
+    // 7 cuentas, 200 por cuenta → 5.000 a 25: por encima del límite.
+    const hi = step(dayZeroSteps(facts({ switches, accounts: { total: 25, tracked: 7, missingCurrencyOrTz: 0 }, usage: { todayOps: 0, todayRegimeOps: 0, todayTop: [], yesterdayOps: 1400, yesterdayRegimeOps: 1400 } })), 'ampliar_5');
     expect(hi.status).toBe('revisar');
-    expect(hi.detail[0]).toMatch(/3 pasadas o espera al nivel Basic/);
-    expect(hi.detail.join(' ')).toContain(`Límite para seguir: ${cap === 2016 ? '2.016' : cap}`);
+    expect(hi.detail[0]).toMatch(/sube antes el tope propio/);
+    expect(hi.detail.join(' ')).toContain('Límite para seguir: 4.550');
     // Con 2 cuentas aún no se ha ampliado.
     expect(step(dayZeroSteps(facts({ usage: { todayOps: 0, todayRegimeOps: 0, todayTop: [], yesterdayOps: 120, yesterdayRegimeOps: 120 } })), 'ampliar_5').status).toBe('pendiente');
   });

@@ -69,6 +69,20 @@ export async function termRows(tenantId: string, accountId: string, from?: strin
 }
 
 /**
+ * Conversiones de cada término ANTES de un día (relleno de meses antiguos, 24 dic 2026), ya sumadas en la base. El lote las usa solo
+ * para proteger: lo que convirtió hace meses no se propone como negativa. No lee filas sueltas (una cuenta grande tiene cientos de miles).
+ */
+export async function termConversionsBefore(tenantId: string, accountId: string, before: string): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ t: adsTermDaily.termNorm, conv: sql<string>`sum(${adsTermDaily.conversions})` })
+    .from(adsTermDaily)
+    .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), sql`${adsTermDaily.day} < ${before}`))
+    .groupBy(adsTermDaily.termNorm)
+    .having(sql`sum(${adsTermDaily.conversions}) > 0`);
+  return new Map(rows.map((r) => [r.t, n(r.conv)]));
+}
+
+/**
  * Lote 6A (vista de fragmentos, G6): gasto, clics y conversiones por término en un periodo, ya sumados en la base (una fila
  * por término, no por día ni por grupo). Solo Búsqueda y PMax guardados; nada de Google.
  */

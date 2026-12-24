@@ -344,6 +344,18 @@ export const Q = {
        FROM campaign WHERE segments.date = '${assertYmd(day)}'`,
       { day, variant }
     ),
+  /**
+   * Las mismas cifras por horas, de varios días cerrados (relleno de una cuenta nueva: 28 días). `segments.hour` con un rango ya lo
+   * usa la planificación (plan-queries.ts). Misma clave que el latido: la sonda ya la comprueba.
+   */
+  campaignHourlyRange: (from: string, to: string) =>
+    q(
+      'campaign_hourly',
+      `SELECT campaign.id, campaign.name, campaign.status, campaign.advertising_channel_type, segments.date, segments.hour,
+       metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions
+       FROM campaign WHERE segments.date BETWEEN '${assertYmd(from)}' AND '${assertYmd(to)}' AND metrics.impressions > 0`,
+      { from, to }
+    ),
   /** Historial de cambios desde el cursor (hora local de la cuenta), ordenado y con LIMIT 10.000 (R5 I6). */
   changeEvents: (fromLocal: string, toLocal: string, limit = 10_000) =>
     q(
@@ -819,6 +831,16 @@ export function parseCampaignHourly(rows: ApiRow[]): HourlyRow[] {
       };
     })
     .filter((r) => r.nativeId && Number.isInteger(r.hour) && r.hour >= 0 && r.hour <= 23);
+}
+
+/** Lo mismo con el día de cada fila (relleno por horas). */
+export function parseCampaignHourlyRange(rows: ApiRow[]): Map<string, HourlyRow[]> {
+  const byDay = new Map<string, ApiRow[]>();
+  for (const r of rows) {
+    const day = str(obj(r.segments).date);
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day)) (byDay.get(day) ?? byDay.set(day, []).get(day)!).push(r);
+  }
+  return new Map([...byDay].map(([day, list]) => [day, parseCampaignHourly(list)]));
 }
 
 export type ChangeEventRow = {

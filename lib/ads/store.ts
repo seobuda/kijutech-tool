@@ -149,7 +149,7 @@ export async function getAccount(tenantId: string, id: string): Promise<AdsAccou
 /**
  * Alta o actualización de una cuenta vista en la MCC. Lote 3A (R2): con la credencial REAL una cuenta nueva queda SIN
  * seguir (se activa en Ajustes, que avisa de lo que cuesta en operaciones): 25 cuentas a la vez no caben el primer día en
- * el cupo del nivel Explorer. En modo simulado se siguen las activas, como antes. Una cuenta real que vuelve a estar activa
+ * el cupo diario. En modo simulado se siguen las activas, como antes. Una cuenta real que vuelve a estar activa
  * tampoco se reactiva sola.
  */
 export async function upsertAccount(

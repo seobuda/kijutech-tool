@@ -532,7 +532,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
 
       {part === 'descarga' && (
         <>
-      <Section title="Descarga" description="Lista de cuentas cada día, estructura cada día, métricas de 10 días a las 06:30, 13:00 y 19:00, cambios cada 6 h, un latido cada hora de 07:00 a 23:00 y un repaso semanal de las conversiones que llegan tarde. El histórico se baja una vez: los últimos 180 días al momento y el resto poco a poco.">
+      <Section title="Descarga" description="Lista de cuentas cada día, estructura cada día, métricas de 10 días a las 06:30, 13:00 y 19:00, cambios cada 6 h, un latido cada hora de 07:00 a 23:00 y un repaso semanal de las conversiones que llegan tarde. El histórico se baja una vez: los últimos 14 meses al momento y el resto poco a poco.">
         <div className="-m-5">
         <div className="grid gap-4 p-5 md:grid-cols-2">
           <div className="flex items-center gap-3">
@@ -546,8 +546,8 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ads-budget">Tope de operaciones al día</Label>
-            <Input id="ads-budget" type="number" min={100} max={15000} value={budget} onChange={(e) => setBudget(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Basic permite 15.000 operaciones al día y Explorer, 2.880. El tope se comparte entre cuentas. Previsión por cuenta · {n(quota.activation.regime)}.</p>
+            <Input id="ads-budget" type="number" min={100} max={13500} value={budget} onChange={(e) => setBudget(e.target.value)} />
+            <p className="text-xs text-muted-foreground">Google permite 15.000 al día (nivel Basic); aquí, 13.500 como máximo. El tope se comparte entre cuentas. Previsión por cuenta · {n(quota.activation.regime)}.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ads-months">Meses de histórico</Label>
@@ -557,7 +557,7 @@ export function AjustesView({ settings, accounts, clients, quota, part = 'conexi
           <div className="space-y-1.5">
             <Label htmlFor="ads-history-ops">Operaciones al día para el histórico antiguo</Label>
             <Input id="ads-history-ops" type="number" min={30} max={5000} value={historyOps} onChange={(e) => setHistoryOps(e.target.value)} />
-            <p className="text-xs text-muted-foreground">Lo anterior a los últimos 180 días se baja poco a poco y nunca quita cupo a la vigilancia.</p>
+            <p className="text-xs text-muted-foreground">Lo anterior a los últimos 14 meses se baja poco a poco y nunca quita cupo a la vigilancia.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ads-domains">Dominios de correo de la agencia</Label>
