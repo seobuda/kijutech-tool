@@ -20,7 +20,7 @@ import 'server-only';
 //  - repaso semanal de conversiones tardías (días −45 a −11; una vez al mes, −90 a −46);
 //  - consultas críticas con versión mínima de respaldo (sin cuotas ni conversiones por fecha de conversión);
 //  - la sonda de compatibilidad es un trabajo propio (lib/ads/compat.ts), no va dentro de «descubrir».
-import { addDays, classifyActor, coverageVerdict, gaqlDateTime, historyChunks, localToUtc, normalizeCustomerId, normalizeLandingUrl, pacificDay, SERVICE_HOURS, zonedParts, type AdsSource } from '@/lib/ads/rules';
+import { addDays, classifyActor, coverageVerdict, gaqlDateTime, historyChunks, localToUtc, normalizeCustomerId, normalizeLandingUrl, pacificDay, SERVICE_HOURS, structureNeedsRetry, zonedParts, type AdsSource } from '@/lib/ads/rules';
 import { maturePeriod } from '@/lib/ads/periodo';
 import {
   CAMPAIGN_DATES_VARIANTS,
@@ -281,6 +281,8 @@ export async function syncSchedules(tenantId: string): Promise<void> {
   if (on) await ensureScheduleIfMissing(tenantId, ADS_JOB.diagnostico, '', 120, new Date());
   else await disableSchedule(tenantId, ADS_JOB.diagnostico, '', true);
   let usageToday: Awaited<ReturnType<typeof store.getUsage>> | undefined;
+  const now = new Date();
+  const late: { id: string; okAt: number }[] = [];
   for (const acc of await store.listAccounts(tenantId)) {
     // En modo simulado solo se siguen las simuladas; con la credencial real, nunca las simuladas.
     const follow = on && acc.tracked && acc.simulated === simulatedMode;
@@ -302,12 +304,21 @@ export async function syncSchedules(tenantId: string): Promise<void> {
       if (!est || (!est.enabled && est.lastStatus === 'apagado')) {
         await enqueueJob({ tenantId, kind: ADS_JOB.sincronizar, payload: { accountId: acc.id }, scopeType: 'cuenta', scopeId: acc.id, priority: 5, dedupeKey: `${ADS_JOB.sincronizar}:${acc.id}:alta` });
       }
+      // Estructura perdida: solo si su proceso está en marcha (una pausa a mano se respeta) y no hay otra en la cola.
+      if (est?.enabled && !(est.pausedUntil && est.pausedUntil > now)) {
+        const st = await store.getSyncState(tenantId, acc.id, 'estructura');
+        if (structureNeedsRetry(st, now) && !(await store.hasOpenJob(tenantId, ADS_JOB.estructura, acc.id))) late.push({ id: acc.id, okAt: st?.lastOkAt?.getTime() ?? 0 });
+      }
       const h = await store.getSyncState(tenantId, acc.id, 'historico');
       const cur = (h?.cursor ?? {}) as { done?: boolean; months?: number };
       // Con el tope del histórico antiguo ya gastado hoy, no se encola cada hora para que lo rechacen (revisor, 29 nov).
       const oldDone = ((usageToday ??= await store.getUsage(tenantId, pacificDay())).byKind.fondo?.historico ?? 0) >= historyOpsPerDay((row?.state ?? {}) as Record<string, unknown>);
       if ((!cur.done || (row?.historyMonths ?? 37) > (cur.months ?? 0)) && !oldDone) await enqueueHistory(tenantId, acc.id);
     }
+  }
+  // La más atrasada primero y por delante de lo demás: al reiniciarse el cupo sale antes que lo diario (09:15-12:15).
+  for (const [i, { id }] of late.sort((x, y) => x.okAt - y.okAt).entries()) {
+    await enqueueJob({ tenantId, kind: ADS_JOB.estructura, payload: { accountId: id }, scopeType: 'cuenta', scopeId: id, priority: 2, runAt: new Date(now.getTime() + i), dedupeKey: `${ADS_JOB.estructura}:${id}:repesca` });
   }
 }
 

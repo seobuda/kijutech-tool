@@ -7,7 +7,7 @@ import 'server-only';
 // no se repite la cartera de 125 días. Sin llamadas a Google.
 import { accountViewsCached, portfolioForAccount } from '@/lib/ads/views';
 import { dataFreshness } from '@/lib/ads/hoy-cartera';
-import { HEALTH_LABEL } from '@/lib/ads/glossary';
+import { problemLabel } from '@/lib/ads/glossary';
 import { adsDeepLink, type AdsLink } from '@/lib/ads/links';
 
 export type AccountHeaderView = {
@@ -83,6 +83,6 @@ async function headerState(tenantId: string, accountId: string, lastCoverage: st
     }),
     nextReview: row?.nextReview ?? null,
     reviewOverdue: row?.reviewOverdue ?? false,
-    unchecked: coverage && !coverage.checked ? coverage.problems.map((p) => `${p.label} ${HEALTH_LABEL[p.health] ?? p.health}`) : []
+    unchecked: coverage && !coverage.checked ? coverage.problems.map((p) => `${p.label} ${problemLabel(p)}`) : []
   };
 }

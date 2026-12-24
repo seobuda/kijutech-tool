@@ -48,7 +48,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Descargar',
     name: 'Estructura, configuración, políticas y URL',
     description:
-      'Trabajo «ads.estructura»: cuenta (estado, moneda, zona, autoetiquetado), campañas con su estrategia y objetivo (también el de las estrategias de cartera), presupuestos (los compartidos una sola vez), programación de anuncios, acciones de conversión, anuncios aprobados y rechazados por grupo, palabras rechazadas y URL de destino con gasto de 7 días (por anuncio y las que elige Google). Cada cambio de configuración queda como versión con fecha.',
+      'Trabajo «ads.estructura»: cuenta (estado, moneda, zona, autoetiquetado), campañas con su estrategia y objetivo (también el de las estrategias de cartera), presupuestos (los compartidos una sola vez), programación de anuncios, acciones de conversión, anuncios aprobados y rechazados por grupo, palabras rechazadas y URL de destino con gasto de 7 días (por anuncio y las que elige Google). Cada cambio de configuración queda como versión con fecha. Si una pasada se aplaza por cupo o falla, se vuelve a pedir al cambiar el día de cupo (09:00 de Madrid) o a las 6 h, la cuenta más atrasada primero; la programada no se repite si hay una completa de hace menos de 6 h.',
     status: 'built',
     file: 'lib/ads/sync.ts',
     when: 'Cada 24 h por cuenta, y en cuanto el historial de cambios ve un cambio de estructura.',

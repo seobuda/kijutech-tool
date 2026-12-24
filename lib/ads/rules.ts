@@ -209,6 +209,31 @@ export function sourceHealth(
   return { health: 'sana', critical, ageMinutes: age };
 }
 
+/** Estructura (24 dic 2026): a las 28 h sin una buena, la pasada del día se perdió; tras un intento fallido, otro a las 6 h;
+ *  y con una buena de hace menos de 6 h (la que sigue a un cambio en la cuenta), la programada no la repite. */
+export const STRUCTURE_LATE_HOURS = 28;
+export const STRUCTURE_RETRY_HOURS = 6;
+type StructureState = { lastOkAt: Date | null; lastAttemptAt: Date | null } | null;
+const hoursSince = (d: Date, now: Date) => (now.getTime() - d.getTime()) / 3_600_000;
+
+/**
+ * ¿Hay que volver a pedir la estructura sin esperar a su hora de mañana? Es la única fuente diaria de las que sostienen la
+ * vigilancia, y cada cuenta la tiene a una hora fija. Si esa hora cae cuando el cupo ya está gastado (de noche y hasta las
+ * 09:00 de Madrid), se aplazaba 24 h justas y volvía a caer en el mismo hueco: una cuenta pasó así siete días. Un intento
+ * fallido se repite en cuanto cambia el día de cupo. Una cuenta aún sin intentar espera a su primera pasada.
+ */
+export function structureNeedsRetry(state: StructureState, now: Date): boolean {
+  if (!state) return false;
+  const { lastOkAt: ok, lastAttemptAt: tried } = state;
+  if (tried && (!ok || tried > ok)) return pacificDay(tried) !== pacificDay(now) || hoursSince(tried, now) >= STRUCTURE_RETRY_HOURS;
+  return Boolean(ok) && hoursSince(ok!, now) >= STRUCTURE_LATE_HOURS;
+}
+
+/** ¿Sobra la pasada programada porque hay una completa muy reciente? */
+export function structureIsFresh(state: StructureState, now: Date): boolean {
+  return Boolean(state?.lastOkAt) && hoursSince(state!.lastOkAt!, now) < STRUCTURE_RETRY_HOURS;
+}
+
 /** Fuentes de las que depende la vigilancia diaria de una cuenta (la cabecera de cobertura del paso 1). */
 export const CORE_SOURCES: AdsSource[] = ['estructura', 'metricas', 'cambios', 'latido'];
 

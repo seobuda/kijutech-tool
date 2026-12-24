@@ -13,7 +13,7 @@ import { accountViews, type AdsAccountView } from '@/lib/ads/access';
 import { coverageSummary, type AccountCoverage, type CoverageSummary } from '@/lib/ads/health';
 import { KIND_INFO, MAX_POSTPONES, monthPace, morningCut, nextReviewDate, paceBand, type FindingKind } from '@/lib/ads/finding-rules';
 import { mergeThresholds } from '@/lib/ads/thresholds';
-import { HEALTH_LABEL, responseLabel } from '@/lib/ads/glossary';
+import { problemLabel, responseLabel } from '@/lib/ads/glossary';
 import * as fs from '@/lib/ads/findings-store';
 import { addDays, zonedParts } from '@/lib/ads/rules';
 import { getSettingsRow, lastChangeEvents } from '@/lib/ads/store';
@@ -385,7 +385,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       currency: a.currency,
       timeZone: a.timeZone,
       checked: acc?.checked ?? false,
-      problems: (acc?.problems ?? []).map((p) => `${p.label}: ${HEALTH_LABEL[p.health] ?? p.health}`),
+      problems: (acc?.problems ?? []).map((p) => `${p.label}: ${problemLabel(p)}`),
       lastComplete: a.lastCoverage,
       spentMonth: round2(sum(`${today.slice(0, 8)}01`, today, 'cost')),
       projection: pace.projection,
