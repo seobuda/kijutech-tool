@@ -3,6 +3,7 @@
 // sus líneas de evidencia; aquí van «Por qué importa» (una o dos frases, para quien aprende) y «Qué hacer» (pasos a mano en
 // Google Ads o con el cliente, en orden). Puro y sin servidor. Textos propios, pensados para lead gen local.
 import type { FindingKind } from '@/lib/ads/finding-rules';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 
 export type FindingGuide = { why: string; steps: string[] };
 
@@ -113,3 +114,29 @@ export const FINDING_GUIDE: Record<FindingKind, FindingGuide> = {
     steps: ['Avisa a Enric (Ajustes → Avanzado o el chat de Sistema). No saques conclusiones de esta cuenta hasta que vuelvan los datos.']
   }
 };
+
+/** Lo que cambia en una tienda online: ventas y pedidos en vez de leads, y ningún paso que pida rellenar un formulario. */
+const GUIA_TIENDA: Partial<Record<FindingKind, Partial<FindingGuide>>> = {
+  cuenta_no_sirve: { why: 'Si la cuenta no puede mostrar anuncios, no entra ninguna venta: cada hora parada es negocio perdido para el cliente.' },
+  landing_caida: { steps: [...FINDING_GUIDE.landing_caida.steps.slice(0, 2), 'Cuando vuelva, comprueba que se puede añadir el producto al carrito y llegar al pago.'] },
+  campana_parada_desbocada: { why: 'Una campaña que deja de salir corta las ventas de golpe. Una que gasta muy por encima de lo normal se come el presupuesto del mes.' },
+  lead_no_llega: {
+    why: 'El programa de clientes ha dejado de recibir altas. Sin ellas no se puede contrastar lo que cuenta Google.',
+    steps: ['Revisa la conexión entre la tienda y el programa de clientes.', 'Si no funciona, avisa a quien lleva la web con el día en que se cortó.']
+  },
+  pausado_aportaba: { why: 'Algo pausado traía una parte importante de las ventas. Si nadie lo decidió a propósito, se está perdiendo negocio.' },
+  termino_come_gasto: { why: 'Una búsqueda nueva que no tiene que ver con el negocio puede llevarse buena parte del gasto del día sin traer ni una venta.' },
+  medicion_rota: {
+    steps: [
+      'Busca un pedido reciente que llegara desde un anuncio y comprueba en Google Ads → Conversiones que está, con su importe.',
+      'Revisa la etiqueta en la página de confirmación del pedido (Tag Assistant) y si alguien ha cambiado la web hace poco.',
+      'Hasta que esté arreglada, no saques conclusiones del coste por venta ni toques pujas.'
+    ]
+  },
+  caida_leads: { why: 'Las ventas han caído o el coste por venta ha subido más de lo normal. El diagnóstico propone la causa más probable y sus pruebas.' }
+};
+/** La explicación con las palabras del tipo de cuenta. Contactos y sin tipo: la de siempre. Tipo de aviso desconocido: undefined. */
+export function guiaDe(kind: string, tipo: TipoCuenta): FindingGuide | undefined {
+  const base = FINDING_GUIDE[kind as FindingKind] as FindingGuide | undefined;
+  return base && tipo === 'tienda' ? { ...base, ...GUIA_TIENDA[kind as FindingKind] } : base;
+}

@@ -40,7 +40,7 @@ export function dudasDe(t: Pick<Tarea, 'kind' | 'esperaDatos' | 'accountIds' | '
     if (o.marcaGoogle) out.push('La dirección lleva una marca de Google que el visitante no llega a ver. Puede fallar la prueba y no la página.');
     out.push('Algunas webs bloquean las visitas automáticas y cargan bien a una persona.');
   }
-  if (t.kind === 'medicion_rota') out.push('Los leads también bajan por la época del año. Una prueba lo aclara.');
+  if (t.kind === 'medicion_rota') out.push('Los resultados también bajan por la época del año. Una prueba lo aclara.');
   if (t.kind === 'lead_no_llega') out.push('El lead puede haber llegado por otra vía o con retraso.');
   if (t.kind === 'caida_leads') out.push('Una bajada corta puede ser casualidad o la época del año.');
   if (t.esperaDatos) out.push('Faltan los datos de ese día. Brain lo vuelve a mirar cuando lleguen.');

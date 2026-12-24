@@ -16,7 +16,7 @@ import { draftKey, parseDraft, type AgreementDraft } from '../acuerdo/agreement-
 
 type Props = {
   accountId: string; cuenta: string; tipo: TipoObjetivo; base: AgreementForm; inicial: Respuestas | null; moneda: string | null; leadsPorMes: number | null;
-  canEdit: boolean; isAdmin: boolean; noSePuede: string | null; cuotaOculta?: boolean; necesitaMotivo: boolean;
+  canEdit: boolean; isAdmin: boolean; noSePuede: string | null; /** Hay cuota de agencia y quien mira no la ve: la cifra sale sin restarla. */ faltaCuota?: boolean; necesitaMotivo: boolean;
   /** Hoy en la zona de la cuenta, y la versión sobre la que se pacta (null si es la primera). */
   hoy: string; version: number | null;
   /** Hay un acuerdo con varios servicios o márgenes: pactar aquí lo sustituiría por uno sencillo. */
@@ -70,7 +70,7 @@ export function Rapido(p: Props) {
       ...PREGUNTAS[p.tipo].map((q, i) => `${i + 1}. ${q.titulo} ${t[q.clave].trim()}${q.unidad === '%' ? ' %' : q.unidad === 'dinero' ? ` ${p.moneda ?? 'EUR'}` : ''}`),
       `De dónde sale: ${FUENTES(p.tipo).find((f) => f.valor === fuente)!.texto}.`,
       `${w.coste} máximo: ${money(valor, p.moneda, { decimals: 2 })}.`,
-      ...(p.cuotaOculta ? ['Falta restar la cuota de la agencia: el máximo pactado puede ser menor.'] : []),
+      ...(p.faltaCuota ? ['Falta restar la cuota de la agencia: el máximo pactado será menor.'] : []),
       `${window.location.origin}${window.location.pathname}`
     ].join('\n');
     try {

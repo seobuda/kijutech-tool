@@ -13,6 +13,7 @@ import { Badge, EmptyState, StatCard } from '@/components/ui/page';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { Block } from '@/app/(dashboard)/dashboard/ads/block';
 import { Fold } from '@/app/(dashboard)/dashboard/ads/fold';
+import { palabras } from '@/lib/ads/palabras-tipo';
 import type { MonthView } from '@/lib/ads/revision-views';
 import type { MesVista } from '@/lib/ads/vistas';
 import { CloseMonthForm, CopyButton, ReportEditor, TimeLogForm } from '../revision-ui';
@@ -112,7 +113,7 @@ export function PrevisionYError({ v }: { v: MonthView }) {
             {v.computed.next.ok ? (
               <p>
                 <LineChart className="mr-1 inline size-4 text-muted-foreground" aria-hidden />
-                {fmtMonth(p.month)}: entre <strong>{v.computed.next.p10}</strong> y <strong>{v.computed.next.p90}</strong> leads (lo más probable {v.computed.next.p50}) con {money(v.computed.next.spendPlanned, cur)}.
+                {fmtMonth(p.month)}: entre <strong>{v.computed.next.p10}</strong> y <strong>{v.computed.next.p90}</strong> {palabras(v.tipo ?? null).varios} (lo más probable {v.computed.next.p50}) con {money(v.computed.next.spendPlanned, cur)}.
                 <span className="block text-xs text-muted-foreground">{v.computed.next.note}</span>
               </p>
             ) : (
@@ -220,7 +221,7 @@ export function OrigenLeads({ v }: { v: MonthView }) {
           <EmptyState icon={CalendarRange} title="Origen pendiente" description={split.note} className="py-6" />
         ) : (
           <>
-            <p className="mb-3 text-xs text-muted-foreground">{effectiveLabel(split.effective)}. Marca y automático sin desglose (Performance Max, AI Max) van aparte: no está demostrado que sean leads nuevos.</p>
+            <p className="mb-3 text-xs text-muted-foreground">{effectiveLabel(split.effective)}. Marca y automático sin desglose (Performance Max, AI Max) van aparte: no está demostrado que sean {v.tipo === 'contactos' ? 'leads nuevos' : `${palabras(v.tipo ?? null).varios} nuevas`}.</p>
             <div className="grid gap-3 sm:grid-cols-3">
               <StatCard label="Sin marca (captación)" value={n1(split.nonBrand.conversions)} hint={money(split.nonBrand.cost, cur)} />
               <StatCard label="Marca" value={split.termsAvailable ? n1(split.brand.conversions) : NONE} hint={split.termsAvailable ? money(split.brand.cost, cur) : `No separable: ${split.note}`} />

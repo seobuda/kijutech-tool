@@ -32,6 +32,7 @@ import {
   type CplBreakdown
 } from '@/lib/ads/revision-rules';
 import { isInflatedMeasurement } from '@/lib/ads/medicion-rama';
+import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 import { asksFor, churnFor, computeMonth, loadAccountData, parseAgreementForm, syncReportStatus, type AccountData, type MonthComputed } from '@/lib/ads/revision';
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number.isFinite(Number(v)) ? Number(v) : null);
@@ -64,6 +65,7 @@ function matureMonth(d: AccountData): Pick<ScriptView, 'monthConv' | 'monthPerio
 // --- Guion de revisión (pantalla Cuenta) ------------------------------------------------------------------------------
 
 export type ScriptView = {
+  tipo?: TipoCuenta;
   simulated: boolean;
   currency: string | null;
   goal: { kind: string | null; source: string | null; cplMax: number | null; budgetUsual: number | null; budgetMin: number | null; budgetMax: number | null; capacityPerWeek: number | null; quality: string | null; validFrom: string | null; version: number | null; agreedBy: string | null; outcome: string | null };
@@ -122,7 +124,8 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
     measurement: detail.row?.measurement ?? 'sin_evaluar',
     capacityPerWeek: d.goal.capacityPerWeek,
     leadsPerWeek: marginCovered7 ? conv7 : null,
-    currency: acc.currency
+    currency: acc.currency,
+    tipo: acc.accountType ?? null
   });
   const asks = await asksFor(tenantId, d);
   const waiting = detail.findings
@@ -134,11 +137,12 @@ export async function scriptView(tenantId: string, accountId: string, detail: Ac
   const notices = detail.findings
     .filter((f) => (f.status === 'abierto' || f.status === 'silenciado') && CLIENT_NOTICE_KINDS.has(f.kind))
     .map((f) => {
-      const t = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: f.lines, confidence: f.confidence })!;
+      const t = clientNoticeText({ clientName: name, kind: f.kind, title: f.title, lines: f.lines, confidence: f.confidence, tienda: acc.accountType === 'tienda' })!;
       return { findingId: f.id, kind: f.kind, title: f.title, subject: t.subject, body: t.body };
     });
   const { monthConv, monthPeriod } = matureMonth(d);
   return {
+    tipo: acc.accountType ?? null,
     simulated: acc.simulated,
     currency: acc.currency,
     monthConv,
@@ -173,6 +177,8 @@ export type AgreementView = {
   cannotSave: string | null;
   isAdmin: boolean;
   feeHidden: boolean;
+  /** Hay cuota de agencia en el acuerdo. Dice si existe, nunca cuánto es (el importe solo lo ve administración). */
+  hasFee: boolean;
   leadsPerMonth: number | null;
   form: AgreementForm;
   /** El formulario viene de un acuerdo guardado (o simulado) o está vacío. */
@@ -192,7 +198,8 @@ export async function agreementView(tenantId: string, accountId: string, isAdmin
   const form = formRaw ? { ...formRaw } : emptyAgreement(d.today);
   // Sin acuerdo real pero con provisional: se parte de su presupuesto.
   if (!formRaw && d.goal.budgetUsual) form.budgetUsual = d.goal.budgetUsual;
-  const breakdown = agreementCpl(form, d.leadsPerMonth);
+  const breakdown = agreementCpl(form, d.leadsPerMonth, acc.accountType === 'tienda');
+  const hasFee = (form.agencyFeeMonthly ?? 0) > 0;
   // La cuota de agencia solo la ve un administrador (2.2): al gestor le llega el CPL máximo guardado, no la cuota.
   const feeHidden = !isAdmin;
   if (feeHidden) {
@@ -214,6 +221,7 @@ export async function agreementView(tenantId: string, accountId: string, isAdmin
     cannotSave: acc.simulated ? 'Cuenta simulada: el acuerdo es de muestra (no tiene cliente) y no se guarda. Puedes probar la fórmula.' : !acc.clientId ? 'Vincula antes la cuenta con su cliente en Ajustes de Google Ads: el acuerdo es del cliente.' : null,
     isAdmin,
     feeHidden,
+    hasFee,
     // Al gestor no se le pasan los leads al mes: con ellos y el CPL podría reconstruir la cuota mensual.
     leadsPerMonth: feeHidden ? null : d.leadsPerMonth,
     form,
@@ -228,6 +236,7 @@ export async function agreementView(tenantId: string, accountId: string, isAdmin
 // --- Mes e informe ----------------------------------------------------------------------------------------------------
 
 export type MonthView = {
+  tipo?: TipoCuenta;
   accountId: string;
   accountName: string;
   simulated: boolean;
@@ -275,9 +284,9 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
   const p30 = diagCovered ? d.daily.filter((x) => x.day >= mature30.prevFrom && x.day <= mature30.prevTo).reduce((s, x) => s + x.conversions, 0) : null;
   const diag: string[] = [];
   if (s30 !== null && p30 !== null && p30 >= 5 && s30 < p30 * 0.8) {
-    if (live.some((f) => f.kind === 'landing_caida')) diag.push('Una página de la web a la que llevan los anuncios ha fallado: los clics llegaban y no podían contactar.');
+    if (live.some((f) => f.kind === 'landing_caida')) diag.push('Una página de la web a la que llevan los anuncios ha fallado: los clics llegaban y no podían ' + (acc.accountType === 'tienda' ? 'comprar.' : 'contactar.'));
     // Mejora D9: solo la rama de cero explica una caída; la inflada es lo contrario (contactos contados de más).
-    if (live.some((f) => f.kind === 'medicion_rota' && !isInflatedMeasurement(f))) diag.push('Los contactos de la web han dejado de registrarse bien: puede que haya más contactos de los que vemos.');
+    if (live.some((f) => f.kind === 'medicion_rota' && !isInflatedMeasurement(f))) diag.push(acc.accountType === 'tienda' ? 'Las ventas de la web han dejado de registrarse bien: puede que haya más ventas de las que vemos.' : 'Los contactos de la web han dejado de registrarse bien: puede que haya más contactos de los que vemos.');
     const sp30 = d.daily.filter((x) => x.day >= mature30.from && x.day <= mature30.to).reduce((s, x) => s + x.cost, 0);
     const spP = d.daily.filter((x) => x.day >= mature30.prevFrom && x.day <= mature30.prevTo).reduce((s, x) => s + x.cost, 0);
     if (spP > 0 && sp30 < spP * 0.85) diag.push(`Se ha invertido menos que en los 30 días anteriores (${money(sp30, acc.currency)} frente a ${money(spP, acc.currency)}).`);
@@ -322,6 +331,7 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
     accountName: acc.name ?? acc.customerId,
     simulated: acc.simulated,
     hasClient: Boolean(acc.clientId),
+    tipo: acc.accountType ?? null,
     currency: acc.currency,
     month,
     monthLabel: monthLabel(month),

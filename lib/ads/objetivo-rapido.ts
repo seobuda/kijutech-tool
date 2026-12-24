@@ -30,6 +30,17 @@ export const FORMULA: Record<TipoObjetivo, { texto: string; ejemplo: string }> =
   contactos: { texto: 'Lo que deja un cliente × los que compran de cada 10 × la parte que acepta gastar.', ejemplo: '600 € × 2 de cada 10 × 25 % = 30 € como máximo por contacto.' }
 };
 
+/**
+ * Lo que la fórmula rápida no descuenta. En una tienda, «lo que paga» no es «lo que gana»: el producto y el envío salen de ahí.
+ * La cuota de la agencia solo se nombra si la hay: a quien no la ve le falta por restar; a administración ya se le resta.
+ */
+export function faltaRestar(tipo: TipoObjetivo, cuota: { hay: boolean; oculta: boolean }): string[] {
+  return [
+    ...(tipo === 'tienda' ? ['No descuenta el producto, los envíos ni las devoluciones: tenlo en cuenta en la tercera respuesta.'] : []),
+    ...(cuota.hay ? [cuota.oculta ? 'Falta restar la cuota de la agencia: el máximo pactado será menor.' : 'La cuota de la agencia ya está restada.'] : [])
+  ];
+}
+
 /** Qué respuesta no vale, dicho para quien la escribe. `null` si está vacía o es correcta. */
 export function problemaRespuesta(tipo: TipoObjetivo, clave: Pregunta['clave'], v: number | null): string | null {
   if (v === null) return null;
@@ -70,7 +81,7 @@ export function respuestasDe(f: AgreementForm, tipo: TipoObjetivo): Respuestas |
 /** Coste máximo con las tres respuestas; `null` mientras falte alguna o no valga. */
 export function maximo(base: AgreementForm, tipo: TipoObjetivo, r: Respuestas, leadsPorMes: number | null): { valor: number | null; error: string | null } {
   if (r.uno === null || r.dos === null || r.parte === null || (['uno', 'dos', 'parte'] as const).some((k) => problemaRespuesta(tipo, k, r[k]))) return { valor: null, error: null };
-  const c = agreementCpl(acuerdoRapido(base, tipo, r, base.agreedOn), leadsPorMes);
+  const c = agreementCpl(acuerdoRapido(base, tipo, r, base.agreedOn), leadsPorMes, tipo === 'tienda');
   return { valor: c.cplMax, error: c.ok ? null : c.error };
 }
 
