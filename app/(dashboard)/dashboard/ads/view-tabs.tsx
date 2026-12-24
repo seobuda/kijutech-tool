@@ -46,10 +46,12 @@ export function useTabRow(activeKey: unknown) {
     }
   }, []);
 
+  // También cuando aparecen las flechas: le quitan ancho a la fila y podrían dejar cortada la activa.
+  const overflows = edges.left || edges.right;
   useEffect(() => {
     reveal(activeRef.current);
     measure();
-  }, [activeKey, measure, reveal]);
+  }, [activeKey, overflows, measure, reveal]);
 
   /** Con el teclado, la pestaña enfocada se ve entera (el navegador no mueve la fila si ya asoma un trozo). */
   const onFocus = useCallback((e: FocusEvent<HTMLElement>) => {
