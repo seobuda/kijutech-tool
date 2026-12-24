@@ -29,6 +29,12 @@ Ninguna.
 - Se descartan la descarga de las 00:15 y las cifras de hoy por cuenta en Mi día. El año anterior solo se anota.
 - Gasto desbocado a 2,1 y no 1,5 veces el presupuesto: Google puede gastar hasta el doble en un día.
 
+- Telegram de partida: cuenta que no sirve, campaña parada o desbocada, rechazo con gasto y cuenta sin conversiones; página
+  caída, lanzamiento y lead que no llega se quedan en el panel. La avería de la propia herramienta sigue yendo al dueño.
+- Una racha sin conversiones es una sola tarea de la cuenta; al desplegar, la fila viva de una acción se conserva como esa tarea.
+- Revisión previa sobre f812689e: descarga y cupo APROBAR, diseño APROBAR (Fable), reglas NO APROBAR (Sonnet: el aviso no se
+  cerraba en cuentas pequeñas). Corregido todo; la versión final se vuelve a revisar.
+
 ## Qué verificar manualmente
 - Tras la primera madrugada: Mi día con tareas a las 00:30 y ayer cerrado hacia las 03:15.
 - Cupo gastado del día (previsto, unas 3.000) y avance del relleno (3-4 días para las 29 cuentas).
@@ -40,7 +46,6 @@ Ninguna.
   ventana: lotes más pesados y conversiones de por vida más altas (protege de más). Antes de generar un lote con ese código, parar el
   proceso de términos o volver a subir la versión nueva; no hace falta borrar datos.
 - Sin comprobar contra Google real: LIMIT, segments.hour por rango y la hora exacta de reinicio del cupo.
-- Una página caída en toda la cuenta tapa el aviso de «sin conversiones».
 - Cuentas con conversiones subidas desde un CRM: sin ese aviso, por no conocerse su retraso.
 - Otra tanda: factor de temporada, base de 26 semanas en más reglas y deriva anual.
 

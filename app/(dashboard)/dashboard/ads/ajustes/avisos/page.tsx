@@ -20,7 +20,7 @@ export default async function AdsAvisosPage() {
       <PageHeader
         icon={BellRing}
         title="Google Ads · Avisos y tareas"
-        description="Quién recibe cada aviso de Google Ads y por dónde, y qué avisos crean una tarea en ClickUp (con tu aprobación o solos). Sin tocar nada, todo va al dueño por Telegram como hasta ahora; un aviso que nadie pueda recibir va siempre al dueño."
+        description="Quién recibe cada aviso de Google Ads y por dónde, y qué avisos crean una tarea en ClickUp (con tu aprobación o solos). De partida, solo lo urgente va al dueño por Telegram."
         actions={
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard/ads/ajustes">

@@ -221,7 +221,7 @@ export function AvisosTareasView({ view }: { view: AvisosAdminView }) {
         </Section>
       )}
 
-      <Section title="Quién recibe cada aviso" description="Por defecto, todo al dueño por Telegram. Un aviso que nadie pueda recibir (casillas vacías o personas sin el canal) va siempre al dueño. El correo no cuenta para el tope de interrupciones al día.">
+      <Section title="Quién recibe cada aviso" description="De partida, solo lo urgente llega al dueño por Telegram; el resto se queda en el panel. Si la persona elegida no puede recibir el aviso, va al dueño. El correo no cuenta para el tope diario.">
         <div className="mb-4 flex flex-wrap items-end gap-2 text-sm">
           <span className="text-muted-foreground">Copiar todas las casillas de</span>
           <select aria-label="Copiar de" className={`${sel} w-auto`} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>

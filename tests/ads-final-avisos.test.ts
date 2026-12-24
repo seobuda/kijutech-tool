@@ -312,8 +312,8 @@ describe('E3 · encender con la base: transacción y lo acumulado a «sombra»',
     const ins = async (causeKey: string, kind: string, hoursAgo: number, extra: Partial<typeof adsFindings.$inferInsert> = {}) =>
       (await db.insert(adsFindings).values({ tenantId: tid, accountId: acc, kind, causeKey, channel: 'interrupcion', title: causeKey, confidence: 'alta', episodeStartedAt: new Date(now.getTime() - hoursAgo * H), firstSeenAt: new Date(now.getTime() - hoursAgo * H), ...extra }).returning())[0].id;
     const old = await ins('ritmo:viejo', 'ritmo_gasto', 72);
-    const fresh = await ins('landing:nueva', 'landing_caida', 1);
-    const oldFact = await ins('landing:vieja', 'landing_caida', 30);
+    const fresh = await ins('servir:nueva', 'cuenta_no_sirve', 1);
+    const oldFact = await ins('servir:vieja', 'cuenta_no_sirve', 30);
     await saveAlertSettings(tid, { alertsEnabled: true }, 'prueba');
     const state = async (id: string) => (await db.select({ s: adsFindings.notifyState }).from(adsFindings).where(and(eq(adsFindings.tenantId, tid), eq(adsFindings.id, id))))[0].s;
     expect(await state(old)).toBe('sombra');

@@ -139,7 +139,8 @@ describe('mejora D9: medición inflada dentro del hallazgo 12', () => {
 
   it('la rama de cero sigue igual y lleva su rama en la evidencia', () => {
     const r = ruleMeasurementBroken(input({ ...series([A], () => 1, () => 0), actions: [A] }));
-    expect(r.findings[0]).toMatchObject({ causeKey: `medicion:acc:${A.resourceName}` });
+    // Toda la cuenta a cero: una sola tarea, la de la cuenta (24 dic 2026).
+    expect(r.findings[0]).toMatchObject({ causeKey: 'medicion:acc:cuenta', channel: 'interrupcion' });
     expect(r.findings[0].data.branch).toBe('cero');
   });
 
