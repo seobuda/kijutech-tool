@@ -267,7 +267,7 @@ export function CarteraTable({
             // Las fechas que de verdad cuentan en esta cuenta: dependen de su zona horaria.
             const effective = p?.status === 'ready' ? (p.maturity?.effective ?? null) : null;
             const cplOf = periodCpl(r, p);
-            const cpl = cplOf ? cplText(cplOf, fmt) : { text: NONE, tone: 'muted' as const, note: null };
+            const cpl = cplOf ? cplText(cplOf, fmt, r.accountType === 'tienda') : { text: NONE, tone: 'muted' as const, note: null };
             const spent = checkedCount(r.spentMonth, r.checked, fmt);
             const found = checkedCount(r.openFindings, r.checked);
             const comparable = Boolean(p && p.cur && p.prev && p.gapCur === 0 && p.gapPrev === 0);
@@ -294,7 +294,7 @@ export function CarteraTable({
                   </div>
                   {gray && (
                     <Explain label="sin comprobar">
-                      {r.problems.length ? `Faltan datos al día: ${r.problems.join(', ')}.` : 'Faltan datos al día.'}
+                      {r.problems.length ? `${r.problems.join(' · ')}.` : 'Faltan datos al día.'}
                     </Explain>
                   )}
                 </td>
@@ -342,7 +342,7 @@ export function CarteraTable({
                         <span className="ml-1 text-xs" aria-hidden>
                           {TONE_MARK[cplTone]}
                         </span>
-                        <span className="sr-only">{cpl.tone === 'danger' ? ' (sin leads)' : cplTone === 'good' ? ' (dentro del objetivo)' : cplTone === 'warn' ? ' (algo por encima del objetivo)' : ' (por encima del objetivo)'}</span>
+                        <span className="sr-only">{cpl.tone === 'danger' ? (r.accountType === 'tienda' ? ' (sin ventas)' : ' (sin leads)') : cplTone === 'good' ? ' (dentro del objetivo)' : cplTone === 'warn' ? ' (algo por encima del objetivo)' : ' (por encima del objetivo)'}</span>
                       </>
                     )}
                   </span>

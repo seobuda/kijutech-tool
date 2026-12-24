@@ -279,6 +279,7 @@ export type PortfolioRow = {
   currency: string | null;
   /** Zona horaria de la cuenta en Google Ads (las cifras de los «últimos N días» de la Cartera van con su «hoy»). */
   timeZone?: string | null;
+  accountType?: TipoCuenta;
   checked: boolean;
   problems: string[];
   /** U12: último día con datos completos de la cuenta (AAAA-MM-DD). */
@@ -389,6 +390,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       level: a.level,
       currency: a.currency,
       timeZone: a.timeZone,
+      accountType: a.accountType,
       checked: acc?.checked ?? false,
       problems: problemsText(acc?.problems ?? []),
       lastComplete: a.lastCoverage,
