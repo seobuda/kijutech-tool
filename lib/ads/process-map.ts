@@ -750,7 +750,7 @@ export const ADS_PROCESS_MAP: ProcessStep[] = [
     lane: 'Vigilar',
     name: 'Medición inflada dentro del hallazgo 12 (mejora D9)',
     description:
-      'La otra mitad de la medición rota: conversiones de más (recuento «todas» en un lead, etiqueta que salta al recargar la página de gracias, dos acciones que cuentan el mismo envío). Es el mismo hallazgo 12 «medicion_rota», con su propia causa y la rama «inflada» en la evidencia; la lista de 15 no crece. La auditoría marca además «mal» una acción principal de lead que cuenta «todas».',
+      'La otra mitad de la medición rota: conversiones de más (recuento «todas» en un lead, etiqueta que salta al recargar la página de gracias, dos acciones que cuentan el mismo envío). Es el mismo hallazgo 12 «medicion_rota», con su propia causa y la rama «inflada» en la evidencia; la lista de 15 no crece. La auditoría marca además «mal» una acción principal de lead que cuenta «todas»; en una compra «todas» es lo correcto y nunca se marca.',
     status: 'built',
     file: 'lib/ads/finding-rules.ts',
     when: 'Con la regla 12, una vez al día cuando llegan métricas nuevas; el control de la auditoría, con la auditoría.',

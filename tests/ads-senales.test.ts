@@ -164,6 +164,11 @@ describe('ads paso 5: lanzamiento (EST-11) y cierres (EST-10)', () => {
     const spend = days(4).map((d) => ({ campaignNativeId: '9', day: d, cost: 30, impressions: 400, clicks: 20, conversions: 0 }));
     const r2 = ruleLaunch(input({ ...old, daily: [...old.daily, ...spend], campaigns: [camp('1'), nueva] }));
     expect(r2.findings[0].causeKey).toBe('lanzamiento:acc:9:sin_lead');
+    expect(r2.findings[0].title).toContain('sin el primer lead');
+    const tienda = ruleLaunch(input({ ...old, daily: [...old.daily, ...spend], campaigns: [camp('1'), nueva], accountType: 'tienda' })).findings[0];
+    expect(tienda.causeKey).toBe('lanzamiento:acc:9:sin_lead');
+    expect(`${tienda.title} ${tienda.lines.slice(0, 2).join(' ')}`).toMatch(/sin la primera venta/);
+    expect(`${tienda.title} ${tienda.lines.slice(0, 2).join(' ')}`).not.toMatch(/CPL|\blead/);
     expect(ruleLaunch(input({ ...old, campaigns: [camp('1'), camp('9', { startDate: addDays(TODAY, -1) })] })).findings).toEqual([]); // menos de 2 días
   });
 

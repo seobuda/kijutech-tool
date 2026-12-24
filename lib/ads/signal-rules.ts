@@ -428,10 +428,10 @@ export function ruleCalls(a: AccountInput): RuleResult {
             severity: 'media',
             title: `Nadie coge el teléfono: ${s.missed} de ${s.n} llamadas de los anuncios perdidas en 14 días (${Math.round(pct * 100)} %)`,
             lines: [
-              `La campaña funciona: se pierden unas ${perMonth} llamadas al mes después del clic (respuesta al lead, NEG-03).`,
+              `La campaña funciona: se pierden unas ${perMonth} llamadas al mes después del clic (respuesta ${a.accountType === 'tienda' ? 'a quien llama' : 'al lead'}, NEG-03).`,
               base.n >= a.t.llamadasMinPerdidas ? `En las 8 semanas anteriores se perdía el ${Math.round((base.missed / base.n) * 100)} % (${base.missed} de ${base.n}).` : 'Sin 8 semanas anteriores con llamadas suficientes para comparar.',
               ...s.bands.filter((b) => b.n > 0).map((b) => `Franja ${b.label}: ${b.missed} de ${b.n} perdidas.`),
-              worst && worst.missed / worst.n >= 0.5 ? `Si en la franja ${worst.label} no puede atender, programa el recurso de llamada fuera de ella (sin pausar la campaña: los formularios siguen).` : 'Habla con el cliente: quién coge el teléfono y en qué horario.'
+              worst && worst.missed / worst.n >= 0.5 ? `Si en la franja ${worst.label} no puede atender, programa el recurso de llamada fuera de ella (sin pausar la campaña: ${a.accountType === 'tienda' ? 'las ventas de la web' : 'los formularios'} siguen).` : 'Habla con el cliente: quién coge el teléfono y en qué horario.'
             ],
             data: { branch: 'perdidas', n: s.n, missed: s.missed, pct: round2(pct), perMonth, bands: s.bands },
             exposure: null,
@@ -535,6 +535,7 @@ export function ruleLaunch(a: AccountInput): RuleResult {
       continue;
     }
     const spent = cost + todayCost;
+    const tienda = a.accountType === 'tienda';
     if (conv === 0 && spent >= a.t.lanzamientoFactorCpa * cpa && spent >= a.t.sueloMoneda) {
       findings.push(
         draft({
@@ -544,8 +545,8 @@ export function ruleLaunch(a: AccountInput): RuleResult {
           causeKey: `${causeBase}:sin_lead`,
           channel: 'parte',
           severity: 'media',
-          title: `${cname(c, c.nativeId)} lleva ${money(spent, a.currency)} sin el primer lead (${(spent / cpa).toFixed(1)} × el CPL de referencia)`,
-          lines: [`Desde el ${c.startDate}: ${impr} impresiones, ${money(spent, a.currency)} y ninguna conversión.`, `CPL de referencia: ${money(cpa, a.currency)} (${a.goal?.cplMax ? 'del acuerdo' : 'de la cuenta en 90 días'}). Se avisa a partir de ${a.t.lanzamientoFactorCpa} ×.`, 'Mira los términos de búsqueda a diario estos días y que la conversión esté bien puesta en la página.', checklist],
+          title: `${cname(c, c.nativeId)} lleva ${money(spent, a.currency)} ${tienda ? 'sin la primera venta' : 'sin el primer lead'} (${(spent / cpa).toFixed(1)} × el ${tienda ? 'coste por venta' : 'CPL'} de referencia)`,
+          lines: [`Desde el ${c.startDate}: ${impr} impresiones, ${money(spent, a.currency)} y ninguna conversión.`, `${tienda ? 'Coste por venta' : 'CPL'} de referencia: ${money(cpa, a.currency)} (${a.goal?.cplMax ? 'del acuerdo' : 'de la cuenta en 90 días'}). Se avisa a partir de ${a.t.lanzamientoFactorCpa} ×.`, 'Mira los términos de búsqueda a diario estos días y que la conversión esté bien puesta en la página.', checklist],
           data: { branch: 'sin_lead', spent: round2(spent), cpa: round2(cpa) },
           exposure: round2(spent - cpa)
         })

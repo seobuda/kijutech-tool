@@ -228,7 +228,7 @@ export async function buildAuditInput(tenantId: string, acc: AdsAccount, now: Da
   // Lote 6C (G6): términos que convirtieron en 90 días (lo guardado del lote de términos); sin términos descargados, null.
   const termSt = await termAccount(tenantId, acc.id).catch(() => null);
   const converting = termSt?.lastOkAt ? await convertingTerms(tenantId, acc.id, addDays(today, -90)).catch(() => null) : null;
-  return { accountId: acc.id, name: acc.name ?? acc.customerId, currency: acc.currency, today, now, autoTagging: acc.autoTagging, ...base, data, ficha: await fichaFor(tenantId, acc, now), t: thresholdsOf(settings), cplMax, convertingTerms: converting };
+  return { accountId: acc.id, name: acc.name ?? acc.customerId, currency: acc.currency, accountType: acc.accountType ?? null, today, now, autoTagging: acc.autoTagging, ...base, data, ficha: await fichaFor(tenantId, acc, now), t: thresholdsOf(settings), cplMax, convertingTerms: converting };
 }
 
 // --- 3. Auditoría de entrada y vigilancia --------------------------------------------------------------------------------

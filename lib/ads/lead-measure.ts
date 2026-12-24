@@ -14,7 +14,7 @@ const OPEN = ['propuesta', 'aviso_borrador', 'aviso_enviado', 'en_paralelo'];
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Lo que hay que sanear en una cuenta, con lo descargado de 28 días. */
-export async function accountIssues(accountId: string, now = new Date()): Promise<MeasIssue[]> {
+export async function accountIssues(accountId: string, now = new Date(), tienda = false): Promise<MeasIssue[]> {
   const since = ymd(new Date(now.getTime() - 28 * 86_400_000));
   const days = Array.from({ length: 28 }, (_, i) => ymd(new Date(now.getTime() - (28 - i) * 86_400_000)));
   const actions = await db.select({ resourceName: adsConversionActions.resourceName, name: adsConversionActions.name, category: adsConversionActions.category, type: adsConversionActions.type, primary: adsConversionActions.primaryForGoal, status: adsConversionActions.status, include: adsConversionActions.includeInConversions }).from(adsConversionActions).where(eq(adsConversionActions.accountId, accountId));
@@ -35,7 +35,7 @@ export async function accountIssues(accountId: string, now = new Date()): Promis
     .where(and(eq(adsDailyCampaign.accountId, accountId), gte(adsDailyCampaign.day, since)))
     .groupBy(adsCampaigns.nativeId, adsCampaigns.name, adsCampaigns.channelType);
   const measCamps: MeasCampaign[] = camps.map((c) => ({ nativeId: c.nativeId, name: c.name, channelType: c.channelType, clicks: Number(c.clicks ?? 0), conversions: Number(c.conversions ?? 0), brand: campaignGroup(c) === 'marca', callOnly: /llamad|call/i.test(c.name ?? '') }));
-  return measurementIssues(measActions, measCamps);
+  return measurementIssues(measActions, measCamps, tienda);
 }
 
 /** Recalcula el plan: programa las cuentas nuevas con algo que arreglar, sin tocar lo que una persona ya movió. */
@@ -43,7 +43,7 @@ export async function refreshPlan(tenantId: string, now = new Date()): Promise<{
   const [st] = await db.select({ authMode: adsSettings.authMode }).from(adsSettings).where(eq(adsSettings.tenantId, tenantId)).limit(1);
   if (!st || st.authMode === 'none') return { added: 0 };
   const sim = st.authMode === 'sim';
-  const accounts = await db.select({ id: adsAccounts.id, clientId: adsAccounts.clientId }).from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.tracked, true), eq(adsAccounts.simulated, sim)));
+  const accounts = await db.select({ id: adsAccounts.id, clientId: adsAccounts.clientId, accountType: adsAccounts.accountType }).from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.tracked, true), eq(adsAccounts.simulated, sim)));
   if (!accounts.length) return { added: 0 };
   const levels = new Map((await db.select({ clientId: adsClients.clientId, level: adsClients.level }).from(adsClients).where(eq(adsClients.tenantId, tenantId))).map((r) => [r.clientId, r.level]));
   const cost = new Map(
@@ -63,7 +63,7 @@ export async function refreshPlan(tenantId: string, now = new Date()): Promise<{
   for (const a of accounts) {
     if (openIds.has(a.id)) continue;
     const skip = new Set(recent.filter((r) => r.accountId === a.id).map((r) => r.kind));
-    const issues = (await accountIssues(a.id, now)).filter((i) => !skip.has(i.kind));
+    const issues = (await accountIssues(a.id, now, a.accountType === 'tienda')).filter((i) => !skip.has(i.kind));
     if (issues.length) planAccounts.push({ accountId: a.id, level: a.clientId ? (levels.get(a.clientId) ?? null) : null, cost30: cost.get(a.id) ?? 0, issues });
   }
   const s = await getLeadSettings(tenantId);
