@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import useSWR, { mutate } from 'swr';
@@ -38,16 +38,22 @@ const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
 type Theme = 'light' | 'dark' | 'system';
 
+const readTheme = (): Theme => {
+  try {
+    const t = localStorage.getItem('theme');
+    return t === 'light' || t === 'dark' ? t : 'system';
+  } catch {
+    return 'system'; // sin almacenamiento: tema del sistema
+  }
+};
+const applyTheme = (t: Theme) => {
+  const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', dark);
+};
+
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [theme, setThemeState] = useState<Theme>('system');
-  useEffect(() => {
-    try {
-      const t = localStorage.getItem('theme');
-      if (t === 'light' || t === 'dark') setThemeState(t);
-    } catch {
-      /* sin almacenamiento: tema del sistema */
-    }
-  }, []);
+  useEffect(() => setThemeState(readTheme()), []);
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t);
     try {
@@ -56,8 +62,7 @@ export function useTheme(): [Theme, (t: Theme) => void] {
     } catch {
       /* sin almacenamiento */
     }
-    const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.classList.toggle('dark', dark);
+    applyTheme(t);
   }, []);
   return [theme, setTheme];
 }
@@ -335,6 +340,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const actions = visibleActions(roles);
   const paraTi = useParaTiCount(roles.isAdmin);
   const { collapsed, toggle } = useSidebar();
+  // app/layout.tsx ya lo pone antes de pintar, pero si la página se repinta entera (una dirección que no existe) se pierde la marca.
+  useLayoutEffect(() => applyTheme(readTheme()), []);
   const [search, setSearch] = useState('');
   const here = groups.flatMap((g) => g.items).find((i) => i.countsUrl && isActive(i, pathname));
   const counts = useSectionCounts(here?.countsUrl ?? null);
