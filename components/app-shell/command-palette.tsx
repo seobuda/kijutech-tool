@@ -9,7 +9,7 @@ import { CornerDownLeft, Search, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { flatNav, OPERACIONES_TABS, visibleActions, visibleTabs, type NavGroup, type Roles } from './nav';
 
-type Cmd = { id: string; label: string; group: string; href: string; icon: LucideIcon; keywords?: string };
+export type Cmd = { id: string; label: string; /** Nombre de la subentrada que abre la misma pantalla («Mi día» en Google Ads). */ also?: string; group: string; href: string; icon: LucideIcon; keywords?: string };
 
 const normalize = (s: string) =>
   s
@@ -18,47 +18,52 @@ const normalize = (s: string) =>
     .replace(/[̀-ͯ]/g, '');
 
 // Puntuación sencilla: todas las palabras deben aparecer; premia el inicio del título.
-function score(cmd: Cmd, q: string): number {
+export function score(cmd: Cmd, q: string): number {
   if (!q) return 1;
-  const hay = normalize(`${cmd.label} ${cmd.group} ${cmd.keywords ?? ''}`);
+  const hay = normalize(`${cmd.label} ${cmd.also ?? ''} ${cmd.group} ${cmd.keywords ?? ''}`);
   const words = normalize(q).split(/\s+/).filter(Boolean);
   if (!words.every((w) => hay.includes(w))) return 0;
-  const label = normalize(cmd.label);
-  return (label.startsWith(words[0]) ? 3 : 0) + (label.includes(words[0]) ? 2 : 0) + 1;
+  const title = (label: string) => (label.startsWith(words[0]) ? 3 : 0) + (label.includes(words[0]) ? 2 : 0);
+  // El nombre escrito entero va primero: «mi día» es una pantalla, no «Mi bandeja» del grupo «Día a día».
+  const names = [cmd.label, cmd.also ?? ''].map(normalize);
+  return Math.max(...names.map(title)) + (names.includes(normalize(q).trim()) ? 4 : 0) + 1;
+}
+
+/** Todo lo que se puede abrir, una vez cada pantalla. Si dos entradas llevan a la misma, se queda la primera con los dos nombres. */
+export function buildCommands(groups: NavGroup[], roles: Roles): Cmd[] {
+  const nav: Cmd[] = flatNav(groups).map(({ item: i, group }) => ({ id: `${group}:${i.href}`, label: i.label, group, href: i.href, icon: i.icon, keywords: i.keywords }));
+  const ops: Cmd[] = visibleTabs(OPERACIONES_TABS, roles).map((t) => ({ id: `ops:${t.href}`, label: t.label, group: 'Día a día', href: t.href, icon: t.icon, keywords: t.keywords }));
+  const create: Cmd[] = visibleActions(roles).map((a) => ({ id: `new:${a.href}`, label: `Nuevo: ${a.label}`, group: 'Crear', href: a.href, icon: a.icon, keywords: `nuevo crear ${a.keywords ?? ''}` }));
+  const byHref = new Map<string, Cmd>();
+  for (const c of nav) {
+    const first = byHref.get(c.href);
+    if (!first) byHref.set(c.href, { ...c });
+    else {
+      if (!first.also && c.label !== first.label) first.also = c.label;
+      first.keywords = `${first.keywords ?? ''} ${c.keywords ?? ''}`;
+    }
+  }
+  for (const c of [...ops, ...create]) if (!byHref.has(c.href)) byHref.set(c.href, c);
+  return [...byHref.values()];
 }
 
 export function CommandPalette({
   open,
   onOpenChange,
   groups,
-  roles,
-  className
+  roles
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   groups: NavGroup[];
   roles: Roles;
-  className?: string;
 }) {
   const router = useRouter();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const all = useMemo<Cmd[]>(() => {
-    const nav = flatNav(groups).map(({ item: i, group }) => ({ id: `${group}:${i.href}`, label: i.label, group, href: i.href, icon: i.icon, keywords: i.keywords }));
-    const create = visibleActions(roles).map((a) => ({ id: `new:${a.href}`, label: `Nuevo: ${a.label}`, group: 'Crear', href: a.href, icon: a.icon, keywords: `nuevo crear ${a.keywords ?? ''}` }));
-    const ops = visibleTabs(OPERACIONES_TABS, roles).map((t) => ({
-      id: `ops:${t.href}`,
-      label: t.label,
-      group: 'Día a día',
-      href: t.href,
-      icon: t.icon,
-      keywords: t.keywords
-    }));
-    const seen = new Set<string>();
-    return [...nav, ...ops, ...create].filter((c) => (seen.has(c.href) ? false : (seen.add(c.href), true)));
-  }, [groups, roles]);
+  const all = useMemo(() => buildCommands(groups, roles), [groups, roles]);
 
   const results = useMemo(
     () =>
@@ -97,7 +102,7 @@ export function CommandPalette({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/30 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
-          className={cn('fixed left-1/2 top-[12vh] z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95', className)}
+          className="fixed left-1/2 top-[12vh] z-50 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-lg data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
@@ -160,7 +165,10 @@ export function CommandPalette({
                     >
                       <c.icon className="size-4" />
                     </span>
-                    <span className="flex-1 truncate">{c.label}</span>
+                    <span className="flex-1 truncate">
+                      {c.label}
+                      {c.also && <span className="text-muted-foreground"> · {c.also}</span>}
+                    </span>
                     {i === sel && <CornerDownLeft className="size-3.5 text-muted-foreground" />}
                   </button>
                 ))}
