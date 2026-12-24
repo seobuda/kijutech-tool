@@ -1,6 +1,8 @@
 # ESTADO — kijutech-tool
 
-> **23 dic 2026, 23:24 · Google Ads v2 EN PRODUCCIÓN** (`23fd7882`, 122 migraciones, `0123` aditiva). Recorrido con las 29 cuentas reales, solo mirando: 11 pantallas de agencia y 319 de cuenta sin errores. [Cierre y tres textos corregidos después](sessions/2026-12-24-00-ads-v2-produccion.md).
+> **24 dic 2026 · [Ads: madrugada sin vacío, reparto del cupo, tipo de cuenta y errores del panel](sessions/2026-12-24-12-ads-datos-cupo-errores.md).** Rama `fix/ads-24dic`, sin migración; el registro de Brain indica si ya está desplegada (base: `6477ab80`). En producción, las 29 cuentas ya tienen tipo: 28 de contactos y Flippo, tienda.
+
+> **23 dic 2026, 23:24 · Google Ads v2 EN PRODUCCIÓN** (`23fd7882`, y desde las 00:31 `6477ab80`, 122 migraciones, `0123` aditiva). Recorrido con las 29 cuentas reales, solo mirando: 11 pantallas de agencia y 319 de cuenta sin errores. [Cierre y tres textos corregidos después](sessions/2026-12-24-00-ads-v2-produccion.md).
 
 > **23 dic 2026 · [Google Ads v2, las 19 pantallas](sessions/2026-12-23-ads-v2-pantallas.md).** Rama `codex/ads-v2`: menú por contexto, un solo modelo de tarea y pantallas nuevas de agencia y de cuenta. Las direcciones antiguas redirigen. Cerrar el mes, pactar el objetivo y anotar la exclusión de una familia piden `admin`. Trae la migración aditiva `0123_ads_account_type.sql`. Sin desplegar: falta la autorización registrada de Enric. El registro de Brain indica la versión desplegada.
 
