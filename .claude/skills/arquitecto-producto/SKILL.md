@@ -39,6 +39,8 @@ Si dos fuentes chocan, gana la de arriba:
 
 1. **Seguridad y líneas rojas de `CLAUDE.md`** (permisos en el servidor, nada sensible al navegador, nada hacia clientes
    ni Google Ads sin confirmación humana, Docker, dependencias).
+   **Y la regla de una sola columna izquierda y un solo tema**: los menús de un departamento se integran en la columna global.
+   Una alternativa con columna o tema propios no se propone, aunque la pida una especificación.
 2. **Alcance** (apartado 1).
 3. **Decisiones del producto registradas** en `docs/ads/`: `ARQUITECTURA-INFORMACION-ADS.md` (mapa y decisiones),
    `PATRONES-UI-ADS.md` (patrones y antipatrones), `PRODUCTO-ADS.md` (para quién y para qué).
@@ -159,6 +161,8 @@ estética.
   `tests/ads-ux-*.test.ts`), navegador o auditor.
 - Incluyen lo que **no** debe cambiar (esquema, reglas, avisos, acciones de servidor) cuando el cambio es solo de pantalla.
 - Lo objetivo que se repite se convierte en prueba; lo que no se puede probar todavía queda como `it.todo` con su criterio.
+- Si toca navegación o aspecto, incluye siempre: misma columna global (aspecto, ancho y botón) que en Inicio, y legible en
+  claro y en oscuro.
 
 ## 8. Dónde queda constancia (no se crean documentos nuevos)
 

@@ -27,10 +27,10 @@ accesibilidad remiten a sus fuentes primarias (WCAG 2.2, WAI-ARIA APG, GOV.UK): 
 
 ## 3. Navegación del módulo
 
-Estructura vigente (detalle en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md`): menú lateral (Clientes → Google Ads) →
-pestañas del módulo → sub-pestañas de la cuenta.
+Estructura vigente (detalle en `docs/ads/ARQUITECTURA-INFORMACION-ADS.md`): columna global de
+Brain (Google Ads y sus secciones) → pestañas de la cuenta. No hay menú lateral propio de un módulo (regla en `CLAUDE.md`).
 
-- **La navegación va en las pestañas.** Los botones de cabecera (`actions` de `PageHeader`) son para acciones de la
+- **Las secciones van en la columna global y los apartados de una entidad, en pestañas.** Los botones de cabecera (`actions` de `PageHeader`) son para acciones de la
   pantalla, no para repetir pestañas ni para «Volver a…» cuando la pestaña ya lo hace (P11).
 - **Pestaña activa** con `aria-current="page"`; toda pantalla hija marca la pestaña de la que cuelga.
 - **Migas** con nombre en cada tramo: ni «Detalle» ni tramos en minúscula (P2). Las migas solo aportan a partir de tres

@@ -18,8 +18,8 @@ informe `docs/ads/INFORME-FASE1-PRODUCT-ARCHITECT.md`. Código de referencia: `m
 
 ## 1. Estructura en una frase
 
-Una entrada en el menú lateral (**Clientes → Google Ads**, `components/app-shell/nav.ts`), cinco pestañas de módulo y,
-dentro de una cuenta, ocho sub-pestañas (`ads-tabs.tsx`). **Todo cuelga de la cuenta**: campaña, landing, anuncio y
+Una entrada propia en la columna global (**Google Ads**, `components/app-shell/nav.ts`) con nueve secciones y, dentro de una
+cuenta, once pestañas en el contenido (`_navigation/`). No hay menú lateral ni tema propios (AI-13). **Todo cuelga de la cuenta**: campaña, landing, anuncio y
 palabra clave no tienen pantalla propia; aparecen como secciones o como hallazgos (decisión AI-03).
 
 ## 2. Mapa de rutas (comprobado por prueba)
@@ -154,7 +154,7 @@ todas» (`detalle=1`) viajan con las pestañas de vista. **Sin validar en navega
 ## 3. Árbol y profundidad
 
 ```
-Clientes → Google Ads                                  (menú lateral propio, con dos modos)
+Google Ads                                             (columna global; la cuenta, en pestañas)
 ├─ Toda la agencia
 │  ├─ Mi día                 tareas en orden; hoy en la cartera, en una línea
 │  │  └─ Tarea               (/hallazgos/[id])
@@ -210,6 +210,7 @@ decisiones de Enric del 1 dic 2026.
 | AI-10 | 2026-12-12 | Recorte de texto (tanda 1): «Urgente» y «Vencido» de Hoy también nacen en filas, con la primera abierta (`URGENTE_COMPACTO` en `hoy-views.tsx`; antes, G1 del piloto las dejaba enteras). La receta genérica de cada hallazgo («por qué importa» y «qué hacer») va plegada en «Cómo se resuelve», abierta solo en la pantalla del hallazgo. La frescura del detalle del Resumen, una vez arriba del panel | Eury y Enric vieron Ads «agobiante»: seis urgencias enteras repetían seis veces la misma receta (medido el 12 dic, docs/diseno/PLAN-RECORTE-ADS-2026-12-12.md) | Claude (skills contenido-interfaz y diseno-visual), pendiente de revisión de Enric y Eury | construida; si no gusta, se vuelve con la constante |
 | AI-11 | 2026-12-17 | ADS-17: lo nuevo entra en bloques que ya existen, sin rutas, pestañas ni vistas nuevas. El piloto va dentro de «Tareas por aprobar» de Hoy, la matriz por horas dentro de Datos · `horas`, las franjas dentro de PUJ-07 y los avisos de términos llevan a Términos · `lote`. Tablas largas con altura acotada y cabecera fija; lo cerrado, plegado con recuento | Eury trabaja desde Hoy y la cuenta; un bloque o ruta más agrava P3 y el presupuesto PA-PRES-01. El método de referencia es `docs/ads/OPTIMIZACION-PPC.md` (análisis propio con Optmyzr como referencia de oficio, sin copiar su producto) | Encargo ADS-17 de Codex; pendiente de su revisión y de Enric | cambios locales en la rama, sin validar ni publicar |
 | AI-12 | 2026-12-24 | Los días que aún no cuentan se enseñan aparte y con una sola palabra: hoy con su hora, «sin cerrar» si el día está abierto. Van en la rejilla del Resumen (sale la tarjeta «Revisión completa de Brain», que pasa a una línea de «Revisión quincenal») y en la cabecera de Mi día, sin bloque nuevo. Una cuenta recién añadida enseña su descarga en el sitio del veredicto. «Hace un año también bajó» solo anota: no rebaja ni esconde avisos | Eury veía «sin datos» o cifras sin explicar por la mañana, y una bajada de toda la cartera sin saber si era la época. Descartado sumar hoy a las cifras del periodo: se leería como una caída | Plan `PLAN-DATOS-FRESCOS-2026-12-24.md` (versión 2), diseño de Fable | construida en la rama `feature/ads-frescos-c`, sin validar en navegador |
+| AI-13 | 2026-12-24 | Google Ads es una entrada propia de la columna global, con sus nueve secciones debajo; los once apartados de la cuenta van en pestañas bajo una barra con su nombre. Se retiran la tira de 60 px, el menú de 240 px y el tema oscuro forzado. La ve también el lector. Sustituye a AI-01 en lo que toca a las pestañas de módulo | Regla «una sola columna y un solo tema»: parecía otra herramienta. Como tercer nivel bajo Clientes no cabía en un portátil; una columna que cambia de contenido esconde el resto de Brain | Enric (24 dic) | vigente |
 
 ### Decisiones abiertas (no tomadas)
 

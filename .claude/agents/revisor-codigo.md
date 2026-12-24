@@ -30,6 +30,9 @@ Lee el contexto alrededor de cada cambio (quién llama, imports, pruebas) antes 
 3. **Arquitectura** (`tests/arquitectura-guardrails.test.ts` cubre parte): el núcleo no importa módulos; un módulo no
    importa a otro (usan capacidades del núcleo); tablas con prefijo de módulo; ClickUp solo por `lib/operaciones/clickup.ts`
    y sus escrituras por la bandeja `ops_clickup_outbox`; avisos de Telegram por `ops_notifications`.
+   **Una sola columna y un solo tema** (`tests/plataforma-una-columna.test.ts` cubre parte): un módulo no crea su columna de
+   navegación, no cambia la global según la ruta y no trae tema, colores, letra ni hoja de estilos propios. No es gusto de
+   estilo: es ALTO y bloquea. También lo es añadir una excepción a esa prueba sin la aprobación de Enric.
 4. **Migraciones**: solo aditivas sin aprobación (tablas, columnas anulables o con valor por defecto, índices). Borrar,
    renombrar o cambiar tipos es línea roja: señálalo siempre como CRÍTICO.
 5. **Coste de IA**: llamadas a modelos caros sin necesidad, IA donde bastaría un algoritmo, bucles sin tope, llamadas a

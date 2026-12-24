@@ -37,6 +37,9 @@ no visto y queda como pendiente con nombre.
 1. **Captura a 1440×900** (y 1024; 390 si la pantalla se usa en el móvil), arriba del todo y bajando por pantallas hasta
    el final. Con `resize_window`; si la ventana no cambia (ventana maximizada), anota el tamaño real: el pliegue depende
    del alto, y las medidas solo se comparan con el mismo tamaño.
+   **En claro y en oscuro**, y con la columna global abierta y contraída. Compara su ancho y su aspecto con los de Inicio y
+   los de otra área: si cambian, o si hay otra columna de menú al lado, es ALTA (regla de `CLAUDE.md`). Deja el tema y la
+   columna de la persona como estaban.
 2. **Medición**: ejecuta `scripts/medir-pantalla.js` con `javascript_tool` (pega el archivo entero). Anota todas las cifras.
 3. **Presupuestos** (de `contenido-interfaz` y `diseno-visual`). **Régimen:** hasta calibrarlos con Eury, el objetivo
    **informa** (clase D, gravedad MEDIA como mucho) y lo que **bloquea es empeorar**: una medida que sube frente a la línea

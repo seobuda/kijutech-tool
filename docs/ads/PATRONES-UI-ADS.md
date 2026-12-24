@@ -31,6 +31,7 @@ control (UX Quality Gate). Creado el 1 dic 2026 (Product Architect, fase A) a pa
 | PA-10 | «Preparar» y «Confirmar» por la misma persona para lo que escribe en Google Ads | `write-plan.tsx` | Nada cambia fuera sin confirmación humana |
 | PA-11 | Piezas de `components/ui/page.tsx` en toda pantalla (`PageHeader`, `Section`, `Badge`, `StatCard`, `EmptyState`) | 164 archivos de la app | Un solo producto |
 | PA-13 | Estados de un día: hoy con «a las 11:20», abierto «sin cerrar», cerrado sin palabra. «Provisional» queda para objetivos y previsiones. Lo que no cuenta va sin coste por lead, comparación ni color, y un cero es «sin leads todavía» | `lib/ads/dias-frescos.ts`, `AunNoCuentan` (Resumen) | Una cifra a medias no se lee como un resultado |
+| PA-14 | Secciones en la columna global; apartados de la cuenta en pestañas, bajo una barra con el nombre que abre «Cambiar de cuenta» | `components/app-shell/nav.ts`, `_navigation/` | La misma columna en toda la plataforma (AI-13) |
 
 ## 2. Antipatrones (lo que la auditoría encontró y no debe crecer)
 
@@ -49,6 +50,7 @@ control (UX Quality Gate). Creado el 1 dic 2026 (Product Architect, fase A) a pa
 | AP-11 | Colores fijos (hexadecimales o de la paleta de Tailwind) | Hoy, cero en Ads | Tokens de `app/globals.css` | **Sí: cero** |
 | AP-12 | Claves internas en crudo en pantalla | P14 | Etiqueta del glosario | Pendiente del piloto (`it.todo`) |
 | AP-13 | Dos tablas para la misma entidad en la misma cuenta | P6 | Una tabla; las demás enlazan | No |
+| AP-14 | Columna de navegación, tema, paleta o letra propios del módulo | Ads v2 (23 dic) | Columna global y tokens de `app/globals.css` | **Sí: `tests/plataforma-una-columna.test.ts`** |
 
 «No crece» = prueba de trinquete en `tests/ads-ux-patrones.test.ts`: fija el recuento de hoy y falla si sube. Al arreglar
 casos, se baja el número en la misma rama.
@@ -83,6 +85,7 @@ medios y mayores; en los menores, quien construye. La Regla de UX mínima de `CL
 | 23 | Jerarquía visual: ≤ 4 tamaños de la escala, ningún `text-[Npx]` nuevo, sin mayúsculas decorativas, frases en letra ≤ 12 px ≤ 40 palabras, punto focal visible con desenfoque (skill `diseno-visual`) | `revision-visual` + auditor | Parte |
 | 24 | Sustracción: el diseño dice qué se quita (o por qué no sobra nada) | Arquitecto y auditor | No |
 | 25 | Prueba de los 5 segundos sobre la captura: qué pantalla es, qué pide atención, qué se pulsa primero | `revision-visual` | No |
+| 26 | Una sola columna izquierda, idéntica a la de Inicio, y pantalla legible en claro y en oscuro | Prueba, `revision-visual` y auditor | Parte |
 
 **Una preferencia estética nunca bloquea.** Pasarse de un presupuesto medible de los puntos 22-23 no es estética: es
 clase D.
@@ -97,6 +100,7 @@ clase D.
 | PA-13 | 2026-12-24 | Vocabulario único para los días que aún no cuentan (AI-12) | Había cuatro palabras («provisional», «prov.», «inmaduro», «completo») para lo mismo | Plan de datos frescos (versión 2) | en la rama, sin validar en navegador |
 | PA-CONT-01, PA-VIS-01 | 2026-12-12 | Presupuesto de prosa por vista y escala visual (puntos 22-25 de la lista de control); persona por defecto: gestora experta | Eury y Enric ven Ads «agobiante, demasiado texto»; medido: Hoy 2.639 palabras, Resumen 2.884 y 10 pantallas de alto, Cartera con 60 % en letra de 12 px | Decisión de Claude con protocolo y auditoría de Fable (pendiente de revisión de Enric) | vigente: el objetivo **informa** hasta calibrarlo con Eury; **bloquea empeorar** una vista frente a su línea base (trinquete). Trinquetes estáticos en `tests/ads-ux-patrones.test.ts` desde la tanda 2 (ayudas ≤ 40 palabras, `text-[Npx]`, mayúsculas, «eso no es», códigos en crudo); el recuento de prosa pintada por vista sigue pendiente |
 | PA-PRES-01 (excepción) | 2026-12-04 | El Resumen de la cuenta (`estado`) pasa a ser un panel denso de tarjetas; excepción escrita en §5 | Pedido de Enric: acercarlo al panel de la herramienta de referencia | Enric | vigente |
+| PA-14, AP-14 | 2026-12-24 | Una sola columna y un solo tema | Regla de Enric para toda la plataforma | Enric | vigente |
 
 ## 5. Presupuesto de pantalla (regla del piloto, 1 dic 2026)
 

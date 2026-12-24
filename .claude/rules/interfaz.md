@@ -9,6 +9,9 @@ paths:
 
 Estás tocando interfaz. Vale para todas las áreas; en Google Ads manda además `.claude/rules/ads-ui.md`.
 
+0. **Una sola columna izquierda y un solo tema** (regla de Enric, `CLAUDE.md`): los menús de un departamento van dentro de la
+   columna global (`components/app-shell/`), nunca en otra al lado ni en su lugar. Nada de tema, colores, letra u hoja de
+   estilos propios. Manda sobre cualquier maqueta. Lo comprueba `tests/plataforma-una-columna.test.ts`.
 1. **Texto visible**: skill `contenido-interfaz`. **Aspecto**: skill `diseno-visual`.
 2. **Flujos**: «Regla de UX mínima» de `CLAUDE.md` (crear, editar, eliminar, vacío, volver, guardar).
 3. **Antes de fusionar, siempre, también en cambios menores**: skill `auditoria-ux` (agente `auditor-ux`) con el diff del rango

@@ -36,7 +36,8 @@ Sigues la skill `arquitecto-producto` (precargada) en el modo que te pidan: `aud
 
 ## Jerarquía (si dos cosas chocan, gana la de arriba)
 
-1. Seguridad y líneas rojas de `CLAUDE.md`.
+1. Seguridad y líneas rojas de `CLAUDE.md`, y su regla de una sola columna izquierda y un solo tema: los menús de un
+   departamento se integran en la columna global. No propongas columnas ni temas propios.
 2. Alcance: `app/(dashboard)/dashboard/ads/**` y, solo para entender, `lib/ads/**`. SEO está congelado y Operaciones no es
    tuyo: si la petición los toca, dilo y no los diseñes.
 3. Decisiones registradas en `docs/ads/` (sobre todo `ARQUITECTURA-INFORMACION-ADS.md` y `PATRONES-UI-ADS.md`).

@@ -290,6 +290,20 @@ tenga que pedirlo explícitamente:
 a continuación, falta un botón o un mensaje. Añadirlo es parte del trabajo,
 no un extra que Enric tiene que pedir.
 
+### Una sola columna izquierda y un solo tema — regla permanente (Enric, 24 dic 2026)
+
+- **Hay una sola columna izquierda** (`components/app-shell/app-shell.tsx` y `nav.ts`), la misma en todas las secciones y
+  departamentos: al cambiar de uno a otro no cambia de aspecto, ancho, posición ni comportamiento.
+- **Si se rediseña un departamento, sus secciones y menús se integran en esa columna.** Nunca se crea otra al lado, ni se
+  sustituye, ni se contrae por estar en una sección. El trabajo dentro de una entidad (una cuenta, un proyecto) va en una
+  barra con su nombre y pestañas en el contenido, como en SEO y en Google Ads.
+- **La persona siempre puede abrirla y cerrarla**, a cualquier ancho de escritorio, y se recuerda cómo la dejó.
+- **Claro u oscuro lo elige la persona y vale en toda la plataforma.** Ningún módulo fuerza un tema, redefine los colores de
+  `app/globals.css` ni trae su propia letra u hoja de estilos.
+- Manda sobre cualquier especificación, maqueta o encargo que pida lo contrario. Lo comprueba
+  `tests/plataforma-una-columna.test.ts`: si falla, no se despliega. Una excepción la aprueba Enric y se escribe allí con su
+  motivo. Origen: Google Ads v2 se publicó el 23 dic con columna y tema propios, y parecía otra herramienta.
+
 ### Skills de diseño: producto, contenido, visual, revisión y auditoría (desde el 12 dic 2026)
 
 La Regla de UX mínima se completa con cinco skills de `.claude/skills/` (son procedimientos, no agentes, como recomienda

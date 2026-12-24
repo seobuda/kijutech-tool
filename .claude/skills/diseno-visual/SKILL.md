@@ -26,6 +26,10 @@ Decide antes de pintar (cambia densidad y orden):
 
 ## 2. Sistema (valores en `referencia/sistema.md`)
 
+- **Una sola columna izquierda y un solo tema en toda la plataforma** (regla de Enric, `CLAUDE.md`). Se diseña y se mira en
+  claro y en oscuro: el tema lo elige la persona, y ninguna pantalla lo fuerza ni redefine colores, letra o fondo.
+- **Un relleno que transmite un dato** (barra, marca, línea) llega a 3:1 en los dos temas; el texto, a 4,5:1. `warning` como
+  relleno no llega en claro.
 - **Cuatro tamaños de letra y tres niveles de contraste por pantalla.** 24 px (cifra destacada, título de página), 15/14 px
   semibold (título de bloque), 14 px (cuerpo, celdas), 12 px (metadatos). Nada de 10, 11, 13, 18 o 26 px sueltos.
 - **Jerarquiza con peso y color antes que con tamaño.** Primario `text-foreground` (títulos, cifras, lo accionable),
@@ -64,7 +68,8 @@ redundantes, iconos sin etiqueta, desalineaciones, mayúsculas decorativas. Entr
 
 ## 5. Rechazar
 
-Rejilla de tarjetas idénticas para todo · tarjetas dentro de tarjetas · rótulos en MAYÚSCULAS espaciadas · más de cuatro
+**Una columna de navegación propia de un módulo** · **un tema, una paleta o una letra propios de un módulo** · rejilla de
+tarjetas idénticas para todo · tarjetas dentro de tarjetas · rótulos en MAYÚSCULAS espaciadas · más de cuatro
 tamaños de letra · gris sobre fondo de color · cebra + bordes + resaltado a la vez · minigráficas sin pregunta · donuts
 y tartas para más de 3-4 partes · semáforos solo de color · decimales de más · degradados, cristal, sombras duras · emoji
 como icono · iconos sin etiqueta.
@@ -79,6 +84,7 @@ como icono · iconos sin etiqueta.
 - [ ] Cifras a la derecha con `tabular-nums`; unidades en la cabecera.
 - [ ] Ningún rótulo en mayúsculas por CSS nuevo (las excepciones heredadas, en `sistema.md` §6).
 - [ ] Capturas revisadas a 1440 y 1024 px (y 390 si se usa en móvil).
+- [ ] Vista en claro y en oscuro, con la columna global abierta y contraída, sin otra columna de menú al lado.
 
 ## 7. Referencias
 

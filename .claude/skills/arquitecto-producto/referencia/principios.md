@@ -122,6 +122,6 @@ y las excepciones que pide.
 
 ## 9. Coherencia entre pantallas
 
-- Una sola regla para volver: la navegación vive en las pestañas; los botones de cabecera son para acciones de la pantalla.
+- Una sola regla para volver: la navegación vive en la columna global y en las pestañas; los botones de cabecera son para acciones de la pantalla.
 - Una entidad, una tabla: si dos pantallas muestran la misma lista con columnas distintas, una sobra o enlaza a la otra.
 - Un nombre por concepto (el del glosario) en títulos, botones, migas y mensajes.

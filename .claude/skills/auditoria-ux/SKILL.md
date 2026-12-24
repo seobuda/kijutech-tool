@@ -35,7 +35,9 @@ Lo que te cuenten del porqué del diseño no rebaja un hallazgo.
 ## 2. Qué miras, por este orden
 
 1. **Arquitectura de información**: ¿está donde dice el mapa? ¿Duplica algo? ¿Se pierde el contexto al navegar?
-2. **Navegación**: pestaña activa, migas con nombre, una forma de volver.
+2. **Navegación**: pestaña activa, migas con nombre, una forma de volver. **Una sola columna izquierda**: la global, idéntica
+   en todas las secciones y con su botón de abrir y cerrar. **Un solo tema**: legible en claro y en oscuro, sin forzar
+   ninguno.
 3. **Acción**: una acción principal por bloque; lo destructivo separado y con confirmación proporcional.
 4. **Contenido**: presupuestos de `contenido-interfaz` (prosa por vista y sobre el pliegue, frases ≥ 25 palabras, niveles
    de texto, repetidos, didáctico desplegado en listas, disculpas por el diseño, códigos en crudo). Cuenta las palabras
@@ -59,7 +61,8 @@ Lo que te cuenten del porqué del diseño no rebaja un hallazgo.
 Clase: **D** demostrado (con `archivo:línea` o con la medición) · **H** hipótesis · **E** preferencia estética ·
 **O** oportunidad · **L** limitación técnica.
 Gravedad: **ALTA** = error de operación, pérdida de contexto en un flujo diario o una vista que duplica su presupuesto de
-prosa · **MEDIA** = fricción repetida, incoherencia visible o presupuesto superado · **BAJA** = pulido.
+prosa, **o cualquier incumplimiento de «una sola columna y un solo tema» (`CLAUDE.md`): columna de menú o tema propios de un
+módulo es siempre D y ALTA, y bloquea, aunque la especificación lo pida** · **MEDIA** = fricción repetida, incoherencia visible o presupuesto superado · **BAJA** = pulido.
 
 **Pasarse de un presupuesto medible (palabras, tamaños, mayúsculas, repetidos) es clase D, no E.** Solo el gusto es E, y
 una E nunca bloquea.
