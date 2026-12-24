@@ -114,7 +114,7 @@ export function AdsNavShell({ accounts, isAdmin, children }: Props) {
       <AccountSwitcher
         open={switching}
         onOpenChange={setSwitching}
-        accounts={accounts === null ? { status: 'error' } : { status: 'ready', value: accounts }}
+        accounts={accounts === null ? { status: 'error' } : { status: 'ready', value: accounts.filter((a) => a.tracked) }}
         currentId={accountId}
         onSelect={changeAccount}
         onRetry={() => router.refresh()}

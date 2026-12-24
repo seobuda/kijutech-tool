@@ -99,15 +99,9 @@ const countsFetcher = async (url: string): Promise<Record<string, unknown>> => {
 };
 
 /** Contadores del espacio en el que estás (null fuera): cada 5 minutos y al cambiar de pantalla. */
-function useSectionCounts(url: string | null, pathname: string): SectionCounts {
-  const { data, error, mutate: refresh } = useSWR(url, countsFetcher, { refreshInterval: 300_000, dedupingInterval: 10_000 });
-  const seen = useRef({ url, pathname });
-  useEffect(() => {
-    const before = seen.current;
-    seen.current = { url, pathname };
-    // Al entrar en el espacio ya se piden solos; aquí, solo al moverse dentro.
-    if (url && before.url === url && before.pathname !== pathname) void refresh();
-  }, [url, pathname, refresh]);
+function useSectionCounts(url: string | null): SectionCounts {
+  // Al entrar en el espacio y cada 5 minutos. Tras una acción los vuelve a pedir el propio módulo (mutate de esta clave), no cada clic.
+  const { data, error } = useSWR(url, countsFetcher, { refreshInterval: 300_000, dedupingInterval: 10_000 });
   return { data, error: Boolean(error) };
 }
 
@@ -343,7 +337,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { collapsed, toggle } = useSidebar();
   const [search, setSearch] = useState('');
   const here = groups.flatMap((g) => g.items).find((i) => i.countsUrl && isActive(i, pathname));
-  const counts = useSectionCounts(here?.countsUrl ?? null, pathname);
+  const counts = useSectionCounts(here?.countsUrl ?? null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 

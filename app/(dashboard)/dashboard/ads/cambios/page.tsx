@@ -123,7 +123,7 @@ export default async function CambiosPage({ searchParams }: { searchParams?: Pro
           </ul>
         </Fold>
       )}
-      <p className="text-sm text-muted-foreground">Los cambios que hace la agencia no aparecen aquí. Están en cada cuenta, en «Por qué cambian las ventas».</p>
+      <p className="text-sm text-muted-foreground">Los cambios que hace la agencia no aparecen aquí. Están en cada cuenta, en «Por qué cambia».</p>
     </Pantalla>
   );
 }

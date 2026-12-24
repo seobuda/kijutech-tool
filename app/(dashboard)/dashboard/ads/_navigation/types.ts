@@ -23,6 +23,8 @@ export type NavAccount = {
   customerIdLabel: string
   accountType: 'contactos' | 'tienda' | null
   simulated: boolean
+  /** En seguimiento. Una que no lo está se puede abrir (alta, enlaces) y su barra la identifica, pero no sale en el selector. */
+  tracked: boolean
 }
 export type NavDatum<T> =
   | { status: 'ready'; value: T }

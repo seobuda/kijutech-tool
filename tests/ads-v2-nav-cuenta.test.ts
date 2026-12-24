@@ -28,7 +28,7 @@ vi.mock('swr', () => ({
 
 const ID = '00000000-0000-4000-8000-000000000001'
 const ROOT = `/dashboard/ads/cuentas/${ID}`
-const cuenta: NavAccount = { id: ID, name: 'Cuenta de prueba', customerIdLabel: '000-000-0000', accountType: 'tienda', simulated: false }
+const cuenta: NavAccount = { id: ID, name: 'Cuenta de prueba', customerIdLabel: '000-000-0000', accountType: 'tienda', simulated: false, tracked: true }
 
 const texto = (html: string) => html.replace(/<[^>]+>/g, '|')
 const enlaces = (html: string) =>
@@ -53,6 +53,14 @@ function pestanas(badges: NavigationStateInput['badges']) {
 }
 
 beforeEach(() => Object.assign(nav, { path: '', search: '', swr: {}, keys: [] }))
+
+describe('Google Ads · una cuenta sin seguimiento', () => {
+  it('la barra la identifica igual: nombre, número y «Simulada»', () => {
+    const { text } = shell(`${ROOT}/objetivo`, { accounts: [{ ...cuenta, tracked: false, simulated: true }] })
+    for (const t of [cuenta.name, cuenta.customerIdLabel, 'Simulada']) expect(text).toContain(t)
+    expect(text).not.toContain('Sin cuenta disponible')
+  })
+})
 
 describe('Google Ads · pestañas de una cuenta', () => {
   const VISTA = ['Resumen', 'Qué hacer', 'Por qué cambia', 'Campañas', 'Búsquedas', 'Mes', 'Informe', 'Revisión', 'Objetivo']

@@ -14,6 +14,6 @@ export default async function AdsLayout({ children }: { children: React.ReactNod
       return null;
     })
   ]);
-  const nav: NavAccount[] | null = accounts?.filter((a) => a.tracked).map((a) => ({ id: a.id, name: a.name ?? a.customerIdLabel, customerIdLabel: a.customerIdLabel, accountType: a.accountType, simulated: a.simulated })) ?? null;
+  const nav: NavAccount[] | null = accounts?.map((a) => ({ id: a.id, name: a.name ?? a.customerIdLabel, customerIdLabel: a.customerIdLabel, accountType: a.accountType, simulated: a.simulated, tracked: a.tracked })) ?? null;
   return <AdsNavShell accounts={nav} isAdmin={isAdmin}>{children}</AdsNavShell>;
 }

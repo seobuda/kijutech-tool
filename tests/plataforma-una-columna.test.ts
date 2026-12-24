@@ -35,6 +35,7 @@ const ROOT = process.cwd();
 const GLOBALS = 'app/globals.css';
 const RAIZ = 'app/layout.tsx';
 const ARMAZON = 'components/app-shell/app-shell.tsx';
+const LISTA = 'components/app-shell/nav-list.tsx';
 const PANEL = 'app/(dashboard)/dashboard/layout.tsx';
 
 type Archivo = { file: string; src: string };
@@ -96,6 +97,12 @@ const NOMBRE = `--(?:${TOKENS.join('|')}|color-[\\w-]+)`;
 const tokenPropio = casos(new RegExp(`(?<![\\w-])${NOMBRE}(?:['"\`]\\s*\\]?)?\\s*:`, 'g'), new RegExp(`setProperty\\(\\s*['"\`]${NOMBRE}['"\`]`, 'g'), new RegExp(`\\(${NOMBRE}\\):`, 'g'));
 
 const letraPropia = casos(/@font-face|next\/font|font-family|\bfontFamily\b|fonts\.googleapis\.com|\bnew FontFace\b/g, /\bfont-\[(?!\d)[^\]]+\]/g);
+// Fondo, texto o borde con un color fijo: es como se fuerza un oscuro (o un claro) sin tocar el tema. El velo de un diálogo (bg-black/40) sí vale.
+const FIJO = String.raw`(?:\[(?:#|rgb|hsl|oklch|oklab|color-mix)[^\]]*\]|\((?:#|rgb|hsl|oklch)[^)]*\)|(?:slate|gray|zinc|neutral|stone)-\d{2,3}(?:\/\d+)?|(?:black|white)(?![\w/-]))`;
+const colorFijo = casos(
+  new RegExp(`(?<![\\w-])(?:[a-z0-9-]+:)*(?:bg|from|via|to|border)-${FIJO}`, 'g'),
+  new RegExp(`(?<![\\w-])(?:[a-z0-9-]+:)*text-${FIJO.replace('|white', '')}`, 'g')
+);
 const claseColumna = casos(/\b[a-z]+-sidebar(?:-[a-z-]+)?(?:\/\d+)?\b(?=['"`\s])|var\(--(?:color-)?sidebar[\w-]*\)/g);
 const armazon = casos(/<AppShell\b|createElement\(\s*AppShell\b/g);
 
@@ -142,7 +149,7 @@ function columnaPropia(src: string): string[] {
     // Lo que hay entre la etiqueta y la siguiente no puede ser contenido: solo espacios o una condición («{x && (»).
     const directo = hijo && /^\s*(?:\{[^<]*)?$/.test(src.slice(e.fin, hijo.fin - hijo.texto.length)) ? hijo : null;
     const conMenu = esMenu(e.nombre) || (directo !== null && esMenu(directo.nombre));
-    if (anchoFijo(e.texto) && (pegada(e.texto) || (noEncoge(e.texto) && conMenu))) out.push(e.texto);
+    if (anchoFijo(e.texto) && (/^(?:nav|aside)$/.test(e.nombre) || pegada(e.texto) || (noEncoge(e.texto) && conMenu))) out.push(e.texto);
     const rejilla = e.texto.match(PRIMERA_FIJA);
     if (rejilla && directo && esMenu(directo.nombre) && Number(rejilla[1]) * REM[rejilla[2]] >= 160) out.push(e.texto);
   });
@@ -158,6 +165,12 @@ const importaCss = casos(/(?:import|require)\b[^;\n]*\.(?:css|scss|sass|less)['"
 const EXCEPCIONES_COLUMNA: { file: string; motivo: string }[] = [
   { file: 'app/(dashboard)/dashboard/agentes/conversaciones/page.tsx', motivo: 'lista de chats: es el contenido de la pantalla, no un menú' },
   { file: 'app/(dashboard)/dashboard/ads/_tarea/marco.tsx', motivo: 'lista de tareas con la tarea abierta al lado: es el contenido de «Qué hacer», no un menú' }
+];
+
+const EXCEPCIONES_COLOR: { file: string; solo: RegExp; motivo: string }[] = [
+  { file: 'app/(login)/login.tsx', solo: /oklch\(/, motivo: 'panel de marca de la entrada, fuera de la plataforma: igual con los dos temas' },
+  { file: 'components/equipo/member-avatar.tsx', solo: /oklch\(/, motivo: 'un color por persona para reconocerla: identifica, no es un tema' },
+  { file: ARMAZON, solo: /to-\[oklch\(0\.6_0\.2_25\)\]/, motivo: 'degradado del logotipo' }
 ];
 
 const EXCEPCIONES_CSS: { file: string; motivo: string }[] = [
@@ -183,6 +196,12 @@ describe('una sola columna y un solo tema · el código', () => {
   it('c) los colores y medidas comunes solo se definen en app/globals.css', () => {
     expect(infracciones(tokenPropio, [GLOBALS]), `Token redefinido fuera de globals.css. ${REGLA}`).toEqual([]);
   });
+  it('c2) ninguna pantalla pinta fondos, bordes o textos con colores fijos: así se fuerza un tema sin nombrarlo', () => {
+    const vistas = infracciones(colorFijo, [GLOBALS]);
+    const vale = (v: string, e: (typeof EXCEPCIONES_COLOR)[number]) => v.startsWith(`${e.file}: `) && e.solo.test(v);
+    expect(vistas.filter((v) => !EXCEPCIONES_COLOR.some((e) => vale(v, e))), `Color fijo: usa los tokens comunes. ${REGLA}`).toEqual([]);
+    expect(EXCEPCIONES_COLOR.filter((e) => !vistas.some((v) => vale(v, e))).map((e) => e.file), 'Excepciones que ya no hacen falta: quítalas de la lista.').toEqual([]);
+  });
   it('d) una sola letra para toda la plataforma', () => {
     expect(infracciones(letraPropia, [GLOBALS, RAIZ]), `Letra propia. ${REGLA}`).toEqual([]);
   });
@@ -193,13 +212,13 @@ describe('una sola columna y un solo tema · el código', () => {
     expect(ARCHIVOS.flatMap(({ file, src }) => armazon(src).map(() => file)), `AppShell solo se pinta en ${PANEL}. ${REGLA}`).toEqual([PANEL]);
   });
   it('g) ninguna sección tiene su propia columna de navegación', () => {
-    const vistas = infracciones(columnaPropia, ['components/app-shell/']);
+    const vistas = infracciones(columnaPropia, [ARMAZON]);
     const de = (file: string) => vistas.some((v) => v.startsWith(`${file}: `));
     expect(vistas.filter((v) => !EXCEPCIONES_COLUMNA.some((e) => v.startsWith(`${e.file}: `))), `Columna de navegación propia: lleva esas entradas a components/app-shell/nav.ts o a pestañas. ${REGLA}`).toEqual([]);
     expect(EXCEPCIONES_COLUMNA.filter((e) => !de(e.file)).map((e) => e.file), 'Excepciones que ya no hacen falta: quítalas de la lista.').toEqual([]);
   });
   it('h) la columna global no hace casos especiales por departamento ni carga estilos', () => {
-    expect(casoEspecial(uno(ARMAZON)), `El armazón nombra un departamento: la columna es igual en todos. ${REGLA}`).toEqual([]);
+    for (const f of [ARMAZON, LISTA]) expect(casoEspecial(uno(f)), `${f} nombra un departamento: la columna es igual en todos. ${REGLA}`).toEqual([]);
     const conCss = infracciones(importaCss, [RAIZ]);
     const permitida = (v: string) => EXCEPCIONES_CSS.some((e) => v.startsWith(`${e.file}: `) && /['"]@xyflow\//.test(v));
     expect(conCss.filter((v) => !permitida(v)), `Solo ${RAIZ} importa una hoja de estilos. ${REGLA}`).toEqual([]);
@@ -216,6 +235,7 @@ describe('una sola columna y un solo tema · cada regla caza de verdad', () => {
   it.each([
     ['b', temaPropio, ['.x { color-scheme: dark; }', "document.documentElement.classList.add('dark')", '<div className="dark min-h-screen">', "<div className={cn('dark', x)}>", "localStorage.setItem('theme', 'dark')", "localStorage.setItem('sidebar', 'open')", '<main data-theme="ads">']],
     ['c', tokenPropio, ['.mode { --background: #111; }', "<div style={{ '--background': '#111' }}>", "<div style={{ ['--sidebar']: 'red' }}>", '<div className="[--card:#111]">', '.x { --color-loquesea: red; }', "el.style.setProperty('--brand', 'red')"]],
+    ['c2', colorFijo, ['<div className="min-h-dvh bg-[#0b0b0c] text-[#e4e4e7]">', 'bg-zinc-950 text-zinc-100', 'bg-black text-white', 'md:border-neutral-800', 'bg-[rgb(11,11,12)]']],
     ['d', letraPropia, ['@font-face { }', "import { Inter } from 'next/font/google';", '.x { font-family: Inter; }', "<p style={{ fontFamily: 'Inter' }}>", "<p className=\"font-['Inter']\">"]],
     ['e', claseColumna, ['<nav className="bg-sidebar p-2">', "cn('text-sidebar-foreground')", '<div className="border-r border-sidebar-border">', 'bg-[var(--sidebar)]']],
     ['f', armazon, ['<AppShell>', 'createElement(AppShell, null)']],
@@ -226,6 +246,8 @@ describe('una sola columna y un solo tema · cada regla caza de verdad', () => {
         ADS_ANTIGUA,
         SEO_ANTIGUA,
         '<aside className="hidden w-64 shrink-0 border-r lg:block">',
+        '<aside className="w-60 border-r"><nav>',
+        '<nav className="md:w-56">',
         '<div className="w-56 shrink-0"><nav aria-label="Secciones">',
         '<div className="lg:grid lg:grid-cols-[14rem_1fr]"><nav aria-label="Secciones">',
         '<div className="grid md:grid-cols-[minmax(12rem,16rem)_1fr]">{abierto && (<ModuloSidebar />)}',
@@ -241,6 +263,7 @@ describe('una sola columna y un solo tema · cada regla caza de verdad', () => {
   it.each([
     ['b', temaPropio, ['<p className="dark:bg-card bg-muted">', "localStorage.getItem('theme')", "localStorage.setItem('borrador', x)", "el.classList.add('ring-2')"]],
     ['c', tokenPropio, ['<p className="bg-[var(--chart-2)]">', "<i style={{ color: 'var(--brand)' }}>", "<i style={{ '--tour-target': 'x' }}>"]],
+    ['c2', colorFijo, ['<div className="bg-black/40">', '<p className="bg-brand text-white">', 'bg-[var(--chart-2)] text-[13px]', 'border-white/10']],
     ['d', letraPropia, ['<p className="font-mono font-[550]">']],
     ['e', claseColumna, ['<p className="bg-card">']],
     [

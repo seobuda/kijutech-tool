@@ -3,7 +3,7 @@ import { filterNavigationAccounts } from '../app/(dashboard)/dashboard/ads/_navi
 import type { NavAccount } from '../app/(dashboard)/dashboard/ads/_navigation/types'
 
 function account(id: string, name: string, customerIdLabel: string, simulated = false): NavAccount {
-  return { id, name, customerIdLabel, accountType: null, simulated }
+  return { id, name, customerIdLabel, accountType: null, simulated, tracked: true }
 }
 
 const accounts: readonly NavAccount[] = Object.freeze([
