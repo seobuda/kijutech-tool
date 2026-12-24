@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { medicionV2, queSeCuenta } from '@/lib/ads/medicion-v2';
+import { apartaSinPrincipal, medicionV2, queSeCuenta } from '@/lib/ads/medicion-v2';
 import type { Tarea } from '@/lib/ads/tareas-v2';
 import { loginAs } from './fixtures';
 import { agenciaFicticia, cuentaFicticia, pinta, type FixtureV2 } from './ads-v2-fixture';
@@ -46,6 +46,14 @@ describe('Medición v2: clasificación', () => {
     expect(calcula([fila('a')], [], [['a', 'tienda']], [['a', 900]]).buenas[0].nota).toBeNull();
     expect(calcula([fila('a', { conv7: 1, conv7Prev: 4 })]).buenas[0].nota).toBeNull();
     expect(calcula([fila('a', { conv7: 2, conv7Prev: 10 })], [], [['a', 'contactos']]).buenas[0].nota).toContain('2 leads');
+  });
+  it('aparta las cuentas sin acción principal y no las confunde con las que no se han leído', () => {
+    const m = calcula([fila('a', { measurement: 'sin_datos' }), fila('b', { measurement: 'sin_datos' }), fila('c', { conv30: 0 }), fila('d', { conv30: 0 }), fila('e', { measurement: 'sin_datos' })], [tarea('llamadas', ['d'])]);
+    const x = apartaSinPrincipal(m, new Map([['a', 'Ninguna acción principal'], ['b', null], ['c', 'Ninguna acción principal'], ['d', 'Ninguna acción principal'], ['e', 'Llamada']]));
+    expect(x.sinPrincipal.map((c) => c.accountId)).toEqual(['a', 'c']);
+    expect(x.sinPrincipal[1].resumen).toContain('gastados y 0');
+    expect(x.malas.map((f) => f.id)).toEqual(['d']); // con tarea: manda la tarea
+    expect(x.resto.map((c) => [c.accountId, c.motivo])).toEqual([['b', 'Acciones de conversión sin leer todavía'], ['e', 'Sin datos suficientes para afirmarlo']]);
   });
   it('dice qué se cuenta solo con acciones principales activas', () => {
     const a = (category: string, primary = true, status = 'ENABLED') => ({ category, primary, status, include: true });

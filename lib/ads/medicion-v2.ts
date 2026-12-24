@@ -19,20 +19,39 @@ const CATEGORIA: Record<string, string> = {
   BEGIN_CHECKOUT: 'Inicio del pago', PAGE_VIEW: 'Página vista', GET_DIRECTIONS: 'Cómo llegar', OUTBOUND_CLICK: 'Clic a otra web', ENGAGEMENT: 'Interacción'
 };
 
+export const SIN_PRINCIPAL = 'Ninguna acción principal';
 /** Lo que Google usa para decidir en la cuenta. Sin acciones descargadas no se sabe: `null` («sin datos»). */
 export function queSeCuenta(acciones: readonly AccionIn[] | undefined): string | null {
   if (!acciones?.length) return null;
   const nombres = [...new Set(acciones.filter((a) => a.status === 'ENABLED' && a.primary && a.include !== false).map((a) => CATEGORIA[a.category ?? ''] ?? 'Otra acción'))];
-  if (!nombres.length) return 'Ninguna acción principal';
+  if (!nombres.length) return SIN_PRINCIPAL;
   return nombres.length > 2 ? `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más` : nombres.join(' y ');
 }
 
 /** Por qué una cuenta no se puede dar por buena. No es una cola: Brain las mira todas cada día. */
 const MOTIVO: Record<Exclude<FilaIn['measurement'], 'rota' | 'sana'>, string> = {
-  sin_datos: 'Pocas conversiones para afirmarlo, o ninguna acción principal',
+  sin_datos: 'Sin datos suficientes para afirmarlo',
   no_comprobado: 'Faltan datos para comprobarlo',
   sin_evaluar: 'Aún sin revisar'
 };
+
+type SinPrincipal = { accountId: string; nombre: string; simulada: boolean; resumen: string | null };
+/**
+ * Aparta las cuentas sin acción de conversión principal: eso lo arregla una persona, no se espera. Solo si sus acciones se han
+ * leído (`cuenta` = lo que da `queSeCuenta`); sin leerlas no se sabe, y ese es su motivo. Las que ya tienen tarea siguen en su fila.
+ */
+export function apartaSinPrincipal(m: Pick<MedicionV2, 'malas' | 'sinComprobar'>, cuenta: ReadonlyMap<string, string | null>): { sinPrincipal: SinPrincipal[]; malas: FilaMala[]; resto: MedicionV2['sinComprobar'] } {
+  const sin = (id: string) => cuenta.get(id) === SIN_PRINCIPAL;
+  const apartada = (f: FilaMala) => f.estado === 'comprobar' && !f.tarea && f.accountIds.length === 1 && sin(f.accountIds[0]);
+  return {
+    sinPrincipal: [
+      ...m.malas.filter(apartada).map((f) => ({ accountId: f.accountIds[0], nombre: f.nombre, simulada: f.simulada, resumen: f.resumen })),
+      ...m.sinComprobar.filter((c) => sin(c.accountId)).map((c) => ({ accountId: c.accountId, nombre: c.nombre, simulada: false, resumen: null }))
+    ].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+    malas: m.malas.filter((f) => !apartada(f)),
+    resto: m.sinComprobar.filter((c) => !sin(c.accountId)).map((c) => ((cuenta.get(c.accountId) ?? null) === null ? { ...c, motivo: 'Acciones de conversión sin leer todavía' } : c))
+  };
+}
 
 const unidad = (tipo: TipoCuenta): string => palabras(tipo).varios;
 

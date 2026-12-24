@@ -7,7 +7,7 @@ import 'server-only';
 // no se repite la cartera de 125 días. Sin llamadas a Google.
 import { accountViewsCached, portfolioForAccount } from '@/lib/ads/views';
 import { dataFreshness } from '@/lib/ads/hoy-cartera';
-import { problemLabel } from '@/lib/ads/glossary';
+import { problemsText } from '@/lib/ads/glossary';
 import { adsDeepLink, type AdsLink } from '@/lib/ads/links';
 
 export type AccountHeaderView = {
@@ -23,7 +23,7 @@ export type AccountHeaderView = {
   readings?: string[];
   nextReview: string | null;
   reviewOverdue: boolean;
-  /** Fuentes sin comprobar ahora mismo, con su estado en palabras («métricas atrasada»). Vacío si está comprobada. */
+  /** Fuentes sin comprobar ahora mismo, una frase por motivo («Descarga atrasada: métricas»). Vacío si está comprobada. */
   unchecked: string[];
   /** Supervisión F5: la parte de estado (frescura, revisión, cobertura) no se pudo leer; la identidad sí se pinta. */
   stateFailed: boolean;
@@ -83,6 +83,6 @@ async function headerState(tenantId: string, accountId: string, lastCoverage: st
     }),
     nextReview: row?.nextReview ?? null,
     reviewOverdue: row?.reviewOverdue ?? false,
-    unchecked: coverage && !coverage.checked ? coverage.problems.map((p) => `${p.label} ${problemLabel(p)}`) : []
+    unchecked: coverage && !coverage.checked ? problemsText(coverage.problems) : []
   };
 }

@@ -99,10 +99,10 @@ export function when(v: string | Date | null | undefined, now: Date = new Date()
   return `${day(dd)} ${hm}`;
 }
 
-/** Cabecera del menú: «datos hasta el 23 dic · 2 cuentas por detrás · descarga: hoy 06:34». Sin ningún día completo: `null`. */
+/** Cabecera del menú: «datos hasta el 23 dic · 2 por detrás · descarga: hoy 06:34». Sin ningún día completo: `null`. */
 export function dataDayText(d: { hasta: string | null; atras: number; descarga: string | null } | undefined, now: Date = new Date()): string | null {
   if (!d?.hasta) return null;
-  return [`datos hasta el ${day(d.hasta)}`, d.atras > 0 ? `${plural(d.atras, 'cuenta')} por detrás` : null, d.descarga ? `descarga: ${when(d.descarga, now)}` : null].filter(Boolean).join(' · ');
+  return [`datos hasta el ${day(d.hasta)}`, d.atras > 0 ? `${d.atras} por detrás` : null, d.descarga ? `descarga: ${when(d.descarga, now)}` : null].filter(Boolean).join(' · ');
 }
 
 export type Trend = { dir: 'up' | 'down' | 'same' | 'none'; delta: number | null; text: string };

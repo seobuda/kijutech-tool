@@ -28,7 +28,7 @@ import {
   rejectionMessage,
   type QuotaKind
 } from '@/lib/ads/quota';
-import { problemLabel, waitsForQuota } from '@/lib/ads/glossary';
+import { problemsText, waitsForQuota } from '@/lib/ads/glossary';
 import { addDays, pacificDay, structureIsFresh, structureNeedsRetry, zonedParts } from '@/lib/ads/rules';
 import { connectionFor, saveCredentials, saveGeneral } from '@/lib/ads/settings';
 import { ADS_JOB, repasoRanges, syncHistoryChunk, syncMetrics, syncRepaso, syncSchedules } from '@/lib/ads/sync';
@@ -156,12 +156,18 @@ describe('ads 3A: clases de cupo (puro)', () => {
   });
 
   it('la pantalla dice que es el cupo, y no solo «atrasada»', () => {
-    expect(problemLabel({ health: 'atrasada', lastError: rejectionMessage(2500, 'diaria', null) })).toBe('aplazada por el cupo diario');
-    expect(problemLabel({ health: 'atrasada', lastError: null })).toBe('atrasada');
-    expect(problemLabel({ health: 'caida', lastError: 'Google Ads no responde ahora mismo; se reintenta solo.' })).toBe('caída');
+    const cupo = rejectionMessage(2500, 'diaria', null);
+    const f = (source: string, health: string, lastError: string | null) => ({ source, label: source, health, lastError });
+    // El motivo se dice una vez para todo lo que espera al cupo, y lo caído va primero.
+    expect(problemsText([f('metricas', 'atrasada', cupo), f('cambios', 'atrasada', cupo)])).toEqual(['Aplazado por el cupo diario: métricas, cambios']);
+    expect(problemsText([f('estructura', 'atrasada', cupo), f('cambios', 'atrasada', null), f('metricas', 'caida', 'Google Ads no responde ahora mismo; se reintenta solo.')])).toEqual([
+      'Descarga caída: métricas', 'Descarga atrasada: cambios', 'Aplazado por el cupo diario: configuración'
+    ]);
+    expect(problemsText([f('metricas', 'sin_datos', null)])).toEqual(['Sin datos: métricas']);
+    expect(problemsText([])).toEqual([]);
     // Tres fallos y después un aplazamiento por cupo: la nota pisa el error, pero la fuente sigue caída y así se dice.
     const tapada = { health: 'caida', lastError: rejectionMessage(2500, 'diaria', null) };
-    expect(problemLabel(tapada)).toBe('caída');
+    expect(problemsText([{ source: 'metricas', label: 'métricas diarias', ...tapada }])).toEqual(['Descarga caída: métricas']);
     expect(waitsForQuota(tapada)).toBe(false);
   });
 

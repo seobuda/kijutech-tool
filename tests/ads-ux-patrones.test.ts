@@ -74,7 +74,7 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
   it('ninguna clave interna en crudo en la ficha de cuenta: p.health, resourceType, operation (piloto, P14)', () => {
     const ficha = ['page.tsx', 'estado-view.tsx', 'revision-view.tsx', 'account-header.tsx'].map((f) => readFileSync(join(ADS, 'cuentas', '[accountId]', f), 'utf8')).join('\n');
     expect(ficha).not.toMatch(/\(\$\{p\.health\}\)|\{c\.resourceType\b|c\.operation\.toLowerCase\(\)/);
-    expect(readFileSync(join(ROOT, 'lib', 'ads', 'account-header.ts'), 'utf8')).toContain('HEALTH_LABEL[p.health]');
+    expect(readFileSync(join(ROOT, 'lib', 'ads', 'account-header.ts'), 'utf8')).toContain('problemsText(coverage.problems)');
   });
 });
 

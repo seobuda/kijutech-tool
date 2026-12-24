@@ -3,7 +3,7 @@
 // (también componentes de cliente) y las pruebas. No deciden nada del motor: solo ordenan, cuentan, filtran y redactan.
 import { weeklyAccountText, type WeekAccount } from '@/lib/ads/revision-rules';
 import { day, when } from '@/lib/ads/format';
-import { RESPONSE_BUTTON } from '@/lib/ads/glossary';
+import { problemsText, RESPONSE_BUTTON } from '@/lib/ads/glossary';
 import { METRIC_SLOTS } from '@/lib/ads/quota';
 import { addDays, dayClosed, zonedParts } from '@/lib/ads/rules';
 
@@ -29,6 +29,9 @@ export type DataFreshness = {
   text: string;
 };
 
+/** Un solo nombre para las cuentas con menos días que la más adelantada: «van por detrás». */
+const porDetras = (n: number): string => `${n} cuenta${n > 1 ? 's van' : ' va'} por detrás`;
+
 /**
  * «Datos completos hasta el 28 nov · última descarga hoy 06:30», y si alguna cuenta va por detrás, cuántas. Nunca dice
  * más de lo que hay: sin ningún día completo, lo dice.
@@ -43,7 +46,7 @@ export function dataFreshness(input: { lastComplete: (string | null)[]; lastDown
     completeUntil ? `Datos completos hasta el ${dayEs(completeUntil)}` : 'Aún no hay ningún día completo descargado',
     lastDownload ? `última descarga ${whenEs(lastDownload, now)}` : 'sin ninguna descarga correcta'
   ];
-  if (completeUntil && behind > 0) parts.push(`${behind} cuenta${behind > 1 ? 's van' : ' va'} más atrasada${behind > 1 ? 's' : ''}`);
+  if (completeUntil && behind > 0) parts.push(porDetras(behind));
   return { completeUntil, behind, lastDownload, text: parts.join(' · ') };
 }
 
@@ -57,7 +60,7 @@ export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil' | 'behind' |
   const z = zonedParts(now, 'Europe/Madrid');
   const ayer = addDays(z.date, -1);
   const titulo = `Datos hasta el ${dayEs(f.completeUntil)}.`;
-  const atras = f.behind > 0 ? `${f.behind} cuenta${f.behind > 1 ? 's van' : ' va'} más atrasada${f.behind > 1 ? 's' : ''}: lo dice su ficha.` : null;
+  const atras = f.behind > 0 ? `${porDetras(f.behind)}.` : null;
   if (f.completeUntil >= ayer) return atras ? { titulo, texto: atras } : null;
   const hora = (s: (typeof METRIC_SLOTS)[number]) => `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`;
   const siguiente = METRIC_SLOTS.find((s) => s.hour * 60 + s.minute > z.hour * 60 + z.minute);
@@ -67,7 +70,27 @@ export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil' | 'behind' |
     siguiente === METRIC_SLOTS[0] && unDia
       ? `Los de ayer llegan con la descarga de las ${hora(siguiente)}.`
       : `Los de ayer aún no han llegado. Próxima descarga: ${siguiente ? `hoy a las ${hora(siguiente)}` : `mañana a las ${hora(METRIC_SLOTS[0])}`}.`;
-  return { titulo, texto: `${cuando} ${atras ?? (seConserva ? 'Hasta entonces ves la última comprobación.' : 'Lo que depende de ellos sale «sin comprobar».')}` };
+  return { titulo, texto: `${cuando} ${atras ?? (seConserva ? 'Mientras, ves la última comprobación.' : 'Mientras, verás «sin comprobar».')}` };
+}
+
+/**
+ * Las cuentas que van por detrás o sin comprobar, con su motivo. Ningún filtro de Todas las cuentas las enseña todas: «Por
+ * comprobar» deja fuera las que tienen tarea y las que solo tienen menos días.
+ */
+export function cuentasSinPonerAlDia(
+  cuentas: readonly { id: string; name: string | null; customerIdLabel: string; lastCoverage: string | null }[],
+  cobertura: readonly { accountId: string; checked: boolean; problems: Parameters<typeof problemsText>[0] }[],
+  completeUntil: string | null
+): { id: string; nombre: string; motivo: string }[] {
+  const de = new Map(cobertura.map((c) => [c.accountId, c]));
+  return cuentas
+    .map((a) => {
+      const c = de.get(a.id);
+      const dias = completeUntil && (!a.lastCoverage || a.lastCoverage < completeUntil) ? [a.lastCoverage ? `Datos hasta el ${dayEs(a.lastCoverage)}` : 'Sin ningún día completo'] : [];
+      return { id: a.id, nombre: a.name ?? a.customerIdLabel, motivo: [...dias, ...(c && !c.checked ? problemsText(c.problems) : [])].join('. ') };
+    })
+    .filter((x) => x.motivo)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 }
 
 // --- U6: Hoy en treinta segundos ------------------------------------------------------------------------------------
