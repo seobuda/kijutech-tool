@@ -42,6 +42,7 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
     { file: 'components/app-shell/app-shell.tsx', uso: 'bg-black/40', motivo: 'velo del menú móvil: oscurece en los dos temas' },
     { file: 'components/app-shell/command-palette.tsx', uso: 'bg-black/30', motivo: 'velo del buscador: oscurece en los dos temas' },
     { file: 'components/app-shell/app-shell.tsx', uso: 'text-white', motivo: 'texto sobre la marca: en oscuro lo cambia la regla .dark .bg-brand.text-white de app/globals.css' },
+    { file: 'components/app-shell/nav-list.tsx', uso: 'text-white', motivo: 'contadores del menú sobre marca o rojo: en oscuro los cambia la misma hoja común' },
     { file: 'components/app-shell/app-shell.tsx', uso: 'oklch(0.6_0.2_25)', motivo: 'degradado del logotipo: es la marca, igual en los dos temas' },
     { file: 'components/app-shell/app-shell.tsx', uso: 'ring-black/5', motivo: 'filo del logotipo: decorativo' }
   ];

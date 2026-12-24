@@ -160,6 +160,10 @@ const EXCEPCIONES_COLUMNA: { file: string; motivo: string }[] = [
   { file: 'app/(dashboard)/dashboard/ads/_tarea/marco.tsx', motivo: 'lista de tareas con la tarea abierta al lado: es el contenido de «Qué hacer», no un menú' }
 ];
 
+const EXCEPCIONES_CSS: { file: string; motivo: string }[] = [
+  { file: 'app/(dashboard)/dashboard/architecture/architecture-map-client.tsx', motivo: 'hoja de la librería que dibuja el diagrama del Mapa (@xyflow/react): mueve y encuadra los nodos, no es un tema' }
+];
+
 // --- Pruebas -------------------------------------------------------------------------------------------------------------
 
 describe('una sola columna y un solo tema · el código', () => {
@@ -197,7 +201,9 @@ describe('una sola columna y un solo tema · el código', () => {
   it('h) la columna global no hace casos especiales por departamento ni carga estilos', () => {
     expect(casoEspecial(uno(ARMAZON)), `El armazón nombra un departamento: la columna es igual en todos. ${REGLA}`).toEqual([]);
     const conCss = infracciones(importaCss, [RAIZ]);
-    expect(conCss, `Solo ${RAIZ} importa una hoja de estilos. ${REGLA}`).toEqual([]);
+    const permitida = (v: string) => EXCEPCIONES_CSS.some((e) => v.startsWith(`${e.file}: `) && /['"]@xyflow\//.test(v));
+    expect(conCss.filter((v) => !permitida(v)), `Solo ${RAIZ} importa una hoja de estilos. ${REGLA}`).toEqual([]);
+    expect(EXCEPCIONES_CSS.filter((e) => !conCss.some((v) => v.startsWith(`${e.file}: `))).map((e) => e.file), 'Excepciones que ya no hacen falta: quítalas de la lista.').toEqual([]);
   });
 });
 
