@@ -86,7 +86,7 @@ describe('Columna global: secciones de Google Ads', () => {
   it('mismos textos, orden, rutas, permisos y contadores que su catálogo', () => {
     const catalog = GLOBAL_NAV_GROUPS.flatMap((g) => g.items);
     const kids = NAV[0].items.find((i) => i.href === ADS)!.children!;
-    expect(kids.map((k) => k.label)).toEqual(catalog.map((i) => getNavLabel(i.id, null)));
+    expect(kids.map((k) => k.label)).toEqual(catalog.map((i) => getNavLabel(i.id)));
     expect(kids.map((k) => k.href)).toEqual(catalog.map((i) => canonicalPath({ scope: 'global', id: i.id as GlobalNavId })));
     expect(kids.map((k) => Boolean(k.show))).toEqual(catalog.map((i) => i.permission === 'admin'));
     // «Búsquedas» tiene clave en el catálogo, pero la dirección de contadores nunca la ha devuelto.
