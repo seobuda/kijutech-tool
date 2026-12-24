@@ -6,6 +6,7 @@ import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsBudgets, adsCampaigns, adsDailyCampaign, adsHourlyCampaign, adsTermDaily } from '@/lib/db/schema';
 import { fichaFor } from '@/lib/ads/audit';
+import { terminosDesde } from '@/lib/ads/backfill';
 import { classifyTerm } from '@/lib/ads/audit-rules';
 import { redCampana, tramos, type MesEnCurso, type Tramo } from '@/lib/ads/cuenta-v2';
 import { coveredDaysByAccount, dailyTotalsByAccount } from '@/lib/ads/findings-store';
@@ -38,19 +39,20 @@ export type TerminosPeriodo = {
 export async function terminosPeriodo(tenantId: string, accountId: string, r: Rango, now: Date = new Date()): Promise<TerminosPeriodo | null> {
   const [acc] = await db.select().from(adsAccounts).where(and(eq(adsAccounts.tenantId, tenantId), eq(adsAccounts.id, accountId)));
   if (!acc) return null;
-  const [rows, st, ficha] = await Promise.all([
+  const [rows, st, ficha, desde] = await Promise.all([
     db
       .select({ norm: adsTermDaily.termNorm, texto: sql<string>`min(${adsTermDaily.term})`, clics: sql<string>`sum(${adsTermDaily.clicks})`, gasto: sql<string>`sum(${adsTermDaily.cost})`, conv: sql<string>`sum(${adsTermDaily.conversions})` })
       .from(adsTermDaily)
       .where(and(eq(adsTermDaily.tenantId, tenantId), eq(adsTermDaily.accountId, accountId), eq(adsTermDaily.source, 'busqueda'), gte(adsTermDaily.day, r.from), lte(adsTermDaily.day, r.to)))
       .groupBy(adsTermDaily.termNorm),
     ts.termAccount(tenantId, accountId),
-    fichaFor(tenantId, acc, now)
+    fichaFor(tenantId, acc, now),
+    terminosDesde(tenantId, accountId)
   ]);
   const marcas = (ficha?.brands ?? []).filter((b) => b.trim().length >= 4);
   return {
     lista: rows.map((x) => ({ norm: x.norm, texto: x.texto, clics: n(x.clics), gasto: n(x.gasto), resultados: n(x.conv), clase: classifyTerm(x.norm, marcas, ficha?.competitors ?? []) })).sort((a, b) => b.gasto - a.gasto),
-    cubierto: Boolean(st?.historyFrom && st.historyFrom <= r.from && st.lastDataDate && st.lastDataDate >= r.to),
+    cubierto: Boolean(desde && desde <= r.from && st?.lastDataDate && st.lastDataDate >= r.to),
     ultimoDia: st?.lastDataDate ?? null,
     marcas,
     hayCompetidores: Boolean(ficha?.competitors.length)
