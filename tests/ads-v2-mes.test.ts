@@ -193,6 +193,15 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     expect(await barra(cierre('2026-10-20', { coste: 30 }))).toBe('bg-warning-strong');
     expect(await barra(cierre('2026-10-20', { faltan: ['2026-10-05'] }))).toBe('bg-muted-foreground');
   });
+  it('con menos de una semana no enseña en cuánto acabará el gasto', async () => {
+    const { VaAsi } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/bloques');
+    const d = (await mesDatos(fx.tenantId, tienda.id, prevMonth(anterior)))!;
+    const texto = async (close: ReturnType<typeof cierre>) => (await pinta(createElement(VaAsi, { d: { ...d, mes: { ...d.mes, computed: { ...d.mes.computed, close } } } }))).texto;
+    const pronto = await texto(cierre('2026-10-08'));
+    expect(pronto).toContain('Aún es pronto');
+    expect(pronto).not.toMatch(/Acabará en|A este ritmo/);
+    expect(await texto(cierre('2026-10-20'))).toMatch(/Acabará en unos/);
+  });
   it('cerrado por el responsable, la pantalla lo refleja', async () => {
     // Los tres primeros días del mes el anterior aún no está maduro: entonces el servidor no deja cerrar.
     const maduro = addDays(hoy, -3) >= monthEnd(anterior);

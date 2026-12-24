@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { day, money, num, pct, plural } from '@/lib/ads/format';
 import type { MesDatos } from '@/lib/ads/mes-datos';
-import { barraRango, epoca, faltanParaInvertir, lecturaGasto, lecturaResultado, ritmoDelMes, type Lectura } from '@/lib/ads/mes-v2';
+import { barraRango, epoca, faltanParaInvertir, lecturaGasto, lecturaResultado, proyeccionGasto, ritmoDelMes, type Lectura } from '@/lib/ads/mes-v2';
 import { palabras } from '@/lib/ads/palabras-tipo';
 import { Caja, TituloSeccion, Vacio, boton } from '../../../_ui/v2';
 import { CierrePasos } from './cierre-pasos';
@@ -48,6 +48,7 @@ export function VaAsi({ d }: { d: MesDatos }) {
   const p = d.prevision;
   const ritmo = ritmoDelMes(c);
   const gasto = lecturaGasto(c);
+  const acabara = proyeccionGasto(c);
   const lectura = lecturaResultado(ritmo, p, c.monthMature);
   const barra = barraRango(p, ritmo);
   const e = epoca(p);
@@ -66,7 +67,7 @@ export function VaAsi({ d }: { d: MesDatos }) {
             {parte !== null && <div className={cn('h-full rounded-full', BARRA[gasto.tono])} style={{ width: `${parte}%` }} />}
           </div>
           <p>
-            {!c.monthMature && c.complete && <>Acabará en unos <b className="tabular-nums">{money(c.projection, d.cuenta.moneda)}</b>{c.deviation !== null && ` (${signo(c.deviation)})`}. </>}
+            {acabara !== null && <>Acabará en unos <b className="tabular-nums">{money(acabara, d.cuenta.moneda)}</b>{c.deviation !== null && ` (${signo(c.deviation)})`}. </>}
             {c.monthMature && c.deviation !== null && <>Frente a lo previsto: <b>{signo(c.deviation)}</b>. </>}
             <span className={COLOR[gasto.tono]}>{gasto.texto}</span>
           </p>
