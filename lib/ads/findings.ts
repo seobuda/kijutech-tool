@@ -12,6 +12,7 @@ import 'server-only';
 //      aparición nueva es un episodio. Precedencia (§6.2): lo de rango inferior sobre la misma cuenta o campaña no se
 //      emite mientras haya uno superior. Un descarte vigente («el cliente lo quiere así», «no es un problema») no vuelve a
 //      abrir esa causa. Un silencio vencido vuelve a «abierto» (vencido) si la regla lo sigue viendo.
+//   5. De medianoche a la descarga de las 06:30 ayer aún no está: se conserva la última evaluación (lib/ads/espera-ayer.ts).
 import { addDays, CORE_SOURCES, SOURCES, sourceHealth, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { applyPrecedence, mergeThresholds, runRule, ruleAccountCannotServe, ruleSourceHealth, type AccountInput, type FindingDraft, type FindingKind, type RuleResult } from '@/lib/ads/finding-rules';
 import * as fs from '@/lib/ads/findings-store';
@@ -23,6 +24,7 @@ import { calendarFor } from '@/lib/ads/diagnosis-store';
 import { commonCauseEligible, commonCauseGroups, commonCauseKey, commonCauseThreshold } from '@/lib/ads/avisos-rules';
 import { holdForCommonCause, releaseCommonCause } from '@/lib/ads/avisos-store';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
+import { esperandoAyer, trasEsperar } from '@/lib/ads/espera-ayer';
 import { isFormOnlyFinding } from '@/lib/ads/form-finding-applicability';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
 
@@ -31,7 +33,7 @@ const DEFAULT_TZ = 'Europe/Madrid';
 export const HOURLY_LAG_HOURS = 2;
 
 export type EvalMode = 'auto' | 'todas';
-export type EvalSummary = { accountId: string; evaluated: string[]; outcomes: Record<string, string>; opened: number; updated: number; resolved: number; suppressed: number };
+export type EvalSummary = { accountId: string; evaluated: string[]; outcomes: Record<string, string>; opened: number; updated: number; resolved: number; suppressed: number; /** Reglas que conservan su evaluación anterior porque ayer aún no se ha descargado. */ conservadas?: string[] };
 
 type State = AdsSettingsRow['state'] & { thresholds?: Record<string, number> };
 export const thresholdsOf = (row: AdsSettingsRow | null) => mergeThresholds((row?.state as State | undefined)?.thresholds);
@@ -116,8 +118,9 @@ export function dailyDue(last: Pick<fs.RuleRunRow, 'outcome' | 'evaluatedAt'> | 
   return l.hour < 6 && n.hour >= 6;
 }
 
-/** Aplica el resultado de las reglas evaluadas a los hallazgos de la cuenta (ciclo de vida, §6.3). */
-export async function applyRuleResults(tenantId: string, acc: AdsAccount | null, results: Map<FindingKind, RuleResult>, now: Date): Promise<Pick<EvalSummary, 'opened' | 'updated' | 'resolved' | 'suppressed'>> {
+/** Aplica el resultado de las reglas evaluadas a los hallazgos de la cuenta (ciclo de vida, §6.3). `parciales`: reglas cuyas
+ *  causas sin mirar solo esperan los datos de ayer; sus hallazgos no se resuelven ni pasan a «sin comprobar». */
+export async function applyRuleResults(tenantId: string, acc: AdsAccount | null, results: Map<FindingKind, RuleResult>, now: Date, parciales: ReadonlySet<FindingKind> = new Set()): Promise<Pick<EvalSummary, 'opened' | 'updated' | 'resolved' | 'suppressed'>> {
   const accountId = acc?.id ?? null;
   const live = await fs.liveFindings(tenantId, accountId);
   const campaignIds = accountId ? await fs.campaignInternalIds(accountId) : new Map<string, string>();
@@ -209,7 +212,7 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
     const r = results.get(f.kind as FindingKind);
     if (!r) continue;
     if (r.outcome === 'no_comprobado' || r.uncheckedCauses?.includes(f.causeKey)) {
-      if (!f.uncheckedSince) await fs.updateFinding(tenantId, f.id, { uncheckedSince: now });
+      if (!f.uncheckedSince && !parciales.has(f.kind as FindingKind)) await fs.updateFinding(tenantId, f.id, { uncheckedSince: now });
       continue;
     }
     if (!seen.has(f.causeKey)) {
@@ -248,6 +251,8 @@ export async function evaluateAccount(tenantId: string, accountId: string, opts:
   const tz = acc.timeZone || DEFAULT_TZ;
   const runs = new Map((await fs.listRuleRuns(tenantId, acc.id)).map((r) => [r.rule, r]));
   const results = new Map<FindingKind, RuleResult>();
+  const conservadas: string[] = [];
+  const parciales = new Set<FindingKind>();
 
   if (!acc.tracked) {
     // Solo el estado de la cuenta (una cuenta que Google suspende deja de seguirse en «descubrir»). Lo demás de una cuenta
@@ -257,17 +262,25 @@ export async function evaluateAccount(tenantId: string, accountId: string, opts:
   } else {
     results.set('fuente_sin_datos', ruleSourceHealth(input));
     const changeDayOf = (d: Date) => zonedParts(d, tz).date;
+    const espera = esperandoAyer(input, tz);
     for (const def of allRuleDefs(changeDayOf)) {
       if (opts.mode !== 'todas' && def.cadence === 'diaria') {
         const okAt = states.filter((s) => s.scopeKey === acc.id && def.sources.includes(s.source as AdsSource) && s.lastOkAt).map((s) => s.lastOkAt!.getTime());
         if (!dailyDue(runs.get(def.kind), now, tz, okAt.length ? new Date(Math.max(...okAt)) : null)) continue;
       }
-      results.set(def.kind, runRule(def, input));
+      const r = runRule(def, input);
+      const que = espera ? trasEsperar(r, runs.get(def.kind), input.today, tz) : 'normal';
+      if (que === 'conservar') {
+        conservadas.push(def.kind);
+        continue;
+      }
+      if (que === 'parcial') parciales.add(def.kind);
+      results.set(def.kind, r);
     }
   }
   for (const [kind, r] of results) await fs.upsertRuleRun(tenantId, acc.id, kind, r.outcome, r.reason, r.dataThrough, now);
-  const stats = await applyRuleResults(tenantId, acc, results, now);
-  return { accountId: acc.id, evaluated: [...results.keys()], outcomes: Object.fromEntries([...results].map(([k, v]) => [k, v.outcome])), ...stats };
+  const stats = await applyRuleResults(tenantId, acc, results, now, parciales);
+  return { accountId: acc.id, evaluated: [...results.keys()], outcomes: Object.fromEntries([...results].map(([k, v]) => [k, v.outcome])), ...stats, ...(conservadas.length ? { conservadas } : {}) };
 }
 
 /**

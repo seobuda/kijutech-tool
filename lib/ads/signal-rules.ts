@@ -138,6 +138,7 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
   const through = crm.completeThrough && crm.completeThrough < yesterday ? crm.completeThrough : yesterday;
   if (!crm.completeThrough || daysBetween(through, yesterday) > 1) return { outcome: 'no_comprobado', reason: 'el CRM aún no tiene completos los últimos días', findings: [], dataThrough: null };
   if (!crm.dataFrom) return { outcome: 'no_comprobado', reason: 'el CRM aún no tiene datos', findings: [], dataThrough: null };
+  const missingDays: string[] = [];
   const leads = new Map(crm.days.map((d) => [d.day, d]));
   const all = (d: string) => leads.get(d)?.total ?? 0;
   const google = (d: string) => leads.get(d)?.google ?? 0;
@@ -236,7 +237,10 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
     let c7 = 0;
     let complete = true;
     for (let d = from7; d <= through; d = addDays(d, 1)) {
-      if (!a.covered.has(d)) complete = false;
+      if (!a.covered.has(d)) {
+        complete = false;
+        missingDays.push(d);
+      }
       a7 += ads(d);
       c7 += google(d);
     }
@@ -281,7 +285,7 @@ export function ruleLeadDelivery(a: AccountInput): RuleResult {
       } else if (c7 > a7 * 1.5 && c7 - a7 >= 5) notes.push('el CRM recibe bastantes más leads de Google que los que cuenta Google Ads: consentimiento o etiqueta (mira la medición)');
     }
   }
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: through, uncheckedCauses: unchecked };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: through, uncheckedCauses: unchecked, missingDays };
 }
 
 // --- Regla 7: llamadas a cero o que nadie coge (LLA-03, LLA-01, NEG-03) ------------------------------------------------
@@ -331,6 +335,7 @@ export function ruleCalls(a: AccountInput): RuleResult {
   const callActs = primaryActions(a, isCallAction);
   const formActs = primaryActions(a, isFormAction);
   let tracked = false;
+  const missingDays = callActs.length && !a.covered.has(yesterday) ? [yesterday] : [];
 
   // LLA-03: llamadas a cero con formularios normales.
   if (callActs.length && !a.covered.has(yesterday)) unchecked.push(`llamadas_cero:${a.accountId}`);
@@ -439,8 +444,8 @@ export function ruleCalls(a: AccountInput): RuleResult {
     unchecked.push(causeMissed);
     notes.push(a.calls?.ok ? 'detalle de llamadas atrasado' : a.calls ? `detalle de llamadas no disponible${a.calls.error ? `: ${a.calls.error.slice(0, 100)}` : ''}` : 'detalle de llamadas aún sin descargar');
   }
-  if (!tracked) return { outcome: callActs.length ? 'no_comprobado' : 'ok', reason: callActs.length ? notes.join('; ') || 'faltan días completos' : 'la cuenta no mide llamadas (ni acción de llamada ni detalle)', findings: [], dataThrough: null, uncheckedCauses: unchecked };
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
+  if (!tracked) return { outcome: callActs.length ? 'no_comprobado' : 'ok', reason: callActs.length ? notes.join('; ') || 'faltan días completos' : 'la cuenta no mide llamadas (ni acción de llamada ni detalle)', findings: [], dataThrough: null, uncheckedCauses: unchecked, missingDays };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: yesterday, uncheckedCauses: unchecked, missingDays };
 }
 
 // --- Regla 14: lanzamiento que no arranca (EST-11) ----------------------------------------------------------------------
@@ -477,6 +482,7 @@ export function ruleLaunch(a: AccountInput): RuleResult {
   const datesError = a.campaigns.find((c) => c.status === 'ENABLED' && c.datesError)?.datesError;
   if (datesError) return { outcome: 'no_comprobado', reason: `No se pudieron leer las fechas de inicio de las campañas: ${datesError}`.slice(0, 600), findings: [], dataThrough: null };
   let launching = 0;
+  const missingDays = new Set<string>();
   for (const c of a.campaigns) {
     if (c.status !== 'ENABLED' || !c.startDate) continue;
     const age = daysBetween(c.startDate, a.today);
@@ -490,6 +496,7 @@ export function ruleLaunch(a: AccountInput): RuleResult {
     }
     const causeBase = `lanzamiento:${a.accountId}:${c.nativeId}`;
     if (days.some((d) => !a.covered.has(d))) {
+      for (const d of days) if (!a.covered.has(d)) missingDays.add(d);
       notes.push(`${c.name ?? c.nativeId}: faltan días completos`);
       unchecked.push(`${causeBase}:arranque`, `${causeBase}:sin_lead`);
       continue;
@@ -546,7 +553,7 @@ export function ruleLaunch(a: AccountInput): RuleResult {
     }
   }
   if (!launching) return { outcome: 'ok', reason: 'ninguna campaña en sus primeros 14 días', findings: [], dataThrough: yesterday };
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: yesterday, uncheckedCauses: unchecked };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: notes.length ? notes.join('; ') : null, findings, dataThrough: yesterday, uncheckedCauses: unchecked, missingDays: [...missingDays] };
 }
 
 // --- Regla 6 ampliada: cierre del cliente sin pausar y reactivación (EST-10) -----------------------------------------

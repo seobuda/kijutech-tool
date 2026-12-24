@@ -6,11 +6,11 @@ import { db } from '@/lib/db/drizzle';
 import { adsConversionActions, adsDailyCampaign } from '@/lib/db/schema';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
 import { maturePeriod } from '@/lib/ads/periodo';
-import { getLeadSettings } from '@/lib/ads/lead-store';
+import type { DataFreshness } from '@/lib/ads/hoy-cartera';
 import { medicionV2, queSeCuenta, type AccionIn, type MedicionV2 } from '@/lib/ads/medicion-v2';
 import type { TipoCuenta } from '@/lib/ads/palabras-tipo';
 
-export type MedicionDatos = MedicionV2 & { cuenta: Map<string, string | null>; porSemana: number };
+export type MedicionDatos = MedicionV2 & { cuenta: Map<string, string | null>; /** De cuándo son los datos; null con la descarga apagada. */ frescura: DataFreshness | null };
 
 /** `null` si la cartera no se pudo leer: la pantalla lo dice, no pinta ceros. */
 export async function medicionDatos(tenantId: string, now = new Date()): Promise<MedicionDatos | null> {
@@ -20,7 +20,7 @@ export async function medicionDatos(tenantId: string, now = new Date()): Promise
   const tipos = new Map<string, TipoCuenta>(full.accounts.map((a) => [a.id, a.accountType ?? null]));
   const tiendas = ids.filter((id) => tipos.get(id) === 'tienda');
   const rango = maturePeriod(null, now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Madrid' }), 30).effective;
-  const [acciones, valores, ajustes] = await Promise.all([
+  const [acciones, valores] = await Promise.all([
     ids.length
       ? db
           .select({ accountId: adsConversionActions.accountId, category: adsConversionActions.category, status: adsConversionActions.status, primary: adsConversionActions.primaryForGoal, include: adsConversionActions.includeInConversions })
@@ -33,11 +33,10 @@ export async function medicionDatos(tenantId: string, now = new Date()): Promise
           .from(adsDailyCampaign)
           .where(and(eq(adsDailyCampaign.tenantId, tenantId), inArray(adsDailyCampaign.accountId, tiendas), gte(adsDailyCampaign.day, rango.from), lte(adsDailyCampaign.day, rango.to)))
           .groupBy(adsDailyCampaign.accountId)
-      : [],
-    getLeadSettings(tenantId)
+      : []
   ]);
   const porCuenta = new Map<string, AccionIn[]>();
   for (const a of acciones) porCuenta.set(a.accountId, [...(porCuenta.get(a.accountId) ?? []), a]);
   const vista = medicionV2(portfolio.rows, tablero, tipos, new Map(valores.map((v) => [v.accountId, Number(v.v ?? 0)])));
-  return { ...vista, cuenta: new Map(ids.map((id) => [id, queSeCuenta(porCuenta.get(id))])), porSemana: ajustes?.planPerWeek ?? 2 };
+  return { ...vista, cuenta: new Map(ids.map((id) => [id, queSeCuenta(porCuenta.get(id))])), frescura: full.coverage.syncEnabled ? full.freshness : null };
 }

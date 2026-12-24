@@ -103,7 +103,8 @@ export type FindingDraft = {
  * `uncheckedCauses`: causas que esta vez no se pudieron comprobar dentro de una regla que sí se evaluó (p. ej. una acción
  * con clics fuera de banda): su hallazgo vivo no se resuelve, queda «sin comprobar desde…» (revisor, 28 nov).
  */
-export type RuleResult = { outcome: Outcome; reason: string | null; findings: FindingDraft[]; dataThrough: string | null; uncheckedCauses?: string[] };
+/** `missingDays`: días sin completar que impidieron comprobar la regla entera o alguna de sus causas (lib/ads/espera-ayer.ts). */
+export type RuleResult = { outcome: Outcome; reason: string | null; findings: FindingDraft[]; dataThrough: string | null; uncheckedCauses?: string[]; missingDays?: string[] };
 
 export type ScheduleSlot = { day: string; startHour: number; startMinute: number; endHour: number; endMinute: number };
 export type CampaignIn = {
@@ -239,7 +240,7 @@ export type RuleDef = { kind: FindingKind; sources: AdsSource[]; windowDays: num
  * Comprobación previa (MED-00): fuentes sanas y ventana de días cubierta, que termina ayer. Si algo falla, la regla dice
  * «sin comprobar» con el motivo y no afirma nada (ni hallazgo ni «todo bien»).
  */
-export function gateRule(def: Pick<RuleDef, 'sources' | 'windowDays'>, health: Partial<Record<AdsSource, SourceHealth>>, covered: Set<string>, today: string): { ok: true } | { ok: false; reason: string } {
+export function gateRule(def: Pick<RuleDef, 'sources' | 'windowDays'>, health: Partial<Record<AdsSource, SourceHealth>>, covered: Set<string>, today: string): { ok: true } | { ok: false; reason: string; missingDays?: string[] } {
   for (const s of def.sources) {
     const h = health[s] ?? 'sin_datos';
     if (h !== 'sana') return { ok: false, reason: `${SOURCE_LABEL[s]}: ${h === 'sin_datos' ? 'sin datos' : h === 'caida' ? 'caída' : 'atrasada'}` };
@@ -250,7 +251,7 @@ export function gateRule(def: Pick<RuleDef, 'sources' | 'windowDays'>, health: P
       const d = addDays(today, -i);
       if (!covered.has(d)) missing.push(d);
     }
-    if (missing.length) return { ok: false, reason: `faltan días completos (${missing.length}): ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}` };
+    if (missing.length) return { ok: false, reason: `faltan días completos (${missing.length}): ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}`, missingDays: missing };
   }
   return { ok: true };
 }
@@ -1354,7 +1355,7 @@ const dec1 = (v: number) => v.toFixed(1).replace('.', ',');
  */
 export function ruleMeasurementBroken(a: AccountInput): RuleResult {
   const yesterday = addDays(a.today, -1);
-  if (!a.covered.has(yesterday)) return { outcome: 'no_comprobado', reason: `ayer (${yesterday}) aún no está completo`, findings: [], dataThrough: null };
+  if (!a.covered.has(yesterday)) return { outcome: 'no_comprobado', reason: `ayer (${yesterday}) aún no está completo`, findings: [], dataThrough: null, missingDays: [yesterday] };
   const clicksByDay = new Map<string, number>();
   for (const d of a.daily) clicksByDay.set(d.day, (clicksByDay.get(d.day) ?? 0) + d.clicks);
   const clicksOn = (day: string) => clicksByDay.get(day) ?? 0;
@@ -1954,7 +1955,11 @@ export function rulePacing(a: AccountInput, changeDayOf: (d: Date) => string = u
   const unchecked: string[] = [];
   const pace = monthPace(a, changeDayOf);
   const dayOfMonth = Number(a.today.slice(8, 10));
-  if (!pace.complete) return { outcome: 'no_comprobado', reason: 'faltan días completos del mes en curso', findings: [], dataThrough: null };
+  if (!pace.complete) {
+    const missingDays: string[] = [];
+    for (let d = `${a.today.slice(0, 8)}01`; d < a.today; d = addDays(d, 1)) if (!a.covered.has(d)) missingDays.push(d);
+    return { outcome: 'no_comprobado', reason: 'faltan días completos del mes en curso', findings: [], dataThrough: null, missingDays };
+  }
   const band = paceBand(dayOfMonth, a.t);
   const paceKey = `ritmo:${a.accountId}:${a.today.slice(0, 7)}`;
   if ((a.health.cambios ?? 'sin_datos') !== 'sana' && dayOfMonth >= a.t.ritmoDesdeDia) {
@@ -2317,7 +2322,7 @@ export function ruleDefs(changeDayOf: (d: Date) => string): RuleDef[] {
 /** Evalúa una regla con su comprobación previa. La 15 no tiene comprobación previa: es la que mira las fuentes. */
 export function runRule(def: RuleDef, a: AccountInput): RuleResult {
   const g = gateRule(def, a.health, a.covered, a.today);
-  if (!g.ok) return { outcome: 'no_comprobado', reason: g.reason, findings: [], dataThrough: null };
+  if (!g.ok) return { outcome: 'no_comprobado', reason: g.reason, findings: [], dataThrough: null, ...(g.missingDays ? { missingDays: g.missingDays } : {}) };
   return applyBiddingContext(def.run(a), a);
 }
 

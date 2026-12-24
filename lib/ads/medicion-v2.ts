@@ -27,11 +27,18 @@ export function queSeCuenta(acciones: readonly AccionIn[] | undefined): string |
   return nombres.length > 2 ? `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más` : nombres.join(' y ');
 }
 
+/** Por qué una cuenta no se puede dar por buena. No es una cola: Brain las mira todas cada día. */
+const MOTIVO: Record<Exclude<FilaIn['measurement'], 'rota' | 'sana'>, string> = {
+  sin_datos: 'Pocas conversiones para afirmarlo, o ninguna acción principal',
+  no_comprobado: 'Faltan datos para comprobarlo',
+  sin_evaluar: 'Aún sin revisar'
+};
+
 const unidad = (tipo: TipoCuenta): string => palabras(tipo).varios;
 
 export type FilaMala = { id: string; nombre: string; estado: 'no' | 'comprobar'; resumen: string; accountIds: string[]; simulada: boolean; tarea: { posicion: number | null; titulo: string } | null };
 export type FilaBuena = { accountId: string; nombre: string; tipo: TipoCuenta; nota: string | null; simulada: boolean };
-export type MedicionV2 = { malas: FilaMala[]; sinComprobar: { accountId: string; nombre: string }[]; buenas: FilaBuena[]; total: number; cuentas: { no: number; duda: number; bien: number } };
+export type MedicionV2 = { malas: FilaMala[]; sinComprobar: { accountId: string; nombre: string; motivo: string }[]; buenas: FilaBuena[]; total: number; cuentas: { no: number; duda: number; bien: number } };
 
 function nota(r: FilaIn, tipo: TipoCuenta, valor: number | null | undefined): string | null {
   if (tipo === 'tienda' && !valor) return 'Falta leer el importe de cada venta: sin eso no se puede saber cuánto ingresa por cada euro.';
@@ -57,7 +64,7 @@ export function medicionV2(filas: readonly FilaIn[], tablero: Pick<Tablero, 'hac
         buenas.push({ accountId: r.accountId, nombre: r.name, tipo, nota: nota(r, tipo, valores.get(r.accountId)), simulada: r.simulated });
       } else {
         cuentas.duda++;
-        sinComprobar.push({ accountId: r.accountId, nombre: r.name });
+        sinComprobar.push({ accountId: r.accountId, nombre: r.name, motivo: MOTIVO[r.measurement === 'rota' ? 'no_comprobado' : r.measurement] });
       }
       continue;
     }

@@ -73,7 +73,7 @@ export function TablaCuentas({ etiqueta, filas, periodos }: { etiqueta: string; 
                   <Nota>{f.puesto ? `tarea ${f.puesto} de Mi día` : 'en duda: hay que mirarlo'}</Nota>
                 </>
               ) : (
-                <span className="text-muted-foreground">{f.estado === 'sin_datos' ? 'Esperar los datos: lo hace Brain' : ritmo === 'debajo' ? 'Gasta menos de lo previsto: ¿es a propósito?' : 'Nada hoy'}</span>
+                <span className="text-muted-foreground">{f.estado === 'sin_datos' ? 'Esperar los datos: lo hace Brain' : ritmo === 'debajo' ? 'Gasta menos de lo previsto: ¿es a propósito?' : 'Nada hoy'}{f.estado === 'sin_datos' && r.problems.length > 0 && <Nota>Falta: {r.problems.join(' · ')}</Nota>}</span>
               )}
             </td>
           </tr>
