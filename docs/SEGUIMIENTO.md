@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [COLUMNA-UNICA](sessions/2026-12-24-18-columna-unica.md) | Claude. Una sola columna y un solo tema, en `feature/columna-unica`. Sin migración. Revisado por Sonnet y Fable. | Autorización de Enric para publicar y visto bueno a las seis excepciones de la prueba. |
 | [ADS-V2-PANTALLAS](sessions/2026-12-23-ads-v2-pantallas.md) | Claude. Las 19 pantallas del rediseño en `codex/ads-v2`. Riesgo alto por la migración 0123. | Autorización de Enric para publicar y comprobación en producción. |
 | [PROTOCOLO-REVISION](sessions/2026-12-22-23-protocolo-revision.md) | Claude. Control de revisión ampliado en `fix/protocolo-revision`. Riesgo alto. | Autorización de Enric para publicar. |
 | [ADS-V2-N1](sessions/2026-12-22-ads-v2-navegacion.md) | Contrato puro completado en 2a31e23e: catálogo, destinos y estado. 89 pruebas, tipos, mapa y revisión aprobados; global 4.665 aprobadas/218 omitidas. | No acredita destinos activados, datos D12 ni navegación visual. |

@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **24 dic 2026 · [Una sola columna izquierda y un solo tema](sessions/2026-12-24-18-columna-unica.md).** Rama `feature/columna-unica`, sin migración; el registro de Brain indica si está desplegada. Google Ads es una entrada propia de la columna global (también para el lector), con sus nueve secciones debajo y once pestañas dentro de cada cuenta. La columna se abre y se contrae siempre desde 768 px; contraída, cada icono abre sus secciones. Claro y oscuro valen en toda la plataforma. Regla en `CLAUDE.md`; la hace cumplir `tests/plataforma-una-columna.test.ts`. La página «no encontrada» del panel conserva la columna.
+
 > **24 dic 2026 · [Ads: datos frescos y avisos urgentes](sessions/2026-12-24-12-ads-datos-frescos.md).** Cierre de ayer a las 03:10 por cuenta, estado cada 3 h, conversiones de ayer desde las 15:00, cuenta nueva útil el primer día, relleno de 13 meses, aviso de cuenta sin conversiones. Acceso Basic (15.000 al día), tope propio 6.500. Sin migración; el registro de Brain indica si está desplegada. Avisos por Telegram, apagados.
 
 > **24 dic 2026 · [Ads: madrugada sin vacío, reparto del cupo, tipo de cuenta y errores del panel](sessions/2026-12-24-12-ads-datos-cupo-errores.md).** Rama `fix/ads-24dic`, sin migración; el registro de Brain indica si ya está desplegada (base: `6477ab80`). En producción, las 29 cuentas ya tienen tipo: 28 de contactos y Flippo, tienda.
