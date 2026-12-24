@@ -60,6 +60,18 @@ describe('checkableLandingUrl (D1)', () => {
     expect(checkableLandingUrl('https://shop.example/p?product=9&utm_campaign={campaignid}&id=2&lang=es&gclid={gclid}')).toEqual({ ok: true, url: 'https://shop.example/p?product=9&id=2&lang=es' });
   });
   it.each([
+    ['https://flippo.es/products/pollo%7Bignore%7D', 'https://flippo.es/products/pollo'],
+    ['https://flippo.es/products/pollo%7bIgnore%7d', 'https://flippo.es/products/pollo'],
+    ['https://flippo.es/products/pollo{ignore}', 'https://flippo.es/products/pollo'],
+    ['https://flippo.es/products/pollo{ignore}/', 'https://flippo.es/products/pollo/'],
+    ['https://flippo.es/{ignore}', 'https://flippo.es/'],
+    ['https://shop.example/p{ignore}?a=1', 'https://shop.example/p?a=1'],
+    ['https://shop.example/p{ignore}?variant=7&utm_term={keyword}&campaignid={campaignid}#ficha', 'https://shop.example/p?variant=7#ficha'],
+    ['https://shop.example/p{ignore}?{ignore}&kw={keyword}', 'https://shop.example/p']
+  ])('{ignore} al final de la ruta desaparece, como al servir el anuncio: %s', (u, limpia) => {
+    expect(checkableLandingUrl(u)).toEqual({ ok: true, url: limpia });
+  });
+  it.each([
     ['nombre arbitrario con macro sin ignore', 'https://shop.example/p?campaignid={campaignid}'],
     ['parámetro funcional con macro', 'https://shop.example/p?product={keyword}'],
     ['macro en ruta', 'https://shop.example/{keyword}/oferta'],
@@ -71,7 +83,14 @@ describe('checkableLandingUrl (D1)', () => {
     ['ignore dentro de valor', 'https://shop.example/p?product={ignore}17'],
     ['ignore en valor tras barra', 'https://shop.example/p?next={ignore}/oferta'],
     ['ignore anidado en URL codificada', 'https://shop.example/r?to=https%3A%2F%2Fx.example%2F%3Fa%3D1%26%7Bignore%7D'],
-    ['ignore en ruta', 'https://shop.example/p{ignore}?a=1'],
+    ['ignore en mitad de la ruta', 'https://shop.example/p{ignore}/x'],
+    ['ignore en el dominio', 'https://shop.example{ignore}'],
+    ['ignore en el dominio, con ruta', 'https://shop.example{ignore}/p'],
+    ['ignore final con otra marca en la ruta', 'https://shop.example/{keyword}/p{ignore}'],
+    ['ignore final con marca en el fragmento', 'https://shop.example/p{ignore}#/cat/{keyword}'],
+    ['ignore doble codificado en la ruta', 'https://shop.example/p%257Bignore%257D'],
+    ['lpurl como dirección entera', '{lpurl}?utm_source=google'],
+    ['lpurl en parámetro funcional', 'https://track.example/r?url={lpurl}'],
     ['ignore en fragmento', 'https://shop.example/p#{ignore}']
     , ['ruta SPA en fragmento con macro literal', 'https://shop.example/#/producto/{keyword}']
     , ['ruta SPA en fragmento con macro codificada', 'https://shop.example/#/producto/%7Bkeyword%7D']
@@ -138,6 +157,21 @@ describe('checkLandings con URL comprobable (D1)', () => {
     expect(String(p.lastCheckStatus).length).toBeLessThanOrEqual(40);
     for (const k of ['formSeenAt', 'formFingerprint', 'formSummary', 'formFailures', 'url', 'urlNormalized']) expect(p).not.toHaveProperty(k);
     expect(h.rows[0].formSeenAt).toBe(seen);
+  });
+
+  it('{ignore} en la ruta: una fila ya dada por caída se pide limpia y vuelve a sana; un 404 real sigue siendo caída', async () => {
+    const url = 'https://flippo.es/products/pollo%7Bignore%7D';
+    const caida = { url, urlNormalized: 'flippo.es/products/pollo%7Bignore%7D', lastCheckOk: false, consecutiveFailures: 5, lastCheckStatus: '404', lastCheckAt: new Date(NOW.getTime() - 3_600_000), formCheckedAt: NOW };
+    h.rows = [row(caida)];
+    const bien = vi.fn(async () => res(200, FORM_HTML));
+    expect(await checkLandings('t1', 'acc1', { fetcher: bien, now: NOW, force: true })).toMatchObject({ checked: 1, down: 0 });
+    expect(bien).toHaveBeenCalledWith('https://flippo.es/products/pollo');
+    expect(h.updates[0].patch).toMatchObject({ lastCheckOk: true, consecutiveFailures: 0 });
+    expect(allPatchKeys()).not.toContain('url');
+    expect(allPatchKeys()).not.toContain('urlNormalized');
+    h.updates.length = 0;
+    expect(await checkLandings('t1', 'acc1', { fetcher: vi.fn(async () => res(404)), now: NOW, force: true })).toMatchObject({ checked: 1, down: 1 });
+    expect(h.updates[0].patch).toMatchObject({ lastCheckOk: false, consecutiveFailures: 6 });
   });
 
   it('cortafuegos o página sin HTML no la vuelven caída', async () => {
