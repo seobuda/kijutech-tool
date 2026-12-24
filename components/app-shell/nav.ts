@@ -45,6 +45,11 @@ import {
   UserRound,
   Rss,
   Megaphone,
+  Sun,
+  ListChecks,
+  Briefcase,
+  Search,
+  GraduationCap,
   type LucideIcon
 } from 'lucide-react';
 
@@ -64,7 +69,18 @@ export type NavItem = {
   children?: NavItem[];
   /** Muestra un número al lado (p. ej. lo que espera en Para ti). */
   badge?: 'paraTi';
+  /** Otras rutas que también son de esta entrada, con sus subrutas (pantallas de detalle, direcciones antiguas). */
+  also?: string[];
+  /** Parámetros de la dirección que su enlace conserva mientras sigues en el espacio: 'p' (cualquier valor) o 'mio=1' (solo ese). */
+  keep?: string[];
+  /** Espacio: dirección que devuelve los contadores de sus subentradas. Solo se pide dentro del espacio. */
+  countsUrl?: string;
+  /** Subentrada: qué contador le toca. La primera que lo lleve es la prioritaria (punto del icono con la columna contraída). */
+  count?: NavCount;
 };
+
+/** `key` es el nombre en la respuesta de countsUrl; `label`, lo que oye un lector de pantalla; `hot`, en color de marca. */
+export type NavCount = { key: string; label: string; hot?: boolean };
 
 export type NavGroup = { label: string; items: NavItem[] };
 
@@ -148,8 +164,9 @@ export function sectionOf(pathname: string): TabSection {
   return best?.s ?? OPS_SECTIONS[0];
 }
 
-// Barra lateral en cinco espacios (fase 1 de la reorganización UX, 20 nov 2026): Inicio · Para ti · Clientes · Equipo ·
-// Conocimiento, y Ajustes aparte con lo técnico. Las rutas no cambian (los enlaces de Telegram siguen valiendo): solo
+// La única columna izquierda de la herramienta (regla de Enric, 24 dic 2026): las secciones de un departamento se añaden aquí como
+// `children`, nunca en un menú propio al lado. Espacios (reorganización UX, 20 nov 2026): Inicio · Para ti · Clientes · Google Ads ·
+// Equipo · Conocimiento, y Ajustes aparte con lo técnico. Las rutas no cambian (los enlaces de Telegram siguen valiendo): solo
 // cambia dónde aparece cada pantalla. Cada espacio despliega sus subentradas cuando estás dentro.
 const canEdit = (r: Roles) => r.canEdit;
 
@@ -190,10 +207,30 @@ export const NAV: NavGroup[] = [
           { href: '/dashboard/rendimiento', label: 'Rendimiento web', icon: LineChart, keywords: 'search console analytics business profile ficha google clics sesiones llamadas métricas histórico informe mensual caídas' },
           { href: '/dashboard/estrategia', label: 'Estrategia', icon: Compass, keywords: 'objetivos planes seguimiento palabras clave salud web velocidad oportunidades señales frecuencias calendario google updates estratega' },
           { href: '/dashboard/projects', label: 'Proyectos SEO', icon: FolderKanban, prefix: true, keywords: 'seo keywords clusters' },
-          { href: '/dashboard/ads', label: 'Google Ads', icon: Megaphone, prefix: true, keywords: 'google ads sem campañas anuncios ppc mcc cuentas gasto cpl cobertura descarga hoy cartera leads aprendizaje hallazgos términos planificación' },
           { href: '/dashboard/clientes/preguntas', label: 'Banco de preguntas', icon: MessageCircleQuestion, keywords: 'preguntas cuestionario cliente onboarding briefing correo plantilla' },
           // 11 dic 2026: módulo Web (webs Astro nuevas y WordPress con el conector propio).
           { href: '/dashboard/webs', label: 'Webs gestionadas', icon: Globe, prefix: true, keywords: 'webs astro keystatic cloudflare wordpress conector elementor divi gutenberg landing dominio desarrollador web' }
+        ]
+      },
+      // 24 dic 2026: Google Ads es un espacio como los demás. Sus secciones van aquí y en ningún otro menú; los apartados de una
+      // cuenta son pestañas de la propia cuenta. Textos y rutas iguales a los de su catálogo (tests/columna-global.test.ts).
+      {
+        href: '/dashboard/ads',
+        label: 'Google Ads',
+        icon: Megaphone,
+        prefix: true,
+        keywords: 'google ads sem campañas anuncios ppc mcc cuentas gasto cpl cobertura descarga hoy cartera leads aprendizaje hallazgos términos planificación',
+        countsUrl: '/api/ads/menu',
+        children: [
+          { href: '/dashboard/ads', label: 'Mi día', icon: Sun, also: ['/dashboard/ads/hallazgos'], keep: ['mio=1'], count: { key: 'todayTasks', label: 'Tareas de hoy', hot: true }, keywords: 'ads hoy tareas hallazgos' },
+          { href: '/dashboard/ads/cambios', label: 'Cambios por revisar', icon: ListChecks, count: { key: 'pendingChanges', label: 'Cambios pendientes' }, keywords: 'ads actividad historial' },
+          { href: '/dashboard/ads/cuentas', label: 'Todas las cuentas', icon: Briefcase, prefix: true, also: ['/dashboard/ads/cartera'], keep: ['p', 'desde', 'hasta', 'comparar=0'], count: { key: 'accounts', label: 'Cuentas' }, keywords: 'ads cartera mcc gasto cpl campañas planificación' },
+          { href: '/dashboard/ads/busquedas', label: 'Búsquedas', icon: Search, keywords: 'ads términos negativas' },
+          { href: '/dashboard/ads/medicion', label: 'Medición', icon: Gauge, also: ['/dashboard/ads/leads'], count: { key: 'measurementProblem', label: 'Hay cuentas que no cuentan leads o ventas', hot: true }, keywords: 'ads leads conversiones cobertura' },
+          { href: '/dashboard/ads/practicar', label: 'Practicar y mi progreso', icon: GraduationCap, keywords: 'ads aprender casos formación' },
+          { href: '/dashboard/ads/equipo', label: 'Equipo y avisos', icon: Users, also: ['/dashboard/ads/aprendizaje'], keywords: 'ads aprendizaje responsable', show: adminOnly },
+          { href: '/dashboard/ads/alta', label: 'Añadir una cuenta', icon: PlusCircle, count: { key: 'unconfiguredAccounts', label: 'Cuentas sin dar de alta' }, keywords: 'ads alta vincular cliente', show: adminOnly },
+          { href: '/dashboard/ads/ajustes', label: 'Ajustes', icon: Settings, prefix: true, keywords: 'ads conexión google descarga alertas', show: adminOnly }
         ]
       },
       {
@@ -268,29 +305,48 @@ export function flatNav(groups: NavGroup[]): { item: NavItem; group: string }[] 
   return groups.flatMap((g) => g.items.flatMap((i) => [{ item: i, group: g.label }, ...(i.children ?? []).map((c) => ({ item: c, group: i.label }))]));
 }
 
-function matches(item: NavItem, pathname: string): boolean {
-  if (item.section) {
-    return (pathname === '/dashboard/operaciones' || pathname.startsWith('/dashboard/operaciones/')) && sectionOf(pathname).key === item.section;
-  }
+const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
+
+/** Cuánto encaja una entrada con la ruta: 0 no encaja; cuanto mayor, más concreta. Una sección de Operaciones es lo menos concreto. */
+function matchLength(item: NavItem, pathname: string): number {
+  if (item.section) return under(pathname, '/dashboard/operaciones') && sectionOf(pathname).key === item.section ? 1 : 0;
   const href = item.href.split('?')[0];
-  if (pathname === href) return true;
-  return Boolean(item.prefix) && pathname.startsWith(`${href}/`);
+  const own = pathname === href || (item.prefix && under(pathname, href)) ? href.length : 0;
+  return Math.max(own, ...(item.also ?? []).filter((a) => under(pathname, a)).map((a) => a.length));
 }
 
 /** Subentrada activa: la que mejor encaja (la más concreta), para que «Agentes de IA» no se marque en «Organigrama». */
 export function activeChild(item: NavItem, pathname: string): NavItem | null {
   let best: NavItem | null = null;
+  let len = 0;
   for (const c of item.children ?? []) {
-    if (!matches(c, pathname)) continue;
-    // Una entrada de sección (Personas) encaja en todas las pestañas del Equipo: gana cualquier otra más concreta.
-    if (!best || (best.section && !c.section) || (!c.section && !best.section && c.href.length > best.href.length)) best = c;
+    const l = matchLength(c, pathname);
+    if (l > len) [best, len] = [c, l];
   }
   return best;
 }
 
 export function isActive(item: NavItem, pathname: string): boolean {
-  if (matches(item, pathname)) return true;
-  return Boolean(item.children?.length) && activeChild(item, pathname) !== null;
+  return matchLength(item, pathname) > 0 || activeChild(item, pathname) !== null;
+}
+
+/** aria-current de la entrada marcada: «page» solo si es esta misma página; en un detalle o una ruta asociada, «true». */
+export function currentOf(item: NavItem, pathname: string): 'page' | 'true' {
+  return item.href.split('?')[0] === pathname ? 'page' : 'true';
+}
+
+/** Enlace de una entrada con los parámetros que conserva (`keep`). `inside`: ya estás en su espacio; desde fuera va limpio. */
+export function hrefWith(item: NavItem, search: string, inside: boolean): string {
+  if (!inside || !item.keep) return item.href;
+  const from = new URLSearchParams(search);
+  const to = new URLSearchParams();
+  for (const k of item.keep) {
+    const [name, only] = k.split('=');
+    const v = from.get(name);
+    if (v && (only === undefined || v === only)) to.set(name, v);
+  }
+  const q = to.toString();
+  return q ? `${item.href}?${q}` : item.href;
 }
 
 // Migas: título legible de cada tramo conocido de la ruta.

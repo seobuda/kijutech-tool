@@ -11,6 +11,7 @@ export const GLOSSARY: { group: string; terms: GlossaryTerm[] }[] = [
       { term: 'Mi cabina', href: '/dashboard/cabina', meaning: 'La pantalla de cada piloto: aprobar con «Hazlo» las tarjetas de su trabajo y verificar lo que ha hecho la IA.' },
       { term: 'Para ti', href: '/dashboard/para-ti', meaning: 'La bandeja única de administración: todo lo que espera una decisión, lo urgente primero.' },
       { term: 'Clientes', href: '/dashboard/clientes', meaning: 'Las fichas de los clientes. Cada ficha reúne sus encargos, su rendimiento web, su estrategia y su SEO.' },
+      { term: 'Google Ads', href: '/dashboard/ads', meaning: 'El trabajo de anuncios: qué hacer hoy, los cambios por revisar y todas las cuentas con sus campañas y su medición.' },
       { term: 'Equipo', href: '/dashboard/equipo', meaning: 'El organigrama con personas y agentes de IA juntos, qué está haciendo cada uno y la actividad de hoy.' },
       { term: 'Conocimiento', href: '/dashboard/conocimiento', meaning: 'Lo que la agencia sabe hacer y resolver: procedimientos, soluciones y vídeos.' },
       { term: 'Ajustes', meaning: 'Lo técnico, solo para administración: automatizaciones, Telegram, ClickUp, salud del sistema, gasto de IA y usuarios.' }

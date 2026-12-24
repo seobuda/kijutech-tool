@@ -103,6 +103,33 @@ describe('Tanda 2 (H-01): el naranja de marca llega a 4,5:1 en claro y en oscuro
   });
 });
 
+describe('Foco del teclado y contador urgente (24 dic 2026)', () => {
+  const css = src('app/globals.css');
+  /** --ring con su opacidad, si la lleva. */
+  const ring = (dark: boolean): { c: number[]; a: number } => {
+    const start = dark ? css.indexOf('\n.dark {') : css.search(/^:root \{/m);
+    const m = css.slice(start).match(/--ring:\s*oklch\(([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)/)!;
+    return { c: [Number(m[1]), Number(m[2]), Number(m[3])], a: m[4] ? Number(m[4]) : 1 };
+  };
+  it.each(['card', 'background', 'sidebar'])('el foco llega a 3:1 sobre --%s, en claro y en oscuro, con su opacidad compuesta', (bg) => {
+    for (const dark of [false, true]) {
+      const { c, a } = ring(dark);
+      const back = dark ? darkToken(css, bg) : rootToken(css, bg);
+      expect(contrastLinear(over(c, a, back), oklchToLinear(back)), dark ? 'oscuro' : 'claro').toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('ni el contorno de base ni el anillo de botones y campos se quedan a la mitad', () => {
+    expect(css).toMatch(/@apply outline-ring;/);
+    expect(css).toMatch(/\n\.focus-visible\\:ring-ring\\\/50:focus-visible:not\(\[aria-invalid='true'\]\) \{\n\s*--tw-ring-color: var\(--ring\);/);
+  });
+  it('oscuro: el texto sobre --destructive pasa a oscuro (4,5:1), salvo en el botón que rebaja el fondo, donde vale el blanco', () => {
+    expect(css).toMatch(/\n\.dark \.bg-destructive\.text-white:not\(\[class\*='dark:bg-destructive\/'\]\) \{\n\s*color: var\(--brand-foreground\);/);
+    expect(contrast(darkToken(css, 'brand-foreground'), darkToken(css, 'destructive'))).toBeGreaterThanOrEqual(4.5);
+    expect(src('components/ui/button.tsx')).toContain('dark:bg-destructive/60');
+    for (const bg of ['card', 'background', 'popover']) expect(contrastLinear(oklchToLinear([1, 0, 0]), over(darkToken(css, 'destructive'), 0.6, darkToken(css, bg)))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('H-04: colores de estado con contraste AA en el tema claro', () => {
   const css = src('app/globals.css');
   const WHITE = [1, 0, 0];
