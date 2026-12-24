@@ -32,7 +32,7 @@ function TabBadge({ badgeKey, datum }: { badgeKey: NavBadgeKey; datum?: NavDatum
   if (value === true) {
     return (
       <>
-        <span title={BADGE_LABELS[badgeKey]} aria-hidden><TriangleAlert className="size-3.5 text-warning-strong" /></span>
+        <TriangleAlert className="size-3.5 text-warning-strong" aria-hidden />
         <span className="sr-only"> {BADGE_LABELS[badgeKey]}</span>
       </>
     )

@@ -44,7 +44,7 @@ function shell(path: string, { search = '', isAdmin = true, accounts = [cuenta] 
   return { html, text: texto(html), tabs: enlaces(html.match(/<nav\b[\s\S]*<\/nav>/)?.[0] ?? '') }
 }
 function barra(account: NavDatum<NavAccount>) {
-  const html = renderToStaticMarkup(React.createElement(AccountBar, { account, onAskAi: vi.fn(), onChangeAccount: vi.fn(), onRetry: vi.fn(), help: 'Pedir ayuda' }))
+  const html = renderToStaticMarkup(React.createElement(AccountBar, { account, onAskAi: vi.fn(), onChangeAccount: vi.fn(), onRetry: vi.fn(), help: 'Preguntar a mi responsable' }))
   return { html, text: texto(html) }
 }
 function pestanas(badges: NavigationStateInput['badges']) {
