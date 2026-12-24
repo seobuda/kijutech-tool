@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { jobs, tenants } from '@/lib/db/schema';
 import { enqueueJob, hasPendingJobWithPrefix } from '@/lib/core/jobs';
+import { followUpAt } from '@/lib/seo/mapa/rules';
 
 const SLUG = 'prueba-mapa-cadena';
 let T = '';
@@ -17,6 +18,16 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await db.delete(tenants).where(eq(tenants.slug, SLUG));
+});
+
+describe('cuándo se repite lo que quedó sin vector (24 dic 2026)', () => {
+  it('en una hora; con el límite diario, al renovarse el cupo (medianoche del Pacífico + 15 min)', () => {
+    const now = new Date('2026-12-18T10:30:00Z'); // 02:30 en California (UTC-8)
+    expect(followUpAt(false, now).toISOString()).toBe('2026-12-18T11:30:00.000Z');
+    expect(followUpAt(true, now).toISOString()).toBe('2026-12-19T08:15:00.000Z');
+    expect(followUpAt(true, new Date('2026-12-18T07:50:00Z')).toISOString()).toBe('2026-12-18T08:15:00.000Z');
+    expect(followUpAt(true, new Date('2026-07-10T10:00:00Z')).toISOString()).toBe('2026-07-11T07:15:00.000Z'); // horario de verano (UTC-7)
+  });
 });
 
 describe('cola: ¿hay una ronda de seguimiento esperando?', () => {

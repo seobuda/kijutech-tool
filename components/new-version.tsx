@@ -27,13 +27,38 @@ export function announceNewVersion(): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** Cabecera con la que Next contesta a una acción que ya no existe en esta versión (app-router-headers.js, 16.4.5). */
+const ACTION_NOT_FOUND = 'x-nextjs-action-not-found';
+
+/**
+ * Mira las respuestas de `fetch` y avisa si Next dice que la acción ya no existe (24 dic 2026). Muchas pantallas capturan
+ * el fallo de su acción y solo dicen «No se pudo guardar»: el error no llegaba al informador y la barra no salía. Solo
+ * observa: devuelve la misma respuesta y deja pasar los mismos errores. Devuelve cómo quitarlo.
+ */
+export function watchStaleActions(target: { fetch: typeof fetch }, onStale: () => void): () => void {
+  const original = target.fetch;
+  const watched: typeof fetch = async (...args) => {
+    const res = await original.apply(target, args);
+    if (res.headers?.get(ACTION_NOT_FOUND) === '1') onStale();
+    return res;
+  };
+  target.fetch = watched;
+  return () => {
+    if (target.fetch === watched) target.fetch = original;
+  };
+}
+
 /** Barra fija con el botón de recargar; se pinta una vez en el layout del panel. */
 export function NewVersionBanner() {
   const [show, setShow] = useState(false);
   useEffect(() => {
     const on = () => setShow(true);
     window.addEventListener(EVENT, on);
-    return () => window.removeEventListener(EVENT, on);
+    const unwatch = watchStaleActions(window, on);
+    return () => {
+      window.removeEventListener(EVENT, on);
+      unwatch();
+    };
   }, []);
   if (!show) return null;
   return (

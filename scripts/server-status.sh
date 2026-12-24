@@ -181,6 +181,8 @@ echo "  migraciones: $(q 'select count(*) from drizzle.__drizzle_migrations')"
 REAL="tenant_id NOT IN (SELECT sim_tenant_id FROM ops_sim_environments)"
 # Cola de trabajos (cimientos, 23 nov 2026): la corre el contenedor kijutech_worker; si hay pendientes viejos, está parado.
 echo "  cola de trabajos: $(q "select count(*) filter (where status = 'pendiente') || ' pendientes (' || count(*) filter (where status = 'pendiente' and run_at < now() - interval '30 minutes') || ' con más de 30 min), ' || count(*) filter (where status = 'fallido' and finished_at > now() - interval '24 hours') || ' fallidos en 24 h' from jobs where $REAL" 2>/dev/null || echo '—')"
+# Qué tipo de trabajo falló y si fue por un proveedor en pausa (p. ej. DataForSEO sin saldo), que no es un fallo de la cola.
+echo "  fallidos en 24 h, por tipo: $(q "select coalesce(string_agg(kind || ' ' || n || motivo, ', '), 'ninguno') from (select kind, count(*) as n, case when coalesce(last_error, '') like '%Proveedor en pausa%' then ' (proveedor en pausa)' else '' end as motivo from jobs where status = 'fallido' and finished_at > now() - interval '24 hours' and $REAL group by 1, 3) f" 2>/dev/null || echo '—')"
 echo "  telegram: $(q "select receive_mode || ' / ' || coalesce(last_error,'sin error') from ops_telegram_config where receive_mode <> 'simulado'")"
 HB=$(q "select value from ops_settings where key='worker_heartbeat' limit 1")
 if [ -n "$HB" ]; then echo "  latido del planificador: hace $(( ($(date +%s%3N) - HB) / 1000 )) s"; else echo "  latido del planificador: sin registro"; fi

@@ -1,7 +1,7 @@
 // Proveedores externos en pausa (2 dic 2026), errores del panel:
 //  - DataForSEO sin saldo (402): el 28 nov la pasada de Demanda anotó 40 errores iguales. Ahora el primer 402 bloquea el
-//    proveedor 6 h para la cuenta (escritura atómica), se anota UNA vez, las llamadas siguientes no salen a la red y
-//    «Probar» se salta el bloqueo y lo quita.
+//    proveedor 6 h para la cuenta (escritura atómica), las llamadas siguientes no salen a la red y
+//    «Probar» se salta el bloqueo y lo quita. «Sin saldo» no va al registro de errores: es un aviso de Salud (24 dic 2026).
 //  - Palabras clave que Google Ads no admite: se limpian antes de pedir y el mapa va por la búsqueda original.
 //  - Directorio de Google: Business Profile sin cuota no se vuelve a pedir en cada clic.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -91,26 +91,36 @@ describe('DataForSEO sin saldo: cortacircuitos (con la base)', () => {
   });
   const row = async () => (await db.select().from(agtIntegrations).where(and(eq(agtIntegrations.tenantId, T), eq(agtIntegrations.provider, 'dataforseo'))))[0];
 
-  it('el primer 402 bloquea (se anota una vez), la segunda llamada no sale a la red, «Probar» lo quita', async () => {
-    const { dataForSeoVolumes, testDataForSeo } = await import('@/lib/agentes/integrations');
+  it('el primer 402 bloquea (sin ir al registro de errores), la segunda llamada no sale a la red, «Probar» lo quita', async () => {
+    const { dataForSeoHealth, dataForSeoVolumes, testDataForSeo } = await import('@/lib/agentes/integrations');
+    expect((await dataForSeoHealth(T))[0].status).toBe('ok');
     let calls = 0;
     globalThis.fetch = (async () => {
       calls++;
       return new Response('{}', { status: 402 });
     }) as typeof fetch;
     const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
     const first = await dataForSeoVolumes(T, ['fontanero barcelona'], 'Spain', 'es').catch((e) => e);
     const second = await dataForSeoVolumes(T, ['fontanero barcelona'], 'Spain', 'es').catch((e) => e);
-    const logged = err.mock.calls.filter((c) => String(c[0]).includes('DataForSEO')).length;
+    const about = (m: { mock: { calls: unknown[][] } }) => m.mock.calls.filter((c) => String(c[0]).includes('DataForSEO')).length;
+    const logged = { registro: about(err) + about(warn), info: about(info) };
     err.mockRestore();
+    warn.mockRestore();
+    info.mockRestore();
     expect(isProviderUnavailable(first)).toBe(true);
     expect(isProviderUnavailable(second)).toBe(true);
     expect(calls).toBe(1);
-    expect(logged).toBe(1);
+    expect(logged).toEqual({ registro: 0, info: 1 });
     const r = await row();
     expect(r.status).toBe('error');
     expect((r.config as { blockedUntil?: string }).blockedUntil).toBeTruthy();
     expect(r.lastError).toMatch(/sin saldo/);
+    expect((await dataForSeoHealth(T))[0]).toMatchObject({ key: 'dataforseo', status: 'aviso', detail: expect.stringMatching(/sin saldo/) });
+    // Vencida la pausa sin saldo nuevo, el aviso sigue abierto (no se cierra y se vuelve a abrir cada 6 h).
+    await db.update(agtIntegrations).set({ config: { ...(r.config as object), blockedUntil: new Date(Date.now() - 1000).toISOString() } }).where(eq(agtIntegrations.id, r.id));
+    expect((await dataForSeoHealth(T))[0].status).toBe('aviso');
 
     // «Probar» (sin cuenta) sale a la red aunque esté bloqueado; si va bien, guardar como conectada quita el bloqueo.
     globalThis.fetch = (async () => new Response(JSON.stringify({ status_code: 20000, tasks: [{ status_code: 20000, result: [{ money: { balance: 12.5 } }] }] }), { status: 200 })) as typeof fetch;
@@ -118,6 +128,19 @@ describe('DataForSEO sin saldo: cortacircuitos (con la base)', () => {
     const { saveIntegration } = await import('@/lib/agentes/integrations');
     await saveIntegration(T, 'dataforseo', { login: 'prueba', password: 'prueba' }, { status: 'conectada' });
     expect((((await row()).config ?? {}) as { blockedUntil?: string }).blockedUntil).toBeUndefined();
+  });
+
+  it('unas credenciales no válidas (401) sí van al registro de errores', async () => {
+    const { dataForSeoHealth, dataForSeoVolumes, saveIntegration } = await import('@/lib/agentes/integrations');
+    globalThis.fetch = (async () => new Response('{}', { status: 401 })) as typeof fetch;
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await dataForSeoVolumes(T, ['fontanero barcelona'], 'Spain', 'es').catch((x) => x);
+    const logged = err.mock.calls.filter((c) => String(c[0]).includes('credenciales no válidas')).length;
+    err.mockRestore();
+    expect(logged).toBe(1);
+    expect((await dataForSeoHealth(T))[0].status).toBe('aviso');
+    await saveIntegration(T, 'dataforseo', { login: 'prueba', password: 'prueba' }, { status: 'conectada' });
+    expect((await dataForSeoHealth(T))[0].status).toBe('ok');
   });
 
   it('un 403 NO bloquea (puede ser una API no contratada)', async () => {

@@ -10,6 +10,7 @@ import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { breadcrumbs } from '@/components/app-shell/nav';
 import { ACCOUNT_NAV_GROUPS, GLOBAL_NAV_GROUPS, getNavLabel } from '@/app/(dashboard)/dashboard/ads/_navigation/catalog';
+import { TAB_LABEL } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/account-crumb';
 import { canonicalPath } from '@/app/(dashboard)/dashboard/ads/_navigation/destinations';
 import { buildNavigationState, litEntry } from '@/app/(dashboard)/dashboard/ads/_navigation/state';
 import type { NavTarget } from '@/app/(dashboard)/dashboard/ads/_navigation/types';
@@ -143,6 +144,29 @@ describe('Google Ads · migas', () => {
       [`${BASE}/leads/guia`]: 'Guía'
     };
     for (const [path, label] of Object.entries(expected)) expect(breadcrumbs(path).at(-1)?.label, path).toBe(label);
+  });
+
+  it('menú, migas y cabecera llaman igual a cada tramo, salvo las formas cortas ya decididas', () => {
+    const miga = (path: string) => breadcrumbs(path).at(-1)?.label;
+    // Miga y cabecera de la cuenta: sin excepciones.
+    for (const [seg, label] of Object.entries(TAB_LABEL)) expect(miga(`${BASE}/cuentas/${UUID}/${seg}`), seg).toBe(label);
+    // Menú frente a miga. La miga abrevia a propósito; «porque» depende en el menú del tipo de cuenta.
+    const distintas: Record<string, [string | null, string | undefined]> = {};
+    for (const [groups, scope] of [[GLOBAL_NAV_GROUPS, 'global'], [ACCOUNT_NAV_GROUPS, 'account']] as const) {
+      for (const { id } of groups.flatMap((g) => g.items)) {
+        // La raíz no tiene tramo propio: su miga es «Google Ads» o el nombre de la cuenta.
+        if (id === 'dia' || id === 'resumen') continue;
+        const menu = getNavLabel(id, null);
+        const label = miga(canonicalPath((scope === 'global' ? { scope, id } : { scope, id, accountId: UUID }) as NavTarget));
+        if (menu !== label) distintas[id] = [menu, label];
+      }
+    }
+    expect(distintas).toEqual({
+      porque: [null, 'Por qué cambia'],
+      mes: ['Mes y presupuesto', 'Mes'],
+      informe: ['Informe al cliente', 'Informe'],
+      revision: ['Revisión quincenal', 'Revisión']
+    });
   });
 
   it('los enlaces externos del hallazgo admiten varias líneas en móvil', () => {

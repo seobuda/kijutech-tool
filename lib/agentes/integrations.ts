@@ -16,7 +16,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { agtIntegrations, type AgtIntegration } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
-import type { KeywordIdea, SerpResult } from '@/lib/core/capabilities';
+import type { KeywordIdea, ModuleCheck, SerpResult } from '@/lib/core/capabilities';
 import { providerUnavailable } from '@/lib/core/provider-errors';
 import { cleanKeyword, keywordInError, keywordIssue } from '@/lib/agentes/keyword-rules';
 
@@ -146,14 +146,19 @@ async function dfsAuth(tenantId: string): Promise<DfsAuth> {
 // «insufficient funds», 40100 «Unauthorized»; el HTTP 402 sí se vio en producción.]
 const NO_FUNDS = new Set([402, 40200, 40210]);
 const NO_AUTH = new Set([401, 40100]);
+const NO_FUNDS_REASON = 'sin saldo (pago pendiente): recarga la cuenta de DataForSEO';
 const accountProblem = (code: number | undefined): string | null =>
   code !== undefined && NO_FUNDS.has(code)
-    ? 'sin saldo (pago pendiente): recarga la cuenta de DataForSEO'
+    ? NO_FUNDS_REASON
     : code !== undefined && NO_AUTH.has(code)
       ? 'credenciales no válidas: revísalas en Integraciones'
       : null;
 
-/** Bloquea DataForSEO para la cuenta (escritura atómica: web y trabajador no se pisan). Anota el error solo la primera vez. */
+/**
+ * Bloquea DataForSEO para la cuenta (escritura atómica: web y trabajador no se pisan). «Sin saldo» no es un fallo de la
+ * herramienta (Enric, 24 dic 2026): no va al registro de errores, donde sumaba uno cada 6 h y pedía diagnóstico; se ve
+ * como aviso en Salud (dataForSeoHealth) y en Integraciones hasta que haya saldo. Unas credenciales no válidas sí se anotan.
+ */
 async function blockDataForSeo(tenantId: string, reason: string): Promise<Date> {
   const until = new Date(Date.now() + DFS_BLOCK_HOURS * 3_600_000);
   const rows = await db.execute<{ id: string }>(sql`
@@ -163,8 +168,28 @@ async function blockDataForSeo(tenantId: string, reason: string): Promise<Date> 
     WHERE tenant_id = ${tenantId} AND provider = 'dataforseo'
       AND NOT (coalesce(config, '{}'::jsonb) ? 'blockedUntil' AND (config->>'blockedUntil')::timestamptz > now())
     RETURNING id`);
-  if ([...rows].length) console.error(`[agentes] DataForSEO: ${reason}. Se para hasta las ${until.toISOString().slice(11, 16)} UTC (Integraciones → DataForSEO → Probar, para reanudar antes).`);
+  if ([...rows].length) (reason === NO_FUNDS_REASON ? console.info : console.error)(`[agentes] DataForSEO: ${reason}. Se para hasta las ${until.toISOString().slice(11, 16)} UTC (Integraciones → DataForSEO → Probar, para reanudar antes).`);
   return until;
+}
+
+/**
+ * Salud del sistema: DataForSEO sin saldo o sin acceso. Es UN aviso abierto (no uno por pausa) que se cierra solo con la
+ * primera llamada buena o con «Guardar» en Integraciones. Entre pausa y pausa sigue abierto: `status` queda en «error».
+ */
+export async function dataForSeoHealth(tenantId: string): Promise<ModuleCheck[]> {
+  const i = await getIntegration(tenantId, 'dataforseo');
+  const cfg = (i?.config ?? {}) as { blockedUntil?: string; blockedReason?: string };
+  const paused = Boolean(cfg.blockedUntil && new Date(cfg.blockedUntil).getTime() > Date.now());
+  const stopped = Boolean(cfg.blockedReason) && (paused || i?.status === 'error');
+  return [
+    {
+      key: 'dataforseo',
+      label: 'DataForSEO',
+      status: stopped ? 'aviso' : 'ok',
+      detail: stopped ? `${cfg.blockedReason}. Mientras tanto no se actualizan posiciones, volúmenes ni competencia.` : i ? 'Al día' : 'Sin conectar',
+      recommendation: stopped ? `Al resolverlo, se reanuda solo en ${DFS_BLOCK_HOURS} h como mucho. Para hacerlo antes: Agentes → Integraciones → DataForSEO.` : ''
+    }
+  ];
 }
 
 /** Quita el bloqueo (llamada buena o «Probar» correcto). */

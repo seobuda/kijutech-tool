@@ -10,6 +10,7 @@ import { registerHealthCheck, registerRetention, registerTools, type AgentTool }
 import { sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { purgeOldJobs } from '@/lib/core/jobs';
+import { PAUSED_MARK } from '@/lib/core/provider-errors';
 import { createClientMessage, registerCommsApprovalSource, registerCommsJobs } from '@/lib/core/comms';
 import { COMMS_KINDS, type CommsKind } from '@/lib/core/comms-rules';
 import { registerGscJobs } from '@/lib/core/gsc';
@@ -85,20 +86,26 @@ export function registerPlatformCapabilities(): void {
   registerRetention('núcleo: trabajos de la cola', (tenantId, cutoff) => purgeOldJobs(tenantId, cutoff));
   // Salud: si hay trabajos esperando mucho, el trabajador está parado; si fallan, se ve aquí.
   registerHealthCheck('plataforma', async (tenantId) => {
+    // Un trabajo cerrado porque su proveedor está en pausa (p. ej. DataForSEO sin saldo) no es un fallo de la cola: se
+    // cuenta aparte y no abre aviso (24 dic 2026). El motivo lo enseña la comprobación de ese proveedor.
+    const paused = sql`position(${PAUSED_MARK}::text in coalesce(last_error, '')) > 0`;
+    const recent = sql`status = 'fallido' AND finished_at > now() - interval '24 hours'`;
     const [r] = (await db.execute(sql`
       SELECT
         count(*) FILTER (WHERE status = 'pendiente' AND run_at < now() - interval '30 minutes')::int AS late,
-        count(*) FILTER (WHERE status = 'fallido' AND finished_at > now() - interval '24 hours')::int AS failed,
-        max(kind) FILTER (WHERE status = 'fallido' AND finished_at > now() - interval '24 hours') AS failed_kind
-      FROM jobs WHERE tenant_id = ${tenantId}`)) as unknown as { late: number; failed: number; failed_kind: string | null }[];
+        count(*) FILTER (WHERE ${recent} AND NOT ${paused})::int AS failed,
+        max(kind) FILTER (WHERE ${recent} AND NOT ${paused}) AS failed_kind,
+        count(*) FILTER (WHERE ${recent} AND ${paused})::int AS paused
+      FROM jobs WHERE tenant_id = ${tenantId}`)) as unknown as { late: number; failed: number; failed_kind: string | null; paused: number }[];
     const late = Number(r?.late ?? 0);
     const failed = Number(r?.failed ?? 0);
+    const waiting = Number(r?.paused ?? 0);
     return [
       {
         key: 'cola-trabajos',
         label: 'Cola de trabajos',
         status: late > 0 ? 'critico' : failed > 0 ? 'aviso' : 'ok',
-        detail: late > 0 ? `${late} trabajo(s) esperan más de 30 min` : failed > 0 ? `${failed} fallido(s) en 24 h (p. ej. ${r?.failed_kind ?? '—'})` : 'Al día',
+        detail: late > 0 ? `${late} trabajo(s) esperan más de 30 min` : failed > 0 ? `${failed} fallido(s) en 24 h (p. ej. ${r?.failed_kind ?? '—'})` : waiting > 0 ? `Al día (${waiting} sin hacer en 24 h: su proveedor está en pausa)` : 'Al día',
         recommendation: late > 0 ? 'El trabajador (contenedor kijutech_worker) parece parado: revisa server-status.sh o reinícialo.' : failed > 0 ? 'Mira el error del trabajo en la tabla jobs (last_error).' : ''
       }
     ];
