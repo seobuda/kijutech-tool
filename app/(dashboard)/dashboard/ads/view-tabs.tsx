@@ -46,12 +46,15 @@ export function useTabRow(activeKey: unknown) {
     }
   }, []);
 
-  // También cuando aparecen las flechas: le quitan ancho a la fila y podrían dejar cortada la activa.
-  const overflows = edges.left || edges.right;
-  useEffect(() => {
+  /** Dónde dejó la fila `showActive`: si ya no está ahí, la ha movido la persona y no se le recoloca. */
+  const placedAt = useRef(0);
+  const showActive = useCallback(() => {
     reveal(activeRef.current);
+    placedAt.current = rowRef.current?.scrollLeft ?? 0;
     measure();
-  }, [activeKey, overflows, measure, reveal]);
+  }, [measure, reveal]);
+
+  useEffect(showActive, [activeKey, showActive]);
 
   /** Con el teclado, la pestaña enfocada se ve entera (el navegador no mueve la fila si ya asoma un trozo). */
   const onFocus = useCallback((e: FocusEvent<HTMLElement>) => {
@@ -62,13 +65,16 @@ export function useTabRow(activeKey: unknown) {
     const row = rowRef.current;
     if (!row) return;
     row.addEventListener('scroll', measure, { passive: true });
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    // La fila encoge al salir las flechas y las pestañas crecen al llegar sus contadores: la activa sigue entera.
+    const onResize = () => (Math.abs(row.scrollLeft - placedAt.current) <= 1 ? showActive() : measure());
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     ro?.observe(row);
+    for (const tab of row.children) ro?.observe(tab);
     return () => {
       row.removeEventListener('scroll', measure);
       ro?.disconnect();
     };
-  }, [measure]);
+  }, [measure, showActive]);
 
   /** Avanza casi una pantalla de pestañas; las animaciones respetan la preferencia de menos movimiento. */
   const move = useCallback((dir: -1 | 1) => {
