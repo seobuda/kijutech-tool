@@ -36,13 +36,13 @@ export function cplSortValue(c: CplCell): number {
   }
 }
 
-/** Texto, tono y nota de la celda. `money` formatea en la moneda de la cuenta. */
-export function cplText(c: CplCell, money: (v: number) => string): { text: string; tone: 'danger' | 'neutral' | 'muted'; note: string | null } {
+/** Texto, tono y nota de la celda. `money` formatea en la moneda de la cuenta; una tienda se lee en ventas. */
+export function cplText(c: CplCell, money: (v: number) => string, tienda = false): { text: string; tone: 'danger' | 'neutral' | 'muted'; note: string | null } {
   switch (c.kind) {
     case 'cpl':
       return { text: money(c.value), tone: 'neutral', note: c.unchecked ? 'sin comprobar' : null };
     case 'sin_leads':
-      return { text: `sin leads · ${money(c.spent)} gastados`, tone: 'danger', note: null };
+      return { text: `sin ${tienda ? 'ventas' : 'leads'} · ${money(c.spent)} gastados`, tone: 'danger', note: null };
     case 'sin_datos':
       return { text: 'sin datos', tone: 'muted', note: null };
     case 'no_comprobado':

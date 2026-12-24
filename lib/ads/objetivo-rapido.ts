@@ -12,7 +12,8 @@ export const PREGUNTAS: Record<TipoObjetivo, Pregunta[]> = {
   tienda: [
     { clave: 'uno', titulo: '¿Cuánto paga un cliente en su primer pedido?', ayuda: 'Pregúntalo así: «¿De cuánto es un pedido normal?»', unidad: 'dinero' },
     { clave: 'dos', titulo: '¿Cuántos pedidos hace de media un cliente?', ayuda: 'Cuenta un año. Si no lo sabe, pon 1.', unidad: 'pedidos' },
-    { clave: 'parte', titulo: 'De todo eso, ¿qué parte acepta gastar en conseguir al cliente?', ayuda: 'Pregúntalo así: «De cada 100 € que te deja un cliente, ¿cuántos pondrías para conseguirlo?»', unidad: '%' }
+    // Lo que paga no es lo que gana: la fórmula no descuenta esos gastos y se dice donde se responde.
+    { clave: 'parte', titulo: 'De todo eso, ¿qué parte acepta gastar en conseguir al cliente?', ayuda: 'Pregúntalo así: «De cada 100 € que te deja un cliente, ¿cuántos pondrías para conseguirlo?» Esos 100 € no descuentan producto, envíos ni devoluciones.', unidad: '%' }
   ],
   contactos: [
     { clave: 'uno', titulo: '¿Cuánto te deja un cliente?', ayuda: 'Pregúntalo así: «¿Cuánto se gasta contigo un cliente normal en un año?»', unidad: 'dinero' },
@@ -30,15 +31,10 @@ export const FORMULA: Record<TipoObjetivo, { texto: string; ejemplo: string }> =
   contactos: { texto: 'Lo que deja un cliente × los que compran de cada 10 × la parte que acepta gastar.', ejemplo: '600 € × 2 de cada 10 × 25 % = 30 € como máximo por contacto.' }
 };
 
-/**
- * Lo que la fórmula rápida no descuenta. En una tienda, «lo que paga» no es «lo que gana»: el producto y el envío salen de ahí.
- * La cuota de la agencia solo se nombra si la hay: a quien no la ve le falta por restar; a administración ya se le resta.
- */
-export function faltaRestar(tipo: TipoObjetivo, cuota: { hay: boolean; oculta: boolean }): string[] {
-  return [
-    ...(tipo === 'tienda' ? ['No descuenta el producto, los envíos ni las devoluciones: tenlo en cuenta en la tercera respuesta.'] : []),
-    ...(cuota.hay ? [cuota.oculta ? 'Falta restar la cuota de la agencia: el máximo pactado será menor.' : 'La cuota de la agencia ya está restada.'] : [])
-  ];
+/** La cuota de la agencia, solo si la hay: a quien no la ve le falta por restar; a administración ya se le resta. */
+export function notaCuota(cuota: { hay: boolean; oculta: boolean }): string | null {
+  if (!cuota.hay) return null;
+  return cuota.oculta ? 'Falta restar la cuota de la agencia: el máximo pactado será menor.' : 'La cuota de la agencia ya está restada.';
 }
 
 /** Qué respuesta no vale, dicho para quien la escribe. `null` si está vacía o es correcta. */

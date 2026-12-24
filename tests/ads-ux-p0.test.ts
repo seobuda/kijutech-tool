@@ -61,6 +61,7 @@ describe('U4: CPL con gasto y sin leads, sin datos y sin comprobar', () => {
   });
   it('textos', () => {
     expect(cplText(cplCell(row({ cost30: 800 })), eur)).toEqual({ text: 'sin leads · 800 € gastados', tone: 'danger', note: null });
+    expect(cplText(cplCell(row({ cost30: 800 })), eur, true).text).toBe('sin ventas · 800 € gastados');
     expect(cplText(cplCell(row({})), eur).text).toBe('sin datos');
     expect(cplText(cplCell(row({ checked: false })), eur)).toEqual({ text: '—', tone: 'muted', note: 'sin comprobar' });
     expect(cplText(cplCell(row({ checked: false, cpl30: 30, conv30: 2, cost30: 60 })), eur).note).toBe('sin comprobar');

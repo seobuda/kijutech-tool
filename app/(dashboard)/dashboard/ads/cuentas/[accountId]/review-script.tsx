@@ -36,6 +36,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
   const r = d.row;
   const cur = s.currency;
   const w = palabras(s.tipo ?? null);
+  const tienda = s.tipo === 'tienda';
   const measurementFinding = d.findings.find((f) => f.kind === 'medicion_rota' && (f.status === 'abierto' || f.status === 'silenciado'));
   return (
     <div className="grid gap-3 lg:grid-cols-3">
@@ -56,14 +57,14 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          Conciliación con el CRM y entrega del lead: en{' '}
+          {tienda ? 'Conciliación con el CRM' : 'Conciliación con el CRM y entrega del lead'}: en{' '}
           <a className="underline underline-offset-2" href="#despues-del-clic">
             Después del clic
           </a>
           .
         </p>
       </Point>
-      <Point n={2} title="¿Vamos en ritmo de gasto y en objetivo de CPL?" icon={CalendarClock}>
+      <Point n={2} title={tienda ? '¿Vamos en ritmo de gasto y en coste por venta?' : '¿Vamos en ritmo de gasto y en objetivo de CPL?'} icon={CalendarClock}>
         {r ? (
           <>
             <p>
@@ -82,10 +83,10 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
               <Badge tone="neutral">prov.</Badge> <span className="text-xs text-muted-foreground">incluye días aún no maduros</span>
             </p>
             <p>
-              CPL 30 días:{' '}
+              {tienda ? `${w.coste}, 30 días` : 'CPL 30 días'}:{' '}
               {(() => {
                 // U4: gastar sin leads, en rojo; «sin datos» y «sin comprobar» no son un CPL vacío.
-                const c = cplText(cplCell(r), (v) => money(v, cur));
+                const c = cplText(cplCell(r), (v) => money(v, cur), tienda);
                 return (
                   <>
                     <strong className={c.tone === 'danger' ? 'text-destructive' : ''}>{c.text}</strong>
@@ -168,7 +169,7 @@ export function ScriptMargin({ s }: { s: ScriptView }) {
       ))}
     </ul>
   ) : (
-    <p className="text-sm text-muted-foreground">Ninguna campaña limitada por presupuesto con el CPL dentro del objetivo. Nada que escalar ahora.</p>
+    <p className="text-sm text-muted-foreground">Ninguna campaña limitada por presupuesto con el {s.tipo === 'tienda' ? 'coste por venta' : 'CPL'} dentro del objetivo. Nada que escalar ahora.</p>
   );
 }
 

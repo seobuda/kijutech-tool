@@ -62,7 +62,7 @@ export function ResumenTop({ d, v, period: asked, today }: { d: AccountDetail; v
   });
   // CPL: el texto y el tono de siempre («sin leads · 800 € gastados» es lo peor), frente al objetivo.
   // Misma ventana que la tira (30 días cerrados de Datos), conservando si la cuenta está comprobada (revisor).
-  const cplDisplay = r && t ? cplText(cplCell({ checked: r.checked, cpl30: t.cpl, cost30: t.cost, conv30: t.conversions, target: r.target }), (x) => money(x, cur)) : null;
+  const cplDisplay = r && t ? cplText(cplCell({ checked: r.checked, cpl30: t.cpl, cost30: t.cost, conv30: t.conversions, target: r.target }), (x) => money(x, cur), a.accountType === 'tienda') : null;
   const cplTone = cplDisplay?.tone === 'danger' ? 'bad' : target ? targetTone(t?.cpl ?? null, target.value, 'max') : 'none';
   const chart: ChartDay[] = (ready?.days ?? []).map((x, i) => {
     const prev = ready?.prevDays?.[i] ?? null;
