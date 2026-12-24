@@ -49,7 +49,8 @@ import { addDays, structureIsFresh, zonedParts } from '@/lib/ads/rules';
 import { ADS_CALIBRATION_TASK, CALIBRATION_JOB, runCalibration, weeklyCalibration } from '@/lib/ads/replay';
 // Paso 7 (revisión, cierre de mes, previsión e informe al cliente).
 import { runRevisionDaily, weeklyReportLines } from '@/lib/ads/revision';
-import { ACCOUNT_PROCESSES, ADS_JOB, backfillDetail, discoverAccounts, enqueueAccountSyncs, syncChanges, syncHistoryChunk, syncHourly, syncMetrics, syncRepaso, syncSchedules, syncStructure } from '@/lib/ads/sync';
+import { ACCOUNT_PROCESSES, ADS_JOB, backfillDetail, discoverAccounts, enqueueAccountSyncs, syncChanges, syncClose, syncHistoryChunk, syncHourly, syncMetrics, syncRepaso, syncSchedules, syncStatus, syncStructure } from '@/lib/ads/sync';
+import { enqueueCloseAndStatus } from '@/lib/ads/cierre';
 // Lote 3A «Cupo y descarga»: sonda como trabajo propio, pasadas de métricas por reloj y ventana tras el reinicio del cupo.
 import { runProbeNow } from '@/lib/ads/compat';
 import { dueMetricSlot, firstRunInQuotaWindow, QUOTA_WINDOW } from '@/lib/ads/quota';
@@ -60,7 +61,7 @@ const summary = (r: unknown) => (r && typeof r === 'object' ? (r as Record<strin
 
 export const ADS_SCHEDULED_TASK = 'google ads';
 
-const G = globalThis as unknown as { __kijuAdsHour?: Map<string, number>; __kijuAdsWired?: boolean; __kijuAdsPause?: Map<string, number>; __kijuAdsTasks?: Map<string, number> };
+const G = globalThis as unknown as { __kijuAdsHour?: Map<string, number>; __kijuAdsWired?: boolean; __kijuAdsPause?: Map<string, number>; __kijuAdsTasks?: Map<string, number>; __kijuAdsClose?: Map<string, number> };
 /** Tarea del planificador de la pausa de emergencia (paquete C, decisión 10a). */
 export const ADS_PAUSE_TASK = 'ads pausa de emergencia';
 
@@ -121,8 +122,12 @@ export function registerAdsCapabilities(): void {
       if('skipped' in checked)return summary(checked);
       return {checkedAccount:true, rules:checked.evaluated.length,incomplete,termsTo:'to' in terms?terms.to:null};
     }
-    return summary(await thenEvaluate(tenantId,id,()=>syncMetrics(tenantId,id,opts)));
+    // Cierre de ayer (24 dic 2026): las mismas métricas y sus 24 horas.
+    const cierre=typeof p.cierre==='string'?p.cierre:null;
+    return summary(await thenEvaluate(tenantId,id,async ()=>summary(cierre?await syncClose(tenantId,id,cierre,opts):await syncMetrics(tenantId,id,opts))));
   }});
+  // Estado cada 3 horas; al terminar se evalúa: un rechazo con gasto o una cuenta suspendida interrumpen como siempre.
+  registerJobKind({ kind: ADS_JOB.estado, timeoutS: 120, maxConcurrent: 2, maxAttempts: 2, run: async (ctx, p) => summary(await thenEvaluate(ctx.tenantId, accountOf(p), () => syncStatus(ctx.tenantId, accountOf(p), { signal: ctx.signal, heartbeat: ctx.heartbeat }))) });
   // Paso 4: tras el historial de cambios, las negativas del lote que ya aparecen en él quedan «aplicadas» (sin red).
   registerJobKind({
     kind: ADS_JOB.cambios,
@@ -247,14 +252,22 @@ export function registerAdsCapabilities(): void {
       // --- fin paso 7
     }
     if (!settings.syncEnabled || settings.authMode === 'none') return;
+    // Cierre de ayer y estado cada 3 horas, por cuenta y en su huso. Una vez por minuto; un fallo no para las métricas.
+    const minute = Math.floor(Date.now() / 60_000);
+    const closes = (G.__kijuAdsClose ??= new Map());
+    if (closes.get(tenantId) !== minute) {
+      closes.set(tenantId, minute);
+      await enqueueCloseAndStatus(tenantId).catch((e) => reportError({ source: 'ads', area: 'cierre', tenantId, message: 'Google Ads: fallo al encolar los cierres del día', error: e, severity: 'error' }));
+    }
     // Lote 3A (R1.4): métricas en tres pasadas por reloj de Madrid (06:30, 13:00 y 19:00) en vez de cada 6 h; el latido ya
     // cubre el día en curso. La de las 06:30 lleva también el historial de cambios (el parte de la mañana depende de ella).
     const st = (settings.state ?? {}) as { lastMorningSync?: string; metricSlots?: Record<string, string> };
     const slot = dueMetricSlot(new Date(), { manana: st.lastMorningSync, ...(st.metricSlots ?? {}) });
     if (slot) {
+      // La pasada se anota DESPUÉS de encolarla: si encolar falla, se repite en la vuelta siguiente (antes se perdía).
+      await enqueueAccountSyncs(tenantId, slot.key === 'manana' ? [ADS_JOB.sincronizar, ADS_JOB.cambios] : [ADS_JOB.sincronizar], `${slot.key}:${slot.date}`);
       if (slot.key === 'manana') await patchSettingsState(tenantId, { lastMorningSync: slot.date });
       else await patchSettingsState(tenantId, { metricSlots: { ...(st.metricSlots ?? {}), [slot.key]: slot.date } });
-      await enqueueAccountSyncs(tenantId, slot.key === 'manana' ? [ADS_JOB.sincronizar, ADS_JOB.cambios] : [ADS_JOB.sincronizar], `${slot.key}:${slot.date}`);
     }
   });
 

@@ -59,7 +59,7 @@ export type DiagFact = { kind: string; title: string; campaignNativeId: string |
 export function factConfidence(f: { kind: string; evidence: unknown }): 'alta' | 'media' {
   const level = (f.evidence as { data?: { level?: unknown } } | null)?.data?.level;
   // B2 (tanda 2): la alarma sin segunda señal de la rama inflada tampoco es un hecho firme.
-  return f.kind === 'medicion_rota' && (level === 'sospecha' || level === 'alarma_sola') ? 'media' : 'alta';
+  return f.kind === 'medicion_rota' && (level === 'sospecha' || level === 'alarma_sola' || level === 'racha') ? 'media' : 'alta';
 }
 /** Curva de madurez de una acción: F[edad en días] = parte de las conversiones ya registradas (5.4). */
 export type LagCurve = { action: string; F: number[] };
@@ -72,6 +72,8 @@ export type DiagInput = {
   currency: string | null;
   /** Hoy en la zona de la cuenta (el día en curso nunca se puntúa). */
   today: string;
+  /** Último día con las conversiones ya llegadas (anteayer hasta las 15:00 de la cuenta). Sin él, lo dice la curva. */
+  convThrough?: string;
   daily: DiagCampaignDay[];
   /** Días completos (sin fila = 0 solo en un día cubierto). */
   covered: Set<string>;
@@ -343,7 +345,7 @@ export function detect(a: DiagInput, opts: { series?: Series; alfa?: number; z?:
   const bCost = sumOver(s, base, 'cost');
   const cr = bClicks > 0 ? bLeads / bClicks : 0;
   const baseInfo = { cr, cpl: bLeads > 0 ? bCost / bLeads : null, cpc: bClicks > 0 ? bCost / bClicks : null, leads: bLeads, clicks: bClicks, leadsPerDay: bLeads / base.length };
-  const immature = wDays.filter((d) => (s.days.get(d)?.maturity ?? 1) < 0.85);
+  const immature = wDays.filter((d) => (s.days.get(d)?.maturity ?? 1) < 0.85 || (a.convThrough !== undefined && d > a.convThrough));
   const mDays = wDays.filter((d) => !immature.includes(d));
   const out: Detection = { ...empty, ok: true, baseDays: base.length, immatureDays: immature, base: baseInfo };
 
@@ -785,7 +787,10 @@ function diagnoseMetrics(a: DiagInput): Diagnosis {
 
   const base = baselineDays(a, series, from);
   const kpiKey: keyof DayTotals = an.kpi === 'clics' ? 'clicks' : 'leads';
-  const startDay = an.scope === 'dia' ? to : changeStart(a, series, base, (det.clicks?.z ?? 0) <= -2 ? 'clicks' : kpiKey, to);
+  const startKey = (det.clicks?.z ?? 0) <= -2 ? 'clicks' : kpiKey;
+  // Los leads de un día sin madurar no dicen cuándo empezó la caída.
+  const startTo = startKey === 'leads' && a.convThrough !== undefined && a.convThrough < to ? a.convThrough : to;
+  const startDay = an.scope === 'dia' ? to : changeStart(a, series, base, startKey, startTo);
   const lag = an.kpi === 'clics' ? 0 : 1;
   const causes: Cause[] = [];
   const discarded: { branch: string; text: string }[] = [];

@@ -227,7 +227,7 @@ describe('N5: clics fuera de su banda', () => {
     const f = r.findings.find((x) => x.data.branch === 'cero');
     expect(f, JSON.stringify(r.reason)).toBeTruthy();
     expect(f!.data.highClicks).toBe(true);
-    expect(f!.title).toMatch(/con más del doble de clics de lo normal$/);
+    expect(f!.lines.join(' ')).toMatch(/con más del doble de clics de lo normal/);
     expect(f!.lines.join(' ')).toMatch(/tráfico basura/);
   });
 
@@ -292,7 +292,7 @@ describe('N1: foto «como si hoy fuera el día X»', () => {
     const h = input({ ...s, changes: [paused], hourlyThrough: 10, landing: [landing({ lastCheckOk: false, consecutiveFailures: 3 })] });
     const x = inputAt(h, '2026-11-01', utcDay);
     expect(x.today).toBe('2026-11-01');
-    expect(x.daily.every((d) => d.day < '2026-11-01' && d.day >= addDays('2026-11-01', -130))).toBe(true);
+    expect(x.daily.every((d) => d.day < '2026-11-01' && d.day >= addDays('2026-11-01', -210))).toBe(true);
     expect([...x.covered].every((d) => d < '2026-11-01')).toBe(true);
     expect(x.hourlyThrough).toBeNull();
     expect(x.landing[0]).toMatchObject({ lastCheckOk: null, consecutiveFailures: 0 });
@@ -387,7 +387,7 @@ describe('N1: foto «como si hoy fuera el día X»', () => {
 });
 
 describe('N1 en modo simulado: salta donde hay escenario y no donde no lo hay', () => {
-  // Foto de la cuenta simulada con 220 días (90 repetidos + 130 de base) a partir de las respuestas del simulador.
+  // Foto de la cuenta simulada con 220 días (90 repetidos + 130 de los 210 de base) a partir de las respuestas del simulador.
   const NOW = new Date('2026-11-25T12:00:00Z');
   const today = zonedParts(NOW, 'Europe/Madrid').date;
   const from = addDays(today, -220);

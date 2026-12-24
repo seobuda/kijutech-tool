@@ -4,6 +4,7 @@
 import { weeklyAccountText, type WeekAccount } from '@/lib/ads/revision-rules';
 import { day, when } from '@/lib/ads/format';
 import { problemsText, RESPONSE_BUTTON } from '@/lib/ads/glossary';
+import { closeAt } from '@/lib/ads/cierre-rules';
 import { METRIC_SLOTS } from '@/lib/ads/quota';
 import { addDays, dayClosed, zonedParts } from '@/lib/ads/rules';
 
@@ -51,26 +52,28 @@ export function dataFreshness(input: { lastComplete: (string | null)[]; lastDown
 }
 
 /**
- * Aviso para las pantallas mientras faltan datos de ayer: hasta qué día llegan, cuándo vienen los siguientes y cuántas cuentas
- * van por detrás. `null` si todas tienen ayer, o si aún no hay ningún día completo (eso lo dice cada pantalla). «La última
- * comprobación» solo se promete mientras se conserva en todas: las condiciones de lib/ads/espera-ayer.ts.
+ * Aviso para las pantallas si ayer sigue sin cerrar pasada su hora (03:10 en Madrid): cuándo viene la siguiente descarga y
+ * cuántas cuentas van por detrás. `null` si todas tienen ayer, si aún no ha llegado la hora del cierre, o si no hay ningún día
+ * completo (eso lo dice cada pantalla). «La última comprobación» solo se promete mientras se conserva en todas: las
+ * condiciones de lib/ads/espera-ayer.ts.
  */
 export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil' | 'behind' | 'lastDownload' | 'metricsOk'>, now: Date = new Date()): { titulo: string; texto: string } | null {
   if (!f.completeUntil) return null;
   const z = zonedParts(now, 'Europe/Madrid');
   const ayer = addDays(z.date, -1);
-  const titulo = `Datos hasta el ${dayEs(f.completeUntil)}.`;
+  const hasta = `Datos hasta el ${dayEs(f.completeUntil)}.`;
   const atras = f.behind > 0 ? `${porDetras(f.behind)}.` : null;
-  if (f.completeUntil >= ayer) return atras ? { titulo, texto: atras } : null;
-  const hora = (s: (typeof METRIC_SLOTS)[number]) => `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`;
-  const siguiente = METRIC_SLOTS.find((s) => s.hour * 60 + s.minute > z.hour * 60 + z.minute);
+  if (f.completeUntil >= ayer) return atras ? { titulo: hasta, texto: atras } : null;
   const unDia = f.completeUntil === addDays(ayer, -1);
+  const cierre = closeAt(ayer, 'Europe/Madrid');
+  // Antes de su hora no falta nada: ayer aún no ha cerrado.
+  if (unDia && f.metricsOk !== false && cierre && now < cierre) return atras ? { titulo: hasta, texto: atras } : null;
+  const hora = (s: { hour: number; minute: number }) => `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`;
+  const siguiente = METRIC_SLOTS.find((s) => s.hour * 60 + s.minute > z.hour * 60 + z.minute);
   const seConserva = unDia && f.metricsOk === true && Boolean(f.lastDownload) && !dayClosed(ayer, 'Europe/Madrid', new Date(f.lastDownload!));
-  const cuando =
-    siguiente === METRIC_SLOTS[0] && unDia
-      ? `Los de ayer llegan con la descarga de las ${hora(siguiente)}.`
-      : `Los de ayer aún no han llegado. Próxima descarga: ${siguiente ? `hoy a las ${hora(siguiente)}` : `mañana a las ${hora(METRIC_SLOTS[0])}`}.`;
-  return { titulo, texto: `${cuando} ${atras ?? (seConserva ? 'Mientras, ves la última comprobación.' : 'Mientras, verás «sin comprobar».')}` };
+  const manana = closeAt(z.date, 'Europe/Madrid');
+  const cuando = `Próxima descarga: ${siguiente ? hora(siguiente) : `mañana, ${hora(manana ? zonedParts(manana, 'Europe/Madrid') : METRIC_SLOTS[0])}`}.`;
+  return { titulo: unDia ? 'Ayer sin cerrar.' : hasta, texto: `${cuando} ${atras ?? (seConserva ? 'Mientras, ves la última comprobación.' : 'Mientras, verás «sin comprobar».')}` };
 }
 
 /**

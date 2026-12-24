@@ -173,6 +173,33 @@ describe('D4 · «parada» diaria: mediana de 4 semanas, no un solo día', () =>
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
+describe('«desbocada» de hoy: lo que Google puede gastar en un día no es un aviso (24 dic)', () => {
+  const refs = [7, 14].map((n) => addDays(TODAY, -n));
+  const hoy = (cost: number, over: Partial<AccountInput> = {}) =>
+    ruleCampaignStoppedOrRunaway(input({ campaigns: [camp('1')], budgets: [budget('b1', 10)], hourly: [...refs.map((d) => hr(d, 12, { cost: 5, conversions: 1 })), hr(TODAY, 12, { cost })], hourlyDays: new Set([...refs, TODAY]), hourlyThrough: 14, ...over }), dayOf);
+
+  it('con 10 €/día: 20 € (el doble, permitido) nada; 22 € parte; 36 € interrumpe', () => {
+    expect(hoy(20).findings).toEqual([]);
+    expect(hoy(22).findings[0]).toMatchObject({ causeKey: 'desbocada:acc:1', channel: 'parte', severity: 'media' });
+    expect(hoy(36).findings[0]).toMatchObject({ causeKey: 'desbocada:acc:1', channel: 'interrupcion', severity: 'alta' });
+  });
+
+  it('no depende de las conversiones de hoy, que aún están llegando', () => {
+    const r = hoy(36, { hourly: [...refs.map((d) => hr(d, 12, { cost: 5 })), hr(TODAY, 12, { cost: 36, conversions: 3 })] });
+    expect(r.findings[0]).toMatchObject({ causeKey: 'desbocada:acc:1', channel: 'interrupcion' });
+    expect(r.findings[0].title).not.toMatch(/conversi/);
+  });
+
+  it('con el presupuesto cambiado hoy, o sin historial de cambios, no afirma', () => {
+    const change: ChangeIn = { changeAt: new Date(`${TODAY}T08:00:00Z`), userEmail: null, actorClass: 'agencia', clientType: null, resourceType: 'CAMPAIGN_BUDGET', campaignNativeId: '1', operation: 'UPDATE', changedFields: ['amount_micros'], newValue: null, changedResource: null };
+    for (const over of [{ changes: [change] }, { health: { ...SANA, cambios: 'atrasada' as const } }]) {
+      const r = hoy(36, over);
+      expect(r.findings).toEqual([]);
+      expect(r.uncheckedCauses).toContain('desbocada:acc:1');
+    }
+  });
+});
+
 describe('D3 · «desbocada»: un día por encima del doble o el mes por encima de 30,4 × el diario', () => {
   const days3 = [1, 2, 3].map((n) => addDays(TODAY, -n));
 

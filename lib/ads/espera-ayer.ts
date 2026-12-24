@@ -1,13 +1,16 @@
 // Módulo Google Ads · la espera de cada madrugada (24 dic 2026). PURO: sin red ni base de datos.
-// A las 00:00 de la cuenta «ayer» pasa a ser un día sin descargar, y no llega hasta la pasada de métricas de las 06:30. Las
+// A las 00:00 de la cuenta «ayer» pasa a ser un día sin descargar, y no llega hasta su cierre (03:10 en Madrid; si falla, la
+// pasada de las 06:30). Las
 // reglas que lo necesitan no pueden evaluarse, pero eso no invalida lo que comprobaron con el último día completo: mientras
 // dura la espera se conserva su última evaluación y sus hallazgos siguen como estaban (ni resueltos ni «sin comprobar»).
 //
 // La espera acaba, y todo vuelve a salir «sin comprobar», en cuanto se cumple una de estas:
 //  - una descarga buena posterior al cierre de ayer no lo dejó completo (el total no cuadra: el dato falta de verdad);
 //  - la fuente «métricas» deja de estar sana: 3 fallos seguidos o 16 h sin una descarga buena (las 11:00 si la última fue a
-//    las 19:00; lib/ads/rules.ts, `sourceHealth`);
+//    las 19:00 y fallaron el cierre y las 06:30; lib/ads/rules.ts, `sourceHealth`);
 //  - falta también anteayer: no es la espera de una noche.
+//
+// Las reglas de conversiones no esperan: hasta las 15:00 se evalúan con anteayer, su último día maduro (cierre-rules.ts).
 import { addDays, dayClosed, zonedParts } from '@/lib/ads/rules';
 import type { AccountInput, RuleResult } from '@/lib/ads/finding-rules';
 

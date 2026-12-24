@@ -15,7 +15,7 @@ import { addDays, SOURCES, zonedParts, type AdsSource, type SourceHealth } from 
 import { applyPrecedence, budgetChangeDays, KIND_INFO, runRule, type AccountInput, type Channel, type ChangeIn, type FindingKind, type RuleDef, type RuleResult } from '@/lib/ads/finding-rules';
 import { allRuleDefs } from '@/lib/ads/signal-rules';
 import * as fs from '@/lib/ads/findings-store';
-import { thresholdsOf } from '@/lib/ads/findings';
+import { HISTORY_DAYS, thresholdsOf } from '@/lib/ads/findings';
 import { getSettingsRow, listAccounts } from '@/lib/ads/store';
 import { loadCalls, loadClosures, loadCrm, loadLeadForms } from '@/lib/ads/signals';
 import { calendarFor } from '@/lib/ads/diagnosis-store';
@@ -105,7 +105,7 @@ export function statusAt(c: { nativeId: string; status: string | null }, later: 
  */
 export function inputAt(h: AccountInput, day: string, changeDayOf: (d: Date) => string): AccountInput {
   const now = new Date(`${day}T${String(REPLAY_HOUR_UTC).padStart(2, '0')}:00:00Z`);
-  const from = addDays(day, -130);
+  const from = addDays(day, -HISTORY_DAYS);
   const inWindow = (d: string) => d < day && d >= from;
   const changesSince = now.getTime() - 32 * 86_400_000;
   const later = h.changes.filter((c) => c.changeAt >= now);
@@ -371,12 +371,12 @@ export function accountLoad(a: AccountReplay): AccountLoad {
 
 // Lote 5B (tanda 5): la repetición y sus marcas se guardan en tablas propias (lib/ads/calibration-store.ts).
 
-/** Foto con todo el histórico que necesita la repetición de una cuenta (90 días + 130 de base), sin dato horario. */
+/** Foto con todo el histórico que necesita la repetición de una cuenta (90 días + 210 de base), sin dato horario. */
 async function historyInput(tenantId: string, acc: AdsAccount, now: Date, t: AccountInput['t']): Promise<{ h: AccountInput; today: string }> {
   const tz = acc.timeZone || DEFAULT_TZ;
   const today = zonedParts(now, tz).date;
   const from = addDays(today, -REPLAY_DAYS);
-  const raw = await fs.loadAccountRaw(acc.id, addDays(from, -130), addDays(today, 1), new Date(Date.parse(`${from}T00:00:00Z`) - 32 * 86_400_000));
+  const raw = await fs.loadAccountRaw(acc.id, addDays(from, -HISTORY_DAYS), addDays(today, 1), new Date(Date.parse(`${from}T00:00:00Z`) - 32 * 86_400_000));
   const goal = acc.clientId ? await fs.latestGoal(tenantId, acc.clientId) : null;
   const [crm, calls, leadForms, closures] = await Promise.all([loadCrm(tenantId, acc, now), loadCalls(acc.id), loadLeadForms(acc.id), loadClosures(tenantId, acc.id, from)]);
   const holidays = (await calendarFor(tenantId, acc, addDays(from, -35), today).catch(() => [])).filter((e) => e.kind === 'festivo').map((e) => ({ day: e.day, endDay: e.endDay, title: e.title }));

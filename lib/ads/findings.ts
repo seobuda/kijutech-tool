@@ -24,6 +24,7 @@ import { calendarFor } from '@/lib/ads/diagnosis-store';
 import { commonCauseEligible, commonCauseGroups, commonCauseKey, commonCauseThreshold } from '@/lib/ads/avisos-rules';
 import { holdForCommonCause, releaseCommonCause } from '@/lib/ads/avisos-store';
 import { KIND_INFO } from '@/lib/ads/finding-rules';
+import { CONV_MATURE_HOUR, lastConvDay } from '@/lib/ads/cierre-rules';
 import { esperandoAyer, trasEsperar } from '@/lib/ads/espera-ayer';
 import { isFormOnlyFinding } from '@/lib/ads/form-finding-applicability';
 import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schema';
@@ -31,6 +32,8 @@ import type { AdsAccount, AdsSettingsRow, AdsSyncStateRow } from '@/lib/db/schem
 const DEFAULT_TZ = 'Europe/Madrid';
 /** Horas de margen del dato horario: la última hora «buena» es la del último latido menos esto [verificar el retraso real]. */
 export const HOURLY_LAG_HOURS = 2;
+/** Días de histórico diario que leen las reglas. */
+export const HISTORY_DAYS = 210;
 
 export type EvalMode = 'auto' | 'todas';
 export type EvalSummary = { accountId: string; evaluated: string[]; outcomes: Record<string, string>; opened: number; updated: number; resolved: number; suppressed: number; /** Reglas que conservan su evaluación anterior porque ayer aún no se ha descargado. */ conservadas?: string[] };
@@ -57,8 +60,9 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
   const tz = acc.timeZone || DEFAULT_TZ;
   const local = zonedParts(now, tz);
   const today = local.date;
+  // 210 días: la cuenta con pocas conversiones se compara con sus 26 semanas anteriores a la racha (`accountSilence`).
   // 32 días de cambios (no 30): la desbocada del mes mira desde el día 1, y el día 31 a 30 días se queda una hora corto.
-  const raw = await fs.loadAccountRaw(acc.id, addDays(today, -130), addDays(today, -29), new Date(now.getTime() - 32 * 86_400_000));
+  const raw = await fs.loadAccountRaw(acc.id, addDays(today, -HISTORY_DAYS), addDays(today, -29), new Date(now.getTime() - 32 * 86_400_000));
   const st = states ?? (await listSyncStates(tenantId));
   const { health, detail } = healthOf(st, acc.id, now, local.hour);
   // Última hora del día cuyo dato horario se da por bueno: la del último latido de hoy menos el margen.
@@ -86,6 +90,7 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
     today,
     hour: local.hour,
     now,
+    convThrough: lastConvDay(today, local.hour),
     ...raw,
     hourlyDays: new Set(raw.hourly.map((h) => h.day)),
     hourlyThrough,
@@ -104,7 +109,8 @@ export async function buildAccountInput(tenantId: string, acc: AdsAccount, now: 
 }
 
 /**
- * ¿Toca la evaluación de esta regla diaria? Nunca evaluada, «sin comprobar» la última vez, día nuevo (tras las 06:00), o
+ * ¿Toca la evaluación de esta regla diaria? Nunca evaluada, «sin comprobar» la última vez, día nuevo (tras las 06:00), las
+ * 15:00 (las conversiones de ayer empiezan a contar), o
  * alguna de sus fuentes trajo datos después de la última evaluación (si no, una evaluación encolada por otra fuente,
  * p. ej. las páginas, la dejaría calculada con los datos de ayer todo el día).
  */
@@ -115,7 +121,7 @@ export function dailyDue(last: Pick<fs.RuleRunRow, 'outcome' | 'evaluatedAt'> | 
   const l = zonedParts(last.evaluatedAt, tz);
   const n = zonedParts(now, tz);
   if (l.date !== n.date) return true;
-  return l.hour < 6 && n.hour >= 6;
+  return (l.hour < 6 && n.hour >= 6) || (l.hour < CONV_MATURE_HOUR && n.hour >= CONV_MATURE_HOUR);
 }
 
 /** Aplica el resultado de las reglas evaluadas a los hallazgos de la cuenta (ciclo de vida, §6.3). `parciales`: reglas cuyas
