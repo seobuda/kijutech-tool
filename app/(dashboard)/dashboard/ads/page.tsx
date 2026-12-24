@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { avisoSinAyer } from '@/lib/ads/hoy-cartera';
 import { cargaTablero } from '@/lib/ads/tareas-datos';
 import { bajadaCartera } from '@/lib/ads/cartera-aviso';
 import { carteraPeriod, carteraPeriodOf } from '@/lib/ads/cartera-periodo';
@@ -78,6 +79,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
     );
   }
 
+  const sinAyer = coverage.syncEnabled ? avisoSinAyer(full.freshness, now) : null;
   const primera = hacer[0];
   const seguidas = accounts.filter((a) => a.tracked);
   const [respondidos, cifras, decisiones, direcciones] = await Promise.all([
@@ -117,6 +119,7 @@ export default async function MiDiaPage({ searchParams }: { searchParams?: Promi
 
       {coverage.mode === 'sim' && <Aviso titulo="SIMULADO.">Cuentas y cifras inventadas; no generan avisos.</Aviso>}
       {!coverage.syncEnabled && <Aviso titulo="La descarga está apagada.">Brain no comprueba nada nuevo: estas tareas son de la última comprobación. {isAdmin ? <Link href="/dashboard/ads/ajustes" className="font-medium text-brand underline underline-offset-2">Activar la descarga</Link> : 'La activa tu responsable.'}</Aviso>}
+      {sinAyer && <Aviso titulo={sinAyer.titulo}>{sinAyer.texto}</Aviso>}
       {mine && (
         <p role="status" className="text-sm text-muted-foreground">
           <strong className="text-foreground">Solo lo tuyo{mine.name ? ` (${mine.name})` : ''}.</strong>{' '}

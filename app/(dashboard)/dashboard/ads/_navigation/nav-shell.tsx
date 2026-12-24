@@ -8,6 +8,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import useSWR from 'swr'
 import { Dialog } from 'radix-ui'
 import { EXPERT_OPEN_EVENT } from '@/lib/ads/expert-questions'
+import { day, when } from '@/lib/ads/format'
 import type { Contadores } from '@/lib/ads/tareas-datos'
 import { AccountSwitcher } from './account-switcher'
 import { ACCOUNT_NAV_GROUPS, GLOBAL_NAV_GROUPS } from './catalog'
@@ -17,7 +18,7 @@ import { accountSwitchTarget, buildNavigationState, litEntry } from './state'
 import styles from './ads-theme.module.css'
 import type { AccountNavId, GlobalNavId, NavAccount, NavBadgeKey, NavDatum, NavId, NavigationStateInput } from './types'
 
-type Props = { accounts: readonly NavAccount[] | null; isAdmin: boolean; matureDay: string | null; children: ReactNode }
+type Props = { accounts: readonly NavAccount[] | null; isAdmin: boolean; children: ReactNode }
 
 const fetcher = async (url: string): Promise<Contadores> => {
   const r = await fetch(url)
@@ -28,7 +29,7 @@ const BADGES: readonly NavBadgeKey[] = ['todayTasks', 'pendingChanges', 'account
 const globalIds = GLOBAL_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.id as GlobalNavId))
 const accountIds = ACCOUNT_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.id as AccountNavId))
 
-export function AdsNavShell({ accounts, isAdmin, matureDay, children }: Props) {
+export function AdsNavShell({ accounts, isAdmin, children }: Props) {
   const pathname = usePathname() ?? ''
   const search = useSearchParams()?.toString() ?? ''
   const router = useRouter()
@@ -65,6 +66,12 @@ export function AdsNavShell({ accounts, isAdmin, matureDay, children }: Props) {
   const built = buildNavigationState({ location, permissions, account, badges })
   const state = { ...built, resolution: { ...built.resolution, activeId: litEntry(built, pathname) } }
 
+  // Lo descargado de verdad, no el último día de las cifras de 7 y 30 días (que dejan fuera 2 a propósito y parecían datos parados).
+  const { hasta, descarga } = data?.datos ?? { hasta: null, descarga: null }
+  const dataDay: NavDatum<string> = hasta
+    ? { status: 'ready', value: `datos hasta el ${day(hasta)}${descarga ? ` · descarga: ${when(descarga)}` : ''}` }
+    : data ? { status: 'unavailable' } : { status: error ? 'error' : 'loading' }
+
   const hrefs = {} as Record<NavId, string>
   for (const id of globalIds) hrefs[id] = destinationHref({ scope: 'global', id }, place.context)
   for (const id of accountIds) hrefs[id] = place.accountId ? destinationHref({ scope: 'account', id, accountId: place.accountId }, place.context) : hrefs.cuentas
@@ -80,7 +87,7 @@ export function AdsNavShell({ accounts, isAdmin, matureDay, children }: Props) {
         state={state}
         hrefs={hrefs}
         accountCount={accounts === null ? { status: 'error' } : { status: 'ready', value: data?.accounts ?? accounts.length }}
-        latestMatureDay={matureDay ? { status: 'ready', value: matureDay } : { status: 'unavailable' }}
+        dataDay={dataDay}
         onHelp={() => setHelping(true)}
         onAskAi={() => window.dispatchEvent(new CustomEvent(EXPERT_OPEN_EVENT))}
         onChangeAccount={() => setSwitching(true)}

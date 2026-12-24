@@ -2,10 +2,11 @@ import Link from 'next/link';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { leadsOverview } from '@/lib/ads/lead-views';
 import { planView } from '@/lib/ads/lead-measure';
+import { avisoSinAyer } from '@/lib/ads/hoy-cartera';
 import { medicionDatos } from '@/lib/ads/medicion-datos';
 import { Fold } from '../fold';
 import { LeadsOverviewView } from '../leads/leads-overview';
-import { Caja, Fallo, Pantalla, Titulo, TituloSeccion, boton } from '../_ui/v2';
+import { Aviso, Caja, Fallo, Pantalla, Titulo, TituloSeccion, boton } from '../_ui/v2';
 import { Contadores, CuentanBien, EnDuda } from './tablas';
 
 export const dynamic = 'force-dynamic';
@@ -24,11 +25,13 @@ export default async function MedicionPage() {
   const overview = await leadsOverview(user.tenantId);
   // Lo legal y la credencial son del responsable: a los demás no les llegan ni como datos de la página.
   const leads = overview && !isAdmin ? { ...overview, legal: { ...overview.legal, by: null, at: null, note: null }, dmKeyHint: null } : overview;
+  const sinAyer = m?.frescura ? avisoSinAyer(m.frescura) : null;
   return (
     <Pantalla>
       <Titulo bajada="¿Se cuentan bien los leads y las ventas de cada cuenta? Si no se cuentan, Google decide a ciegas y todo lo demás falla. Por eso esto va antes que cualquier otra mejora.">Medición</Titulo>
       {m ? (
         <>
+          {sinAyer && <Aviso titulo={sinAyer.titulo}>{sinAyer.texto}</Aviso>}
           <Contadores m={m} />
           <EnDuda m={m} />
           <CuentanBien m={m} />

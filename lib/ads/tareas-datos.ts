@@ -18,6 +18,8 @@ export const cargaTablero = cache(async (tenantId: string, soloDe?: number) => {
 export type Contadores = {
   todayTasks: number; pendingChanges: number; accounts: number; measurementProblem?: boolean; unconfiguredAccounts?: number;
   accountTasks?: number; overdueReview?: boolean; missingGoal?: boolean;
+  /** Último día completo descargado (AAAA-MM-DD) y última descarga buena de métricas (ISO), para la cabecera del menú. */
+  datos?: { hasta: string | null; descarga: string | null };
 };
 
 /** Contadores del menú: los mismos arrays que pintan las pantallas, nunca otra consulta con otra definición. */
@@ -28,6 +30,7 @@ export async function contadoresMenu(tenantId: string, o: { accountId: string | 
     todayTasks: t.hacer.length,
     pendingChanges: t.cambios.length,
     accounts: full.accounts.length,
+    datos: { hasta: full.freshness.completeUntil, descarga: full.freshness.lastDownload },
     ...(portfolio ? { measurementProblem: portfolio.rows.some((r) => r.measurement === 'rota') } : {}),
     ...(o.isAdmin ? { unconfiguredAccounts: full.accounts.filter((a) => !a.clientId || !a.accountType).length } : {}),
     ...(o.accountId ? { accountTasks: deCuenta(t.hacer, o.accountId).length } : {}),

@@ -44,6 +44,13 @@ function nombreDe(f: FilaMala) {
   return f.accountIds.length > 1 ? f.nombre : <Link href={`/dashboard/ads/cuentas/${f.accountIds[0]}`} className="underline-offset-2 hover:underline">{f.nombre}</Link>;
 }
 
+/** Motivos distintos con su número de cuentas, el más repetido primero. */
+function motivos(lista: MedicionDatos['sinComprobar']): [string, number][] {
+  const n = new Map<string, number>();
+  for (const c of lista) n.set(c.motivo, (n.get(c.motivo) ?? 0) + 1);
+  return [...n].sort((a, b) => b[1] - a[1]);
+}
+
 export function EnDuda({ m }: { m: MedicionDatos }) {
   const vacio = !m.malas.length && !m.sinComprobar.length;
   return (
@@ -79,7 +86,10 @@ export function EnDuda({ m }: { m: MedicionDatos }) {
               </th>
               <td className="font-semibold"><span aria-hidden>○ </span>Sin comprobar</td>
               <td className="text-muted-foreground">—</td>
-              <td className="text-muted-foreground">Brain revisa hasta {plural(m.porSemana, 'cuenta')} por semana. No tienes que hacer nada.</td>
+              <td className="text-muted-foreground">
+                <ul>{motivos(m.sinComprobar).map(([motivo, n]) => <li key={motivo}>{motivo}: {n}</li>)}</ul>
+                Brain las mira cada día. No tienes que hacer nada.
+              </td>
             </tr>
           )}
         </Tabla>

@@ -9,7 +9,7 @@ import { quietAdsTenant } from './mocks/ads-quiet';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsAccounts, adsFindings, adsRuleRuns, tenants } from '@/lib/db/schema';
+import { adsAccounts, adsFindings, adsRuleRuns, adsSyncState, tenants } from '@/lib/db/schema';
 import {
   alertPlan,
   applyPrecedence,
@@ -42,7 +42,7 @@ import {
   type DailyIn,
   type FindingDraft
 } from '@/lib/ads/finding-rules';
-import { addDays, dayClosed, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
+import { addDays, dayClosed, localToUtc, SOURCES, zonedParts, type AdsSource, type SourceHealth } from '@/lib/ads/rules';
 import { mergeThresholds } from '@/lib/ads/thresholds';
 
 const TODAY = '2026-11-25'; // miércoles
@@ -535,8 +535,9 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
     expect(first.evaluated).not.toContain('medicion_rota'); // diaria: nada nuevo desde la última
     await new Promise((r) => setTimeout(r, 5));
     await store.markSyncOk(tid, acc5, 'metricas'); // lastOkAt = ahora real > t0
-    const second = (await evaluateAccount(tid, acc5, { now: new Date(t0.getTime() + 2000) })) as { evaluated: string[] };
-    expect(second.evaluated).toContain('medicion_rota');
+    const second = (await evaluateAccount(tid, acc5, { now: new Date(t0.getTime() + 2000) })) as { evaluated: string[]; conservadas?: string[] };
+    // De madrugada ayer aún no ha cerrado: vuelve a tocar, pero conserva la evaluación firme de t0 (lib/ads/espera-ayer.ts).
+    expect(dayReady ? second.evaluated : [...second.evaluated, ...(second.conservadas ?? [])]).toContain('medicion_rota');
   }, 60_000);
 
   it('modo sombra y simulado: no se envía nada', async () => {
@@ -611,6 +612,33 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
     expect(d?.reviews).toHaveLength(1);
     expect(d?.provisional.allowed).toBe(false);
     expect(d?.rules.length).toBeGreaterThanOrEqual(9);
+  }, 120_000);
+
+  // Va la última: evalúa con el reloj en la madrugada de mañana.
+  it('de madrugada conserva la evaluación y los hallazgos; si la descarga llega sin ayer, salen «sin comprobar»', async () => {
+    if (!dayReady) return; // antes de las 03:00 no hay evaluación firme que conservar
+    const { evaluateAccount } = await import('@/lib/ads/findings');
+    const acc2 = await accountId('9990000002');
+    const hoy = zonedParts(nowMadrid, 'Europe/Madrid').date;
+    const a = (dia: string, hora: string) => localToUtc(`${dia} ${hora}:00`, 'Europe/Madrid')!;
+    const descarga = (at: Date) => db.update(adsSyncState).set({ lastOkAt: at, consecutiveFailures: 0, expectedEveryMinutes: 480 }).where(and(eq(adsSyncState.accountId, acc2), eq(adsSyncState.source, 'metricas')));
+    const medicion = async () => (await findings()).filter((x) => x.accountId === acc2 && x.kind === 'medicion_rota');
+    const regla = async () => (await db.select().from(adsRuleRuns).where(and(eq(adsRuleRuns.accountId, acc2), eq(adsRuleRuns.rule, 'medicion_rota'))))[0];
+    const antes = { medicion: await medicion(), regla: await regla() };
+    expect(antes.regla.outcome).toBe('hallazgo');
+
+    await descarga(a(hoy, '19:00'));
+    const noche = await evaluateAccount(tid, acc2, { now: a(addDays(hoy, 1), '01:00') });
+    expect(noche).toMatchObject({ conservadas: expect.arrayContaining(['medicion_rota']) });
+    expect(await medicion()).toEqual(antes.medicion);
+    expect(await regla()).toEqual(antes.regla);
+
+    await descarga(a(addDays(hoy, 1), '06:32'));
+    await evaluateAccount(tid, acc2, { now: a(addDays(hoy, 1), '06:35') });
+    expect((await regla()).outcome).toBe('no_comprobado');
+    const despues = await medicion();
+    expect(despues.map((x) => [x.id, x.status])).toEqual(antes.medicion.map((x) => [x.id, x.status]));
+    expect(despues.find((x) => x.status === 'abierto')?.uncheckedSince).not.toBeNull();
   }, 120_000);
 });
 

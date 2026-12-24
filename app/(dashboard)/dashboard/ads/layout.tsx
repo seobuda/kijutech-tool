@@ -1,8 +1,5 @@
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { accountViewsCached } from '@/lib/ads/views';
-import { day } from '@/lib/ads/format';
-import { addDays, zonedParts } from '@/lib/ads/rules';
-import { IMMATURE_DAYS } from '@/lib/ads/periodo';
 import { AdsNavShell } from './_navigation/nav-shell';
 import type { NavAccount } from './_navigation/types';
 
@@ -18,7 +15,5 @@ export default async function AdsLayout({ children }: { children: React.ReactNod
     })
   ]);
   const nav: NavAccount[] | null = accounts?.filter((a) => a.tracked).map((a) => ({ id: a.id, name: a.name ?? a.customerIdLabel, customerIdLabel: a.customerIdLabel, accountType: a.accountType, simulated: a.simulated })) ?? null;
-  // Último día maduro de la agencia: ayer menos los días que aún reciben leads (R2).
-  const matureDay = day(addDays(zonedParts(new Date(), 'Europe/Madrid').date, -(IMMATURE_DAYS + 1)));
-  return <AdsNavShell accounts={nav} isAdmin={isAdmin} matureDay={matureDay}>{children}</AdsNavShell>;
+  return <AdsNavShell accounts={nav} isAdmin={isAdmin}>{children}</AdsNavShell>;
 }

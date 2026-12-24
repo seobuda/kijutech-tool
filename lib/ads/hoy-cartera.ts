@@ -4,6 +4,8 @@
 import { weeklyAccountText, type WeekAccount } from '@/lib/ads/revision-rules';
 import { day, when } from '@/lib/ads/format';
 import { RESPONSE_BUTTON } from '@/lib/ads/glossary';
+import { METRIC_SLOTS } from '@/lib/ads/quota';
+import { addDays, zonedParts } from '@/lib/ads/rules';
 
 // --- Fechas para la gestora (5C: salen de lib/ads/format.ts, el formato común del módulo) --------------------------
 
@@ -41,6 +43,19 @@ export function dataFreshness(input: { lastComplete: (string | null)[]; lastDown
   ];
   if (completeUntil && behind > 0) parts.push(`${behind} cuenta${behind > 1 ? 's van' : ' va'} más atrasada${behind > 1 ? 's' : ''}`);
   return { completeUntil, behind, lastDownload, text: parts.join(' · ') };
+}
+
+/** Aviso para las pantallas mientras faltan los datos de ayer en todas las cuentas: hasta qué día llegan y cuándo vienen los
+ *  siguientes. `null` si ya están o si aún no hay ningún día completo (eso lo dice cada pantalla). */
+export function avisoSinAyer(f: Pick<DataFreshness, 'completeUntil'>, now: Date = new Date()): { titulo: string; texto: string } | null {
+  const z = zonedParts(now, 'Europe/Madrid');
+  if (!f.completeUntil || f.completeUntil >= addDays(z.date, -1)) return null;
+  const hora = (s: (typeof METRIC_SLOTS)[number]) => `${String(s.hour).padStart(2, '0')}:${String(s.minute).padStart(2, '0')}`;
+  const siguiente = METRIC_SLOTS.find((s) => s.hour * 60 + s.minute > z.hour * 60 + z.minute);
+  const titulo = `Datos hasta el ${dayEs(f.completeUntil)}.`;
+  // Antes de la primera pasada, y solo si falta un día: es la espera de cada noche y se conserva la última comprobación.
+  if (siguiente === METRIC_SLOTS[0] && f.completeUntil === addDays(z.date, -2)) return { titulo, texto: `Los de ayer llegan con la descarga de las ${hora(siguiente)}. Hasta entonces ves la última comprobación.` };
+  return { titulo, texto: `Los de ayer aún no han llegado. Próxima descarga: ${siguiente ? `hoy a las ${hora(siguiente)}` : `mañana a las ${hora(METRIC_SLOTS[0])}`}.` };
 }
 
 // --- U6: Hoy en treinta segundos ------------------------------------------------------------------------------------

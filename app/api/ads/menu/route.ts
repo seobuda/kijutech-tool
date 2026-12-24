@@ -4,7 +4,7 @@ import { contadoresMenu } from '@/lib/ads/tareas-datos';
 
 export const dynamic = 'force-dynamic';
 
-// Contadores del menú de Google Ads. Aparte de la página para no retrasarla. Solo números, sin datos de cuentas.
+// Contadores del menú de Google Ads. Aparte de la página para no retrasarla. Solo números y fechas de los datos, sin datos de cuentas.
 export async function GET(req: Request) {
   const user = await getUserIfAllowed('view');
   if (!user) return NextResponse.json({ error: 'Sin permiso' }, { status: 403 });

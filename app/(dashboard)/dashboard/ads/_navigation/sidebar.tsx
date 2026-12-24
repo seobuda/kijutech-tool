@@ -11,8 +11,8 @@ export type AdsSidebarProps = {
   state: NavigationState
   hrefs: Record<NavId, string>
   accountCount: NavDatum<number>
-  /** Fecha ya formateada, por ejemplo «18 dic». */
-  latestMatureDay: NavDatum<string>
+  /** Texto ya formateado, por ejemplo «datos hasta el 23 dic · descarga: hoy 06:34». */
+  dataDay: NavDatum<string>
   onHelp: () => void
   onAskAi: () => void
   onChangeAccount: () => void
@@ -64,18 +64,18 @@ function Badge({ badgeKey, datum }: { badgeKey: NavBadgeKey; datum?: NavDatum<nu
   )
 }
 
-function GlobalHeader({ accountCount, latestMatureDay, onRetry }: Pick<
-  AdsSidebarProps, 'accountCount' | 'latestMatureDay' | 'onRetry'
+function GlobalHeader({ accountCount, dataDay, onRetry }: Pick<
+  AdsSidebarProps, 'accountCount' | 'dataDay' | 'onRetry'
 >) {
   const count =
     accountCount.status === 'ready'
       ? `${accountCount.value} ${accountCount.value === 1 ? 'cuenta' : 'cuentas'}`
       : accountCount.status === 'loading' ? 'Cargando cuentas…' : 'Cuentas por comprobar'
   const day =
-    latestMatureDay.status === 'ready'
-      ? `cifras hasta el ${latestMatureDay.value}`
-      : latestMatureDay.status === 'loading' ? 'cargando fecha…' : 'fecha por comprobar'
-  const failed = accountCount.status === 'error' || latestMatureDay.status === 'error'
+    dataDay.status === 'ready'
+      ? dataDay.value
+      : dataDay.status === 'loading' ? 'cargando fecha…' : 'fecha por comprobar'
+  const failed = accountCount.status === 'error' || dataDay.status === 'error'
   return (
     <header className="px-2">
       <p className="text-lg font-bold text-[var(--ads-strong)]">Google Ads</p>

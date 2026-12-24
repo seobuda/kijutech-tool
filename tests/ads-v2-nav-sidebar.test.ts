@@ -38,7 +38,7 @@ function render(state: AdsSidebarProps['state'], extra: Partial<AdsSidebarProps>
   const html = renderToStaticMarkup(React.createElement(AdsSidebar, {
     state, hrefs,
     accountCount: { status: 'ready', value: 7 },
-    latestMatureDay: { status: 'ready', value: '3 feb' },
+    dataDay: { status: 'ready', value: 'datos hasta el 5 feb · descarga: hoy 06:34' },
     onHelp: vi.fn(), onAskAi: vi.fn(), onChangeAccount: vi.fn(), onRetry: vi.fn(),
     ...extra,
   }))
@@ -57,12 +57,12 @@ describe('AdsSidebar', () => {
   })
 
   it('solo da cifras de cabecera cuando están listas', () => {
-    expect(render(estado('global')).text).toContain('7 cuentas · cifras hasta el 3 feb')
+    expect(render(estado('global')).text).toContain('7 cuentas · datos hasta el 5 feb · descarga: hoy 06:34')
     const { text } = render(estado('global'), {
-      accountCount: { status: 'error' }, latestMatureDay: { status: 'loading' },
+      accountCount: { status: 'error' }, dataDay: { status: 'loading' },
     })
     expect(text).toContain('Cuentas por comprobar · cargando fecha…')
-    expect(text).not.toContain('cifras hasta')
+    expect(text).not.toContain('datos hasta')
     expect(text).toContain('Reintentar')
   })
 
