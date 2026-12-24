@@ -61,7 +61,7 @@ export function AccountTabs({ state, pathname, hrefFor }: AccountTabsProps) {
   return (
     <div className="border-b">
       <TabRowFrame edges={edges}>
-        <nav ref={rowRef} aria-label="Apartados de la cuenta" className="relative flex gap-0.5 overflow-x-auto overflow-y-hidden overscroll-x-contain">
+        <nav ref={rowRef} aria-label="Apartados de la cuenta" className="relative flex overflow-x-auto overflow-y-hidden overscroll-x-contain">
           {state.groups.map((group, i) => (
             <Fragment key={group.id}>
               {i > 0 && <span aria-hidden className="mx-1.5 my-2 w-px shrink-0 bg-border" />}
