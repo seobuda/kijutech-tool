@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { BookOpen, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { leadsOverview } from '@/lib/ads/lead-views';
@@ -23,7 +23,7 @@ export default async function AdsLeadsPage() {
     checkPermission('users').then((r) => r.ok)
   ]);
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={Megaphone}
         title="Leads y medición"
@@ -38,6 +38,6 @@ export default async function AdsLeadsPage() {
         }
       />
       <LeadsOverviewView view={view} plan={plan} canEdit={canEdit} isAdmin={isAdmin} isSuper={isSuper} />
-    </PageContainer>
+    </PaginaAds>
   );
 }

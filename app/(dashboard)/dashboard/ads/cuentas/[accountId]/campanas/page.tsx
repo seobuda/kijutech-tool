@@ -43,7 +43,7 @@ export default async function CampanasPage({ params, searchParams }: { params: P
   const de = (n: Nivel, extra = '') => withPeriod(`${base}/campanas${n === 'campanas' ? (extra ? `?${extra}` : '') : `?nivel=${n}`}`, hasPeriod(sp) ? pq : null);
 
   return (
-    <Pantalla className={level === 'campanas' ? undefined : 'max-w-[1400px]'}>
+    <Pantalla>
       <Titulo
         contexto={[nombre, maturePeriodLabel(v.maturity), matureComparisonLabel(v.maturity)].filter(Boolean).join(' · ')}
         acciones={<PeriodPicker period={v.maturity.requested} maturity={v.maturity} today={v.today ?? v.maturity.today} compare className="[&_span[role=status]]:sr-only" />}
@@ -174,7 +174,7 @@ function DosMundos({ t, p, moneda, href, hayBusqueda }: { t: TerminosPeriodo; p:
 
 function Mundo({ titulo, tono, lista, p, moneda, vacio, children }: { titulo: string; tono: string; lista: Termino[]; p: Palabras; moneda: string | null; vacio: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-2">
       <h3 className={cn('font-semibold', tono)}>{titulo}</h3>
       {lista.length === 0 ? <p className="text-sm text-muted-foreground">{vacio}</p> : (
         <Tabla etiqueta={titulo} minimo="min-w-[420px]" columnas={[{ texto: 'Búsqueda' }, { texto: 'Gasto', derecha: true }, { texto: p.Muchas, derecha: true }, { texto: `Por ${p.una}`, derecha: true }]}>

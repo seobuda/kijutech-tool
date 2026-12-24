@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { Briefcase, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { EmptyState, PageContainer } from '@/components/ui/page';
+import { EmptyState } from '@/components/ui/page';
+import { PaginaAds } from '../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -73,7 +74,7 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
   // Si la carga de cifras falló no hay regla que rotular: se dice que incluye días que aún no cuentan.
   const mature = maturityLabels(figures?.maturity);
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={Briefcase}
         title="Google Ads · Cartera"
@@ -110,6 +111,6 @@ export default async function AdsCarteraPage({ searchParams }: { searchParams?: 
       )}
       {/* Paso 7: resumen de la semana (INF-02) y riesgo de baja (AGE-02). */}
       {rows.length > 0 && <WeekSummary tenantId={user.tenantId} />}
-    </PageContainer>
+    </PaginaAds>
   );
 }

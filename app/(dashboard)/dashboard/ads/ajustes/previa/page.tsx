@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, BellRing, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { previewView } from '@/lib/ads/previa';
@@ -16,7 +16,7 @@ export default async function AdsPreviaPage() {
   const user = await requirePagePermission('admin');
   const view = await previewView(user.tenantId);
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={Eye}
         title="Google Ads · Vista previa de los avisos"
@@ -37,6 +37,6 @@ export default async function AdsPreviaPage() {
         }
       />
       <PreviaView view={view} />
-    </PageContainer>
+    </PaginaAds>
   );
 }

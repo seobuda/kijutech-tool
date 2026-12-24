@@ -3,7 +3,7 @@ import { MeasurementHelp } from '../measurement-help';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requirePagePermission,checkPermission } from '@/lib/auth/permissions';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../../_ui/pagina';
 import { accountDetail } from '@/lib/ads/views';
 import { planView } from '@/lib/ads/plan-views';
 import { auditView } from '@/lib/ads/audit-views';
@@ -38,10 +38,10 @@ export default async function Optimization({params,searchParams}:{params:Promise
   const [d,access,sp]=await Promise.all([accountDetail(t,accountId),checkPermission('edit'),searchParams]);
   if(!d)notFound();
   const base='/dashboard/ads/cuentas/'+accountId;
-  if(!access.ok||d.simulatedMode||d.account.simulated)return <PageContainer>
+  if(!access.ok||d.simulatedMode||d.account.simulated)return <PaginaAds>
     <p>La optimización está disponible para editores de cuentas reales.</p>
     <Link href={base} className={link}>Volver al resumen</Link>
-  </PageContainer>;
+  </PaginaAds>;
   const now=new Date(),today=zonedDay(now,d.account.timeZone||'Europe/Madrid');
   const centre=base+'/optimizacion',pq=periodQuery(sp,30);
   const saved=new URLSearchParams();
@@ -54,7 +54,7 @@ export default async function Optimization({params,searchParams}:{params:Promise
   const heading=<><Titulo>Optimización de la cuenta</Titulo><ViewTabs tabs={tabs} active={active} label="Optimización de la cuenta"/></>;
   if(active==='resultados'){
     const v=await planView(t,accountId,false,true).catch(()=>null);
-    return <PageContainer className="space-y-4">{heading}
+    return <PaginaAds className="space-y-4">{heading}
       <section className="rounded-lg border bg-card p-4 text-sm">
         <h2 className="font-semibold">Cambios con seguimiento</h2>
         <p className="mt-1 text-muted-foreground">Compara el coste por conversión antes y después. Otros cambios también pueden influir.</p>
@@ -72,7 +72,7 @@ export default async function Optimization({params,searchParams}:{params:Promise
         {v?.checksFailed&&<p role="alert">No se pudo comprobar la evolución del coste.</p>}
         <Link prefetch={false} href={base+'/planificacion?vista=resultados'} className={link}>Ver seguimiento y experimentos</Link>
       </section>
-    </PageContainer>;
+    </PaginaAds>;
   }
   if(active==='periodo'){
     const range={from:typeof sp.inicio==='string'?sp.inicio:addDays(today,-90),to:typeof sp.fin==='string'?sp.fin:addDays(today,-7)};
@@ -89,7 +89,7 @@ export default async function Optimization({params,searchParams}:{params:Promise
         if(!issue&&!reports.length)issue='No hay campañas de búsqueda activas con datos recientes en esas fechas.';
       }
     }
-    return <PageContainer className="space-y-4">{heading}
+    return <PaginaAds className="space-y-4">{heading}
       <section className="space-y-3 rounded-lg border bg-card p-4 text-sm">
         <h2 className="font-semibold">Coste por día de la semana</h2>
         <p>Compara entre 28 y 90 días. Dejamos siete días de margen para registrar conversiones.</p>
@@ -107,7 +107,7 @@ export default async function Optimization({params,searchParams}:{params:Promise
         {asked&&!issue&&(!d.goal?.cplMax||d.goal.kind!=='acordado'||d.goal.validFrom>range.from)&&<p>Sin coste máximo acordado para todo el periodo, se omiten los días sin conversiones.</p>}
         <Link className={link} href={withPeriod(base+'/rendimiento',asked&&!issue?{desde:range.from,hasta:range.to}:pq)}>Comparar campañas, palabras y anuncios</Link>
       </section>
-    </PageContainer>;
+    </PaginaAds>;
   }
   const [panel,datos,plan,audit,signals,batch]=await Promise.all([
     resumenPanel(t,accountId,now,hasPeriod(sp)?pq:undefined).catch(()=>null),
@@ -118,12 +118,12 @@ export default async function Optimization({params,searchParams}:{params:Promise
   const detected=await detectAccount(t,d,now,d.row?.measurement==='sana'&&!!plan?.checks&&!plan.checks.measurementIssue,signals)
     .catch(()=>({rows:[],missing:['detección adicional']}));
   const technique=active==='pendientes'?cases.find(c=>String(c.id)===sp.tecnica)?.id:undefined;
-  return <PageContainer className="space-y-4">{heading}
+  return <PaginaAds className="space-y-4">{heading}
     {active==='pendientes'&&<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
       <span>El selector cambia el rendimiento. Cada técnica usa su propio periodo.</span>
       <PeriodPicker period={parsePeriod({...pq,comparar:undefined},today)} today={today} compare={false} drop={['paginaMejoras']}/>
     </div>}
     <AccountOpportunities sources={[d,panel,datos,audit,signals,pq]} plan={plan} detected={detected} batch={batch}
       technique={technique} saved={saved.toString()} mode={active==='tecnicas'?'techniques':'opportunities'}/>
-  </PageContainer>;
+  </PaginaAds>;
 }

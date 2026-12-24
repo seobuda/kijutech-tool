@@ -5,7 +5,7 @@ import { getPilots } from '@/lib/operaciones/cabina';
 import { pilotAccess } from '@/lib/ads/pilot-inbox';
 import { roleAllows } from '@/lib/auth/permissions';
 import { notFound } from 'next/navigation';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../../_ui/pagina';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { planView } from '@/lib/ads/plan-views';
 import { parseVista, PLAN_VISTAS, planHref } from '@/lib/ads/vistas';
@@ -49,7 +49,7 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
     warn: x.key === 'ajustes' && dataFailed
   }));
   return (
-    <PageContainer className="space-y-3">
+    <PaginaAds className="space-y-3">
       {/* Piloto PA-PRES-01: la cabecera de la cuenta (layout) dice qué cuenta es y si es simulada; volver, las sub-pestañas;
           «Aprendizaje de la agencia», la pestaña del módulo. Aquí, solo la nota de seguridad. */}
       <Titulo>{vista === 'resultados' ? 'Cambios y su resultado' : 'Técnicas y ensayos'}</Titulo>
@@ -77,6 +77,6 @@ export default async function AdsPlanPage({ params, searchParams }: { params: Pr
       {/* ADS-17-EXECUI: ensayo plegado donde se deciden presupuesto, puja y horario. Solo quien edita; sin efectos. */}
       {canEdit && (vista === 'margen' || vista === 'dinero') && <ExecutionSection practice={practice} tenantId={user.tenantId} accountId={v.account.id} checks={v.checks} />}
       <PlanVistaView v={v} canEdit={canEdit} vista={vista} />
-    </PageContainer>
+    </PaginaAds>
   );
 }

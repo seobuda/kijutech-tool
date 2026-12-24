@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { Badge, PageContainer } from '@/components/ui/page';
+import { Badge } from '@/components/ui/page';
+import { PaginaAds } from '../../../_ui/pagina';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { agreementView } from '@/lib/ads/revision-views';
@@ -24,7 +25,7 @@ export default async function AdsAgreementPage({ params }: { params: Promise<{ a
   if (!v) notFound();
   const current = v.versions[0] ?? null;
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       {/* Piloto PA-PRES-01: cuenta y cliente, en la cabecera de la cuenta (layout); volver, en las sub-pestañas. Se queda el
           aviso SIMULADO propio de esta pantalla (dice que no se guarda). */}
       <h2 className="sr-only">Acuerdo de objetivos</h2>
@@ -96,6 +97,6 @@ export default async function AdsAgreementPage({ params }: { params: Promise<{ a
       <Section title="Versiones" description="Cada cambio del acuerdo, con quién lo pactó, cuándo y por qué.">
         <VersionesAcuerdo v={v} />
       </Section>
-    </PageContainer>
+    </PaginaAds>
   );
 }

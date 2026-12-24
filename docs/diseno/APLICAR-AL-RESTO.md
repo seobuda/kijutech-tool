@@ -37,6 +37,7 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | L23 | Lo que aún puede cambiar se enseña aparte, con la hora de su lectura, y nunca se suma ni se compara con lo cerrado. Mientras algo se descarga, se dice qué falta y qué se puede hacer entre tanto. | O se escondía («sin datos») o se leía como una caída. | Resumen de la cuenta, Mi día, Todas las cuentas | Datos frescos (24 dic) |
 | L24 | Una sola columna izquierda y un solo tema para toda la plataforma. Un departamento se integra en la columna; no trae la suya. | Google Ads parecía otra herramienta y no dejaba elegir claro u oscuro. | Columna global, barra y pestañas de cuenta | Enric (24 dic) |
 | L25 | Contraída, la columna enseña las secciones de cada espacio al pulsar su icono, y el botón de abrir está siempre. | En portátiles no había forma de llegar a las secciones. | Toda la plataforma | Enric (24 dic) |
+| L26 | Un solo ancho y un solo margen por departamento, guardados en un sitio: la cabecera y todas sus pantallas comparten borde izquierdo y derecho. Lo que se lee más estrecho se pega al borde izquierdo, no se centra. | Al cambiar de pestaña el contenido saltaba: 22 archivos medían 1.400 px y la cabecera 1.240. | Todo Ads: `_ui/ancho.ts`, `Pantalla`, `PaginaAds` | Anchos (25 dic) |
 
 ## Pendiente en el resto de la herramienta
 

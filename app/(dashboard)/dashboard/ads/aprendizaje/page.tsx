@@ -1,5 +1,5 @@
 import { GraduationCap } from 'lucide-react';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { Fold } from '@/app/(dashboard)/dashboard/ads/fold';
@@ -40,7 +40,7 @@ export default async function AdsLearningPage() {
   const waiting = v.outcomes.length - measured.length;
   const runningExperiments = v.experiments.filter((e) => !e.verdict).length;
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={GraduationCap}
         title="Aprendizaje de Google Ads"
@@ -101,6 +101,6 @@ export default async function AdsLearningPage() {
           <Rentabilidad filas={v.profitability} />
         </Section>
       )}
-    </PageContainer>
+    </PaginaAds>
   );
 }

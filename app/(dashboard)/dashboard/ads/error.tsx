@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from './_ui/pagina';
 import { usePageError } from '@/components/error-reporter';
 import { NEW_VERSION_TEXT, NEW_VERSION_TITLE } from '@/components/new-version';
 
@@ -17,7 +17,7 @@ export default function AdsError({ error, reset }: { error: Error & { digest?: s
   // Al registro central de errores (el servidor ya guarda su parte con el mismo digest).
   const { stale } = usePageError(error, 'Página de error de Google Ads');
   return (
-    <PageContainer>
+    <PaginaAds>
       {/* data-pagina-error: la marca que buscan las pruebas «pantallas-*» del despliegue (lib/operaciones/sim/pantallas-rules.ts). */}
       <div role="alert" data-pagina-error="" className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-xl border p-6 text-center">
         <AlertTriangle className="size-6 text-warning-strong" aria-hidden />
@@ -43,6 +43,6 @@ export default function AdsError({ error, reset }: { error: Error & { digest?: s
           </Button>
         </div>
       </div>
-    </PageContainer>
+    </PaginaAds>
   );
 }

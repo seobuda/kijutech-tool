@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { getTenantRoleNames, requirePagePermission, roleAllows } from '@/lib/auth/permissions';
 import { loadPublicSettings } from '@/lib/ads/settings';
@@ -22,7 +22,7 @@ export default async function AdsConexionPage({ searchParams }: { searchParams: 
   const [settings, picker, quota, sp] = await Promise.all([loadPublicSettings(user.tenantId), oauthPickerView(user.tenantId), quotaView(user.tenantId), searchParams]);
   const code = sp?.google ? oauthErrorCode(sp.google) : null;
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={Plug}
         title="Conexión con Google"
@@ -36,6 +36,6 @@ export default async function AdsConexionPage({ searchParams }: { searchParams: 
         }
       />
       <ConexionView settings={settings} picker={picker} canManage={canManage} flash={code ? OAUTH_MESSAGES[code] : null} activation={{ today: quota.activation.today, left: Math.max(0, quota.forecast.budget - quota.forecast.used), budget: quota.forecast.budget }} />
-    </PageContainer>
+    </PaginaAds>
   );
 }

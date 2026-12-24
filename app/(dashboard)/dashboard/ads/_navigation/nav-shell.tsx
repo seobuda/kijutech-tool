@@ -9,6 +9,8 @@ import useSWR, { useSWRConfig } from 'swr'
 import { EXPERT_OPEN_EVENT } from '@/lib/ads/expert-questions'
 import { dataDayText } from '@/lib/ads/format'
 import type { Contadores } from '@/lib/ads/tareas-datos'
+import { cn } from '@/lib/utils'
+import { ANCHO_ADS } from '../_ui/ancho'
 import { AccountBar } from './account-bar'
 import { AccountSwitcher } from './account-switcher'
 import { AccountTabs } from './account-tabs'
@@ -88,7 +90,7 @@ export function AdsNavShell({ accounts, isAdmin, children }: Props) {
 
   return (
     <>
-      <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-3 px-4 pt-4 lg:px-10">
+      <div className={cn(ANCHO_ADS, 'flex flex-col gap-3 pt-4')}>
         {accountId ? (
           <>
             <AccountBar

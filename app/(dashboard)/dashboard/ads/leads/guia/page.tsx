@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { Section } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { requirePagePermission } from '@/lib/auth/permissions';
@@ -15,7 +15,7 @@ export const dynamic = 'force-dynamic';
 export default async function AdsLeadsGuidePage() {
   await requirePagePermission('view');
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={BookOpen}
         title="Guía: capturar el identificador de clic"
@@ -62,6 +62,6 @@ export default async function AdsLeadsGuidePage() {
           <li>Con el tiempo, la columna «Fuga» debe bajar del 20 %.</li>
         </ol>
       </Section>
-    </PageContainer>
+    </PaginaAds>
   );
 }

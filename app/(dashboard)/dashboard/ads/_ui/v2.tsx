@@ -3,11 +3,17 @@
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { ANCHO_ADS, LECTURA_ADS } from './ancho';
 import { CONFIANZA_LABEL, NIVEL_LABEL, type Confianza, type Nivel } from '@/lib/ads/tareas-v2';
 
-/** Marco de pantalla: ancho de lectura del diseño y 20 px entre bloques. */
-export function Pantalla({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn('mx-auto flex w-full max-w-[1240px] flex-col gap-5 px-4 pt-8 pb-16 lg:px-10', className)}>{children}</div>;
+/** Marco de pantalla: el ancho del módulo (ancho.ts) y 20 px entre bloques. `lectura`: columna estrecha, alineada con la cabecera. */
+export function Pantalla({ children, className, lectura }: { children: ReactNode; className?: string; lectura?: boolean }) {
+  if (!lectura) return <div className={cn(ANCHO_ADS, 'flex flex-col gap-5 pt-8 pb-16', className)}>{children}</div>;
+  return (
+    <div className={cn(ANCHO_ADS, 'pt-8 pb-16')}>
+      <div className={cn(LECTURA_ADS, 'flex flex-col gap-5', className)}>{children}</div>
+    </div>
+  );
 }
 
 export function Titulo({ contexto, children, bajada, acciones }: { contexto?: ReactNode; children: ReactNode; bajada?: ReactNode; acciones?: ReactNode }) {

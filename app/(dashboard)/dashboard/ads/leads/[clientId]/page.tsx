@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer } from '@/components/ui/page';
+import { PaginaAds } from '../../_ui/pagina';
 import { PageHeader } from '@/app/(dashboard)/dashboard/ads/ads-section';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { clientLeadsView } from '@/lib/ads/lead-views';
@@ -77,7 +77,7 @@ export default async function AdsClientLeadsPage({ params, searchParams }: { par
 
   const tabs: ViewTab[] = LEADS_VISTAS.map((x) => ({ key: x.key, label: x.label, href: leadsHref(clientId, x.key) }));
   return (
-    <PageContainer className="space-y-6">
+    <PaginaAds className="space-y-6">
       <PageHeader
         icon={Megaphone}
         title={`Leads · ${clientName}`}
@@ -95,6 +95,6 @@ export default async function AdsClientLeadsPage({ params, searchParams }: { par
       <div id={`leads-${vista}`} data-vista={vista} className="space-y-6">
         {content}
       </div>
-    </PageContainer>
+    </PaginaAds>
   );
 }
