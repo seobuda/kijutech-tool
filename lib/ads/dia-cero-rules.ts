@@ -599,7 +599,7 @@ const DEFS: Def[] = [
       const rows = shadowRows(f, FACT_KINDS);
       const noise = rows.reduce((s, r) => s + r.noise, 0);
       const decided = rows.reduce((s, r) => s + r.decided, 0);
-      const d = [...rows.map((r) => `${r.label}: ${r.n} en sombra, ${r.decided} con respuesta, ${plural(r.noise, 'falsa', 'falsas')}.`), 'Antes de encender: en «Avisos y tareas», deja en «Nada» todo lo que no sean estos tres (un tipo sin fila va al dueño por Telegram).'];
+      const d = [...rows.map((r) => `${r.label}: ${r.n} en sombra, ${r.decided} con respuesta, ${plural(r.noise, 'falsa', 'falsas')}.`), 'Antes de encender: en «Avisos y tareas», deja en «Nada» todo lo que no sean estos tres (sin reparto guardado también salen la campaña parada, el gasto disparado y la cuenta sin conversiones; la página caída, no).'];
       const on = f.switches.alertsEnabled;
       if (f.simulated) return { status: 'simulado', detail: d };
       if (noise > 0) return { status: 'revisar', detail: [`${plural(noise, 'falsa alarma', 'falsas alarmas')} en sombra: no se cumple «cero falsos».${on ? ' Y los avisos ya están encendidos.' : ''}`, ...d] };

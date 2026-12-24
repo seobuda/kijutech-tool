@@ -51,7 +51,7 @@ export const KIND_GROUPS: { key: 'hechos' | 'estadisticos' | 'tecnicos'; label: 
   {
     key: 'estadisticos',
     label: 'Estadísticos y de revisión',
-    help: 'Dependen de umbrales y pueden ser falsas alarmas: tarea solo con aprobación hasta que la tasa de avisos útiles lo avale. El 14 (lanzamiento) sale urgente igualmente.',
+    help: 'Dependen de umbrales y pueden ser falsas alarmas: tarea solo con aprobación hasta que la tasa de avisos útiles lo avale. El 14 (lanzamiento) sale urgente si alguien lo recibe.',
     kinds: (Object.keys(KIND_INFO) as FindingKind[]).filter((k) => !FACT_KINDS.includes(k) && !TECH_KINDS.includes(k)).sort((a, b) => KIND_INFO[a].n - KIND_INFO[b].n)
   },
   { key: 'tecnicos', label: 'Técnicos', help: 'Nuestra fuente sin datos: al dueño va por el bot de Sistema, también en modo sombra. Nunca tarea.', kinds: TECH_KINDS }
@@ -132,24 +132,24 @@ export const personCan = (p: Pick<PersonLite, 'clickupUserId' | 'telegramLinked'
 export type RouteRow = { kind: string; target: string; channels: string };
 
 /**
- * Tipos que nunca se callan (feature/ads-final-avisos2, veredicto final de Fable, punto 7): los hechos, el lanzamiento y
- * el técnico. Sin fila de reparto van al dueño por Telegram; en «Nada» en todas las casillas, también (regla dura).
+ * Lo único que va a Telegram sin reparto guardado (Enric, 24 dic 2026): la cuenta que no puede servir, la campaña parada,
+ * el gasto disparado, el rechazo con gasto y la cuenta sin conversiones (de la medición, solo esa rama interrumpe; el resto
+ * va al parte). Lo demás se queda en el panel hasta que un administrador marque a quién va. El técnico va aparte, por el
+ * bot de Sistema.
  */
-export const PROTECTED_KINDS: FindingKind[] = [...FACT_KINDS, ...URGENT_ONLY_KINDS, ...TECH_KINDS];
+export const TELEGRAM_KINDS: FindingKind[] = ['cuenta_no_sirve', 'campana_parada_desbocada', 'rechazo_con_gasto', 'medicion_rota'];
+/** Tipos que nunca se callan: en «Nada» en todas las casillas, van igualmente al dueño (regla dura). */
+export const PROTECTED_KINDS: FindingKind[] = ['cuenta_no_sirve', 'rechazo_con_gasto', ...TECH_KINDS];
 export const isProtectedKind = (kind: string): boolean => (PROTECTED_KINDS as string[]).includes(kind);
 
-/**
- * Filas de un tipo. Sin ninguna (reparto nunca guardado): los tipos protegidos, al dueño por Telegram (como antes); los
- * estadísticos, nada (se quedan en Hoy): antes iban todos al dueño, y al encender los avisos le llegaba todo lo
- * estadístico sin calibrar (Fable, veredicto final §1.2, hueco 3).
- */
+/** Filas de un tipo. Sin ninguna (reparto nunca guardado): `TELEGRAM_KINDS` y el técnico, al dueño por Telegram; el resto, nada. */
 export function routesFor(kind: string, routes: RouteRow[]): { target: Target; channels: Channels }[] {
   const own = routes.filter((r) => r.kind === kind && isTarget(r.target));
-  if (!own.length) return isProtectedKind(kind) ? [{ target: 'dueno', channels: { telegram: true, email: false } }] : [];
+  if (!own.length) return ([...TELEGRAM_KINDS, ...TECH_KINDS] as string[]).includes(kind) ? [{ target: 'dueno', channels: { telegram: true, email: false } }] : [];
   return own.map((r) => ({ target: r.target as Target, channels: parseChannels(r.channels) }));
 }
 
-/** ¿Está el tipo en «Nada» a propósito? Se decide con las filas (ninguna casilla con canal), nunca con «nadie lo recibe». */
+/** ¿Está el tipo en «Nada», a propósito o de partida? Se decide con las filas (ninguna casilla con canal), nunca con «nadie lo recibe». */
 export function isMutedKind(kind: string, routes: RouteRow[]): boolean {
   return !isProtectedKind(kind) && !routesFor(kind, routes).some((r) => r.channels.telegram || r.channels.email);
 }
@@ -211,8 +211,8 @@ export function resolveRecipients(kind: string, routes: RouteRow[], ctx: Resolve
   }
   const recipients = [...byTarget.values()];
   if (recipients.length) return { recipients, fellBack: false, problems };
-  // «Nada» a propósito en un tipo estadístico: silencio (solo en Hoy). La regla dura sigue para «había a quién, pero no se
-  // le puede entregar» y para los tipos protegidos (hechos, lanzamiento y técnico), que nunca se callan.
+  // «Nada», a propósito o de partida: silencio (solo en Hoy). La regla dura sigue para «había a quién, pero no se le puede
+  // entregar» y para los tipos protegidos, que nunca se callan.
   if (isMutedKind(kind, routes)) return { recipients: [], fellBack: false, problems: [], muted: true };
   if (isProtectedKind(kind) && !routesFor(kind, routes).some((r) => r.channels.telegram || r.channels.email)) problems.push('en «Nada»: este tipo no se puede callar, va al dueño');
   // Regla dura: nunca se pierde un aviso.
@@ -397,11 +397,12 @@ export function commonCauseEligible(f: { kind: string; causeKey: string; confide
   // festivo o tras un cambio propio, medición en sospecha) o la etiqueta desaparecida sola no puede abrir un aviso urgente
   // de agencia: el día después de un festivo nacional varias cuentas caen a la vez y no es Google.
   if (f.confidence !== undefined && f.confidence !== null && f.confidence !== 'alta') return false;
-  const data = (f.evidence as { data?: { branch?: string; level?: string; holiday?: unknown; ownChange?: unknown } } | null | undefined)?.data;
+  const data = (f.evidence as { data?: { branch?: string; level?: string; holiday?: unknown; ownChange?: unknown; silence?: unknown; reachable?: unknown } } | null | undefined)?.data;
   if (data && (data.branch === 'etiqueta' || data.level === 'sospecha' || data.holiday || data.ownChange)) return false;
   if (f.kind === 'cuenta_no_sirve') return f.causeKey.endsWith(':sin_impresiones');
   if (f.kind === 'campana_parada_desbocada') return f.causeKey.startsWith('parada:');
-  return f.kind === 'medicion_rota';
+  // De la medición, solo la cuenta sin conversiones que avisa: lo demás es del panel y no abre un aviso de agencia.
+  return f.kind === 'medicion_rota' && data?.silence === true && data.reachable !== false;
 }
 /** Cuántas cuentas a la vez hacen sospechar de Google: 3 o el 20 % de las seguidas, lo que sea mayor. */
 export const commonCauseThreshold = (tracked: number) => Math.max(3, Math.ceil(0.2 * Math.max(0, tracked)));
@@ -606,11 +607,11 @@ export type BacklogRow = FactInput & { id: string; status: string; recipient: st
  *    común) pasa a `notify_state` «sombra»: se queda en Hoy y no se envía nunca (tampoco al vencer un silencio);
  *  - `oldUrgent`: los urgentes de `mark`, que el mensaje al dueño nombra uno a uno (una página caída hace 30 h que sigue
  *    caída no puede quedarse en una cifra).
- * Los técnicos no se tocan (ya se marcaban también en sombra).
+ * Los técnicos no se tocan (ya se marcaban también en sombra). Un tipo que no avisa a nadie (`muted`) nunca es urgente aquí.
  */
-export function switchOnBacklog<T extends BacklogRow>(rows: T[], now: Date): { keep: T[]; mark: T[]; oldUrgent: T[] } {
+export function switchOnBacklog<T extends BacklogRow>(rows: T[], now: Date, muted: (kind: string) => boolean = () => false): { keep: T[]; mark: T[]; oldUrgent: T[] } {
   const cut = now.getTime() - SWITCH_ON_FRESH_HOURS * 3_600_000;
-  const urgent = (f: T) => isUrgentFinding(f) || f.causeKey.startsWith('comun:');
+  const urgent = (f: T) => !muted(f.kind) && (isUrgentFinding(f) || f.causeKey.startsWith('comun:'));
   const cand = rows.filter((f) => (f.status === 'abierto' || f.status === 'silenciado') && f.channel === 'interrupcion' && f.recipient === 'gestor' && (f.notifyState === null || f.notifyState === 'comun'));
   const keep = cand.filter((f) => f.status === 'abierto' && urgent(f) && f.episodeStartedAt.getTime() >= cut && f.episodeStartedAt.getTime() <= now.getTime());
   const mark = cand.filter((f) => !keep.includes(f));

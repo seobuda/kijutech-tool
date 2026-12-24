@@ -136,7 +136,10 @@ describe('G8 · causa común entre cuentas', () => {
     expect(commonCauseEligible({ ...ok, evidence: { data: { ownChange: { day: '2026-12-01' } } } })).toBe(false);
     expect(commonCauseEligible({ kind: 'medicion_rota', causeKey: 'medicion:a', confidence: 'alta', evidence: { data: { level: 'sospecha' } } })).toBe(false);
     expect(commonCauseEligible({ kind: 'medicion_rota', causeKey: 'etiqueta:a', confidence: 'alta', evidence: { data: { branch: 'etiqueta' } } })).toBe(false);
-    expect(commonCauseEligible({ kind: 'medicion_rota', causeKey: 'medicion:a', confidence: 'alta', evidence: { data: { branch: 'cero', level: 'alarma' } } })).toBe(true);
+    expect(commonCauseEligible({ kind: 'medicion_rota', causeKey: 'medicion:a', confidence: 'alta', evidence: { data: { branch: 'cero', level: 'alarma' } } })).toBe(false);
+    // De la medición, solo la cuenta sin conversiones que avisa.
+    const racha = (reachable: boolean) => commonCauseEligible({ kind: 'medicion_rota', causeKey: 'medicion:a:cuenta', confidence: 'alta', evidence: { data: { branch: 'cero', level: 'alarma', silence: true, reachable } } });
+    expect([racha(true), racha(false)]).toEqual([true, false]);
   });
 });
 
@@ -397,7 +400,7 @@ describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
     expect(mails.filter((m) => m.tenantId === tid2)).toHaveLength(0);
     // P1-4: el parte del dueño en sombra lleva la cifra de las últimas 24 h.
     const parte = mine.find((x) => x.key.startsWith('ads:parte:dueno:'));
-    expect(parte?.html).toMatch(/En las últimas 24 h: 2 hallazgos nuevos en Hoy; 2 habrían sido interrupción/);
+    expect(parte?.html).toMatch(/En las últimas 24 h: 2 hallazgos nuevos en Hoy; 1 habría sido interrupción/);
   }, 60_000);
 
   it('la tarea llega a ClickUp con contexto y enlace, y al resolverse sola se comenta (una vez, sin cerrarla)', async () => {

@@ -241,9 +241,9 @@ describe('ads paso 2: medición rota (binomial negativa, 5.1)', () => {
   it('8 días a cero con los clics de siempre y ~2 al día antes: rota', () => {
     const r = ruleMeasurementBroken(scenario({ convPerDay: [2, 1, 3, 2, 2, 1, 3], zeroDays: 8 }));
     expect(r.outcome).toBe('hallazgo');
-    // Es la cuenta entera: interrumpe, con su causa de siempre (la de su única acción).
+    // Es la cuenta entera: interrumpe, con la causa de la cuenta.
     expect(r.findings).toHaveLength(1);
-    expect(r.findings[0]).toMatchObject({ kind: 'medicion_rota', channel: 'interrupcion', confidence: 'alta', causeKey: `medicion:acc:${ACTION}` });
+    expect(r.findings[0]).toMatchObject({ kind: 'medicion_rota', channel: 'interrupcion', confidence: 'alta', causeKey: 'medicion:acc:cuenta' });
     expect(Number(r.findings[0].data.p0)).toBeLessThan(DEFAULT_THRESHOLDS.medicionAlfa);
   });
 
@@ -258,7 +258,7 @@ describe('ads paso 2: medición rota (binomial negativa, 5.1)', () => {
     expect(r.findings).toHaveLength(0);
     expect(r.reason).toMatch(/fuera de su banda/);
     // Y un hallazgo vivo de esa acción no se resuelve a ciegas: queda «sin comprobar».
-    expect(r.uncheckedCauses).toEqual([`medicion:acc:${ACTION}`]);
+    expect(r.uncheckedCauses).toEqual([`medicion:acc:${ACTION}`, 'medicion:acc:cuenta']);
   });
 
   it('pocos días a cero no bastan', () => {
