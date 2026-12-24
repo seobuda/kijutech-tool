@@ -79,7 +79,7 @@ Sin ver: SEO de un proyecto (los datos inventados no tienen ninguno), estados de
 5. Entrar como lector: ve Google Ads sin las secciones de administración.
 
 ## Pendientes detectados
-- **COLUMNA-UNICA**: autorización de Enric para desplegar y visto bueno a las seis excepciones.
+- **Cerrado el mismo día**: publicado en `8a65cbe1`, con siete excepciones aceptadas por Enric. Lo de abajo se corrigió en [los retoques](2026-12-24-20-columna-pendientes-menores.md) y en `fix/anchos-ads-y-pendientes`, salvo el contraste de los agentes apagados, que es a propósito.
 - `public/fonts/inter/` (unos 877 KB) ya no se usa. No se ha borrado: decide Enric.
 - Las tarjetas de agentes apagados de Equipo se leen con poco contraste (2,5:1), a propósito y desde antes.
 - Detalles menores de la auditoría sin hacer: pestañas que se deslizan por debajo de unos 1.300 px, contenedores de 1.240 y 1.400 px mezclados en Ads, fecha de los datos repetida en Mi día y motivo del triángulo solo para lector de pantalla.

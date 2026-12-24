@@ -1,7 +1,7 @@
 # Retoques de la columna única
 **Fecha:** 2026-12-24  
 **Rama:** fix/columna-pendientes-menores (base `8a65cbe1`, en producción)  
-**Commit:** `328ebe70fbb219f45d61bf8d1c89827f34cb1114`
+**Commit:** `f79343dce18cfe769ad8502e46c14989f109c2c4`
 
 Encargo COLUMNA-UNICA, segunda parte: Enric pide borrar la letra Inter y corregir los pendientes menores. Construye Opus 5.6.
 
@@ -27,12 +27,16 @@ La undécima pestaña se añadió en el navegador al medir: las cuentas inventad
 ## Revisión
 - Sobre `d136b483`: batería completa bien; `revisor-codigo` (Sonnet) y `auditor-ux` (Fable), aprobar con cambios.
 - Corregido después: la flecha tapaba la última pestaña y un clic de más abría otra; pestaña enfocada cortada; aviso repetido en Medición; título del aviso; punto de corte propio de 1.400 px.
-- El veredicto final y su SHA quedan en el registro de `brain.py`.
+- Sobre `4a670c41`, Sonnet vio que la pestaña activa quedaba cortada al entrar directamente. Corregido en `ba323869` y, del todo, en `f79343dc`: se recoloca al cambiar los tamaños, salvo que la persona haya movido la fila.
+- Final, `f79343dc`: 5.113 pruebas bien y 218 omitidas, Mapa OK; `revisor-codigo` (Sonnet) y `auditor-ux` (Fable), aprobar.
+
+## Publicación
+Desplegado el 24 dic a las 23:33 (`f79343dc`), sin migración. Enric lo autorizó por chat («Te autorizo a desplegar, hazlo ya») y Claude tecleó el registro `autorizado` por orden suya; consta así en la evidencia. 16 de 16 pruebas simuladas, web 200 y ningún error nuevo. Mirado en producción sin cambiar nada: Mi día, Medición, Ajustes y una cuenta real, también en claro; la letra da 404. El Mapa y el móvil solo se comprobaron en local.
 
 ## Qué verificar manualmente
 Una cuenta real en un portátil: se ven las pestañas, o una flecha si alguna no cabe.
 
 ## Pendientes detectados
-- Contenedores de 1.240 y 1.400 px mezclados en Ads.
+- Contenedores de 1.240 y 1.400 px mezclados en Ads: corregido después en `fix/anchos-ads-y-pendientes`.
 - Tarjetas de agentes apagados con poco contraste (2,5:1), a propósito.
 - Club Pilates sin conversiones: lo lleva Enric por el aviso de cookies; aquí no se toca.
