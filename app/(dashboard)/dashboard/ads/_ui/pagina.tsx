@@ -4,7 +4,9 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { ANCHO_ADS, LECTURA_ADS } from './ancho';
 
-export function PaginaAds({ children, className, lectura }: { children: ReactNode; className?: string; lectura?: boolean }) {
+/** `dentro`: la página va montada dentro de otra, que ya pone el ancho y los márgenes. */
+export function PaginaAds({ children, className, lectura, dentro }: { children: ReactNode; className?: string; lectura?: boolean; dentro?: boolean }) {
+  if (dentro) return <div className={className}>{children}</div>;
   if (!lectura) return <div className={cn(ANCHO_ADS, 'py-6 lg:py-8', className)}>{children}</div>;
   return (
     <div className={cn(ANCHO_ADS, 'py-6 lg:py-8')}>

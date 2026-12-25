@@ -29,7 +29,6 @@ export async function altaDatos(tenantId: string, pedida: string | null): Promis
     elegida: {
       fila, reglas,
       cliente: vista.clients.find((c) => c.id === fila.clientId)?.name ?? null,
-      medicion: cartera?.measurementNote ?? null,
       estado: {
         clientId: fila.clientId, tipo: (acc?.accountType ?? null) as TipoCuenta,
         mideBien: cartera?.measurement === 'sana' ? true : cartera?.measurement === 'rota' ? false : null,

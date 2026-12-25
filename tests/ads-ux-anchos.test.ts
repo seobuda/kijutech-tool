@@ -77,6 +77,11 @@ describe('Google Ads · un solo ancho de página', () => {
     expect(dentro).not.toContain('mx-auto');
   });
 
+  it('una página montada dentro de otra no repite el margen (el lote en Búsquedas)', () => {
+    expect(renderToStaticMarkup(createElement(PaginaAds, { dentro: true, className: 'space-y-3', children: 'x' }))).toBe('<div class="space-y-3">x</div>');
+    expect(uno('cuentas/[accountId]/terminos/page.tsx')).toContain('<PaginaAds dentro={dentro}');
+  });
+
   it('los detectores señalan lo que había antes y dejan pasar lo que vale', () => {
     expect(contenedorGeneral("import { EmptyState, PageContainer } from '@/components/ui/page';")).toHaveLength(1);
     expect(centradoPropio('<section className="mx-auto max-w-4xl space-y-3 p-4">')).toHaveLength(1);

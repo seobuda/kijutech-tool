@@ -87,7 +87,7 @@ export default async function AltaPage({ searchParams }: { searchParams?: Promis
             <Paso p={a.pasos[1]} toca={a.toca === 2} titulo="¿Qué quiere conseguir con los anuncios?" texto={e.estado.tipo ? <span className="text-success">{e.estado.tipo === 'tienda' ? 'Vender en su tienda online' : 'Que le contacten'}</span> : 'De esto dependen las palabras que verás y los avisos que tienen sentido.'}>
               {e.estado.tipo ? <Cambiar><ElegirTipo key={e.estado.tipo} accountId={e.fila.accountId} actual={e.estado.tipo} /></Cambiar> : <ElegirTipo accountId={e.fila.accountId} actual={null} />}
             </Paso>
-            <Paso p={a.pasos[2]} toca={a.toca === 3} titulo={paso3.titulo} texto={e.estado.mideBien === false ? <span className="text-destructive">Ahora no se cuenta bien. {e.medicion}</span> : e.estado.mideBien ? <span className="text-success">Se cuenta bien</span> : paso3.texto}>
+            <Paso p={a.pasos[2]} toca={a.toca === 3} titulo={paso3.titulo} texto={e.estado.mideBien === false ? <span className="text-destructive">Ahora no se cuenta bien.</span> : e.estado.mideBien ? <span className="text-success">Se cuenta bien</span> : paso3.texto}>
               {!e.fila.tracked
                 ? <><p className="text-sm">Brain todavía no descarga los datos de esta cuenta, así que no puede comprobarlo.</p><Seguir accountId={e.fila.accountId} /></>
                 : <span className="flex flex-wrap items-center gap-3">{!e.estado.mideBien && <Link className={boton('secundario')} href={`${base}/integraciones`}>Comprobarlo</Link>}{verAvance}</span>}

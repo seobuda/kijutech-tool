@@ -464,11 +464,12 @@ export async function landingToCheck(accountId: string, limit = 20): Promise<(ty
 export const LANDING_RECHECK_MAX = 5;
 
 /**
- * Páginas caídas, o que dejaron de poder comprobarse, con su aviso vivo y que ya no entran entre las de más gasto (`exclude`): sin volver a pedirlas, el
+ * Páginas caídas, que dejaron de poder comprobarse o con un aviso de formulario, con su aviso vivo y que ya no entran entre las de más gasto (`exclude`): sin volver a pedirlas, el
  * aviso no se cerraría nunca. Primero la que lleva más sin comprobarse, para que con más de `limit` roten. Sin gasto en 7
- * días no hace falta: la regla ya cierra el aviso. La clave es la de `ruleLandingDown` (cortada a 300).
+ * días no hace falta: la regla ya cierra el aviso. Las claves son las de `ruleLandingDown` (cortadas a 300).
  */
 export async function downLandingsToRecheck(tenantId: string, accountId: string, exclude: string[], limit = LANDING_RECHECK_MAX): Promise<(typeof adsLandingUrls.$inferSelect)[]> {
+  const clave = (tipo: 'landing' | 'formulario') => sql`left(${`${tipo}:`}::text || ${adsLandingUrls.accountId}::text || ':' || ${adsLandingUrls.urlNormalized}, 300)`;
   return db
     .select()
     .from(adsLandingUrls)
@@ -476,11 +477,10 @@ export async function downLandingsToRecheck(tenantId: string, accountId: string,
       and(
         eq(adsLandingUrls.tenantId, tenantId),
         eq(adsLandingUrls.accountId, accountId),
-        sql`${adsLandingUrls.lastCheckOk} IS NOT TRUE`,
         sql`${adsLandingUrls.cost7d} > 0`,
         exclude.length ? notInArray(adsLandingUrls.id, exclude) : undefined,
         sql`exists (select 1 from ${adsFindings} where ${adsFindings.tenantId} = ${tenantId} and ${adsFindings.accountId} = ${accountId} and ${adsFindings.kind} = 'landing_caida'
-          and ${adsFindings.status} in ('abierto', 'silenciado') and ${adsFindings.causeKey} = left('landing:' || ${adsLandingUrls.accountId}::text || ':' || ${adsLandingUrls.urlNormalized}, 300))`
+          and ${adsFindings.status} in ('abierto', 'silenciado') and ((${adsLandingUrls.lastCheckOk} is not true and ${adsFindings.causeKey} = ${clave('landing')}) or ${adsFindings.causeKey} = ${clave('formulario')}))`
       )
     )
     .orderBy(sql`${adsLandingUrls.lastCheckAt} asc nulls first`)

@@ -48,8 +48,9 @@ describe('Páginas de destino: volver a comprobar las caídas', () => {
     await aviso(cuenta.id, (await pagina(cuenta.id, 'aviso-cerrado', { lastCheckAt: old })).urlNormalized, { status: 'resuelto' });
     await aviso(cuenta.id, (await pagina(cuenta.id, 'sana', { lastCheckAt: old, lastCheckOk: true })).urlNormalized);
     await aviso(cuenta.id, (await pagina(cuenta.id, 'sin-gasto', { lastCheckAt: old, cost7d: '0' })).urlNormalized);
-    // Mismo aviso, pero de formulario o de otra cuenta: no cuenta.
-    const form = await pagina(cuenta.id, 'formulario', { lastCheckAt: old });
+    // El aviso de formulario cuenta aunque la página cargue: si no, no se cerraría nunca. El de otra cuenta, no.
+    const form = await pagina(cuenta.id, 'formulario', { lastCheckAt: old, lastCheckOk: true, formStatus: 'no_comprobable' });
+    esperadas.unshift(form.id);
     await aviso(cuenta.id, form.urlNormalized, { causeKey: `formulario:${cuenta.id}:${form.urlNormalized}` });
     await aviso(otra.id, (await pagina(otra.id, 'ajena', { lastCheckAt: old })).urlNormalized);
 
@@ -60,7 +61,7 @@ describe('Páginas de destino: volver a comprobar las caídas', () => {
     expect(extra.map((r) => r.id)).toEqual(esperadas.slice(0, 5));
     // Comprobadas esas cinco, la pasada siguiente empieza por las que faltaban.
     for (const r of extra) await db.update(adsLandingUrls).set({ lastCheckAt: new Date('2026-12-24T10:00:00Z') }).where(eq(adsLandingUrls.id, r.id));
-    expect((await downLandingsToRecheck(fx.tenantId, cuenta.id, ids)).slice(0, 2).map((r) => r.id)).toEqual(esperadas.slice(5));
+    expect((await downLandingsToRecheck(fx.tenantId, cuenta.id, ids)).slice(0, 3).map((r) => r.id)).toEqual(esperadas.slice(5));
   });
 
   it('un aviso de página caída o de formulario solo se cierra si se comprobó; en una tienda, el de formulario se retira', async () => {

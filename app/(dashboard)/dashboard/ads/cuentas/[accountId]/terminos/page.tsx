@@ -55,7 +55,7 @@ export default async function AdsTermsPage({ params, searchParams }: { params: P
     { key: 'listas', label: 'Listas y estado', href: terminosHref(accountId, 'listas'), note: failed ? 'error en la descarga' : null, warn: failed }
   ];
   return (
-    <PaginaAds className="space-y-3">
+    <PaginaAds dentro={dentro} className="space-y-3">
       {/* Piloto PA-PRES-01: nombre, número y «Abrir Google Ads» van en la cabecera de la cuenta (layout); volver a la cuenta,
           en las sub-pestañas. Se queda el aviso SIMULADO propio de esta pantalla (dice algo más que «simulada»). */}
       <h2 className="sr-only">Lote de términos · {TERMINOS_VISTAS.find((v) => v.key === vista)?.label}</h2>
