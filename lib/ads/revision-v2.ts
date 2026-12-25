@@ -25,7 +25,7 @@ export function pasoDinero(d: DineroIn, tipo: TipoCuenta, moneda: string | null)
   const gasto = ((): Respuesta & { ok: boolean } => {
     if (d.ratio === null || d.motivo !== null || d.proyeccion === null || d.previsto === null) return { ok: false, texto: 'Gasto: no se puede decir.', tono: 'aviso', detalle: d.motivo ?? 'Todavía no se puede decir cómo acabará el mes.' };
     const dif = d.ratio - 1;
-    const fin = `Acabará el mes en unos ${money(d.proyeccion, moneda)}, ${Math.abs(dif) < 0.005 ? 'justo lo previsto' : `un ${pct(Math.abs(dif))} ${dif > 0 ? 'sobre' : 'por debajo de'} lo previsto`}${conDatosHasta(d.hasta)}.`;
+    const fin = `Acabará en unos ${money(d.proyeccion, moneda)}, ${Math.abs(dif) < 0.005 ? 'justo lo previsto' : `un ${pct(Math.abs(dif))} ${dif > 0 ? 'sobre' : 'por debajo de'} lo previsto`}${conDatosHasta(d.hasta)}.`;
     return Math.abs(dif) <= d.banda ? { ok: true, texto: 'Gasto: bien.', tono: 'bien', detalle: fin } : { ok: true, texto: dif > 0 ? 'Gasto: se pasa.' : 'Gasto: no llega.', tono: 'mal', detalle: fin };
   })();
   const coste = ((): Respuesta & { ok: boolean } => {

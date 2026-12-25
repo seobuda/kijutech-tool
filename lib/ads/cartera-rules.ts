@@ -350,8 +350,8 @@ export function healthSummary(rows: PortfolioRow[]): HealthSummary {
 // --- Ritmo del mes ---------------------------------------------------------------------------------------------------------
 
 export type PaceState = 'dentro' | 'encima' | 'debajo' | 'sin_afirmar';
-export type PaceRow = Pick<PortfolioRow, 'accountId' | 'name' | 'currency' | 'paceRatio' | 'paceBand' | 'paceComplete' | 'pacePending' | 'projection' | 'reference'>;
-export type PaceOut = { accountId: string; name: string; currency: string | null; state: 'encima' | 'debajo'; /** «+18 %» o «−12 %» de la proyección frente a la referencia. */ deviation: string; pct: number; projection: number; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } };
+export type PaceRow = Pick<PortfolioRow, 'accountId' | 'name' | 'currency' | 'paceRatio' | 'paceBand' | 'paceComplete' | 'pacePending' | 'paceHasta' | 'projection' | 'reference'>;
+export type PaceOut = { accountId: string; name: string; currency: string | null; state: 'encima' | 'debajo'; /** «+18 %» o «−12 %» de la proyección frente a la referencia. */ deviation: string; pct: number; projection: number; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' }; /** Último día que incluye la proyección, si aún falta ayer. */ hasta?: string | null };
 
 /**
  * El ritmo de una cuenta frente a la banda del motor. No se afirma sin referencia (ni acuerdo ni presupuestos), con el mes
@@ -381,7 +381,7 @@ export function paceSummary(rows: PaceRow[]): { counts: Record<PaceState, number
     counts[state]++;
     if ((state === 'encima' || state === 'debajo') && r.reference && r.paceRatio !== null && r.projection !== null) {
       const pct = Math.round((r.paceRatio - 1) * 100);
-      out.push({ accountId: r.accountId, name: r.name, currency: r.currency, state, deviation: `${pct > 0 ? '+' : '−'}${Math.abs(pct)} %`, pct, projection: r.projection, reference: r.reference });
+      out.push({ accountId: r.accountId, name: r.name, currency: r.currency, state, deviation: `${pct > 0 ? '+' : '−'}${Math.abs(pct)} %`, pct, projection: r.projection, reference: r.reference, hasta: r.paceHasta });
     }
   }
   out.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct) || a.name.localeCompare(b.name));

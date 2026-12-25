@@ -9,7 +9,7 @@ import { ArrowDownRight, ArrowUpRight, Gauge, HeartPulse, Minus, TrendingUp } fr
 import { cn } from '@/lib/utils';
 import type { PortfolioRow } from '@/lib/ads/views';
 import type { Period } from '@/lib/ads/datos';
-import { money, num } from '@/lib/ads/format';
+import { day, money, num } from '@/lib/ads/format';
 import { addDays } from '@/lib/ads/rules';
 import { METRICS, TONE_TEXT } from '@/lib/ads/metric-rules';
 import { periodName, periodParams, withPeriod } from '@/lib/ads/periodo';
@@ -202,6 +202,7 @@ export function CarteraPanel({ rows, figures, period, today }: { rows: Portfolio
                   </li>
                 ))}
                 {pace.out.length > 5 && <li className="text-xs text-muted-foreground">y {pace.out.length - 5} más: ordena la tabla por «Ritmo».</li>}
+                {pace.out.slice(0, 5).some((o) => o.hasta) && <li className="text-xs text-muted-foreground">Previsiones con datos hasta el {day(pace.out.slice(0, 5).map((o) => o.hasta ?? '').sort().pop())}.</li>}
               </ol>
             )}
           </div>

@@ -217,6 +217,8 @@ describe('Ads · cartera en un periodo · reglas puras', () => {
       ['B', 'encima', '+30 %'],
       ['C', 'debajo', '−30 %']
     ]);
+    // De madrugada la previsión llega hasta anteayer y el panel lo dice.
+    expect(paceSummary([row('x', { paceRatio: 1.5, paceHasta: '2026-12-24' })]).out[0].hasta).toBe('2026-12-24');
     expect(s.out[1]).toMatchObject({ projection: 700, reference: { amount: 1000, mode: 'presupuestos' }, currency: 'USD' });
   });
 

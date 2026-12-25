@@ -17,6 +17,9 @@ it('de madrugada el ritmo se calcula como la noche anterior; el día 1 y desde l
   expect(diaDelRitmo(new Date('2026-12-26T05:59:00Z'), tz, hasta24).hasta).toBe('2026-12-24');
   expect(diaDelRitmo(new Date('2026-12-26T06:00:00Z'), tz, hasta24)).toEqual({ today: '2026-12-26', hasta: null });
   expect(diaDelRitmo(new Date('2026-12-26T03:00:00Z'), tz, new Set(['2026-12-25']))).toEqual({ today: '2026-12-26', hasta: null });
+  // El día 2 la fecha es de otro mes: no se ve, porque hasta el día 10 no hay previsión.
+  expect(prontoParaProyectar('2027-01-02')).toBe(true);
+  expect(diaDelRitmo(new Date('2027-01-01T23:17:00Z'), tz, new Set())).toEqual({ today: '2027-01-01', hasta: '2026-12-31' });
   expect(diaDelRitmo(new Date('2026-12-31T23:17:00Z'), tz, new Set())).toEqual({ today: '2027-01-01', hasta: null });
 });
 

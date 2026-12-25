@@ -16,7 +16,7 @@ import { PpcContext } from '../../ppc-context';
 import { ArrowDownRight, ArrowUpRight, Minus, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AccountDetail } from '@/lib/ads/views';
-import { conDatosHasta, day, money, num, plural, when } from '@/lib/ads/format';
+import { day, money, num, plural, when } from '@/lib/ads/format';
 import { formatMetric, qsTone, TONE_TEXT, type Tone } from '@/lib/ads/metric-rules';
 import { perfHref } from '@/lib/ads/perf-rules';
 import { withPeriod, type PeriodQuery } from '@/lib/ads/periodo';
@@ -223,7 +223,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
           )}
           <dl className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Proyección a fin de mes{p.projection === null ? '' : conDatosHasta(row?.paceHasta)}</dt>
+              <dt className="text-muted-foreground">Proyección a fin de mes</dt>
               <dd className="tabular-nums">{p.projection === null ? p.note : money(p.projection, currency)}</dd>
             </div>
             <div className="flex justify-between gap-3">
@@ -239,6 +239,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
               </div>
             )}
           </dl>
+          {p.projection !== null && row?.paceHasta && <p className="mt-1 text-xs text-muted-foreground">Con datos hasta el {day(row.paceHasta)}.</p>}
         </>
       )}
     </Panel>
