@@ -26,6 +26,9 @@ Ninguna.
 ADS-MADRUGADA. Base 60744d06 (desplegada el 26 dic a las 00:15). Enric pidió el 26 dic prepararlo y publicarlo. Los veredictos y las pruebas del commit exacto quedan en el registro de Brain.
 - Precisión sobre [la sesión anterior](2026-12-25-23-ads-mes-misma-prevision.md): Sonnet rechazó `d97afa5e` por una prueba sin presupuesto y aprobó `60744d06`.
 - Muy estrecho, sin cambiar: un presupuesto cambiado esa misma madrugada y ya descargado no se tiene en cuenta hasta que se cierra ayer.
+- Segunda vuelta (sobre `7087770d`): Sonnet y Fable aprueban. Menores sin cambiar: la tabla de Cartera ordena por un ritmo que puede no verse; la fecha al pie del panel es una sola para todas las filas.
+- `tests/ads-hallazgos.test.ts` fallaba entre las 00:00 y las 03:00, también en `60744d06`: esperaba que la medición no se comprobara, y desde el 24 dic sí se comprueba con datos hasta anteayer. Corregida la prueba, no el código.
+- `tests/fichas-lote-db.test.ts` («tras cancelar…») falló una vez en la batería y pasó al repetirla en las dos versiones; causa sin confirmar.
 - Decide Enric: juzgar el gasto con el mínimo y máximo pactados en todas las pantallas (hoy solo en Mes).
 
 Mapa Visual: sin pasos nuevos.

@@ -505,13 +505,12 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
         expect(p.channel).toBe('parte');
         expect(p.confidence).toBe('media');
       }
-      // El formulario de Fontanería lleva 8 días sin contar con los clics de siempre.
-      const med = by('medicion_rota', acc2);
-      expect(med).toHaveLength(1);
-      expect(med[0].causeKey).toContain('conversionActions/1');
-    } else {
-      expect(runs.filter((x) => x.rule === 'medicion_rota').every((x) => x.outcome === 'no_comprobado')).toBe(true);
     }
+    // El formulario de Fontanería lleva 8 días sin contar con los clics de siempre. También de madrugada: desde el 24 dic las
+    // conversiones se miran hasta anteayer (`lastConvDay`), que ya está cerrado.
+    const med = by('medicion_rota', acc2);
+    expect(med).toHaveLength(1);
+    expect(med[0].causeKey).toContain('conversionActions/1');
     // Ninguna otra cosa: sin fuentes caídas, sin ritmo, sin pausas, sin páginas caídas.
     // (Los casos del paso 5 en Academia, cierre sin pausar y formulario caído, los comprueba tests/ads-senales.test.ts.)
     expect(f.filter((x) => ['fuente_sin_datos', 'ritmo_gasto', 'pausado_aportaba', 'landing_caida', 'cuenta_no_sirve'].includes(x.kind) && !/^(cierre|formulario):/.test(x.causeKey))).toEqual([]);
