@@ -167,8 +167,7 @@ describe('H-02, H-05, H-06: maquetación de Ads y Proyectos', () => {
       expect(link).toMatch(/inline-flex min-h-6 items-center/);
     }
   });
-  it('H-05: las bandas de «Por hacer» y los nombres de «Salud de la cartera» miden al menos 24 px', () => {
-    expect(src(`${ADS}/hoy-franja.tsx`)).toMatch(/hash: b\.band \}\)\} className=\{cn\('inline-flex min-h-6 items-center/);
+  it('H-05: los nombres de «Salud de la cartera» miden al menos 24 px', () => {
     expect(src(`${ADS}/_ui/health-split.tsx`)).toMatch(/href=\{href\(r\.accountId\)\} className="inline-flex min-h-6 items-center/);
   });
   it('H-06: la insignia «sin comprobar desde…» (corta desde el 12 dic) y la rejilla de proyectos no se ensancha', () => {

@@ -26,7 +26,6 @@ import { day as fmtDay, money, when as fmtDate } from '@/lib/ads/format';
 import { FYI_SEEN_BUTTON } from '@/lib/ads/glossary';
 import { AccountIdCopy } from './account-id-copy';
 import { GoldenFromFinding } from './golden-cases';
-import { OPEN_FINDING_EVENT } from './bandeja-index';
 
 const SEVERITY_TONE = { alta: 'danger', media: 'warning', baja: 'neutral' } as const;
 // Piloto (F9): la gravedad también en texto (para lectores de pantalla), no solo en el color de la insignia.
@@ -102,14 +101,6 @@ export function FindingCard({
   useEffect(() => {
     if (defaultExpanded) setExpanded(true);
   }, [defaultExpanded]);
-  // E5: la bandeja de Hoy pide desplegar esta tarjeta al elegirla en su lista.
-  useEffect(() => {
-    const onOpen = (e: Event) => {
-      if ((e as CustomEvent<{ id: string }>).detail?.id === f.id) setExpanded(true);
-    };
-    window.addEventListener(OPEN_FINDING_EVENT, onOpen);
-    return () => window.removeEventListener(OPEN_FINDING_EVENT, onOpen);
-  }, [f.id]);
   const guide = guiaDe(f.kind, f.accountType ?? null) ?? null;
   const change = canEdit ? findingChange(f) : null;
   const live = f.status === 'abierto' || f.status === 'silenciado';

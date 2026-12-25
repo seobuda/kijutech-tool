@@ -104,7 +104,6 @@ describe('Google Ads · patrones de interfaz que se pueden comprobar hoy', () =>
 // recortó. Si arreglas casos, baja el número; si una pantalla nueva necesita uno más, usa la escala o la pieza común.
 const HELP_FILES = [
   'page.tsx',
-  'hoy-franja.tsx',
   'hoy-views.tsx',
   'task-proposals.tsx',
   'cuentas/[accountId]/resumen-panel.tsx',
