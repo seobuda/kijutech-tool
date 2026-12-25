@@ -6,6 +6,7 @@
 //    comprobado» sin porcentaje inventado, «mixto» sin reparto falso y redes sin reconocer aparte.
 //  - La carga (lib/ads/resumen-panel.ts) aísla cada lectura y filtra por tenant y cuenta; la página la pinta entre la parte
 //    de arriba y la vista Estado. Lee el código fuente; sin base de datos.
+import { motivoSinRitmo } from '@/lib/ads/cartera-rules';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -172,19 +173,20 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
   });
 
   it('ritmo del mes: sin referencia no afirma nada; con ella, barra y desviación', () => {
-    const base = { spentMonth: 300, projection: 1150, paceComplete: true, pacePending: false };
-    const p = paceCard({ ...base, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: 1.15 });
+    const base = { spentMonth: 300, projection: 1150, paceComplete: true, pacePending: false, paceEarly: false };
+    const conMotivo = (r: Parameters<typeof paceCard>[0] & Parameters<typeof motivoSinRitmo>[0]) => paceCard(r, motivoSinRitmo(r));
+    const p = paceCard({ ...base, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: 1.15 }, null);
     expect(p).toMatchObject({ spentBar: 30, projectedBar: 100, deviation: '+15 %', over: true, note: null });
-    const under = paceCard({ ...base, projection: 800, reference: { amount: 1000, mode: 'presupuestos' }, paceRatio: 0.8 });
+    const under = paceCard({ ...base, projection: 800, reference: { amount: 1000, mode: 'presupuestos' }, paceRatio: 0.8 }, null);
     expect(under).toMatchObject({ projectedBar: 80, deviation: '−20 %', over: false });
-    const none = paceCard({ ...base, reference: null, paceRatio: null });
-    expect(none).toMatchObject({ reference: null, spentBar: null, deviation: null });
-    expect(none.note).toContain('Sin presupuesto de referencia');
-    const pending = paceCard({ ...base, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: 1.15, pacePending: true });
-    expect(pending.deviation).toBeNull();
-    expect(pending.note).toContain('aún no es fiable');
-    const pronto = paceCard({ ...base, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: null, projection: null, paceEarly: true });
-    expect(pronto).toMatchObject({ spentBar: 30, projectedBar: null, projection: null, deviation: null, note: null });
+    const none = conMotivo({ ...base, reference: null, paceRatio: null });
+    expect(none).toMatchObject({ reference: null, spentBar: null, projection: null, deviation: null, note: 'sin presupuesto previsto' });
+    const pending = conMotivo({ ...base, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: 1.15, pacePending: true });
+    expect(pending).toMatchObject({ projection: null, projectedBar: null, deviation: null, note: 'presupuesto recién cambiado' });
+    const faltan = conMotivo({ ...base, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: 0.7, paceComplete: false });
+    expect(faltan).toMatchObject({ projection: null, projectedBar: null, deviation: null, note: 'faltan días' });
+    const pronto = conMotivo({ ...base, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: null, projection: null, paceEarly: true });
+    expect(pronto).toMatchObject({ spentBar: 30, projectedBar: null, projection: null, deviation: null, note: 'aún es pronto' });
   });
 
   it('auditoría: recuento y reparto que suma 100, sin nota única', () => {
@@ -792,7 +794,7 @@ describe('Ads · panel de la cuenta · tarjetas', () => {
   it('casos límite: sin referencia de gasto, solo Máximo rendimiento, días sin datos y palabras sin nota', () => {
     const noRef = text(render(createElement(PacePanel, { row: { ...ROW, reference: null, paceRatio: null } as typeof ROW, accountId: ID, currency: 'EUR' })));
     expect(noRef).toContain('sin referencia');
-    expect(noRef).toContain('Sin presupuesto de referencia');
+    expect(noRef).toContain('sin presupuesto previsto');
     expect(noRef).not.toContain('por encima de');
     expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, state: 'solo_pmax', rows: [] }, accountId: ID, currency: 'EUR' })))).toContain('no tiene campañas de Búsqueda');
     expect(text(render(createElement(KeywordsCard, { k: { ...FULL.keywords!, rows: [kw('x', 0, 0)] }, accountId: ID, currency: 'EUR' })))).toContain('Ninguna palabra clave ha gastado');

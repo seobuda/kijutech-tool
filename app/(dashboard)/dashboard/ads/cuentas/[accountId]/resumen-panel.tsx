@@ -10,6 +10,7 @@
 // dice «No se pudo cargar», sin tumbar a las demás; sin datos, lo dice (nunca un cero falso). El color nunca va solo
 // (siempre cifra o palabra), los gráficos son barras CSS con `aria-label` y las cifras salen de lib/ads/format.ts.
 import Link from 'next/link';
+import { motivoSinRitmo } from '@/lib/ads/cartera-rules';
 import { googleChange } from '@/lib/ads/ppc-context';
 import { PpcContext } from '../../ppc-context';
 import { ArrowDownRight, ArrowUpRight, Minus, TriangleAlert } from 'lucide-react';
@@ -196,7 +197,7 @@ export function KeywordsCard({ k, accountId, currency, per }: { k: PanelKeywords
 }
 
 export function PacePanel({ row, accountId, currency }: { row: AccountDetail['row']; accountId: string; currency: string | null }) {
-  const p = row ? paceCard(row) : null;
+  const p = row ? paceCard(row, motivoSinRitmo(row)) : null;
   const refWord = p?.reference ? (p.reference.mode === 'acuerdo' ? 'lo acordado' : 'la suma de presupuestos') : null;
   return (
     <Panel
@@ -223,7 +224,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
           <dl className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Proyección a fin de mes</dt>
-              <dd className="tabular-nums">{p.projection === null ? 'aún es pronto' : money(p.projection, currency)}</dd>
+              <dd className="tabular-nums">{p.projection === null ? p.note : money(p.projection, currency)}</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Referencia{refWord ? ` (${refWord})` : ''}</dt>
@@ -238,7 +239,6 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
               </div>
             )}
           </dl>
-          {p.note && <Note>{p.note}</Note>}
         </>
       )}
     </Panel>

@@ -55,6 +55,8 @@ describe('Mes v2: lectura de las cifras', () => {
     const recien = closeMonth({ ...base, pace: { projection: 200, pending: 'cambio', complete: true } });
     expect(proyeccionGasto(recien)).toBeNull();
     expect(lecturaGasto(recien)).toMatchObject({ tono: 'neutro', texto: expect.stringContaining('acaba de cambiar') });
+    // Sin presupuesto previsto no hay cifra, como en Resumen y Revisión.
+    expect(proyeccionGasto(closeMonth({ ...base, reference: null, pace: { projection: 200, pending: null, complete: true } }))).toBeNull();
     // Un mes terminado y maduro es lo gastado, no una previsión.
     expect(closeMonth({ ...base, today: '2026-11-10', pace: { projection: 999, pending: 'cambio', complete: false } })).toMatchObject({ projection: 200, monthMature: true });
   });

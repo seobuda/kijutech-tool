@@ -16,9 +16,9 @@ export function ritmoDelMes(c: CloseCalc): number | null {
   return c.elapsed >= DIAS_MINIMOS_RITMO ? (c.conversions / c.elapsed) * daysInMonth(c.month) : null;
 }
 
-/** En cuánto acabaría el gasto del mes en curso; `null` sin una semana madura, con huecos o con el presupuesto recién cambiado. */
+/** En cuánto acabaría el gasto del mes en curso; `null` sin presupuesto previsto, sin una semana madura, con huecos o con el presupuesto recién cambiado. */
 export const proyeccionGasto = (c: CloseCalc): number | null =>
-  c.status === 'ready' && c.complete && !c.monthMature && !c.pacePending && !c.paceIncomplete && c.elapsed >= DIAS_MINIMOS_RITMO ? c.projection : null;
+  c.status === 'ready' && c.reference !== null && c.complete && !c.monthMature && !c.pacePending && !c.paceIncomplete && c.elapsed >= DIAS_MINIMOS_RITMO ? c.projection : null;
 
 export type Lectura = { texto: string; tono: 'bien' | 'ojo' | 'neutro' };
 export function lecturaGasto(c: CloseCalc): Lectura {

@@ -70,19 +70,19 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
           <>
             <p>
               Gasto: <strong>{money(r.spentMonth, cur)}</strong>{r.projection !== null && !motivoSinRitmo(r) && <>; proyección <strong>{money(r.projection, cur)}</strong></>}
-              {r.reference ? ` frente a ${money(r.reference.amount, cur)} ${r.reference.mode === 'acuerdo' ? 'pactados' : 'de la suma de presupuestos (sin acuerdo)'}` : ' (sin referencia)'}
-              {motivoSinRitmo(r) && `. ${motivoSinRitmo(r)!.frase}`}
+              {r.reference ? ` frente a ${money(r.reference.amount, cur)} ${r.reference.mode === 'acuerdo' ? 'pactados' : 'de la suma de presupuestos (sin acuerdo)'}` : ''}
               {r.paceRatio !== null && !motivoSinRitmo(r) && (
                 <>
                   {' '}
-                  <Badge tone={Math.abs(r.paceRatio - 1) > 0.1 ? 'warning' : 'success'}>
+                  <Badge tone={Math.abs(r.paceRatio - 1) > r.paceBand ? 'warning' : 'success'}>
                     {r.paceRatio >= 1 ? '+' : ''}
                     {Math.round((r.paceRatio - 1) * 100)} %
                   </Badge>
                 </>
               )}
               {' '}
-              <span className="text-xs text-muted-foreground">incluye días que aún no cuentan</span>
+              <span className="text-xs text-muted-foreground">(incluye días que aún no cuentan)</span>
+              {motivoSinRitmo(r) && `. ${motivoSinRitmo(r)!.frase}`}
             </p>
             <p>
               {tienda ? `${w.coste}, 30 días` : 'CPL 30 días'}:{' '}
