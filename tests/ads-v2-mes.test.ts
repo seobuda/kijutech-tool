@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { barraRango, epoca, leeFactura, lecturaGasto, lecturaResultado, puedeCerrar, ritmoDelMes, type Prevision } from '@/lib/ads/mes-v2';
+import { barraRango, epoca, leeFactura, lecturaGasto, lecturaResultado, prontoParaProyectar, puedeCerrar, ritmoDelMes, type Prevision } from '@/lib/ads/mes-v2';
 import { closeMonth, monthEnd, prevMonth } from '@/lib/ads/revision-rules';
 import { addDays } from '@/lib/ads/rules';
 import { createElement } from 'react';
@@ -9,6 +9,10 @@ import { adsDailyCampaign, adsDailyCoverage, adsMonthCloses } from '@/lib/db/sch
 import { mesDatos } from '@/lib/ads/mes-datos';
 import { loginAs } from './fixtures';
 import { agenciaFicticia, cuentaFicticia, pinta, type FixtureV2 } from './ads-v2-fixture';
+
+it('el día 10 es el primero con 7 días maduros: antes no se proyecta', () => {
+  expect(['2027-01-01', '2027-01-09', '2027-01-10', '2027-01-31'].map(prontoParaProyectar)).toEqual([true, true, false, false]);
+});
 
 vi.mock('next/navigation', () => ({
   redirect: (url: string) => { throw new Error(`NEXT_REDIRECT:${url}`); },

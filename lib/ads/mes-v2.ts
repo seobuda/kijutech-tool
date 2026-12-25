@@ -7,6 +7,8 @@ export type Prevision = { mes: string; ok: boolean; bajo: number | null; probabl
 
 /** Con menos de una semana madura o días sin descargar no se proyecta: engañaría más que ayudar. */
 export const DIAS_MINIMOS_RITMO = 7;
+/** Hasta el día 9 no puede haber 7 días maduros: hoy y los 2 últimos aún no cuentan. `hoy`, en la zona de la cuenta (AAAA-MM-DD). */
+export const prontoParaProyectar = (hoy: string): boolean => Number(hoy.slice(8, 10)) < DIAS_MINIMOS_RITMO + 3;
 export function ritmoDelMes(c: CloseCalc): number | null {
   if (c.status !== 'ready' || !c.complete) return null;
   if (c.monthMature) return c.conversions;

@@ -355,10 +355,10 @@ export type PaceOut = { accountId: string; name: string; currency: string | null
 
 /**
  * El ritmo de una cuenta frente a la banda del motor. No se afirma sin referencia (ni acuerdo ni presupuestos), con el mes
- * sin días completos o con el presupuesto recién cambiado: el mismo criterio que la Salud.
+ * sin días completos, a principio de mes (menos de 7 días maduros) o con el presupuesto recién cambiado: el mismo criterio que la Salud.
  */
 export function paceState(r: PaceRow): PaceState {
-  if (r.paceRatio === null || !r.reference || !r.paceComplete || r.pacePending) return 'sin_afirmar';
+  if (r.paceRatio === null || r.projection === null || !r.reference || !r.paceComplete || r.pacePending) return 'sin_afirmar';
   if (Math.abs(r.paceRatio - 1) <= r.paceBand) return 'dentro';
   return r.paceRatio > 1 ? 'encima' : 'debajo';
 }
@@ -370,7 +370,7 @@ export function paceSummary(rows: PaceRow[]): { counts: Record<PaceState, number
   for (const r of rows) {
     const state = paceState(r);
     counts[state]++;
-    if ((state === 'encima' || state === 'debajo') && r.reference && r.paceRatio !== null) {
+    if ((state === 'encima' || state === 'debajo') && r.reference && r.paceRatio !== null && r.projection !== null) {
       const pct = Math.round((r.paceRatio - 1) * 100);
       out.push({ accountId: r.accountId, name: r.name, currency: r.currency, state, deviation: `${pct > 0 ? '+' : '−'}${Math.abs(pct)} %`, pct, projection: r.projection, reference: r.reference });
     }

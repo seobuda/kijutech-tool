@@ -210,20 +210,20 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
         <>
           <p className="text-2xl font-semibold leading-tight tabular-nums tracking-tight">{money(p.spent, currency)}</p>
           <p className="text-xs text-muted-foreground">gasto operativo del mes · incluye días que aún no cuentan</p>
-          {p.reference && p.spentBar !== null && p.projectedBar !== null && (
+          {p.reference && p.spentBar !== null && (
             <div
               role="img"
-              aria-label={`Gastado ${p.spentBar} % de ${refWord}; la proyección llega al ${p.projectedBar} %${p.deviation && p.over ? ' o más' : ''}`}
+              aria-label={`Gastado ${p.spentBar} % de ${refWord}${p.projectedBar === null ? '' : `; la proyección llega al ${p.projectedBar} %${p.deviation && p.over ? ' o más' : ''}`}`}
               className="relative mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted"
             >
-              <div className="absolute inset-y-0 left-0 rounded-full border border-brand bg-brand/30" style={{ width: `${p.projectedBar}%` }} />
+              {p.projectedBar !== null && <div className="absolute inset-y-0 left-0 rounded-full border border-brand bg-brand/30" style={{ width: `${p.projectedBar}%` }} />}
               <div className="absolute inset-y-0 left-0 rounded-full bg-brand" style={{ width: `${p.spentBar}%` }} />
             </div>
           )}
           <dl className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Proyección a fin de mes</dt>
-              <dd className="tabular-nums">{money(p.projection, currency)}</dd>
+              <dd className="tabular-nums">{p.projection === null ? '—' : money(p.projection, currency)}</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Referencia{refWord ? ` (${refWord})` : ''}</dt>

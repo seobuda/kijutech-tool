@@ -11,6 +11,7 @@ import { db } from '@/lib/db/drizzle';
 import { adsBudgets, adsCampaigns } from '@/lib/db/schema';
 import { accountViews, type AdsAccountView } from '@/lib/ads/access';
 import { coverageSummary, type AccountCoverage, type CoverageSummary } from '@/lib/ads/health';
+import { prontoParaProyectar } from '@/lib/ads/mes-v2';
 import { KIND_INFO, MAX_POSTPONES, monthPace, morningCut, nextReviewDate, paceBand, type FindingKind } from '@/lib/ads/finding-rules';
 import { mergeThresholds } from '@/lib/ads/thresholds';
 import { problemsText, responseLabel } from '@/lib/ads/glossary';
@@ -285,10 +286,13 @@ export type PortfolioRow = {
   /** U12: último día con datos completos de la cuenta (AAAA-MM-DD). */
   lastComplete: string | null;
   spentMonth: number;
-  projection: number;
+  /** `null` a principio de mes (`paceEarly`): con menos de 7 días maduros no se proyecta en ninguna pantalla. */
+  projection: number | null;
   reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null;
   paceRatio: number | null;
   paceComplete: boolean;
+  /** Menos de 7 días maduros en el mes: ni proyección ni ritmo. */
+  paceEarly: boolean;
   /** B1: el ritmo no se afirma (cambio de presupuesto con menos de 3 días completos detrás). */
   pacePending: boolean;
   /** R2: `cpl30`, `cost30` y `conv30` son de los 30 días maduros (de −32 a −3), los mismos que «30 días» en la ficha. */
@@ -350,6 +354,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
     const tz = a.timeZone || DEFAULT_TZ;
     const today = zonedParts(now, tz).date;
     const yesterday = addDays(today, -1);
+    const paceEarly = prontoParaProyectar(today);
     const mine = daily.filter((d) => d.accountId === a.id);
     const cov = covered.get(a.id) ?? new Set<string>();
     const goal = a.clientId ? goals.get(a.clientId) : undefined;
@@ -395,10 +400,11 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       problems: problemsText(acc?.problems ?? []),
       lastComplete: a.lastCoverage,
       spentMonth: round2(sum(`${today.slice(0, 8)}01`, today, 'cost')),
-      projection: pace.projection,
+      projection: paceEarly ? null : pace.projection,
       reference: pace.reference,
-      paceRatio: pace.ratio === null ? null : round2(pace.ratio),
+      paceRatio: paceEarly || pace.ratio === null ? null : round2(pace.ratio),
       paceComplete: pace.complete,
+      paceEarly,
       pacePending: pace.pending !== null,
       cpl30: conv30 > 0 ? round2(cost30 / conv30) : null,
       cost30: round2(cost30),

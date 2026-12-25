@@ -67,6 +67,18 @@ describe('Google Ads · Hoy: lecturas comunes compartidas y zona horaria de cada
     expect(after.queries).toBeLessThan(before.queries);
   }, 120_000);
 
+  it('Cartera y Revisión: hasta el día 9 no hay proyección ni ritmo; el gasto del mes sí se ve', async () => {
+    const { portfolioView } = await import('@/lib/ads/views');
+    const mes = new Date().toISOString().slice(0, 8);
+    const [dia9, dia10] = await Promise.all(['09', '10'].map((d) => portfolioView(tid, new Date(`${mes}${d}T12:00:00Z`))));
+    expect(dia9.rows.length).toBeGreaterThan(0);
+    for (const r of dia9.rows) expect(r, r.name).toMatchObject({ paceEarly: true, projection: null, paceRatio: null });
+    for (const r of dia10.rows) {
+      expect(r.paceEarly, r.name).toBe(false);
+      expect(r.projection, r.name).toEqual(expect.any(Number));
+    }
+  }, 120_000);
+
   it('una cuenta de Santo Domingo, de madrugada en Madrid: sus 7 días maduros son los de su propio «hoy», sin días que falten', async () => {
     const { hoyScreenData } = await import('@/lib/ads/views');
     const { zonedParts, addDays } = await import('@/lib/ads/rules');

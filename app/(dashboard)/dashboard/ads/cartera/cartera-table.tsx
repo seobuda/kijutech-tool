@@ -359,11 +359,11 @@ export function CarteraTable({
                     </span>
                   )}
                   {/* Recorte del 12 dic (C1): bajo el ritmo, solo la excepción; «este mes», «ayer» y la proyección, dentro de «detalle». */}
-                  {(r.reference?.mode === 'presupuestos' || !r.paceComplete || r.pacePending) && (
-                    <div className="text-xs text-muted-foreground">{[r.reference?.mode === 'presupuestos' ? 'vs. presupuestos' : null, !r.paceComplete ? 'faltan días' : r.pacePending ? 'presupuesto recién cambiado' : null].filter(Boolean).join(' · ')}</div>
+                  {(r.reference?.mode === 'presupuestos' || !r.paceComplete || r.paceEarly || r.pacePending) && (
+                    <div className="text-xs text-muted-foreground">{[r.reference?.mode === 'presupuestos' ? 'vs. presupuestos' : null, !r.paceComplete ? 'faltan días' : r.paceEarly ? 'aún es pronto' : r.pacePending ? 'presupuesto recién cambiado' : null].filter(Boolean).join(' · ')}</div>
                   )}
                   <Explain label="detalle" className="ml-auto w-fit">
-                    {r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}{' '}
+                    {r.projection === null ? 'Aún es pronto para saber cómo acabará el mes.' : r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}{' '}
                     Este mes {spent.text}{spent.note ? ` (${spent.note})` : ''}. {r.yesterday ? `Ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : !r.checked ? `Ayer: ${UNCHECKED}.` : 'Ayer: sin datos aún.'}{' '}
                     Incluye los 2 últimos días, que aún pueden cambiar.
                   </Explain>

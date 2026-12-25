@@ -83,6 +83,7 @@ const row = (id: string, over: Partial<PortfolioRow> = {}): PortfolioRow => ({
   reference: { amount: 1000, mode: 'acuerdo' },
   paceRatio: 1,
   paceComplete: true,
+  paceEarly: false,
   pacePending: false,
   cpl30: 9,
   cost30: 180,
@@ -206,6 +207,7 @@ describe('Ads · cartera en un periodo · reglas puras', () => {
     expect(paceState(row('x', { paceRatio: 1.5, paceComplete: false }))).toBe('sin_afirmar');
     expect(paceState(row('x', { paceRatio: 1.5, pacePending: true }))).toBe('sin_afirmar');
     expect(paceState(row('x', { paceRatio: null, reference: null }))).toBe('sin_afirmar');
+    expect(paceState(row('x', { paceRatio: null, projection: null, paceEarly: true }))).toBe('sin_afirmar');
     const s = paceSummary(PORTFOLIO);
     expect(s.counts).toEqual({ dentro: 1, encima: 1, debajo: 1, sin_afirmar: 1 });
     expect(s.out.map((o) => [o.accountId, o.state, o.deviation])).toEqual([

@@ -62,7 +62,7 @@ export default async function RevisionPage({ params }: { params: Promise<{ accou
   // Solo días maduros y descargados: un día sin datos no cuenta como día sin resultados.
   const ultimos = (cur?.days ?? []).filter((x) => x.m).slice(-13);
   const medicion = pasoMedicion({ estado: r?.measurement ?? 'sin_evaluar', nota: r?.measurementNote ?? null, diasCon: ultimos.length ? ultimos.filter((x) => x.m!.conversions > 0).length : null, dias: ultimos.length }, a.accountType);
-  const dinero = pasoDinero({ proyeccion: r?.projection ?? null, previsto: r?.reference?.amount ?? null, ratio: r?.paceRatio ?? null, banda: r?.paceBand ?? 0, pendiente: r?.pacePending ?? true, coste: cur && !cur.totals.daysGap ? (cur.totals.m?.cpl ?? null) : null, objetivo: r?.target ? { valor: r.target.value, pactado: r.target.kind === 'acordado' } : null }, a.accountType, a.currency);
+  const dinero = pasoDinero({ proyeccion: r?.projection ?? null, previsto: r?.reference?.amount ?? null, ratio: r?.paceRatio ?? null, banda: r?.paceBand ?? 0, pendiente: !r || r.pacePending || !r.paceComplete, coste: cur && !cur.totals.daysGap ? (cur.totals.m?.cpl ?? null) : null, objetivo: r?.target ? { valor: r.target.value, pactado: r.target.kind === 'acordado' } : null }, a.accountType, a.currency);
   const cada = (a.level && REVIEW_DAYS[a.level]) || REVIEW_DAYS_NO_LEVEL;
   const pasos: Paso[] = [
     { id: 'medicion', titulo: `¿Se cuentan bien ${a.accountType === 'contactos' ? 'los leads' : a.accountType === 'tienda' ? 'las ventas' : 'las conversiones'}?`, hecho: medicion.contestado, chip: <ChipConfianza valor={medicion.confianza} />, confirmar: 'Lo he comprobado', contenido: <Respuestas p={medicion} /> },

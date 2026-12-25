@@ -167,7 +167,7 @@ export function topKeywords(rows: PanelKeyword[], n = 5): { items: TopKeyword[];
 
 export type PaceCard = {
   spent: number;
-  projection: number;
+  projection: number | null;
   reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null;
   /** Avance de la barra: gastado y proyectado frente a la referencia (0-100; null sin referencia). */
   spentBar: number | null;
@@ -179,13 +179,15 @@ export type PaceCard = {
   note: string | null;
 };
 
-export function paceCard(r: { spentMonth: number; projection: number; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; paceRatio: number | null; paceComplete: boolean; pacePending: boolean }): PaceCard {
+export function paceCard(r: { spentMonth: number; projection: number | null; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; paceRatio: number | null; paceComplete: boolean; pacePending: boolean; paceEarly?: boolean }): PaceCard {
   const ref = r.reference && r.reference.amount > 0 ? r.reference : null;
   const bar = (v: number) => (ref ? Math.max(0, Math.min(100, Math.round((v / ref.amount) * 100))) : null);
   const affirm = Boolean(ref && r.paceRatio !== null && !r.pacePending);
   const dev = affirm ? Math.round((r.paceRatio! - 1) * 100) : null;
   const note = !ref
     ? 'Sin presupuesto de referencia: ni acuerdo con presupuesto mensual ni presupuestos diarios de los que sacarlo. No se afirma si va por encima o por debajo.'
+    : r.paceEarly
+      ? 'Aún es pronto para saber cómo acabará el mes.'
     : r.pacePending
       ? 'El presupuesto cambió hace menos de 3 días completos: la proyección aún no es fiable y no se compara.'
       : r.paceRatio === null
@@ -193,7 +195,7 @@ export function paceCard(r: { spentMonth: number; projection: number; reference:
         : !r.paceComplete
           ? 'Faltan días por descargar este mes: la proyección puede moverse.'
           : null;
-  return { spent: r.spentMonth, projection: r.projection, reference: ref, spentBar: bar(r.spentMonth), projectedBar: bar(r.projection), deviation: dev === null ? null : deltaText({ value: dev, unit: '%' }), over: dev !== null && dev > 0, note };
+  return { spent: r.spentMonth, projection: r.projection, reference: ref, spentBar: bar(r.spentMonth), projectedBar: r.projection === null ? null : bar(r.projection), deviation: dev === null ? null : deltaText({ value: dev, unit: '%' }), over: dev !== null && dev > 0, note };
 }
 
 // --- Campañas: cambio frente al periodo anterior -------------------------------------------------------------------------
