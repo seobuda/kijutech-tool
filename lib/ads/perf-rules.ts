@@ -10,6 +10,9 @@ export type PerfLevel = 'campanas' | 'grupos' | 'palabras' | 'anuncios' | 'termi
 export const PERF_LEVELS: PerfLevel[] = ['campanas', 'grupos', 'palabras', 'anuncios', 'terminos', 'dispositivos'];
 export const PERF_LEVEL_LABEL: Record<PerfLevel, string> = { campanas: 'Campañas', grupos: 'Grupos de anuncios', palabras: 'Palabras clave', anuncios: 'Anuncios', terminos: 'Términos de búsqueda', dispositivos: 'Dispositivos y redes' };
 
+/** «palabras clave y anuncios»: los niveles que fallaron, dentro de una frase. */
+export const nivelesEnFrase = (levels: readonly PerfLevel[]): string => levels.map((l) => PERF_LEVEL_LABEL[l].toLowerCase()).join(' y ');
+
 export type PerfSums = { impressions: number; clicks: number; cost: number; conversions: number; value: number };
 export type PerfDerived = PerfSums & { ctr: number | null; cpc: number | null; cpl: number | null; convRate: number | null };
 

@@ -47,6 +47,8 @@ export type PerfView = {
   lastDay: string | null;
   /** Error de la última descarga de este nivel (con «sin_descargar»). */
   levelError: string | null;
+  /** Con «sin_descargar»: este nivel bajó bien, pero la primera descarga quedó a medias porque fallaron estos otros. */
+  blockedBy?: { level: PerfLevel; error: string }[];
   /** Día de la foto del nivel de calidad más reciente (palabras). */
   qsDay: string | null;
   /** Bloque 3: aviso propio del nivel (p. ej. «se muestran los 500 términos de más gasto de 2.300»). */
@@ -243,7 +245,11 @@ export async function perfView(tenantId: string, accountId: string, q: { level: 
   const level = q.level === 'grupos' ? 'grupo' : q.level === 'palabras' ? 'palabra' : 'anuncio';
   // Revisor E7: cada nivel tiene su último día bueno (si palabras falló y grupos no, palabras dice «sin descargar», no «vacío»).
   const lastOk = cursor.detail?.lastOk?.[level] ?? null;
-  if (!cursor.detail?.since || !lastOk) return { ...base, state: hasSearch || !camps.length ? 'sin_descargar' : 'solo_pmax', rows: [], totals: null, shareDay: null, levelError: cursor.detail?.errors?.[level] ?? null };
+  if (!cursor.detail?.since || !lastOk) {
+    const errors = cursor.detail?.errors ?? {};
+    const blockedBy = lastOk ? ([['grupo', 'grupos'], ['palabra', 'palabras'], ['anuncio', 'anuncios']] as const).flatMap(([k, other]) => (k !== level && errors[k] ? [{ level: other, error: errors[k] }] : [])) : [];
+    return { ...base, state: hasSearch || !camps.length ? 'sin_descargar' : 'solo_pmax', rows: [], totals: null, shareDay: null, levelError: errors[level] ?? null, ...(blockedBy.length ? { blockedBy } : {}) };
+  }
   // Bloque 2 (3 dic): si el nivel se quedó atrás, también el motivo (el error de su última descarga).
   // Bloque 3: desde lo primero de la pasada diaria o del relleno de 90 días.
   const since = effectiveDetailSince(cursor) ?? cursor.detail.since;

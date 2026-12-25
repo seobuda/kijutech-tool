@@ -6,7 +6,7 @@ import { ViewSelect } from '../../../_ui/view-select';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { getAccount } from '@/lib/ads/store';
 import { perfView } from '@/lib/ads/perf-views';
-import { parsePerfQuery, perfHref, PERF_LEVEL_LABEL, PERF_LEVELS, type PerfLevel } from '@/lib/ads/perf-rules';
+import { nivelesEnFrase, parsePerfQuery, perfHref, PERF_LEVEL_LABEL, PERF_LEVELS, type PerfLevel } from '@/lib/ads/perf-rules';
 import { METRICS } from '@/lib/ads/metric-rules';
 import { day, money } from '@/lib/ads/format';
 import { datosHref } from '@/lib/ads/datos';
@@ -157,6 +157,8 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
         <p className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
           {v.levelError
             ? `La última descarga de ${PERF_LEVEL_LABEL[level].toLowerCase()} falló (${v.levelError}); se vuelve a intentar en la pasada de mediodía. Mientras tanto, las campañas sí están.`
+            : v.blockedBy
+              ? `La primera descarga quedó a medias: falló la de ${v.blockedBy.map((b) => `${nivelesEnFrase([b.level])} (${b.error})`).join(' y ')}. Se vuelve a intentar en la pasada de mediodía. Mientras tanto, las campañas sí están.`
             : level === 'terminos'
               ? 'Los términos de búsqueda se descargan con el lote de Términos (una vez a la semana): todavía no hay ninguno de esta cuenta. Mientras tanto, las campañas sí están.'
               : level === 'dispositivos'
