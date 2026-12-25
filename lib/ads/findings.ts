@@ -187,7 +187,7 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
       continue;
     }
     if (await fs.activeDiscard(tenantId, d.causeKey, now)) continue;
-    if (d.absorbs && (await fs.activeDiscardSince(tenantId, d.absorbs.keys, now, d.absorbs.since))) continue;
+    if (d.absorbs && (await fs.allDiscardedSince(tenantId, d.absorbs.keys, now, d.absorbs.since))) continue;
     const id = await fs.insertFinding({
       tenantId,
       accountId,
@@ -250,8 +250,8 @@ export async function applyRuleResults(tenantId: string, acc: AdsAccount | null,
 /**
  * Una racha = una tarea: si un hallazgo sustituye a otros (`absorbs`) y el suyo aún no existe, la fila viva de uno de ellos
  * pasa a ser la suya (mismo id, episodio, tarea y respuestas); mejor la que ya tiene tarea y, si no, la más antigua. Las
- * demás se resuelven solas (su causa ya no aparece). Un silencio se conserva solo si se pidió con el problema nuevo ya en
- * marcha. Cambia `live` en el sitio.
+ * demás se resuelven solas (su causa ya no aparece). Un silencio se conserva solo si se pidió sobre todas ellas y con el
+ * problema nuevo ya en marcha. Cambia `live` en el sitio.
  */
 async function adoptAbsorbed(tenantId: string, drafts: FindingDraft[], live: fs.FindingRow[], skip: ReadonlySet<string>): Promise<void> {
   for (const d of drafts) {
@@ -262,7 +262,8 @@ async function adoptAbsorbed(tenantId: string, drafts: FindingDraft[], live: fs.
     const ids = cand.map((f) => f.id);
     const tasks = await proposalFindingIds(tenantId, ids);
     const answers = await fs.responsesFor(tenantId, ids);
-    const silencedNow = (f: fs.FindingRow) => f.status === 'silenciado' && (since === null || answers.some((r) => r.findingId === f.id && r.createdAt.toISOString().slice(0, 10) >= since));
+    const silencedNow = (f: fs.FindingRow) => f.status === 'silenciado' && answers.some((r) => r.findingId === f.id && r.createdAt.toISOString().slice(0, 10) >= since);
+    const allSilenced = d.absorbs.keys.every((k) => cand.some((f) => f.causeKey === k && silencedNow(f)));
     const [f] = [...cand].sort((x, y) => Number(tasks.has(y.id)) - Number(tasks.has(x.id)) || Number(silencedNow(y)) - Number(silencedNow(x)) || x.episodeStartedAt.getTime() - y.episodeStartedAt.getTime());
     const ev = (f.evidence ?? {}) as { data?: Record<string, unknown> };
     const patch = {
@@ -270,7 +271,7 @@ async function adoptAbsorbed(tenantId: string, drafts: FindingDraft[], live: fs.
       evidence: { ...ev, data: { ...ev.data, silence: d.data.silence, from: d.data.from } },
       // Lo que solo estaba en el parte aún no ha interrumpido a nadie.
       ...(f.channel === 'interrupcion' ? {} : { notifyState: null, notifiedAt: null }),
-      ...(f.status === 'silenciado' && !cand.some(silencedNow) ? { status: 'abierto', silencedUntil: null } : {})
+      ...(f.status === 'silenciado' && !allSilenced ? { status: 'abierto', silencedUntil: null } : {})
     };
     await fs.updateFinding(tenantId, f.id, patch);
     await setProposalCause(tenantId, f.id, d.causeKey);

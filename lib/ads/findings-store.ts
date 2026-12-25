@@ -153,15 +153,14 @@ export async function activeDiscard(tenantId: string, causeKey: string, now: Dat
   return Boolean(r);
 }
 
-/** Lo mismo para varias causas; con `since`, solo cuentan los descartes hechos ese día o después. */
-export async function activeDiscardSince(tenantId: string, causeKeys: string[], now: Date, since: string | null): Promise<boolean> {
+/** ¿Tienen TODAS esas causas un descarte vigente hecho el día `since` o después? */
+export async function allDiscardedSince(tenantId: string, causeKeys: string[], now: Date, since: string): Promise<boolean> {
   if (!causeKeys.length) return false;
-  const [r] = await db
-    .select({ id: adsFindings.id })
+  const rows = await db
+    .selectDistinct({ causeKey: adsFindings.causeKey })
     .from(adsFindings)
-    .where(and(eq(adsFindings.tenantId, tenantId), inArray(adsFindings.causeKey, causeKeys), eq(adsFindings.status, 'descartado'), gte(adsFindings.silencedUntil, now), ...(since ? [gte(adsFindings.resolvedAt, new Date(`${since}T00:00:00Z`))] : [])))
-    .limit(1);
-  return Boolean(r);
+    .where(and(eq(adsFindings.tenantId, tenantId), inArray(adsFindings.causeKey, causeKeys), eq(adsFindings.status, 'descartado'), gte(adsFindings.silencedUntil, now), gte(adsFindings.resolvedAt, new Date(`${since}T00:00:00Z`))));
+  return rows.length === new Set(causeKeys).size;
 }
 
 export async function insertFinding(values: typeof adsFindings.$inferInsert): Promise<string | null> {

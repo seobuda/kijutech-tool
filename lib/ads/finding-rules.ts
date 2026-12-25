@@ -99,10 +99,10 @@ export type FindingDraft = {
   confidence: 'alta' | 'media' | 'baja';
   /**
    * Causas que este hallazgo sustituye (la cuenta entera a cero, en vez de cada acción): la fila viva de una de ellas pasa
-   * a ser la suya, con su tarea. `since`: primer día del problema nuevo; un descarte o un silencio anterior no lo tapa
-   * (null: es la misma serie, valen todos).
+   * a ser la suya, con su tarea. Lo que se respondió sobre ellas solo lo tapa si se respondió sobre TODAS y desde `since`,
+   * el primer día del problema nuevo: una respuesta sobre una acción no habla de la cuenta entera, ni una vieja de esta racha.
    */
-  absorbs?: { keys: string[]; since: string | null };
+  absorbs?: { keys: string[]; since: string };
 };
 
 /**
@@ -1523,7 +1523,7 @@ function measurementResult(a: AccountInput, counted: ActionIn[]): RuleResult {
         scope: 'cuenta',
         campaignNativeId: null,
         causeKey: wholeKey,
-        absorbs: { keys: counted.map((x) => `medicion:${a.accountId}:${x.resourceName}`.slice(0, 300)), since: counted.length === 1 ? null : z.from },
+        absorbs: { keys: counted.map((x) => `medicion:${a.accountId}:${x.resourceName}`.slice(0, 300)), since: z.from },
         channel: z.reachable ? 'interrupcion' : 'parte',
         severity: z.reachable ? 'alta' : 'media',
         title: `${a.name} lleva ${z.days} días sin ${noun.many} (${usualPace(z.everyDays, noun.one)})`,

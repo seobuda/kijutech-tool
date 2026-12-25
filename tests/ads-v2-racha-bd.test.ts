@@ -71,27 +71,50 @@ describe('racha sin conversiones (base de datos)', () => {
     expect(p.causeKey).toBe(`medicion:${acc.id}:cuenta`);
   }, 60_000);
 
-  it('un silencio pedido con la cuenta ya a cero se conserva; uno anterior, no', async () => {
-    for (const [dia, estado] of [['2026-11-20', 'silenciado'], ['2026-11-10', 'abierto']] as const) {
+  /** La cuenta con una sola acción principal, a cero desde `DESDE`. */
+  const una = (acc: AdsAccount) => foto(acc.id, HOY, (d) => (d >= DESDE ? 0 : 1));
+
+  it('un silencio se conserva si se pidió en esta racha y sobre todas las acciones; si no, la cuenta avisa', async () => {
+    for (const [acciones, dia, estado] of [[[FORM], '2026-11-20', 'silenciado'], [[FORM], '2026-11-10', 'abierto'], [[FORM, CALL], '2026-11-20', 'silenciado']] as const) {
       const acc = await cuenta();
-      const f = await vieja(acc, FORM.resourceName, { status: 'silenciado', silencedUntil: LEJOS });
-      await responde(f.id, dia);
-      await evalua(acc, dos(acc));
-      expect(await vivas(acc)).toMatchObject([{ id: f.id, status: estado, causeKey: `medicion:${acc.id}:cuenta` }]);
+      for (const x of acciones) await responde((await vieja(acc, x.resourceName, { status: 'silenciado', silencedUntil: LEJOS })).id, dia);
+      await evalua(acc, acciones.length === 1 ? una(acc) : dos(acc));
+      expect(await vivas(acc)).toMatchObject([{ status: estado, causeKey: `medicion:${acc.id}:cuenta` }]);
     }
+    // Pospuesto el formulario, pero las llamadas también están a cero: es otra cosa.
+    const acc = await cuenta();
+    const f = await vieja(acc, FORM.resourceName, { status: 'silenciado', silencedUntil: LEJOS });
+    await responde(f.id, '2026-11-20');
+    await evalua(acc, dos(acc));
+    expect(await vivas(acc)).toMatchObject([{ id: f.id, status: 'abierto', causeKey: `medicion:${acc.id}:cuenta` }]);
   }, 60_000);
 
-  it('un descarte, igual; con una sola acción es la misma serie y vale siempre', async () => {
-    const descarta = (acc: AdsAccount, dia: string) => vieja(acc, FORM.resourceName, { status: 'descartado', silencedUntil: LEJOS, resolvedAt: new Date(`${dia}T10:00:00Z`) });
-    for (const [dia, abiertas] of [['2026-11-20', 0], ['2026-11-10', 1]] as const) {
+  it('«no es un problema» sobre una acción no tapa la cuenta entera, ni uno antiguo la racha de ahora', async () => {
+    const descarta = (acc: AdsAccount, dia: string, accion: string = FORM.resourceName) => vieja(acc, accion, { status: 'descartado', silencedUntil: LEJOS, resolvedAt: new Date(`${dia}T10:00:00Z`) });
+    for (const dia of ['2026-11-20', '2026-11-10']) {
       const acc = await cuenta();
       await descarta(acc, dia);
       await evalua(acc, dos(acc));
-      expect(await vivas(acc)).toHaveLength(abiertas);
+      expect(await vivas(acc), dia).toHaveLength(1);
     }
-    const sola = await cuenta();
-    await descarta(sola, '2026-11-10');
-    await evalua(sola, foto(sola.id, HOY, (d) => (d >= DESDE ? 0 : 1)));
-    expect(await vivas(sola)).toEqual([]);
+    // Descartadas las dos en esta racha, ya se ha respondido a todo.
+    const ambas = await cuenta();
+    for (const x of [FORM, CALL]) await descarta(ambas, '2026-11-20', x.resourceName);
+    await evalua(ambas, dos(ambas));
+    expect(await vivas(ambas)).toEqual([]);
+    // Con una sola acción es el mismo cero: vale el de esta racha, no el de una anterior.
+    for (const [dia, abiertas] of [['2026-11-20', 0], ['2026-11-10', 1]] as const) {
+      const sola = await cuenta();
+      await descarta(sola, dia);
+      await evalua(sola, una(sola));
+      expect(await vivas(sola), dia).toHaveLength(abiertas);
+    }
+  }, 60_000);
+
+  it('la respuesta dada al propio aviso de la cuenta se respeta, aunque sea anterior', async () => {
+    const acc = await cuenta();
+    await vieja(acc, 'cuenta', { status: 'descartado', silencedUntil: LEJOS, resolvedAt: new Date('2026-11-10T10:00:00Z') });
+    await evalua(acc, dos(acc));
+    expect(await vivas(acc)).toEqual([]);
   }, 60_000);
 });
