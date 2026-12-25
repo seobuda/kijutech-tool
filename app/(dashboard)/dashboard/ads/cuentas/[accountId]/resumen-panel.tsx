@@ -223,7 +223,7 @@ export function PacePanel({ row, accountId, currency }: { row: AccountDetail['ro
           <dl className="mt-3 space-y-1 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Proyección a fin de mes</dt>
-              <dd className="tabular-nums">{p.projection === null ? '—' : money(p.projection, currency)}</dd>
+              <dd className="tabular-nums">{p.projection === null ? 'aún es pronto' : money(p.projection, currency)}</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Referencia{refWord ? ` (${refWord})` : ''}</dt>

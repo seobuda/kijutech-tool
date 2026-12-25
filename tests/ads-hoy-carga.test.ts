@@ -76,7 +76,9 @@ describe('Google Ads · Hoy: lecturas comunes compartidas y zona horaria de cada
     for (const r of dia10.rows) {
       expect(r.paceEarly, r.name).toBe(false);
       expect(r.projection, r.name).toEqual(expect.any(Number));
+      if (r.reference) expect(r.paceRatio, r.name).toEqual(expect.any(Number));
     }
+    expect(dia10.rows.some((r) => r.reference), 'alguna cuenta con presupuesto, o no se prueba el ritmo').toBe(true);
   }, 120_000);
 
   it('una cuenta de Santo Domingo, de madrugada en Madrid: sus 7 días maduros son los de su propio «hoy», sin días que falten', async () => {

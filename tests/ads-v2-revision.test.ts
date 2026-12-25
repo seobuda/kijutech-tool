@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { motivoSinRitmo } from '@/lib/ads/cartera-rules';
 import { cambiosAjenos, pasoDinero, pasoMedicion, type DineroIn } from '@/lib/ads/revision-v2';
 
-const base: DineroIn = { proyeccion: 3703, previsto: 3666, ratio: 1.01, banda: 0.1, pendiente: false, coste: 61, objetivo: { valor: 53, pactado: false } };
+const base: DineroIn = { proyeccion: 3703, previsto: 3666, ratio: 1.01, banda: 0.1, motivo: null, coste: 61, objetivo: { valor: 53, pactado: false } };
 
 describe('Ads v2 · Revisión · lo que contesta Brain', () => {
   it('la medición solo se da por buena si está sana', () => {
@@ -24,7 +25,8 @@ describe('Ads v2 · Revisión · lo que contesta Brain', () => {
     expect(pasoDinero({ ...base, objetivo: { valor: 53, pactado: true } }, 'contactos', 'EUR').respuestas[1]).toMatchObject({ texto: 'Coste por lead: por encima.', tono: 'mal' });
   });
   it('sin ritmo o sin coste no queda contestado (desconocido no es cero)', () => {
-    expect(pasoDinero({ ...base, pendiente: true }, 'tienda', 'EUR').contestado).toBe(false);
+    const pronto = motivoSinRitmo({ reference: { amount: 1000, mode: 'acuerdo' }, paceComplete: true, paceEarly: true, pacePending: true })!.frase;
+    expect(pasoDinero({ ...base, motivo: pronto }, 'tienda', 'EUR')).toMatchObject({ contestado: false, respuestas: [{ detalle: 'Aún es pronto para saber cómo acabará el mes.' }, {}] });
     expect(pasoDinero({ ...base, coste: null }, 'tienda', 'EUR').contestado).toBe(false);
   });
   it('sin tipo de cuenta no habla de leads ni de ventas', () => {

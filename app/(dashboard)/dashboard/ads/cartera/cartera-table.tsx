@@ -26,7 +26,7 @@ import { day, dayRange, money as fmtMoney, NONE, num } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
 import { MEASUREMENT_LABEL, UNCHECKED } from '@/lib/ads/glossary';
 import { HEALTH_ORDER } from '@/lib/ads/cartera-health';
-import { currencyTotals, portfolioHealth, type CarteraAccountPeriod, type CurrencyTotal } from '@/lib/ads/cartera-rules';
+import { currencyTotals, motivoSinRitmo, portfolioHealth, type CarteraAccountPeriod, type CurrencyTotal } from '@/lib/ads/cartera-rules';
 import { formatMetric, METRICS, targetTone, TONE_MARK, TONE_TEXT } from '@/lib/ads/metric-rules';
 import { PERIOD_PARAMS, withPeriod, type PeriodQuery } from '@/lib/ads/periodo';
 import { periodChange } from '@/lib/ads/resumen-panel-rules';
@@ -260,6 +260,7 @@ export function CarteraTable({
           {sorted.map((r) => {
             const gray = !r.checked;
             const pct = r.paceRatio !== null ? Math.round((r.paceRatio - 1) * 100) : null;
+            const motivo = motivoSinRitmo(r);
             const fmt = (v: number) => money(v, r.currency);
             // Cifras del periodo elegido: sin cifra es «—», nunca 0; con días sin datos o en curso, se dice y no se compara.
             const p = periods?.[r.accountId];
@@ -359,11 +360,11 @@ export function CarteraTable({
                     </span>
                   )}
                   {/* Recorte del 12 dic (C1): bajo el ritmo, solo la excepción; «este mes», «ayer» y la proyección, dentro de «detalle». */}
-                  {(r.reference?.mode === 'presupuestos' || !r.paceComplete || r.paceEarly || r.pacePending) && (
-                    <div className="text-xs text-muted-foreground">{[r.reference?.mode === 'presupuestos' ? 'vs. presupuestos' : null, !r.paceComplete ? 'faltan días' : r.paceEarly ? 'aún es pronto' : r.pacePending ? 'presupuesto recién cambiado' : null].filter(Boolean).join(' · ')}</div>
+                  {r.reference && (r.reference.mode === 'presupuestos' || motivo) && (
+                    <div className="text-xs text-muted-foreground">{[r.reference.mode === 'presupuestos' ? 'vs. presupuestos' : null, motivo?.corto ?? null].filter(Boolean).join(' · ')}</div>
                   )}
                   <Explain label="detalle" className="ml-auto w-fit">
-                    {r.projection === null ? 'Aún es pronto para saber cómo acabará el mes.' : r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}{' '}
+                    {r.reference && r.projection === null ? `${r.reference.mode === 'acuerdo' ? 'Presupuesto acordado' : 'Suma de presupuestos diarios'}: ${money(r.reference.amount, r.currency)}. ${motivo?.frase ?? ''}` : r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}{' '}
                     Este mes {spent.text}{spent.note ? ` (${spent.note})` : ''}. {r.yesterday ? `Ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : !r.checked ? `Ayer: ${UNCHECKED}.` : 'Ayer: sin datos aún.'}{' '}
                     Incluye los 2 últimos días, que aún pueden cambiar.
                   </Explain>

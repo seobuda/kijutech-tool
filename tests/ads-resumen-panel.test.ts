@@ -184,7 +184,7 @@ describe('Ads · panel de la cuenta · reglas puras', () => {
     expect(pending.deviation).toBeNull();
     expect(pending.note).toContain('aún no es fiable');
     const pronto = paceCard({ ...base, reference: { amount: 1000, mode: 'acuerdo' }, paceRatio: null, projection: null, paceEarly: true });
-    expect(pronto).toMatchObject({ spentBar: 30, projectedBar: null, projection: null, deviation: null, note: 'Aún es pronto para saber cómo acabará el mes.' });
+    expect(pronto).toMatchObject({ spentBar: 30, projectedBar: null, projection: null, deviation: null, note: null });
   });
 
   it('auditoría: recuento y reparto que suma 100, sin nota única', () => {

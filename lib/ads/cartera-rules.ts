@@ -363,6 +363,15 @@ export function paceState(r: PaceRow): PaceState {
   return r.paceRatio > 1 ? 'encima' : 'debajo';
 }
 
+/** Por qué no se dice cómo acabará el mes: el mismo motivo, en el mismo orden y con las mismas palabras en cada pantalla. */
+export function motivoSinRitmo(r: Pick<PortfolioRow, 'reference' | 'paceComplete' | 'paceEarly' | 'pacePending'>): { corto: string; frase: string } | null {
+  if (!r.reference) return { corto: 'sin presupuesto previsto', frase: 'No hay un presupuesto previsto con el que comparar.' };
+  if (!r.paceComplete) return { corto: 'faltan días', frase: 'Faltan días por descargar: todavía no se puede decir cómo acabará el mes.' };
+  if (r.paceEarly) return { corto: 'aún es pronto', frase: 'Aún es pronto para saber cómo acabará el mes.' };
+  if (r.pacePending) return { corto: 'presupuesto recién cambiado', frase: 'El presupuesto acaba de cambiar: hacen falta 3 días completos para saber cómo acabará el mes.' };
+  return null;
+}
+
 /** Cuántas cuentas van dentro de la banda, por encima y por debajo, y las que se salen (las más desviadas primero). */
 export function paceSummary(rows: PaceRow[]): { counts: Record<PaceState, number>; out: PaceOut[] } {
   const counts: Record<PaceState, number> = { dentro: 0, encima: 0, debajo: 0, sin_afirmar: 0 };

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { accountMovers, accountPeriods, accountRanges, carteraFigures, rangeSpan, currencyKey, currencyTotals, dailySeries, healthSummary, paceState, paceSummary, periodShort, type CarteraDailyRow, type CarteraRange } from '@/lib/ads/cartera-rules';
+import { accountMovers, accountPeriods, accountRanges, carteraFigures, rangeSpan, currencyKey, currencyTotals, dailySeries, healthSummary, motivoSinRitmo, paceState, paceSummary, periodShort, type CarteraDailyRow, type CarteraRange } from '@/lib/ads/cartera-rules';
 import { daysOf, parsePeriod } from '@/lib/ads/datos';
 import { carteraFromQuery, CARTERA_SORT_KEYS } from '@/lib/ads/hoy-cartera';
 import { periodParams } from '@/lib/ads/periodo';
@@ -208,6 +208,9 @@ describe('Ads · cartera en un periodo · reglas puras', () => {
     expect(paceState(row('x', { paceRatio: 1.5, pacePending: true }))).toBe('sin_afirmar');
     expect(paceState(row('x', { paceRatio: null, reference: null }))).toBe('sin_afirmar');
     expect(paceState(row('x', { paceRatio: null, projection: null, paceEarly: true }))).toBe('sin_afirmar');
+    // Un solo orden de motivos: sin referencia, faltan días, pronto, presupuesto recién cambiado.
+    const todo = { paceComplete: false, paceEarly: true, pacePending: true };
+    expect([row('x', { ...todo, reference: null }), row('x', todo), row('x', { ...todo, paceComplete: true }), row('x', { pacePending: true }), row('x', {})].map((r) => motivoSinRitmo(r)?.corto ?? null)).toEqual(['sin presupuesto previsto', 'faltan días', 'aún es pronto', 'presupuesto recién cambiado', null]);
     const s = paceSummary(PORTFOLIO);
     expect(s.counts).toEqual({ dentro: 1, encima: 1, debajo: 1, sin_afirmar: 1 });
     expect(s.out.map((o) => [o.accountId, o.state, o.deviation])).toEqual([

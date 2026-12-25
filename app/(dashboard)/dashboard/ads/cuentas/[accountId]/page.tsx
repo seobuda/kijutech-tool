@@ -103,7 +103,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       )}
 
       {!sinCifras && <Veredicto why={why} tipo={a.accountType} href={con('/porque')} reintentar={con('')} mes={mes} />}
-      {ready && !sinCifras && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending } : null} />}
+      {ready && !sinCifras && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending, pronto: r.paceEarly } : null} />}
       {poniendo && <PuestaAlDia avance={poniendo} base={base} />}
 
       <Tareas comprobada={d.coverage?.checked ?? false} poniendo={poniendo !== null} tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
@@ -195,7 +195,7 @@ function Veredicto({ why, tipo, href, reintentar, mes }: { why: Why; tipo: Tipo;
   );
 }
 
-function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<Why>, { status: 'ready' }>; tipo: Tipo; pactado: number | null; ritmo: { ratio: number | null; banda: number; pendiente: boolean } | null }) {
+function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<Why>, { status: 'ready' }>; tipo: Tipo; pactado: number | null; ritmo: { ratio: number | null; banda: number; pendiente: boolean; pronto: boolean } | null }) {
   const p = palabras(tipo);
   const { cur } = why;
   // Con días sin descargar una suma sería parcial: hueco, no cifra.
@@ -208,7 +208,7 @@ function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<
   const tono = (antes: number | null | undefined, ahora: number | null | undefined, subirEsBueno: boolean, fmt: (v: number) => string = (v) => num(v)) => (antes == null || ahora == null || fmt(antes) === fmt(ahora) ? 'neutro' : ahora > antes === subirEsBueno ? 'bien' : 'mal');
   return (
     <Cifras>
-      <Cifra etiqueta="Gasto" valor={m ? eur(m.cost) : 'sin datos'} sinDato={!m} tono={desvio === null ? 'neutro' : enRitmo ? 'bien' : 'mal'} nota={desvio === null ? 'Ritmo del mes sin confirmar' : enRitmo ? `● Mes en ritmo (${signo})` : `Mes ${desvio > 0 ? 'por encima' : 'por debajo'} de lo previsto (${signo})`} />
+      <Cifra etiqueta="Gasto" valor={m ? eur(m.cost) : 'sin datos'} sinDato={!m} tono={desvio === null ? 'neutro' : enRitmo ? 'bien' : 'mal'} nota={desvio === null ? (ritmo?.pronto ? 'Mes: aún es pronto' : 'Ritmo del mes sin confirmar') : enRitmo ? `● Mes en ritmo (${signo})` : `Mes ${desvio > 0 ? 'por encima' : 'por debajo'} de lo previsto (${signo})`} />
       <Cifra etiqueta={p.Muchas} valor={m ? num(m.conversions) : 'sin datos'} sinDato={!m} tono={tono(b?.conversions, m?.conversions, true)} nota={b && m ? cambioTexto(b.conversions, m.conversions, undefined, b.conversions >= 10) : undefined} />
       <Cifra etiqueta={p.coste} valor={m?.cpl == null ? (m ? `sin ${p.muchas}` : 'sin datos') : eur(m.cpl)} sinDato={m?.cpl == null}
         tono={pactado !== null && m?.cpl != null ? (m.cpl <= pactado ? 'bien' : 'mal') : tono(b?.cpl, m?.cpl, false, eur)}

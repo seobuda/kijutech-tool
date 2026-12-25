@@ -187,7 +187,7 @@ export function paceCard(r: { spentMonth: number; projection: number | null; ref
   const note = !ref
     ? 'Sin presupuesto de referencia: ni acuerdo con presupuesto mensual ni presupuestos diarios de los que sacarlo. No se afirma si va por encima o por debajo.'
     : r.paceEarly
-      ? 'Aún es pronto para saber cómo acabará el mes.'
+      ? r.paceComplete ? null : 'Faltan días por descargar este mes.' // la fila de la proyección ya dice que es pronto
     : r.pacePending
       ? 'El presupuesto cambió hace menos de 3 días completos: la proyección aún no es fiable y no se compara.'
       : r.paceRatio === null

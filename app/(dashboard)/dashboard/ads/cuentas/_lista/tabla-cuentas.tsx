@@ -2,7 +2,7 @@
 // objetivo provisional nunca pinta (R7). Un hueco se dice con palabras, nunca con un 0.
 import Link from 'next/link';
 import { cambioConversiones } from '@/lib/ads/cartera-aviso';
-import { paceState, type CarteraAccountPeriod } from '@/lib/ads/cartera-rules';
+import { motivoSinRitmo, paceState, type CarteraAccountPeriod } from '@/lib/ads/cartera-rules';
 import type { EstadoFila, FilaCuenta } from '@/lib/ads/cuentas-vista';
 import { money, num, pct, plural } from '@/lib/ads/format';
 import { hrefTarea } from '@/lib/ads/tarea-respuesta';
@@ -42,7 +42,7 @@ export function TablaCuentas({ etiqueta, filas, periodos }: { etiqueta: string; 
     >
       {filas.map((f) => {
         const { r } = f, p = periodos?.[r.accountId], cur = p?.cur ?? null, e = ESTADO[f.estado];
-        const cambio = cambioConversiones(p), u = unidad(f.tipo), ritmo = paceState(r), [rt, rc] = RITMO[ritmo];
+        const cambio = cambioConversiones(p), u = unidad(f.tipo), ritmo = paceState(r), motivo = motivoSinRitmo(r), [rt, rc] = RITMO[ritmo];
         const objetivo = r.goalKind === 'acordado' && r.target?.kind === 'acordado' ? r.target.value : null;
         return (
           <tr key={r.accountId}>
@@ -65,6 +65,7 @@ export function TablaCuentas({ etiqueta, filas, periodos }: { etiqueta: string; 
             </td>
             <td className={cn('text-right tabular-nums', rc)}>
               {rt}
+              {ritmo === 'sin_afirmar' && motivo && <Nota>{motivo.corto}</Nota>}
               {ritmo !== 'sin_afirmar' && r.paceRatio !== null && <Nota>{signo(Math.round((r.paceRatio - 1) * 100))}{pct(Math.abs(r.paceRatio - 1))}</Nota>}
             </td>
             <td>

@@ -68,8 +68,9 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
         {r ? (
           <>
             <p>
-              Gasto: <strong>{money(r.spentMonth, cur)}</strong>{r.projection === null ? '; aún es pronto para saber cómo acabará el mes' : <>; proyección <strong>{money(r.projection, cur)}</strong></>}
-              {r.projection === null ? '.' : r.reference ? ` frente a ${money(r.reference.amount, cur)} ${r.reference.mode === 'acuerdo' ? 'pactados' : 'de la suma de presupuestos (sin acuerdo)'}` : ' (sin referencia)'}
+              Gasto: <strong>{money(r.spentMonth, cur)}</strong>{r.projection !== null && <>; proyección <strong>{money(r.projection, cur)}</strong></>}
+              {r.reference ? ` frente a ${money(r.reference.amount, cur)} ${r.reference.mode === 'acuerdo' ? 'pactados' : 'de la suma de presupuestos (sin acuerdo)'}` : ' (sin referencia)'}
+              {r.projection === null && '; aún es pronto para saber cómo acabará el mes'}
               {r.paceRatio !== null && (
                 <>
                   {' '}
