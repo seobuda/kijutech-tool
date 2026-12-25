@@ -11,6 +11,7 @@ import { db } from '@/lib/db/drizzle';
 import { adsBudgets, adsCampaigns } from '@/lib/db/schema';
 import { accountViews, type AdsAccountView } from '@/lib/ads/access';
 import { coverageSummary, type AccountCoverage, type CoverageSummary } from '@/lib/ads/health';
+import { diaDelRitmo } from '@/lib/ads/cierre-rules';
 import { prontoParaProyectar } from '@/lib/ads/mes-v2';
 import { KIND_INFO, MAX_POSTPONES, monthPace, morningCut, nextReviewDate, paceBand, type FindingKind } from '@/lib/ads/finding-rules';
 import { mergeThresholds } from '@/lib/ads/thresholds';
@@ -291,6 +292,8 @@ export type PortfolioRow = {
   reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null;
   paceRatio: number | null;
   paceComplete: boolean;
+  /** De madrugada, con ayer aún sin cerrar: último día que incluye la previsión. */
+  paceHasta?: string | null;
   /** Menos de 7 días maduros en el mes: ni proyección ni ritmo. */
   paceEarly: boolean;
   /** B1: el ritmo no se afirma (cambio de presupuesto con menos de 3 días completos detrás). */
@@ -358,8 +361,9 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
     const mine = daily.filter((d) => d.accountId === a.id);
     const cov = covered.get(a.id) ?? new Set<string>();
     const goal = a.clientId ? goals.get(a.clientId) : undefined;
+    const ritmo = diaDelRitmo(now, tz, cov);
     const pace = monthPace({
-      today,
+      today: ritmo.today,
       covered: cov,
       daily: mine.map((d) => ({ campaignNativeId: '', day: d.day, cost: d.cost, impressions: 0, clicks: d.clicks, conversions: d.conversions })),
       goal: goal ? { kind: goal.kind as 'provisional' | 'acordado', cplMax: goal.cplMax ? Number(goal.cplMax) : null, budgetUsual: goal.budgetUsual ? Number(goal.budgetUsual) : null } : null,
@@ -404,6 +408,7 @@ export async function portfolioView(tenantId: string, now: Date = new Date(), on
       reference: pace.reference,
       paceRatio: paceEarly || pace.ratio === null ? null : round2(pace.ratio),
       paceComplete: pace.complete,
+      paceHasta: ritmo.hasta,
       paceEarly,
       pacePending: pace.pending !== null,
       cpl30: conv30 > 0 ? round2(cost30 / conv30) : null,

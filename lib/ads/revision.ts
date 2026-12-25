@@ -12,6 +12,7 @@ import * as fs from '@/lib/ads/findings-store';
 import * as rs from '@/lib/ads/revision-store';
 import { addDays, daysBetween, zonedParts } from '@/lib/ads/rules';
 import { maturePeriod } from '@/lib/ads/periodo';
+import { diaDelRitmo } from '@/lib/ads/cierre-rules';
 import { proyeccionGasto } from '@/lib/ads/mes-v2';
 import { mergeThresholds } from '@/lib/ads/thresholds';
 import { getAccount, getSettingsRow } from '@/lib/ads/store';
@@ -265,6 +266,8 @@ export type AccountData = {
   budgetChanges: ChangeIn[];
   /** Margen del ritmo para el día de hoy (el mismo de Cartera, con los umbrales de la agencia). */
   paceBand: number;
+  /** Día desde el que se calcula el ritmo (`diaDelRitmo`): de madrugada, ayer. */
+  ritmo: { today: string; hasta: string | null };
 };
 
 export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Date, historyDays = 800): Promise<AccountData> {
@@ -290,7 +293,8 @@ export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Da
     goal: await goalInfo(tenantId, acc, today, leadsPerMonth),
     leadsPerMonth,
     budgetChanges: (await fs.budgetChangesByAccount(tenantId, [acc.id], new Date(now.getTime() - 9 * 86_400_000))).get(acc.id) ?? [],
-    paceBand: paceBand(Number(today.slice(8, 10)), mergeThresholds((settings?.state as { thresholds?: unknown } | undefined)?.thresholds))
+    paceBand: paceBand(Number(today.slice(8, 10)), mergeThresholds((settings?.state as { thresholds?: unknown } | undefined)?.thresholds)),
+    ritmo: diaDelRitmo(now, acc.timeZone || DEFAULT_TZ, covered)
   };
 }
 
@@ -312,7 +316,7 @@ function referenceFor(d: AccountData, month: string): { amount: number; mode: 'a
 function paceOf(d: AccountData) {
   const tz = d.acc.timeZone || DEFAULT_TZ;
   return monthPace(
-    { ...paceInput(d), today: d.today, covered: d.covered, changes: d.budgetChanges, daily: d.daily.map((x) => ({ campaignNativeId: '', day: x.day, cost: x.cost, impressions: 0, clicks: x.clicks, conversions: x.conversions })) },
+    { ...paceInput(d), today: d.ritmo.today, covered: d.covered, changes: d.budgetChanges, daily: d.daily.map((x) => ({ campaignNativeId: '', day: x.day, cost: x.cost, impressions: 0, clicks: x.clicks, conversions: x.conversions })) },
     (at) => zonedParts(at, tz).date
   );
 }
@@ -320,7 +324,7 @@ function paceOf(d: AccountData) {
 export function closeFor(d: AccountData, month: string): CloseCalc {
   const ref = referenceFor(d, month);
   const band = d.goal.kind === 'acordado' ? { min: d.goal.budgetMin, max: d.goal.budgetMax } : null;
-  const enCurso = month === monthStart(d.today) ? { pace: paceOf(d), tolerance: d.paceBand } : {};
+  const enCurso = month === monthStart(d.today) ? { pace: { ...paceOf(d), hasta: d.ritmo.hasta }, tolerance: d.paceBand } : {};
   return closeMonth({ month, today: d.today, daily: d.daily, covered: d.covered, reference: ref, band, ...enCurso });
 }
 

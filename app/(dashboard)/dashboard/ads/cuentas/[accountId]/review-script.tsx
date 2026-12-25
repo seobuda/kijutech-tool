@@ -12,7 +12,7 @@ import { cplCell, cplText } from '@/lib/ads/cpl-display';
 import { palabras } from '@/lib/ads/palabras-tipo';
 import type { ScriptView } from '@/lib/ads/revision-views';
 import { AddPendingForm, CloseReviewForm, NoticeDraft, PendingButtons } from './revision-ui';
-import { day as fmtDay, money as fmtMoney, num as fmtNum, when as fmtWhen } from '@/lib/ads/format';
+import { conDatosHasta, day as fmtDay, money as fmtMoney, num as fmtNum, when as fmtWhen } from '@/lib/ads/format';
 
 const money = (v: number | null | undefined, cur: string | null) => fmtMoney(v, cur);
 const when = (iso: string) => fmtWhen(iso);
@@ -69,7 +69,7 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
         {r ? (
           <>
             <p>
-              Gasto: <strong>{money(r.spentMonth, cur)}</strong>{r.projection !== null && !motivoSinRitmo(r) && <>; proyección <strong>{money(r.projection, cur)}</strong></>}
+              Gasto: <strong>{money(r.spentMonth, cur)}</strong>{r.projection !== null && !motivoSinRitmo(r) && <>; proyección <strong>{money(r.projection, cur)}</strong>{conDatosHasta(r.paceHasta)}{r.paceHasta ? ',' : ''}</>}
               {r.reference ? ` frente a ${money(r.reference.amount, cur)} ${r.reference.mode === 'acuerdo' ? 'pactados' : 'de la suma de presupuestos (sin acuerdo)'}` : ''}
               {r.paceRatio !== null && !motivoSinRitmo(r) && (
                 <>

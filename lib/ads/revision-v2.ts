@@ -2,7 +2,7 @@
 // que mide; lo que no puede contestar lo tiene que mirar una persona. Sin medición o sin ritmo no se da por contestado.
 import type { Confianza } from '@/lib/ads/tareas-v2';
 import { palabras, type TipoCuenta } from '@/lib/ads/cuenta-v2';
-import { money, num, pct } from '@/lib/ads/format';
+import { conDatosHasta, money, num, pct } from '@/lib/ads/format';
 
 export type Respuesta = { texto: string; tono: 'bien' | 'mal' | 'aviso'; detalle: string };
 export type PasoBrain = { contestado: boolean; confianza: Confianza; respuestas: Respuesta[] };
@@ -19,13 +19,13 @@ export function pasoMedicion(m: MedicionIn, tipo: TipoCuenta): PasoBrain {
   return { contestado: false, confianza: 'por_comprobar', respuestas: [{ texto: 'Brain no lo sabe.', tono: 'aviso', detalle: [frase(m.nota) ?? 'La medición está sin comprobar.', como].filter(Boolean).join(' ') }] };
 }
 
-export type DineroIn = { proyeccion: number | null; previsto: number | null; ratio: number | null; banda: number; /** Por qué no se afirma (`motivoSinRitmo`); `null` si se puede. */ motivo: string | null; coste: number | null; objetivo: { valor: number; pactado: boolean } | null };
+export type DineroIn = { proyeccion: number | null; previsto: number | null; ratio: number | null; banda: number; /** Por qué no se afirma (`motivoSinRitmo`); `null` si se puede. */ motivo: string | null; /** Último día que incluye la previsión, si aún falta ayer (`paceHasta`). */ hasta?: string | null; coste: number | null; objetivo: { valor: number; pactado: boolean } | null };
 export function pasoDinero(d: DineroIn, tipo: TipoCuenta, moneda: string | null): PasoBrain {
   const p = palabras(tipo);
   const gasto = ((): Respuesta & { ok: boolean } => {
     if (d.ratio === null || d.motivo !== null || d.proyeccion === null || d.previsto === null) return { ok: false, texto: 'Gasto: no se puede decir.', tono: 'aviso', detalle: d.motivo ?? 'Todavía no se puede decir cómo acabará el mes.' };
     const dif = d.ratio - 1;
-    const fin = `Acabará el mes en unos ${money(d.proyeccion, moneda)}, ${Math.abs(dif) < 0.005 ? 'justo lo previsto' : `un ${pct(Math.abs(dif))} ${dif > 0 ? 'sobre' : 'por debajo de'} lo previsto`}.`;
+    const fin = `Acabará el mes en unos ${money(d.proyeccion, moneda)}, ${Math.abs(dif) < 0.005 ? 'justo lo previsto' : `un ${pct(Math.abs(dif))} ${dif > 0 ? 'sobre' : 'por debajo de'} lo previsto`}${conDatosHasta(d.hasta)}.`;
     return Math.abs(dif) <= d.banda ? { ok: true, texto: 'Gasto: bien.', tono: 'bien', detalle: fin } : { ok: true, texto: dif > 0 ? 'Gasto: se pasa.' : 'Gasto: no llega.', tono: 'mal', detalle: fin };
   })();
   const coste = ((): Respuesta & { ok: boolean } => {

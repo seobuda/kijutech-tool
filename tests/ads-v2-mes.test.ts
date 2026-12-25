@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { barraRango, epoca, leeFactura, lecturaGasto, lecturaResultado, prontoParaProyectar, proyeccionGasto, puedeCerrar, ritmoDelMes, type Prevision } from '@/lib/ads/mes-v2';
 import { closeMonth, monthEnd, prevMonth } from '@/lib/ads/revision-rules';
 import { addDays } from '@/lib/ads/rules';
+import { diaDelRitmo } from '@/lib/ads/cierre-rules';
 import { createElement } from 'react';
 import { and, eq, gte } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -9,6 +10,15 @@ import { adsBudgets, adsCampaigns, adsDailyCampaign, adsDailyCoverage, adsMonthC
 import { mesDatos } from '@/lib/ads/mes-datos';
 import { loginAs } from './fixtures';
 import { agenciaFicticia, cuentaFicticia, pinta, type FixtureV2 } from './ads-v2-fixture';
+
+it('de madrugada el ritmo se calcula como la noche anterior; el día 1 y desde las 07:00, no', () => {
+  const tz = 'Europe/Madrid', hasta24 = new Set(['2026-12-23', '2026-12-24']);
+  expect(diaDelRitmo(new Date('2026-12-25T23:17:00Z'), tz, hasta24)).toEqual({ today: '2026-12-25', hasta: '2026-12-24' });
+  expect(diaDelRitmo(new Date('2026-12-26T05:59:00Z'), tz, hasta24).hasta).toBe('2026-12-24');
+  expect(diaDelRitmo(new Date('2026-12-26T06:00:00Z'), tz, hasta24)).toEqual({ today: '2026-12-26', hasta: null });
+  expect(diaDelRitmo(new Date('2026-12-26T03:00:00Z'), tz, new Set(['2026-12-25']))).toEqual({ today: '2026-12-26', hasta: null });
+  expect(diaDelRitmo(new Date('2026-12-31T23:17:00Z'), tz, new Set())).toEqual({ today: '2027-01-01', hasta: null });
+});
 
 it('el día 10 es el primero con 7 días maduros: antes no se proyecta', () => {
   expect(['2027-01-01', '2027-01-09', '2027-01-10', '2027-01-31'].map(prontoParaProyectar)).toEqual([true, true, false, false]);
@@ -131,8 +141,18 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     expect(fila.projection).toEqual(expect.any(Number));
     expect(proyeccionGasto(mes)).toBe(fila.projection);
     expect(mes.reference).toEqual(fila.reference);
-    // Sin descargar ayer, la previsión lo contaría como 0: ninguna de las dos la da y ambas dicen el mismo motivo.
+    // De madrugada ayer aún no puede estar cerrado: se mantiene la previsión de la noche anterior, con su fecha.
+    const noche = (await portfolioView(fx.tenantId, new Date(`${anterior.slice(0, 8)}19T18:00:00Z`))).rows.find((r) => r.accountId === cuenta.id)!;
     await db.update(adsDailyCoverage).set({ complete: false }).where(and(eq(adsDailyCoverage.accountId, cuenta.id), eq(adsDailyCoverage.day, `${anterior.slice(0, 8)}19`)));
+    const madrugada = new Date(`${anterior.slice(0, 8)}20T00:17:00Z`);
+    const filaMadrugada = (await portfolioView(fx.tenantId, madrugada)).rows.find((r) => r.accountId === cuenta.id)!;
+    const mesMadrugada = (await mesDatos(fx.tenantId, cuenta.id, null, madrugada))!;
+    expect(filaMadrugada).toMatchObject({ projection: noche.projection, paceComplete: true, paceHasta: `${anterior.slice(0, 8)}18` });
+    expect(noche.paceHasta).toBeNull();
+    expect(proyeccionGasto(mesMadrugada.mes.computed.close)).toBe(noche.projection);
+    const { VaAsi } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/bloques');
+    expect((await pinta(createElement(VaAsi, { d: mesMadrugada }))).texto).toContain('con datos hasta el 18');
+    // Pasada la espera, sin descargar ayer, la previsión lo contaría como 0: ninguna de las dos la da y ambas dicen el mismo motivo.
     const sinAyer = (await mesDatos(fx.tenantId, cuenta.id, null, ahora))!.mes.computed;
     const filaSinAyer = (await portfolioView(fx.tenantId, ahora)).rows.find((r) => r.accountId === cuenta.id)!;
     expect(sinAyer.close.complete).toBe(true);

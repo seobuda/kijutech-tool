@@ -35,6 +35,20 @@ export function dueClose(now: Date, timeZone: string, done: string | null): stri
   return done && done >= ayer ? null : ayer;
 }
 
+/** Hasta esta hora de la cuenta se espera el cierre de ayer (03:10) y su repaso de las 06:30; después, que falte es un fallo. */
+export const RITMO_ESPERA_HASTA = 7;
+
+/**
+ * Desde qué día se calcula el ritmo del mes. De madrugada ayer aún no puede estar cerrado: se mantiene la previsión de ayer,
+ * que llega hasta anteayer, y `hasta` dice esa fecha. El día 1 no hay nada que mantener: ayer es de otro mes.
+ */
+export function diaDelRitmo(now: Date, timeZone: string, covered: ReadonlySet<string>): { today: string; hasta: string | null } {
+  const z = zonedParts(now, timeZone);
+  const ayer = addDays(z.date, -1);
+  if (z.hour >= RITMO_ESPERA_HASTA || covered.has(ayer) || ayer.slice(0, 7) !== z.date.slice(0, 7)) return { today: z.date, hasta: null };
+  return { today: ayer, hasta: addDays(ayer, -1) };
+}
+
 /** La pasada de estado que toca («2026-12-24T11»), o null. Si el servidor estuvo parado, solo la última. */
 export function dueStatus(now: Date, timeZone: string, done: string | null): string | null {
   const z = zonedParts(now, timeZone);

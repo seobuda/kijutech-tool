@@ -22,7 +22,7 @@ import type { PortfolioRow } from '@/lib/ads/views';
 import type { PortfolioShare } from '@/lib/ads/share-views';
 import { checkedCount, cplCell, cplSortValue, cplText } from '@/lib/ads/cpl-display';
 import { activeFilters, carteraFromQuery, carteraToQuery, EMPTY_FILTER, filterPortfolio, TEXT_SORT_KEYS, type CarteraFilter, type CarteraSort, type CarteraSortKey } from '@/lib/ads/hoy-cartera';
-import { day, dayRange, money as fmtMoney, NONE, num } from '@/lib/ads/format';
+import { conDatosHasta, day, dayRange, money as fmtMoney, NONE, num } from '@/lib/ads/format';
 import { resumenHref } from '@/lib/ads/vistas';
 import { MEASUREMENT_LABEL, UNCHECKED } from '@/lib/ads/glossary';
 import { HEALTH_ORDER } from '@/lib/ads/cartera-health';
@@ -364,7 +364,7 @@ export function CarteraTable({
                     <div className="text-xs text-muted-foreground">{[r.reference.mode === 'presupuestos' ? 'vs. presupuestos' : null, motivo?.corto ?? null].filter(Boolean).join(' · ')}</div>
                   )}
                   <Explain label="detalle" className="ml-auto w-fit">
-                    {r.reference && r.projection === null ? `${r.reference.mode === 'acuerdo' ? 'Presupuesto acordado' : 'Suma de presupuestos diarios'}: ${money(r.reference.amount, r.currency)}. ${motivo?.frase ?? ''}` : r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'}).` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}{' '}
+                    {r.reference && r.projection === null ? `${r.reference.mode === 'acuerdo' ? 'Presupuesto acordado' : 'Suma de presupuestos diarios'}: ${money(r.reference.amount, r.currency)}. ${motivo?.frase ?? ''}` : r.reference ? `Proyección a fin de mes ${money(r.projection, r.currency)} frente a ${money(r.reference.amount, r.currency)} (${r.reference.mode === 'acuerdo' ? 'presupuesto acordado' : 'suma de presupuestos diarios'})${conDatosHasta(r.paceHasta)}.` : 'Sin presupuesto de referencia: ni acuerdo ni presupuestos diarios.'}{' '}
                     Este mes {spent.text}{spent.note ? ` (${spent.note})` : ''}. {r.yesterday ? `Ayer ${money(r.yesterday.cost, r.currency)} · ${num(r.yesterday.conv)} conv.` : !r.checked ? `Ayer: ${UNCHECKED}.` : 'Ayer: sin datos aún.'}{' '}
                     Incluye los 2 últimos días, que aún pueden cambiar.
                   </Explain>

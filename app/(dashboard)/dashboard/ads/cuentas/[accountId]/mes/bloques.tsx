@@ -1,7 +1,7 @@
 // Google Ads v2 · Mes y presupuesto: los bloques del diseño (Mes.dc.html). Sin estado; el cierre con formulario va aparte.
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { day, money, num, pct, plural } from '@/lib/ads/format';
+import { conDatosHasta, day, money, num, pct, plural } from '@/lib/ads/format';
 import type { MesDatos } from '@/lib/ads/mes-datos';
 import { barraRango, epoca, faltanParaInvertir, lecturaGasto, lecturaResultado, proyeccionGasto, ritmoDelMes, type Lectura } from '@/lib/ads/mes-v2';
 import { palabras } from '@/lib/ads/palabras-tipo';
@@ -67,7 +67,7 @@ export function VaAsi({ d }: { d: MesDatos }) {
             {parte !== null && <div className={cn('h-full rounded-full', BARRA[gasto.tono])} style={{ width: `${parte}%` }} />}
           </div>
           <p>
-            {acabara !== null && <>Acabará en unos <b className="tabular-nums">{money(acabara, d.cuenta.moneda)}</b>{c.deviation !== null && ` (${signo(c.deviation)})`}. </>}
+            {acabara !== null && <>Acabará en unos <b className="tabular-nums">{money(acabara, d.cuenta.moneda)}</b>{c.deviation !== null && ` (${signo(c.deviation)})`}{conDatosHasta(c.paceHasta)}. </>}
             {c.monthMature && c.deviation !== null && <>Frente a lo previsto: <b>{signo(c.deviation)}</b>. </>}
             <span className={COLOR[gasto.tono]}>{gasto.texto}</span>
           </p>

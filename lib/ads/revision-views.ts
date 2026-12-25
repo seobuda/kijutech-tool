@@ -10,6 +10,7 @@ import { addDays } from '@/lib/ads/rules';
 import { changeRowText } from '@/lib/ads/glossary';
 import { clientNames, getAccount, latestShareSnapshots, shareDays } from '@/lib/ads/store';
 import { bestShare } from '@/lib/ads/share';
+import { conDatosHasta } from '@/lib/ads/format';
 import { proyeccionGasto } from '@/lib/ads/mes-v2';
 import { currentAudit, listItems } from '@/lib/ads/audit-store';
 import { CONTROL_INFO, type AuditControl } from '@/lib/ads/audit-labels';
@@ -308,7 +309,7 @@ export async function monthView(tenantId: string, accountId: string, monthParam:
     const dates = `${wholeMonth ? 'datos' : 'parcial, datos'} del ${close.effective.from} al ${close.effective.to}`;
     const cplText = close.cpl !== null ? `, CPL ${money(close.cpl, acc.currency)}` : '';
     const projection = proyeccionGasto(close);
-    const projectionText = close.calendarFinished ? '' : projection !== null ? ` (mes en curso; proyección ${money(projection, acc.currency)})` : ' (mes en curso)';
+    const projectionText = close.calendarFinished ? '' : projection !== null ? ` (mes en curso; proyección ${money(projection, acc.currency)}${conDatosHasta(close.paceHasta)})` : ' (mes en curso)';
     monthLine = `${monthLabel(month)} (${dates}): ${money(close.spend, acc.currency)}, ${n1(close.conversions)} ${acc.accountType === 'tienda' ? 'ventas' : 'leads'}${cplText}${projectionText}`;
   }
   const meeting = meetingSheet({

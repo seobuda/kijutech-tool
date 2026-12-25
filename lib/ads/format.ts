@@ -58,6 +58,9 @@ export function seconds(s: N): string {
 const isYmd = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const ymdIn = (d: Date, tz = TZ) => d.toLocaleDateString('sv-SE', { timeZone: tz });
 
+/** Coletilla de una previsión que aún no incluye ayer (`diaDelRitmo`). */
+export const conDatosHasta = (hasta: string | null | undefined): string => (hasta ? `, con datos hasta el ${day(hasta)}` : '');
+
 /**
  * Un día: «28 nov» (o «28 nov 2026» con `year`). Acepta AAAA-MM-DD (se lee tal cual, sin zona), un ISO o una fecha (se
  * lee en hora de Madrid). Sin valor: «—».
