@@ -126,7 +126,7 @@ describe('hace un año también bajó', () => {
     expect(t).toContain('5 de 6 cuentas bajan a la vez; la mitad, un 22 % o más.');
     expect(t).toMatch(/también bajó 1 de esas 5\. La que no: Clínica B ?\. Sin datos de entonces, o muy pocos: 3\./);
     const dia = texto(renderToStaticMarkup(createElement(AvisoBajadaDia, { bajada, ano: r })));
-    expect(dia).toContain('5 de 6 cuentas con menos leads o ventas que los 30 días anteriores; hace un año, 1 también.');
+    expect(dia).toContain('5 de 6 cuentas con menos leads o ventas que los 30 días anteriores; hace un año, 1 también (3 sin datos suficientes).');
     expect(dia).toContain('Ver la que no');
   });
 
@@ -146,6 +146,7 @@ describe('hace un año también bajó', () => {
     expect(texto(pinta(AvisoBajada, ninguna))).toContain('Hace un año no bajó ninguna de esas 8.');
     expect(texto(pinta(AvisoBajadaDia, ninguna))).toContain('; hace un año no bajó ninguna.');
     expect(texto(pinta(AvisoBajada, recuentoAno(ids, new Map([['c0', c(10, 12)]]))))).toContain('Hace un año no bajó la única que se puede comparar.');
+    expect(texto(pinta(AvisoBajadaDia, recuentoAno(ids, new Map([['c0', c(10, 12)]]))))).toContain('; hace un año no bajó ninguna (7 sin datos suficientes).');
     const una = recuentoAno(ids, new Map(ids.map((x, i) => [x, i ? c(10, 12) : c(20, 10)])));
     const h = pinta(AvisoBajada, una);
     expect(texto(h)).toContain('Ver las 7 que no');
