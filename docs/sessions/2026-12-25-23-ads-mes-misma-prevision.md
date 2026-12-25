@@ -12,7 +12,9 @@
 
 - Segunda vuelta (sobre `f5259e82`; Sonnet aprobar, Fable aprobar con cambios): la tarjeta «Ritmo del mes» de «Resumen completo de antes» (`resumen-panel.tsx`, `paceCard`) pone el motivo en el sitio de la cifra; el guion no se repite y juzga con `paceBand`; sin presupuesto previsto, Mes tampoco da previsión.
 
-Los meses terminados no cambian. La previsión de resultados (leads o ventas) tampoco.
+- Comprobación final sobre `d97afa5e`: Fable aprueba; Sonnet señala que la cuenta de la prueba no tenía presupuesto. Corregido solo en la prueba, sin tocar código ni pantallas.
+
+Los meses terminados y maduros no cambian. La previsión de resultados (leads o ventas) tampoco.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -28,6 +30,7 @@ ADS-MES. Base 46ffd118 (desplegada el 25 dic). Los veredictos y las pruebas del 
 - Barandilux y EntrenadorPersonalOriol: en pausa. Enric pidió dejar de seguirlas hasta que se reactiven; se desactivaron en Ajustes el 25 dic. No se borra nada.
 - Una cuenta seguida sin impresiones en 10 días dice «faltan días por descargar» y no se cierra sola: sin corregir.
 - Con el presupuesto recién cambiado, Mes calla el gasto pero sigue dando el ritmo de leads o ventas: sin cambiar.
+- Menor: «sin referencia» y «sin presupuesto previsto» en la misma tarjeta de «Resumen completo»; no se ha mirado en navegador si el motivo parte la línea.
 - Decide Enric: el aviso «el mes acabará en…» desde el día 5. Voz de Brain: aplazada por Enric; OpenAI la retira el 6 de enero.
 
 Mapa Visual: sin pasos nuevos.

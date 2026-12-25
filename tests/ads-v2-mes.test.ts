@@ -5,7 +5,7 @@ import { addDays } from '@/lib/ads/rules';
 import { createElement } from 'react';
 import { and, eq, gte } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsDailyCampaign, adsDailyCoverage, adsMonthCloses } from '@/lib/db/schema';
+import { adsBudgets, adsCampaigns, adsDailyCampaign, adsDailyCoverage, adsMonthCloses } from '@/lib/db/schema';
 import { mesDatos } from '@/lib/ads/mes-datos';
 import { loginAs } from './fixtures';
 import { agenciaFicticia, cuentaFicticia, pinta, type FixtureV2 } from './ads-v2-fixture';
@@ -123,11 +123,14 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     const { portfolioView } = await import('@/lib/ads/views');
     const ahora = new Date(`${anterior.slice(0, 8)}20T12:00:00Z`);
     const cuenta = await cuentaFicticia(fx.tenantId, { nombre: 'Gasto Que Sube', tipo: 'contactos', leads: 1, dias: 120 });
+    await db.insert(adsBudgets).values({ tenantId: fx.tenantId, accountId: cuenta.id, nativeId: 'ritmo-1', amount: '20', period: 'DAILY', status: 'ENABLED' });
+    await db.update(adsCampaigns).set({ budgetNativeId: 'ritmo-1' }).where(eq(adsCampaigns.id, cuenta.campaignId));
     await db.update(adsDailyCampaign).set({ cost: '30' }).where(and(eq(adsDailyCampaign.accountId, cuenta.id), gte(adsDailyCampaign.day, `${anterior.slice(0, 8)}13`)));
     const mes = (await mesDatos(fx.tenantId, cuenta.id, null, ahora))!.mes.computed.close;
     const fila = (await portfolioView(fx.tenantId, ahora)).rows.find((r) => r.accountId === cuenta.id)!;
     expect(fila.projection).toEqual(expect.any(Number));
     expect(proyeccionGasto(mes)).toBe(fila.projection);
+    expect(mes.reference).toEqual(fila.reference);
     // Sin descargar ayer, la previsión lo contaría como 0: ninguna de las dos la da y ambas dicen el mismo motivo.
     await db.update(adsDailyCoverage).set({ complete: false }).where(and(eq(adsDailyCoverage.accountId, cuenta.id), eq(adsDailyCoverage.day, `${anterior.slice(0, 8)}19`)));
     const sinAyer = (await mesDatos(fx.tenantId, cuenta.id, null, ahora))!.mes.computed;
@@ -136,8 +139,7 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     expect(proyeccionGasto(sinAyer.close)).toBeNull();
     expect(filaSinAyer.paceComplete).toBe(false);
     const { motivoSinRitmo } = await import('@/lib/ads/cartera-rules');
-    const conPrevisto = { reference: { amount: 310, mode: 'acuerdo' as const } };
-    expect(lecturaGasto({ ...sinAyer.close, ...conPrevisto }).texto).toBe(motivoSinRitmo({ ...filaSinAyer, ...conPrevisto })!.frase);
+    expect(lecturaGasto(sinAyer.close).texto).toBe(motivoSinRitmo(filaSinAyer)!.frase);
     // La cuenta por igual entre días daría otra cifra: si coincidieran, la prueba no diría nada.
     expect(Math.abs((mes.spend! / mes.elapsed) * 30 - fila.projection!)).toBeGreaterThan(50);
   });
