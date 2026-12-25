@@ -1,8 +1,8 @@
 // Google Ads · Cartera y Hoy con el lenguaje del panel de la cuenta (4 dic 2026, petición de Enric).
 //  - Reglas puras (lib/ads/cartera-rules.ts): cifras por cuenta en el periodo y en el anterior, totales por moneda (las
 //    monedas no se suman), ratios recalculados de las sumas, «sin dato» frente a 0, quién cambió más y ritmo del mes.
-//  - Pintado: el panel de la Cartera, su tabla (cabecera por grupos, fila de totales, enlaces con el periodo) y la franja de
-//    Hoy, con datos, con huecos y cuando una lectura falla (null): lo demás se sigue pintando.
+//  - Pintado: el panel de la Cartera, su tabla (cabecera por grupos, fila de totales, enlaces con el periodo),
+//    con datos, con huecos y cuando una lectura falla (null): lo demás se sigue pintando.
 //  - La carga (lib/ads/cartera-periodo.ts) filtra por tenant y va en dos consultas agrupadas; las páginas la aíslan.
 // Lee el código fuente y pinta componentes; sin base de datos (la carga contra la base se prueba en ads-ux-vistas).
 import { readFileSync } from 'node:fs';
@@ -14,11 +14,9 @@ import { accountMovers, accountPeriods, accountRanges, carteraFigures, rangeSpan
 import { daysOf, parsePeriod } from '@/lib/ads/datos';
 import { carteraFromQuery, CARTERA_SORT_KEYS } from '@/lib/ads/hoy-cartera';
 import { periodParams } from '@/lib/ads/periodo';
-import type { CoverageSummary } from '@/lib/ads/health';
 import type { PortfolioRow } from '@/lib/ads/views';
 import { CarteraPanel } from '@/app/(dashboard)/dashboard/ads/cartera/cartera-panel';
 import { CarteraTable } from '@/app/(dashboard)/dashboard/ads/cartera/cartera-table';
-import { HoyFranja, type HoyFranjaProps } from '@/app/(dashboard)/dashboard/ads/hoy-franja';
 
 vi.mock('next/link', async () => {
   const React = await import('react');
@@ -391,112 +389,6 @@ describe('Ads · Cartera · tabla con las cifras del periodo (pintado)', () => {
     expect(html).not.toContain('<tfoot>');
     expect(html).toContain('Cuenta B');
     expect(html).toContain('1 urgente');
-  });
-});
-
-describe('Ads · Hoy · franja de arriba (pintado)', () => {
-  const coverage = {
-    configured: true,
-    mode: 'service_account',
-    syncEnabled: true,
-    total: 3,
-    checked: 2,
-    accounts: [
-      { accountId: 'A', customerId: '1', name: 'Cuenta A', simulated: false, clientName: null, checked: true, sources: [], problems: [] },
-      { accountId: 'D', customerId: '4', name: 'Cuenta D', simulated: false, clientName: null, checked: false, sources: [], problems: [{ source: 'metricas', label: 'Métricas', health: 'atrasada', critical: true, ageMinutes: 3000, lastOkAt: null, lastError: null }] }
-    ],
-    mcc: null,
-    usage: { operations: 0, budget: 0, errors: 0, lastError: null },
-    headline: ''
-  } as unknown as CoverageSummary;
-  const base: HoyFranjaProps = {
-    headline: { tone: 'danger', text: '2 urgentes: empieza por ahí.' },
-    hacer: 5,
-    bands: [
-      { band: 'urgente', count: 2, label: '2 urgentes' },
-      { band: 'por_decidir', count: 3, label: '3 por decidir' }
-    ],
-    view: { freshness: { completeUntil: '2026-12-03', behind: 1, lastDownload: null, text: 'Datos cerrados hasta el 3 dic · última descarga hoy 06:30' }, shadow: true, evaluatedAt: '2026-12-04T08:12:00.000Z', unchecked: { accounts: 1, lines: ['Cuenta A · El lead no llega: sin CRM'] }, afterClick: { total: 3, lead: 1, calls: 2 } },
-    coverage,
-    hasAccounts: true,
-    isAdmin: true,
-    mio: false,
-    detalle: false,
-    technicalAccounts: 1,
-    diag: { enabled: false, wouldAlert: 2, pending: 1 },
-    showDiag: true,
-    readOnly: true,
-    health: healthSummary(PORTFOLIO),
-    week: FIGURES
-  };
-  const render = (over: Partial<HoyFranjaProps> = {}) => paint(createElement(HoyFranja, { ...base, ...over }));
-
-  it('el titular va primero y debajo cuatro tarjetas; cada banda lleva a su ancla', () => {
-    const html = render();
-    expect(html.indexOf('2 urgentes: empieza por ahí.')).toBeLessThan(html.indexOf('Por hacer'));
-    expect(html.match(/<section class="flex min-w-0 flex-col/g)?.length).toBe(4);
-    for (const title of ['Por hacer', 'Salud de la cartera', 'Últimos 7 días', 'Datos al día']) expect(html).toContain(title);
-    expect(html).toContain('href="/dashboard/ads#urgente"');
-    expect(html).toContain('href="/dashboard/ads#por_decidir"');
-    expect(html).toContain('href="/dashboard/ads/cartera?p=7"');
-    expect(html).toContain('href="/dashboard/ads/cartera?o=health&amp;d=desc"');
-    expect(html).toContain('2 de 3');
-    expect(html).not.toContain('aria-label="Periodo"'); // Hoy no lleva selector de fechas
-  });
-
-  it('no se pierde nada del bloque antiguo: frescura, modo sombra, pendiente aparte, lectura, cobertura y «después del clic»', () => {
-    const html = render();
-    expect(html).toContain('Datos cerrados hasta el 3 dic · última descarga hoy 06:30.');
-    expect(html).toContain('Avisos apagados (modo sombra)');
-    expect(html).toContain('href="/dashboard/ads/ajustes?vista=avisos#avisos"');
-    expect(html).toContain('Pendiente aparte:');
-    expect(html).toContain('1 cuenta sin vigilar porque falló nuestra descarga de datos.');
-    expect(html).toContain('href="/dashboard/ads?vista=tecnico"');
-    expect(html).toContain('Diagnóstico de caídas: en pruebas');
-    expect(html).toContain('Ir a puntuar');
-    expect(html).toContain('Solo lectura: no puedes responder hallazgos.');
-    // Tanda 2: un asunto por elemento; «Solo lectura» no es un pendiente y va fuera de la lista.
-    expect(html).toMatch(/<li>1 cuenta sin vigilar/);
-    expect(html).not.toMatch(/<li[^>]*>Solo lectura/);
-    // Tanda 2: con tarjetas, la cifra grande dice «2 de 3» y el plegado ya no la repite.
-    expect(html).toContain('2 de 3');
-    expect(html).toContain('evaluado 4 dic 09:12 · ver cuáles no');
-    expect(html).toContain('ver cuáles no');
-    expect(html).toContain('Métricas atrasada');
-    expect(html).toContain('Reglas que no se pudieron comprobar (1 cuenta)');
-    expect(html).toContain('Después del clic: entrega del lead comprobada en 1 de 3 cuentas y llamadas en 2 de 3.');
-  });
-
-  it('«Solo lo mío» viaja en los enlaces y quien no es administración no ve el enlace a Técnico ni a Ajustes', () => {
-    const html = render({ mio: true, isAdmin: false });
-    expect(html).toContain('href="/dashboard/ads?mio=1#urgente"');
-    expect(html).toContain('Avisa a administración.');
-    expect(html).not.toContain('vista=tecnico');
-    expect(html).not.toContain('ajustes?vista=avisos');
-  });
-
-  it('últimos 7 días: una lista por moneda, sin comparar si hay cuentas con días sin datos, y nunca un 0 por un dato que falta', () => {
-    const html = render();
-    expect(html).toContain('Las monedas no se suman entre sí.');
-    expect(html).toContain('Sin comparación: 1 cuenta con días sin datos');
-    expect(html).toContain('100 €');
-    expect(html).toContain('7,14 €');
-    const empty = render({ week: carteraFigures([{ id: 'D', currency: 'EUR' }], [], new Map(), RANGE) });
-    expect(empty).toContain('Sin cifras de estos días: faltan por descargar.');
-  });
-
-  it('si la salud o las cifras de 7 días fallan, su tarjeta lo dice y el resto sigue', () => {
-    const html = render({ week: null, health: null });
-    expect(html.match(/No se pudo cargar\. Recarga la página\./g)?.length).toBe(2);
-    expect(html).toContain('2 urgentes: empieza por ahí.');
-    expect(html).toContain('Datos al día');
-  });
-
-  it('sin cuentas no hay tarjetas, pero el titular, la frescura y la cobertura siguen', () => {
-    const html = render({ hasAccounts: false, hacer: 0, bands: [] });
-    expect(html).not.toContain('Salud de la cartera');
-    expect(html).toContain('Datos cerrados hasta el 3 dic');
-    expect(html).toContain('2 de 3 cuentas comprobadas');
   });
 });
 

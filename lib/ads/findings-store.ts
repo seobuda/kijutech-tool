@@ -153,15 +153,14 @@ export async function activeDiscard(tenantId: string, causeKey: string, now: Dat
   return Boolean(r);
 }
 
-/** Lo mismo para varias causas; con `since`, solo cuentan los descartes hechos ese día o después. */
-export async function activeDiscardSince(tenantId: string, causeKeys: string[], now: Date, since: string | null): Promise<boolean> {
+/** ¿Tienen TODAS esas causas un descarte vigente hecho el día `since` o después? */
+export async function allDiscardedSince(tenantId: string, causeKeys: string[], now: Date, since: string): Promise<boolean> {
   if (!causeKeys.length) return false;
-  const [r] = await db
-    .select({ id: adsFindings.id })
+  const rows = await db
+    .selectDistinct({ causeKey: adsFindings.causeKey })
     .from(adsFindings)
-    .where(and(eq(adsFindings.tenantId, tenantId), inArray(adsFindings.causeKey, causeKeys), eq(adsFindings.status, 'descartado'), gte(adsFindings.silencedUntil, now), ...(since ? [gte(adsFindings.resolvedAt, new Date(`${since}T00:00:00Z`))] : [])))
-    .limit(1);
-  return Boolean(r);
+    .where(and(eq(adsFindings.tenantId, tenantId), inArray(adsFindings.causeKey, causeKeys), eq(adsFindings.status, 'descartado'), gte(adsFindings.silencedUntil, now), gte(adsFindings.resolvedAt, new Date(`${since}T00:00:00Z`))));
+  return rows.length === new Set(causeKeys).size;
 }
 
 export async function insertFinding(values: typeof adsFindings.$inferInsert): Promise<string | null> {
@@ -465,7 +464,7 @@ export async function landingToCheck(accountId: string, limit = 20): Promise<(ty
 export const LANDING_RECHECK_MAX = 5;
 
 /**
- * Páginas dadas por caídas con su aviso vivo que ya no entran entre las de más gasto (`exclude`): sin volver a pedirlas, el
+ * Páginas caídas, o que dejaron de poder comprobarse, con su aviso vivo y que ya no entran entre las de más gasto (`exclude`): sin volver a pedirlas, el
  * aviso no se cerraría nunca. Primero la que lleva más sin comprobarse, para que con más de `limit` roten. Sin gasto en 7
  * días no hace falta: la regla ya cierra el aviso. La clave es la de `ruleLandingDown` (cortada a 300).
  */
@@ -477,7 +476,7 @@ export async function downLandingsToRecheck(tenantId: string, accountId: string,
       and(
         eq(adsLandingUrls.tenantId, tenantId),
         eq(adsLandingUrls.accountId, accountId),
-        eq(adsLandingUrls.lastCheckOk, false),
+        sql`${adsLandingUrls.lastCheckOk} IS NOT TRUE`,
         sql`${adsLandingUrls.cost7d} > 0`,
         exclude.length ? notInArray(adsLandingUrls.id, exclude) : undefined,
         sql`exists (select 1 from ${adsFindings} where ${adsFindings.tenantId} = ${tenantId} and ${adsFindings.accountId} = ${accountId} and ${adsFindings.kind} = 'landing_caida'

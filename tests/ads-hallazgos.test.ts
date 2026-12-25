@@ -382,6 +382,14 @@ describe('ads paso 2: precedencia, tope de atención, horario y respuestas', () 
     expect(alertPlan(['c', 'd'], 2, 2)).toEqual({ send: [], group: ['c', 'd'] });
   });
 
+  it('un festivo nacional cuenta como domingo: se espera al siguiente día de avisos; uno autonómico, no', () => {
+    const a = (date: string, weekday: number, days = '1,2,3,4,5') => inAlertWindow({ hour: 10, minute: 0, weekday, date }, '09:00-19:00', days);
+    expect(a('2026-12-25', 5)).toBe(false);
+    expect(a('2026-12-28', 1)).toBe(true);
+    expect(a('2026-12-07', 1)).toBe(true); // solo en algunas comunidades
+    expect(a('2026-12-25', 5, '1,2,3,4,5,6,7')).toBe(true); // quien avisa los domingos avisa siempre
+  });
+
   it('solo en horario laboral', () => {
     expect(inAlertWindow({ hour: 10, minute: 0, weekday: 3 }, '09:00-19:00', '1,2,3,4,5')).toBe(true);
     expect(inAlertWindow({ hour: 19, minute: 0, weekday: 3 }, '09:00-19:00', '1,2,3,4,5')).toBe(false);

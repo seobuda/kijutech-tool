@@ -10,6 +10,7 @@ import { addDays, CORE_SOURCES, daysBetween, SOURCE_LABEL, type AdsSource, type 
 import { SHARE_FLOOR } from '@/lib/ads/share';
 import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeLabel, changeRowText } from '@/lib/ads/glossary';
 import { day as dayEs, money as moneyEs } from '@/lib/ads/format';
+import { esFestivoNacional } from '@/lib/ads/festivos-es';
 
 // --- Tipos ------------------------------------------------------------------------------------------------------------
 
@@ -99,10 +100,10 @@ export type FindingDraft = {
   confidence: 'alta' | 'media' | 'baja';
   /**
    * Causas que este hallazgo sustituye (la cuenta entera a cero, en vez de cada acción): la fila viva de una de ellas pasa
-   * a ser la suya, con su tarea. `since`: primer día del problema nuevo; un descarte o un silencio anterior no lo tapa
-   * (null: es la misma serie, valen todos).
+   * a ser la suya, con su tarea. Lo que se respondió sobre ellas solo lo tapa si se respondió sobre TODAS y desde `since`,
+   * el primer día del problema nuevo: una respuesta sobre una acción no habla de la cuenta entera, ni una vieja de esta racha.
    */
-  absorbs?: { keys: string[]; since: string | null };
+  absorbs?: { keys: string[]; since: string };
 };
 
 /**
@@ -1045,8 +1046,13 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
   const findings: FindingDraft[] = [];
   const spending = a.landing.filter((l) => l.cost7d > 0);
   let unchecked = 0;
+  // Un aviso vivo solo se cierra si la página (o su formulario) se comprobó y está bien: una dirección que deja de ser
+  // comprobable, o un primer fallo tras no poder comprobarla, lo dejan «sin comprobar». Sin gasto en 7 días sí se cierra.
+  const uncheckedCauses: string[] = [];
+  const landingKey = (kind: 'landing' | 'formulario', l: LandingIn) => `${kind}:${a.accountId}:${l.urlNormalized}`.slice(0, 300);
   for (const l of spending) {
     if (l.lastCheckAt === null) unchecked++;
+    if (l.lastCheckOk !== true) uncheckedCauses.push(landingKey('landing', l));
     if (l.lastCheckOk === false && l.consecutiveFailures >= 2) {
       const perHour = l.cost7d / 7 / 24;
       findings.push(
@@ -1054,7 +1060,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
           kind: 'landing_caida',
           scope: l.campaignNativeIds.length === 1 ? 'campana' : 'cuenta',
           campaignNativeId: l.campaignNativeIds.length === 1 ? l.campaignNativeIds[0] : null,
-          causeKey: `landing:${a.accountId}:${l.urlNormalized}`.slice(0, 300),
+          causeKey: landingKey('landing', l),
           channel: 'interrupcion',
           severity: 'alta',
           title: `Página de destino caída con gasto: ${l.urlNormalized.replace(/^https?:\/\//, '').slice(0, 80)}`,
@@ -1071,6 +1077,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
   const formRulesApply = a.accountType !== 'tienda';
   const down = new Set(findings.map((f) => (f.data as { url?: string }).url));
   for (const l of spending) {
+    if (formRulesApply && l.formStatus === 'no_comprobable') uncheckedCauses.push(landingKey('formulario', l));
     // Tres comprobaciones seguidas con al menos una hora entre ellas (un formulario que se pinta con JavaScript o una página
     // de desafío anti-bot no deben avisar a la primera; revisor, 29 nov).
     if (!formRulesApply || down.has(l.url) || !l.formSeenAt || (l.formFailures ?? 0) < 3) continue;
@@ -1083,7 +1090,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
         kind: 'landing_caida',
         scope: l.campaignNativeIds.length === 1 ? 'campana' : 'cuenta',
         campaignNativeId: l.campaignNativeIds.length === 1 ? l.campaignNativeIds[0] : null,
-        causeKey: `formulario:${a.accountId}:${l.urlNormalized}`.slice(0, 300),
+        causeKey: landingKey('formulario', l),
         channel: 'interrupcion',
         severity: 'alta',
         title: gone ? `El formulario ha desaparecido de la página de destino: ${l.urlNormalized.replace(/^https?:\/\//, '').slice(0, 70)}` : `El formulario envía a una dirección que no existe: ${l.urlNormalized.replace(/^https?:\/\//, '').slice(0, 70)}`,
@@ -1098,7 +1105,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
     );
   }
   if (!findings.length && spending.length && unchecked === spending.length) return { outcome: 'no_comprobado', reason: 'las páginas con gasto aún no se han comprobado', findings: [], dataThrough: null };
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: unchecked ? `${unchecked} página(s) sin comprobar todavía` : null, findings, dataThrough: a.today };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: unchecked ? `${unchecked} página(s) sin comprobar todavía` : null, findings, dataThrough: a.today, uncheckedCauses: uncheckedCauses.filter((k) => !findings.some((f) => f.causeKey === k)) };
 }
 
 // --- Regla 2: anuncio rechazado con gasto ------------------------------------------------------------------------------
@@ -1523,7 +1530,7 @@ function measurementResult(a: AccountInput, counted: ActionIn[]): RuleResult {
         scope: 'cuenta',
         campaignNativeId: null,
         causeKey: wholeKey,
-        absorbs: { keys: counted.map((x) => `medicion:${a.accountId}:${x.resourceName}`.slice(0, 300)), since: counted.length === 1 ? null : z.from },
+        absorbs: { keys: counted.map((x) => `medicion:${a.accountId}:${x.resourceName}`.slice(0, 300)), since: z.from },
         channel: z.reachable ? 'interrupcion' : 'parte',
         severity: z.reachable ? 'alta' : 'media',
         title: `${a.name} lleva ${z.days} días sin ${noun.many} (${usualPace(z.everyDays, noun.one)})`,
@@ -2694,9 +2701,12 @@ export function parseAlertDays(v: string | null | undefined): number[] {
   return out.length ? out.sort() : [1, 2, 3, 4, 5];
 }
 
-/** ¿Estamos en horario laboral de avisos? (hora y día de la semana de Madrid, ya calculados). */
-export function inAlertWindow(local: { hour: number; minute: number; weekday: number }, hours: string, days: string): boolean {
-  const iso = local.weekday === 0 ? 7 : local.weekday;
+/**
+ * ¿Estamos en horario laboral de avisos? (hora, día de la semana y fecha de Madrid, ya calculados). Un festivo nacional
+ * cuenta como domingo: lo pendiente espera al siguiente día de avisos, salvo que se avise también los domingos.
+ */
+export function inAlertWindow(local: { hour: number; minute: number; weekday: number; date?: string }, hours: string, days: string): boolean {
+  const iso = local.weekday === 0 || (local.date && esFestivoNacional(local.date)) ? 7 : local.weekday;
   if (!parseAlertDays(days).includes(iso)) return false;
   const w = parseAlertHours(hours);
   const m = local.hour * 60 + local.minute;

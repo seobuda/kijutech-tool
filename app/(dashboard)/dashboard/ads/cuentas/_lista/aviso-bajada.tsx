@@ -44,10 +44,12 @@ export function AvisoBajada({ bajada, ano, nombres }: { bajada: BajadaCartera; a
 
 export function AvisoBajadaDia({ bajada, ano }: { bajada: BajadaCartera; ano: RecuentoAno | null }) {
   const no = ano?.tambien.length ? ano.no.length : 0;
+  // Sin esto parecería que las que no se pueden comparar no bajaron.
+  const sin = ano?.sinComparar.length ? ` (${ano.sinComparar.length} sin datos suficientes)` : '';
   const entonces = !ano ? 'lo de hace un año no se pudo leer'
-    : ano.tambien.length ? `hace un año, ${ano.tambien.length} también`
+    : ano.tambien.length ? `hace un año, ${ano.tambien.length} también${sin}`
     : !ano.no.length ? 'de hace un año no hay datos para comparar'
-    : ano.sinComparar.length ? 'hace un año no bajó ninguna de las que se pueden comparar' : 'hace un año no bajó ninguna';
+    : `hace un año no bajó ninguna${sin}`;
   return (
     <Aviso titulo={`${bajada.bajan} de ${bajada.comparables} cuentas con menos leads o ventas que los 30 días anteriores; ${entonces}.`}>
       <Link href={no ? `${RUTA}#${ANCLA}` : RUTA} className={enlace}>{no === 0 ? 'Ver las cuentas' : no === 1 ? 'Ver la que no' : `Ver las ${no} que no`}</Link>

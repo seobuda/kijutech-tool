@@ -3,7 +3,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { adsFindings, adsLandingUrls, adsLeadClients } from '@/lib/db/schema';
+import { adsAccounts, adsFindings, adsLandingUrls, adsLeadClients } from '@/lib/db/schema';
+import { applyRuleResults } from '@/lib/ads/findings';
+import { ruleLandingDown, type LandingIn } from '@/lib/ads/finding-rules';
+import { getAccount } from '@/lib/ads/store';
+import { input } from './ads-senales-fixture';
 import { downLandingsToRecheck, LANDING_RECHECK_MAX, landingToCheck } from '@/lib/ads/findings-store';
 import { checkCaptureLandings } from '@/lib/ads/lead-store';
 import { agenciaFicticia, cuentaFicticia, type FixtureV2 } from './ads-v2-fixture';
@@ -57,6 +61,38 @@ describe('Páginas de destino: volver a comprobar las caídas', () => {
     // Comprobadas esas cinco, la pasada siguiente empieza por las que faltaban.
     for (const r of extra) await db.update(adsLandingUrls).set({ lastCheckAt: new Date('2026-12-24T10:00:00Z') }).where(eq(adsLandingUrls.id, r.id));
     expect((await downLandingsToRecheck(fx.tenantId, cuenta.id, ids)).slice(0, 2).map((r) => r.id)).toEqual(esperadas.slice(5));
+  });
+
+  it('un aviso de página caída o de formulario solo se cierra si se comprobó; en una tienda, el de formulario se retira', async () => {
+    const url = 'https://web.example/oferta';
+    const NOW = new Date('2026-12-24T12:00:00Z');
+    const base: LandingIn = { url, urlNormalized: url, cost7d: 70, clicks7d: 20, lastCheckAt: NOW, lastCheckStatus: '200', lastCheckOk: true, consecutiveFailures: 0, campaignNativeIds: ['1'], formStatus: 'con_formulario', formSeenAt: NOW, formFailures: 0, formSummary: { endpointOk: true } };
+    const caso = async (tipo: 'contactos' | 'tienda', l: Partial<LandingIn>) => {
+      const c = await cuentaFicticia(fx.tenantId, { nombre: 'Cierre Inventado', dias: 0 });
+      await db.update(adsAccounts).set({ accountType: tipo }).where(eq(adsAccounts.id, c.id));
+      await aviso(c.id, url);
+      await aviso(c.id, url, { causeKey: `formulario:${c.id}:${url}`, evidence: { lines: [], data: { branch: 'sin_formulario' } } });
+      const acc = (await getAccount(fx.tenantId, c.id))!;
+      await applyRuleResults(fx.tenantId, acc, new Map([['landing_caida' as const, ruleLandingDown(input({ accountId: c.id, accountType: tipo, landing: [{ ...base, ...l }] }))]]), NOW);
+      const rows = await db.select().from(adsFindings).where(eq(adsFindings.accountId, c.id));
+      const de = (k: string) => { const f = rows.find((r) => r.causeKey.startsWith(k))!; return `${f.status}${f.uncheckedSince ? ' sin comprobar' : ''}`; };
+      return [de('landing:'), de('formulario:')];
+    };
+    const no: Partial<LandingIn> = { lastCheckOk: null, lastCheckStatus: 'no comprobable: marca', formStatus: 'no_comprobable' };
+    expect(await caso('contactos', no)).toEqual(['abierto sin comprobar', 'abierto sin comprobar']);
+    expect(await caso('contactos', { lastCheckOk: false, consecutiveFailures: 1 })).toEqual(['abierto sin comprobar', 'resuelto']);
+    expect(await caso('contactos', {})).toEqual(['resuelto', 'resuelto']);
+    expect(await caso('contactos', { ...no, cost7d: 0 })).toEqual(['resuelto', 'resuelto']);
+    expect(await caso('tienda', no)).toEqual(['abierto sin comprobar', 'resuelto']);
+    expect(await caso('tienda', { formStatus: 'no_comprobable' })).toEqual(['resuelto', 'resuelto']);
+  }, 60_000);
+
+  it('una página que dejó de poder comprobarse se vuelve a pedir mientras su aviso siga vivo', async () => {
+    const c = await cuentaFicticia(fx.tenantId, { nombre: 'Bloqueada Inventada', dias: 0 });
+    const p = await pagina(c.id, 'bloqueada', { lastCheckOk: null, consecutiveFailures: 0 });
+    expect(await downLandingsToRecheck(fx.tenantId, c.id, [])).toEqual([]);
+    await aviso(c.id, p.urlNormalized);
+    expect((await downLandingsToRecheck(fx.tenantId, c.id, [])).map((r) => r.id)).toEqual([p.id]);
   });
 
   it('captura del identificador: pide la dirección limpia; la no comprobable no se pide ni se da por buena o mala', async () => {

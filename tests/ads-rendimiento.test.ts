@@ -4,6 +4,7 @@
 //  - Base de datos (cuenta simulada propia que se borra al terminar): antes de la descarga de detalle, «sin descargar»; después,
 //    los cuatro niveles con nombres, totales que cuadran y las cuotas de 30 días; el nivel de calidad en las palabras.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { tenants } from '@/lib/db/schema';
@@ -127,6 +128,26 @@ describe('Ads E7 · la mesa de trabajo con la cuenta simulada (base de datos rea
     expect(ads.rows[0]).toMatchObject({ adType: 'Adaptable de búsqueda' });
     expect(['Baja', 'Buena']).toContain(ads.rows[0].strength);
   }, 120_000);
+
+  it('si la primera descarga queda a medias, los niveles que bajaron bien dicen cuál falló', async () => {
+    const { perfView } = await import('@/lib/ads/perf-views');
+    const { TablaNivel } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/campanas/niveles');
+    const store = await import('@/lib/ads/store');
+    const { account } = await store.upsertAccount(tid, { customerId: '9990000003', name: 'SIM · A medias', currency: 'EUR', timeZone: 'Europe/Madrid', status: 'ENABLED', isTest: false, simulated: true });
+    const id = account.id;
+    await store.markSyncOk(tid, id, 'metricas', { cursor: { detail: { since: null, lastOk: { grupo: '2026-12-23' }, errors: { palabra: 'cupo agotado' } } } });
+    const ver = async (level: 'grupos' | 'palabras' | 'anuncios') => (await perfView(tid, id, { level, days: 30 }))!;
+    const texto = async (level: 'grupos' | 'palabras') => renderToStaticMarkup((await TablaNivel({ v: await ver(level), level, tipo: null, cuenta: { id, name: 'A medias', simulated: true }, revisar: undefined }))!);
+    expect(await ver('grupos')).toMatchObject({ state: 'sin_descargar', levelError: null, blockedBy: [{ level: 'palabras', error: 'cupo agotado' }] });
+    expect(await texto('grupos')).toContain('La primera descarga quedó a medias: falló la de palabras clave. Se reintenta solo.');
+    const palabras = await ver('palabras');
+    expect(palabras.levelError).toBe('cupo agotado');
+    expect(palabras.blockedBy).toBeUndefined();
+    expect(await texto('palabras')).toContain('La última descarga falló.');
+    // Sin haber bajado nunca ni error propio, no se inventa un motivo.
+    expect(await ver('anuncios')).toMatchObject({ state: 'sin_descargar', levelError: null });
+    expect((await ver('anuncios')).blockedBy).toBeUndefined();
+  }, 60_000);
 
   it('otra cuenta (otro tenant) no se ve', async () => {
     const { perfView } = await import('@/lib/ads/perf-views');

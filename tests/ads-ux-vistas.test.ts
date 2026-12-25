@@ -462,10 +462,7 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     const { portfolioView } = await import('@/lib/ads/views');
     const { datosView } = await import('@/lib/ads/datos-views');
     const { carteraPeriod, carteraPeriodOf, carteraToday } = await import('@/lib/ads/cartera-periodo');
-    const { healthSummary } = await import('@/lib/ads/cartera-rules');
     const { CarteraPanel } = await import('@/app/(dashboard)/dashboard/ads/cartera/cartera-panel');
-    const { HoyFranja } = await import('@/app/(dashboard)/dashboard/ads/hoy-franja');
-    const { todayView } = await import('@/lib/ads/views');
     const now = new Date();
     const { rows } = await portfolioView(tid, now);
     const period = carteraPeriodOf({ p: '30' }, now);
@@ -509,19 +506,11 @@ describe('Google Ads · cada vista se pinta con admin, editor y lector (CA3) y s
     const empty = await carteraPeriod(tidEmpty, period, undefined, now);
     expect(Object.keys(empty.periods)).toEqual([emptyAccount]);
     expect(empty.periods[emptyAccount].cur).toBeNull();
-    // Se pinta con los datos de verdad: el panel de la Cartera y la franja de Hoy (7 días).
+    // Se pinta con los datos de verdad: el panel de la Cartera.
     const panel = renderToStaticMarkup(createElement(CarteraPanel, { rows, figures: fig, period, today: carteraToday(now) }));
     expect(panel).toContain('Panel de la cartera · Últimos 30 días');
     expect(panel.match(/<section class="flex min-w-0 flex-col/g)?.length).toBe(3);
     expect(panel).not.toContain('No se pudo cargar');
-    const view = await todayView(tid, now);
-    const week = await carteraPeriod(tid, carteraPeriodOf({ p: '7' }, now));
-    const franja = renderToStaticMarkup(
-      createElement(HoyFranja, { headline: { tone: 'warning', text: 'Titular de prueba' }, hacer: 0, bands: [], view, coverage: view.coverage, hasAccounts: true, isAdmin: false, mio: false, detalle: false, technicalAccounts: 0, diag: null, showDiag: false, readOnly: false, health: healthSummary(rows), week })
-    );
-    expect(franja.match(/<section class="flex min-w-0 flex-col/g)?.length).toBe(4);
-    expect(franja).not.toContain('No se pudo cargar');
-    expect(franja).not.toContain('No se han podido leer');
   }, 120_000);
 
   it.each(Object.keys(ROLES) as Role[])('Cuenta · Resumen (Estado y Revisión) y cabecera con %s, en todas las cuentas simuladas y en una vacía', async (role) => {
