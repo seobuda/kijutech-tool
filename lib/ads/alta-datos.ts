@@ -11,7 +11,7 @@ export type AltaDatos = {
   vista: AltaView;
   /** Cuentas sin cliente o sin tipo, con la misma cuenta que el menú. */
   esperando: { id: string; nombre: string; empezada: boolean }[];
-  elegida: { fila: AltaRow; cliente: string | null; estado: EstadoAlta; reglas: string[]; medicion: string | null } | null;
+  elegida: { fila: AltaRow; cliente: string | null; estado: EstadoAlta; reglas: string[] } | null;
 };
 
 export async function altaDatos(tenantId: string, pedida: string | null): Promise<AltaDatos> {

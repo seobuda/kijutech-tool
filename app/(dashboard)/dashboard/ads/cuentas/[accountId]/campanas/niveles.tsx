@@ -49,7 +49,7 @@ function columnas(level: Nivel, tipo: TipoCuenta): PerfColumn[] {
 export async function TablaNivel({ v, level, tipo, cuenta, revisar }: { v: PerfView; level: Nivel; tipo: TipoCuenta; cuenta: { id: string; name: string; simulated: boolean }; revisar: string | undefined }) {
   const nombre = NIVELES.find((n) => n.key === level)!.label;
   if (v.state === 'solo_pmax') return <Vacio titulo={`Esta cuenta no tiene ${nombre.toLowerCase()}`}>Solo tiene campañas Pmax: Google decide dónde y con qué sale.</Vacio>;
-  if (v.state === 'sin_descargar') return <Vacio titulo={`Todavía no hay datos de ${nombre.toLowerCase()}`}>{v.levelError ? 'La última descarga falló. Es un fallo de Brain y se reintenta solo.' : v.blockedBy ? `La primera descarga quedó a medias: falló la de ${nivelesEnFrase(v.blockedBy.map((b) => b.level))}. Se reintenta solo.` : 'Se descargan una vez al día, a mediodía.'}</Vacio>;
+  if (v.state === 'sin_descargar') return <Vacio titulo={v.blockedBy ? `${nombre}: descarga a medias` : `Todavía no hay datos de ${nombre.toLowerCase()}`}>{v.levelError ? 'La última descarga falló. Es un fallo de Brain y se reintenta solo.' : v.blockedBy ? `Falló la de ${nivelesEnFrase(v.blockedBy.map((b) => b.level))}. Se reintenta solo.` : 'Se descargan una vez al día, a mediodía.'}</Vacio>;
   const canEdit = (await checkPermission('edit')).ok;
   const falta = v.coverage?.complete === false;
   const corto = Boolean(v.coverageFrom || v.lastDay || v.levelError);

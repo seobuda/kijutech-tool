@@ -43,6 +43,7 @@ function item(p: ProposalView, f?: CardData): ApprovalItem {
             findingId: p.findingId,
             title: p.findingTitle,
             kind: f.kind,
+            causeKey: f.causeKey,
             severity: f.severity,
             channel: f.channel,
             confidence: f.confidence,

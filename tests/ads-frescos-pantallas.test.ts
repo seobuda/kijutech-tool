@@ -126,7 +126,7 @@ describe('hace un año también bajó', () => {
     expect(t).toContain('5 de 6 cuentas bajan a la vez; la mitad, un 22 % o más.');
     expect(t).toMatch(/también bajó 1 de esas 5\. La que no: Clínica B ?\. Sin datos de entonces, o muy pocos: 3\./);
     const dia = texto(renderToStaticMarkup(createElement(AvisoBajadaDia, { bajada, ano: r })));
-    expect(dia).toContain('5 de 6 cuentas con menos leads o ventas que los 30 días anteriores; hace un año, 1 también (3 sin datos suficientes).');
+    expect(dia).toContain('5 de 6 cuentas bajan en leads o ventas en 30 días; hace un año, 1 también (3 sin datos suficientes).');
     expect(dia).toContain('Ver la que no');
   });
 

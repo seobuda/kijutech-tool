@@ -51,7 +51,7 @@ export function AvisoBajadaDia({ bajada, ano }: { bajada: BajadaCartera; ano: Re
     : !ano.no.length ? 'de hace un año no hay datos para comparar'
     : `hace un año no bajó ninguna${sin}`;
   return (
-    <Aviso titulo={`${bajada.bajan} de ${bajada.comparables} cuentas con menos leads o ventas que los 30 días anteriores; ${entonces}.`}>
+    <Aviso titulo={`${bajada.bajan} de ${bajada.comparables} cuentas bajan en leads o ventas en 30 días; ${entonces}.`}>
       <Link href={no ? `${RUTA}#${ANCLA}` : RUTA} className={enlace}>{no === 0 ? 'Ver las cuentas' : no === 1 ? 'Ver la que no' : `Ver las ${no} que no`}</Link>
     </Aviso>
   );

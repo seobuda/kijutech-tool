@@ -301,16 +301,16 @@ export async function listOpenProposals(tenantId: string): Promise<ProposalView[
 }
 
 /** Tarjeta de Acción: los datos de los hallazgos de unas propuestas (para explicar la tarjeta sin IA). */
-export async function findingsForCards(tenantId: string, findingIds: string[]): Promise<Map<string, { kind: string; severity: string; channel: string; confidence: string | null; exposure: number | null; currency: string | null; lines: string[]; uncheckedSince: Date | null }>> {
+export async function findingsForCards(tenantId: string, findingIds: string[]): Promise<Map<string, { kind: string; causeKey: string; severity: string; channel: string; confidence: string | null; exposure: number | null; currency: string | null; lines: string[]; uncheckedSince: Date | null }>> {
   if (!findingIds.length) return new Map();
   const rows = await db
-    .select({ id: adsFindings.id, kind: adsFindings.kind, severity: adsFindings.severity, channel: adsFindings.channel, confidence: adsFindings.confidence, exposure: adsFindings.exposure, currency: adsFindings.currency, evidence: adsFindings.evidence, uncheckedSince: adsFindings.uncheckedSince })
+    .select({ id: adsFindings.id, kind: adsFindings.kind, causeKey: adsFindings.causeKey, severity: adsFindings.severity, channel: adsFindings.channel, confidence: adsFindings.confidence, exposure: adsFindings.exposure, currency: adsFindings.currency, evidence: adsFindings.evidence, uncheckedSince: adsFindings.uncheckedSince })
     .from(adsFindings)
     .where(and(eq(adsFindings.tenantId, tenantId), inArray(adsFindings.id, findingIds)));
   return new Map(
     rows.map((r) => {
       const lines = (r.evidence as { lines?: unknown }).lines;
-      return [r.id, { kind: r.kind, severity: r.severity, channel: r.channel, confidence: r.confidence, exposure: r.exposure === null ? null : Number(r.exposure), currency: r.currency, lines: Array.isArray(lines) ? lines.filter((l): l is string => typeof l === 'string') : [], uncheckedSince: r.uncheckedSince }];
+      return [r.id, { kind: r.kind, causeKey: r.causeKey, severity: r.severity, channel: r.channel, confidence: r.confidence, exposure: r.exposure === null ? null : Number(r.exposure), currency: r.currency, lines: Array.isArray(lines) ? lines.filter((l): l is string => typeof l === 'string') : [], uncheckedSince: r.uncheckedSince }];
     })
   );
 }

@@ -139,7 +139,7 @@ describe('Ads E7 · la mesa de trabajo con la cuenta simulada (base de datos rea
     const ver = async (level: 'grupos' | 'palabras' | 'anuncios') => (await perfView(tid, id, { level, days: 30 }))!;
     const texto = async (level: 'grupos' | 'palabras') => renderToStaticMarkup((await TablaNivel({ v: await ver(level), level, tipo: null, cuenta: { id, name: 'A medias', simulated: true }, revisar: undefined }))!);
     expect(await ver('grupos')).toMatchObject({ state: 'sin_descargar', levelError: null, blockedBy: [{ level: 'palabras', error: 'cupo agotado' }] });
-    expect(await texto('grupos')).toContain('La primera descarga quedó a medias: falló la de palabras clave. Se reintenta solo.');
+    expect(await texto('grupos')).toMatch(/Grupos[^<]*: descarga a medias.*Falló la de palabras clave\. Se reintenta solo\./);
     const palabras = await ver('palabras');
     expect(palabras.levelError).toBe('cupo agotado');
     expect(palabras.blockedBy).toBeUndefined();

@@ -111,7 +111,7 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
     <div id="avisos" className="space-y-6">
       <Section
         title="Avisos"
-        description="Por defecto en modo sombra: los hallazgos se guardan y se ven en Hoy, pero no se envía nada. Encendidos, sale solo lo nuevo desde ese momento, a quien toque según «Avisos y tareas» (sin reparto guardado, los hechos al dueño por Telegram y los estadísticos solo en Hoy), solo en horario laboral (un festivo nacional cuenta como domingo) y con un tope al día (lo demás va junto en un mensaje), y por la mañana un parte con 5 decisiones y 3 «para que lo sepas»."
+        description="Por defecto en modo sombra: los hallazgos se guardan y se ven en Hoy, pero no se envía nada. Encendidos, sale solo lo nuevo desde ese momento, a quien toque según «Avisos y tareas» (sin reparto guardado, los hechos al dueño por Telegram y los estadísticos solo en Hoy), solo en horario laboral y con un tope al día (lo demás va junto en un mensaje), y por la mañana un parte con 5 decisiones y 3 «para que lo sepas»."
         actions={<BellRing className="size-4 text-muted-foreground" aria-hidden />}
       >
         <div className="space-y-4">
@@ -151,7 +151,7 @@ export function AlertasView({ settings }: { settings: PublicAdsSettings }) {
                   </Button>
                 ))}
               </div>
-              <span className="text-xs text-muted-foreground">Los festivos de la agencia aún no se descuentan.</span>
+              <span className="text-xs text-muted-foreground">Un festivo nacional cuenta como domingo: lo pendiente sale el siguiente día marcado. El parte de la mañana sale igual.</span>
             </fieldset>
             <label className="flex flex-col gap-1 text-sm">
               Interrupciones al día (máx.) *

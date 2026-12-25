@@ -43,6 +43,7 @@ describe('plantillas sin IA (D4)', () => {
     findingId: 'f1',
     title: 'Cuenta X: la landing da error 500',
     kind: 'landing_caida',
+    causeKey: 'landing:c1:https://x.es/',
     severity: 'alta',
     channel: 'interrupcion',
     confidence: 'alta',
@@ -63,7 +64,7 @@ describe('plantillas sin IA (D4)', () => {
     expect(c.taskType).toBe('ads.tarea');
     expect(c.severity).toBe('critico');
     expect(c.impact?.eur).toBe(42.5);
-    expect(c.impact?.text).toMatch(/\/día en riesgo/);
+    expect(c.impact?.text).toMatch(/de gasto al día/);
     expect(c.solution).toMatch(/Eury/);
     // Auditoría UX: la solución es una línea de datos, sin coletillas repetidas por tarjeta.
     expect(c.solution).not.toMatch(/Google Ads|\./);
@@ -90,11 +91,13 @@ describe('plantillas sin IA (D4)', () => {
     expect(adsTaskCard(ads).applyHref).toBeNull();
   });
   it('Ads: «/día» solo en lo que se mide al día; lo demás, con su unidad o sin ella', () => {
-    const texto = (kind: string) => { const c = adsTaskCard({ ...ads, kind, exposure: 1880 }); return `${c.impact?.text} | ${c.expected}`; };
-    for (const kind of ['landing_caida', 'rechazo_con_gasto']) expect(texto(kind).match(/\/día/g), kind).toHaveLength(2);
+    const texto = (kind: string, causeKey = 'x') => { const c = adsTaskCard({ ...ads, kind, causeKey, exposure: 1880 }); return `${c.impact?.text} | ${c.expected}`; };
+    for (const kind of ['landing_caida', 'rechazo_con_gasto']) expect(texto(kind), kind).toMatch(/de gasto al día \| Dejar de arriesgar [^:]*\/día:/);
     expect(texto('ritmo_gasto')).toMatch(/de desvío este mes/);
     for (const kind of ['ritmo_gasto', 'campana_parada_desbocada', 'caida_leads', 'lote_terminos']) expect(texto(kind), kind).not.toMatch(/día/);
     expect(texto('caida_leads')).toMatch(/1\.?880\s€ en riesgo/);
+    expect(texto('campana_parada_desbocada', 'desbocadames:c1')).toMatch(/de más este mes/);
+    expect(texto('campana_parada_desbocada', 'desbocada:c1')).toMatch(/de más en un día/);
     expect(importeTexto('10 €', 'exceso_dia')).toBe('10 € de más en un día');
   });
   it('Ads: sin gasto en riesgo no hay impacto inventado', () => {

@@ -8,9 +8,9 @@ import { CONFIANZA_LABEL, NIVEL_LABEL, type Confianza, type Nivel } from '@/lib/
 
 /** Marco de pantalla: el ancho del módulo (ancho.ts) y 20 px entre bloques. `lectura`: columna estrecha, alineada con la cabecera. */
 export function Pantalla({ children, className, lectura }: { children: ReactNode; className?: string; lectura?: boolean }) {
-  if (!lectura) return <div className={cn(ANCHO_ADS, 'flex flex-col gap-5 pt-8 pb-16', className)}>{children}</div>;
+  if (!lectura) return <div className={cn(ANCHO_ADS, 'flex flex-col gap-5 pt-6 pb-16 lg:pt-8', className)}>{children}</div>;
   return (
-    <div className={cn(ANCHO_ADS, 'pt-8 pb-16')}>
+    <div className={cn(ANCHO_ADS, 'pt-6 pb-16 lg:pt-8')}>
       <div className={cn(LECTURA_ADS, 'flex flex-col gap-5', className)}>{children}</div>
     </div>
   );

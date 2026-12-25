@@ -14,6 +14,8 @@ export type AdsCardInput = {
   findingId: string;
   title: string;
   kind: string;
+  /** Dice si el importe de una campaña desbocada es de un día o del mes. */
+  causeKey: string;
   severity: string;
   channel: string;
   confidence: string | null;
@@ -42,8 +44,7 @@ export function adsTaskCard(i: AdsCardInput): ActionCard {
   const guide = guiaDe(i.kind, i.accountType);
   const label = KIND_INFO[i.kind as FindingKind]?.label ?? null;
   const conf = i.confidence === 'alta' || i.confidence === 'media' || i.confidence === 'baja' ? i.confidence : 'media';
-  // Sin la clave de la causa: en «campaña desbocada» (un día o el mes) no se sabe qué mide y el importe va sin unidad.
-  const importe = importeDe(i.kind, '');
+  const importe = importeDe(i.kind, i.causeKey);
   const missing: string[] = [];
   if (i.uncheckedSince) missing.push(`No se ha podido comprobar la cuenta desde el ${i.uncheckedSince.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}.`);
   if (conf !== 'alta' && !missing.length) missing.push('La evidencia es parcial: confírmalo en Google Ads antes de dar la tarea por buena.');

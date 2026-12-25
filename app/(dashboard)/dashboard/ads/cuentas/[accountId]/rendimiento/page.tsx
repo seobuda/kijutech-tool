@@ -159,7 +159,7 @@ export default async function AdsPerfPage({ params, searchParams }: { params: Pr
           {v.levelError
             ? `La última descarga de ${PERF_LEVEL_LABEL[level].toLowerCase()} falló (${v.levelError}); se vuelve a intentar en la pasada de mediodía. Mientras tanto, las campañas sí están.`
             : v.blockedBy
-              ? `La primera descarga quedó a medias: falló la de ${v.blockedBy.map((b) => `${nivelesEnFrase([b.level])} (${b.error})`).join(' y ')}. Se vuelve a intentar en la pasada de mediodía. Mientras tanto, las campañas sí están.`
+              ? `La primera descarga quedó a medias: falló la de ${nivelesEnFrase(v.blockedBy.map((b) => b.level))}. Se reintenta solo. Mientras tanto, las campañas sí están.`
             : level === 'terminos'
               ? 'Los términos de búsqueda se descargan con el lote de Términos (una vez a la semana): todavía no hay ninguno de esta cuenta. Mientras tanto, las campañas sí están.'
               : level === 'dispositivos'
