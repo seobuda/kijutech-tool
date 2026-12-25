@@ -1,4 +1,5 @@
 // Google Ads v2 · Mes y presupuesto: reglas de lectura. Puro. Las cifras llegan ya maduras (R2) de `closeMonth`.
+import { motivoSinRitmo } from '@/lib/ads/cartera-rules';
 import { daysInMonth } from '@/lib/ads/finding-rules';
 import { monthEnd, type CloseCalc, type CloseCalcReady } from '@/lib/ads/revision-rules';
 import type { MonthView } from '@/lib/ads/revision-views';
@@ -17,14 +18,17 @@ export function ritmoDelMes(c: CloseCalc): number | null {
 
 /** En cuánto acabaría el gasto del mes en curso; `null` sin una semana madura, con huecos o con el presupuesto recién cambiado. */
 export const proyeccionGasto = (c: CloseCalc): number | null =>
-  c.status === 'ready' && c.complete && !c.monthMature && !c.pacePending && c.elapsed >= DIAS_MINIMOS_RITMO ? c.projection : null;
+  c.status === 'ready' && c.complete && !c.monthMature && !c.pacePending && !c.paceIncomplete && c.elapsed >= DIAS_MINIMOS_RITMO ? c.projection : null;
 
 export type Lectura = { texto: string; tono: 'bien' | 'ojo' | 'neutro' };
 export function lecturaGasto(c: CloseCalc): Lectura {
+  // Mes en curso: los mismos motivos y palabras que Resumen, Cartera y Revisión.
+  if (c.status === 'ready' && !c.calendarFinished) {
+    const motivo = motivoSinRitmo({ reference: c.reference, paceComplete: c.complete && !c.paceIncomplete, paceEarly: c.elapsed < DIAS_MINIMOS_RITMO, pacePending: c.pacePending ?? false });
+    if (motivo) return { texto: motivo.frase, tono: 'neutro' };
+  }
   if (c.status !== 'ready' || !c.reference) return { texto: 'Sin presupuesto de referencia: no se puede comparar.', tono: 'neutro' };
   if (!c.complete) return { texto: 'Faltan días por descargar: la cifra puede cambiar.', tono: 'neutro' };
-  if (!c.monthMature && c.elapsed < DIAS_MINIMOS_RITMO) return { texto: 'Aún es pronto: con menos de una semana de datos no se puede saber cómo acabará.', tono: 'neutro' };
-  if (c.pacePending) return { texto: 'El presupuesto acaba de cambiar: hacen falta 3 días completos para saber cómo acabará el mes.', tono: 'neutro' };
   if (c.verdict === 'en_banda') return { texto: 'Normal: no hay que tocar presupuestos.', tono: 'bien' };
   return { texto: c.verdict === 'por_encima' ? 'Por encima de lo previsto: díselo a tu responsable.' : 'Por debajo de lo previsto: mira si alguna campaña se ha parado.', tono: 'ojo' };
 }

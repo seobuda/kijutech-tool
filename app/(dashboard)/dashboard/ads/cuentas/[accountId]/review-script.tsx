@@ -2,6 +2,7 @@
 // profunda en vez de abrir ocho tableros. 1-3 arriba (medición, ritmo y CPL, qué cambió); el 4 es la auditoría y el 5 el
 // margen (secciones propias de la ficha: U7 fusionó los dos «5»), y 6-7 abajo (terceros y cerrar). Los textos remiten a la
 // sección de la ficha donde está cada cosa, nunca a un paso del plan de trabajo (U11).
+import { motivoSinRitmo } from '@/lib/ads/cartera-rules';
 import { AlertTriangle, CalendarClock, FileText, Gauge, History, Users } from 'lucide-react';
 import { Badge } from '@/components/ui/page';
 import type { AccountDetail } from '@/lib/ads/views';
@@ -68,10 +69,10 @@ export function ScriptTop({ s, d }: { s: ScriptView; d: AccountDetail }) {
         {r ? (
           <>
             <p>
-              Gasto: <strong>{money(r.spentMonth, cur)}</strong>{r.projection !== null && <>; proyección <strong>{money(r.projection, cur)}</strong></>}
+              Gasto: <strong>{money(r.spentMonth, cur)}</strong>{r.projection !== null && !motivoSinRitmo(r) && <>; proyección <strong>{money(r.projection, cur)}</strong></>}
               {r.reference ? ` frente a ${money(r.reference.amount, cur)} ${r.reference.mode === 'acuerdo' ? 'pactados' : 'de la suma de presupuestos (sin acuerdo)'}` : ' (sin referencia)'}
-              {r.projection === null && '; aún es pronto para saber cómo acabará el mes'}
-              {r.paceRatio !== null && (
+              {motivoSinRitmo(r) && `. ${motivoSinRitmo(r)!.frase}`}
+              {r.paceRatio !== null && !motivoSinRitmo(r) && (
                 <>
                   {' '}
                   <Badge tone={Math.abs(r.paceRatio - 1) > 0.1 ? 'warning' : 'success'}>

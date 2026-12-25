@@ -229,6 +229,8 @@ type CloseCalcBase = {
   monthMature: boolean;
   /** El presupuesto cambió hace menos de 3 días completos: no se dice cómo acabará el mes. */
   pacePending?: boolean;
+  /** Falta por descargar algún día hasta ayer: la proyección lo contaría como 0. */
+  paceIncomplete?: boolean;
 };
 
 /** Hay al menos un día maduro: todas las cifras son solo de `effective`. */
@@ -270,7 +272,7 @@ export type CloseCalc = CloseCalcReady | CloseCalcPending;
  * `pace`: el ritmo de `monthPace`, el mismo de Resumen, Cartera y Revisión, para el mes en curso; sin él, lineal.
  * Dar el mes por definitivo exige status 'ready', calendarFinished, monthMature y complete.
  */
-export function closeMonth(x: { month: string; today: string; daily: DayRow[]; covered: Set<string>; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; band: { min: number | null; max: number | null } | null; tolerance?: number; pace?: { projection: number; pending: string | null } | null }): CloseCalc {
+export function closeMonth(x: { month: string; today: string; daily: DayRow[]; covered: Set<string>; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; band: { min: number | null; max: number | null } | null; tolerance?: number; pace?: { projection: number; pending: string | null; complete: boolean } | null }): CloseCalc {
   const first = x.month;
   const last = monthEnd(first);
   const mature = maturePeriod({ desde: first, hasta: last }, x.today);
@@ -286,7 +288,8 @@ export function closeMonth(x: { month: string; today: string; daily: DayRow[]; c
     band,
     calendarFinished: x.today > last,
     monthMature,
-    ...(!monthMature && x.pace?.pending ? { pacePending: true } : {})
+    ...(!monthMature && x.pace?.pending ? { pacePending: true } : {}),
+    ...(!monthMature && x.pace && !x.pace.complete ? { paceIncomplete: true } : {})
   };
   // La comparación con `first` es necesaria: en un mes futuro, el periodo pedido se recorta y dejaría de ser este mes.
   if (mature.status === 'pending' || first > mature.latestMatureDay) {

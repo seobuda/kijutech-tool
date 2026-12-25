@@ -7,11 +7,13 @@ import 'server-only';
 // los avisos pasan por las comunicaciones del núcleo con aprobación forzada (createClientMessage, forceApproval).
 // Funciones internas (server-only): las acciones 'use server' comprueban el permiso antes de llamarlas.
 import { createClientMessage } from '@/lib/core/comms';
-import { KIND_INFO, monthPace, monthReference, type ChangeIn, type FindingKind } from '@/lib/ads/finding-rules';
+import { KIND_INFO, monthPace, monthReference, paceBand, type ChangeIn, type FindingKind } from '@/lib/ads/finding-rules';
 import * as fs from '@/lib/ads/findings-store';
 import * as rs from '@/lib/ads/revision-store';
 import { addDays, daysBetween, zonedParts } from '@/lib/ads/rules';
 import { maturePeriod } from '@/lib/ads/periodo';
+import { proyeccionGasto } from '@/lib/ads/mes-v2';
+import { mergeThresholds } from '@/lib/ads/thresholds';
 import { getAccount, getSettingsRow } from '@/lib/ads/store';
 import { classifyTerm } from '@/lib/ads/audit-rules';
 import { auditDataRows, currentAudit, listItems, updateAudit } from '@/lib/ads/audit-store';
@@ -261,6 +263,8 @@ export type AccountData = {
   leadsPerMonth: number | null;
   /** Cambios de importe de los últimos 9 días: el nivel del ritmo empieza después del último (como en Cartera). */
   budgetChanges: ChangeIn[];
+  /** Margen del ritmo para el día de hoy (el mismo de Cartera, con los umbrales de la agencia). */
+  paceBand: number;
 };
 
 export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Date, historyDays = 800): Promise<AccountData> {
@@ -275,6 +279,7 @@ export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Da
     return { nativeId: b.nativeId, name: b.name, amount: num(b.amount), period: b.period, status: b.status, campaigns: cs.map((c) => c.name ?? c.nativeId), shared: b.explicitlyShared || cs.length > 1 };
   });
   const leadsPerMonth = leadsPerMonthOf(daily, today);
+  const settings = await getSettingsRow(tenantId);
   return {
     acc,
     today,
@@ -284,7 +289,8 @@ export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Da
     campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null })),
     goal: await goalInfo(tenantId, acc, today, leadsPerMonth),
     leadsPerMonth,
-    budgetChanges: (await fs.budgetChangesByAccount(tenantId, [acc.id], new Date(now.getTime() - 9 * 86_400_000))).get(acc.id) ?? []
+    budgetChanges: (await fs.budgetChangesByAccount(tenantId, [acc.id], new Date(now.getTime() - 9 * 86_400_000))).get(acc.id) ?? [],
+    paceBand: paceBand(Number(today.slice(8, 10)), mergeThresholds((settings?.state as { thresholds?: unknown } | undefined)?.thresholds))
   };
 }
 
@@ -314,7 +320,8 @@ function paceOf(d: AccountData) {
 export function closeFor(d: AccountData, month: string): CloseCalc {
   const ref = referenceFor(d, month);
   const band = d.goal.kind === 'acordado' ? { min: d.goal.budgetMin, max: d.goal.budgetMax } : null;
-  return closeMonth({ month, today: d.today, daily: d.daily, covered: d.covered, reference: ref, band, pace: month === monthStart(d.today) ? paceOf(d) : null });
+  const enCurso = month === monthStart(d.today) ? { pace: paceOf(d), tolerance: d.paceBand } : {};
+  return closeMonth({ month, today: d.today, daily: d.daily, covered: d.covered, reference: ref, band, ...enCurso });
 }
 
 /**
@@ -453,7 +460,7 @@ export async function computeMonth(tenantId: string, d: AccountData, month: stri
   const bc = base.reduce((s, x) => s + x.conversions, 0);
   const targetCpl: MonthComputed['targetCpl'] = d.goal.cplMax ? { value: d.goal.cplMax, kind: d.goal.kind ?? 'provisional' } : bc > 0 ? { value: round2(base.reduce((s, x) => s + x.cost, 0) / bc), kind: 'linea_base' } : null;
   const nm = nextMonth(month);
-  const proposal = budgetProposal({ month: nm, monthly: d.goal.kind === 'acordado' && d.goal.budgetUsual ? d.goal.budgetUsual : (referenceFor(d, nm)?.amount ?? null), mode: d.goal.kind === 'acordado' && d.goal.budgetUsual ? 'acuerdo' : 'presupuestos', budgets: d.budgets, calendar: d.goal.calendar, deviation: close.deviation });
+  const proposal = budgetProposal({ month: nm, monthly: d.goal.kind === 'acordado' && d.goal.budgetUsual ? d.goal.budgetUsual : (referenceFor(d, nm)?.amount ?? null), mode: d.goal.kind === 'acordado' && d.goal.budgetUsual ? 'acuerdo' : 'presupuestos', budgets: d.budgets, calendar: d.goal.calendar, deviation: close.monthMature || proyeccionGasto(close) !== null ? close.deviation : null });
   const next = forecastFor(d, nm);
   const split = await splitFor(tenantId, d, month, now);
   const value = await valueFor(tenantId, d, month);

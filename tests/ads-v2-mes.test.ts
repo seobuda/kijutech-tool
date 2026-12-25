@@ -49,14 +49,14 @@ describe('Mes v2: lectura de las cifras', () => {
   });
   it('usa el ritmo que le dan y, con el presupuesto recién cambiado, no dice cómo acabará', () => {
     const base = { month: '2026-10-01', today: '2026-10-20', daily: dias('2026-10-01', '2026-10-20').map((day) => ({ day, cost: 10, conversions: 1 })), covered: new Set(dias('2026-10-01', '2026-10-20')), reference: { amount: 310, mode: 'presupuestos' as const }, band: null };
-    const c = closeMonth({ ...base, pace: { projection: 200, pending: null } });
+    const c = closeMonth({ ...base, pace: { projection: 200, pending: null, complete: true } });
     expect(c).toMatchObject({ projection: 200, verdict: 'por_debajo', deviation: -0.3548 });
     expect(proyeccionGasto(c)).toBe(200);
-    const recien = closeMonth({ ...base, pace: { projection: 200, pending: 'cambio' } });
+    const recien = closeMonth({ ...base, pace: { projection: 200, pending: 'cambio', complete: true } });
     expect(proyeccionGasto(recien)).toBeNull();
     expect(lecturaGasto(recien)).toMatchObject({ tono: 'neutro', texto: expect.stringContaining('acaba de cambiar') });
     // Un mes terminado y maduro es lo gastado, no una previsión.
-    expect(closeMonth({ ...base, today: '2026-11-10', pace: { projection: 999, pending: 'cambio' } })).toMatchObject({ projection: 200, monthMature: true });
+    expect(closeMonth({ ...base, today: '2026-11-10', pace: { projection: 999, pending: 'cambio', complete: false } })).toMatchObject({ projection: 200, monthMature: true });
   });
   it('compara el ritmo con el rango, no solo con lo más probable', () => {
     expect(lecturaResultado(45, prev())!.texto).toBe('Vas por encima.');
@@ -126,6 +126,16 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     const fila = (await portfolioView(fx.tenantId, ahora)).rows.find((r) => r.accountId === cuenta.id)!;
     expect(fila.projection).toEqual(expect.any(Number));
     expect(proyeccionGasto(mes)).toBe(fila.projection);
+    // Sin descargar ayer, la previsión lo contaría como 0: ninguna de las dos la da y ambas dicen el mismo motivo.
+    await db.update(adsDailyCoverage).set({ complete: false }).where(and(eq(adsDailyCoverage.accountId, cuenta.id), eq(adsDailyCoverage.day, `${anterior.slice(0, 8)}19`)));
+    const sinAyer = (await mesDatos(fx.tenantId, cuenta.id, null, ahora))!.mes.computed;
+    const filaSinAyer = (await portfolioView(fx.tenantId, ahora)).rows.find((r) => r.accountId === cuenta.id)!;
+    expect(sinAyer.close.complete).toBe(true);
+    expect(proyeccionGasto(sinAyer.close)).toBeNull();
+    expect(filaSinAyer.paceComplete).toBe(false);
+    const { motivoSinRitmo } = await import('@/lib/ads/cartera-rules');
+    const conPrevisto = { reference: { amount: 310, mode: 'acuerdo' as const } };
+    expect(lecturaGasto({ ...sinAyer.close, ...conPrevisto }).texto).toBe(motivoSinRitmo({ ...filaSinAyer, ...conPrevisto })!.frase);
     // La cuenta por igual entre días daría otra cifra: si coincidieran, la prueba no diría nada.
     expect(Math.abs((mes.spend! / mes.elapsed) * 30 - fila.projection!)).toBeGreaterThan(50);
   });

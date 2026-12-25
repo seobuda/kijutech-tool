@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { accountDetail } from '@/lib/ads/views';
 import { auditView } from '@/lib/ads/audit-views';
-import { DIAS_MINIMOS_RITMO, prontoParaProyectar } from '@/lib/ads/mes-v2';
+import { motivoSinRitmo } from '@/lib/ads/cartera-rules';
 import { cambioTexto, cuantas, factores, lectura, palabras, ritmoResultados, veredicto } from '@/lib/ads/cuenta-v2';
 import { avanceDescarga } from '@/lib/ads/avance-descarga';
 import { diasRecientes, hoyDeCuenta, mesResumen, origenResultados, terminosPeriodo } from '@/lib/ads/cuenta-v2-datos';
@@ -103,7 +103,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       )}
 
       {!sinCifras && <Veredicto why={why} tipo={a.accountType} href={con('/porque')} reintentar={con('')} mes={mes} />}
-      {ready && !sinCifras && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending, pronto: r.paceEarly } : null} />}
+      {ready && !sinCifras && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending || !r.paceComplete, pronto: r.paceEarly } : null} />}
       {poniendo && <PuestaAlDia avance={poniendo} base={base} />}
 
       <Tareas comprobada={d.coverage?.checked ?? false} poniendo={poniendo !== null} tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
@@ -123,7 +123,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
         <AunNoCuentan hoy={lecturaHoy} dias={recientes} today={hoy} moneda={a.currency} tipo={a.accountType} href={`${base}/datos?vista=horas&dia=${hoy}`} />
         <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r && (r.spentMonth > 0 || mes?.enCurso) ? `${money(r.spentMonth, a.currency)} hasta hoy${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)} hasta el ${day(mes.enCurso.hasta)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
           {r?.reference && <BarraMes gastado={r.spentMonth} previsto={r.reference.amount} />}
-          <p>{r && r.paceRatio !== null && !r.pacePending && (mes?.enCurso?.diasMaduros ?? 0) >= DIAS_MINIMOS_RITMO ? `Acabará en unos ${money(r.projection, a.currency)}${r.reference ? ` (previsto ${money(r.reference.amount, a.currency)})` : ''}.` : prontoParaProyectar(hoy) ? 'Aún es pronto para saber cómo acabará.' : 'Todavía no se puede decir cómo acabará.'}</p>
+          <p>{r && r.projection !== null && r.reference && !motivoSinRitmo(r) ? `Acabará en unos ${money(r.projection, a.currency)} (previsto ${money(r.reference.amount, a.currency)}).` : ((r && motivoSinRitmo(r)?.frase) ?? 'Todavía no se puede decir cómo acabará.')}</p>
         </Tarjeta>
         <Tarjeta etiqueta="Revisión quincenal" valor={!r?.lastReview ? (poniendo ? 'Cuando acabe la descarga' : 'Nunca se ha hecho') : r.reviewOverdue ? 'Toca hacerla' : `Al día · próxima el ${day(r.nextReview)}`} tono={!r?.lastReview && poniendo ? undefined : !r?.lastReview || r.reviewOverdue ? 'aviso' : 'bien'} href={`${base}/revision`} accion={(!r?.lastReview && poniendo) || (r && !r.reviewOverdue) ? 'Ver la revisión →' : 'Empezar la revisión →'}>
           <p>{r?.lastReview ? `Última: ${day(r.lastReview.at)}. ` : ''}4 preguntas, unos 15 minutos.</p>
