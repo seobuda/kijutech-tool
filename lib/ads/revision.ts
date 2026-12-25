@@ -7,7 +7,7 @@ import 'server-only';
 // los avisos pasan por las comunicaciones del núcleo con aprobación forzada (createClientMessage, forceApproval).
 // Funciones internas (server-only): las acciones 'use server' comprueban el permiso antes de llamarlas.
 import { createClientMessage } from '@/lib/core/comms';
-import { KIND_INFO, monthReference, type FindingKind } from '@/lib/ads/finding-rules';
+import { KIND_INFO, monthPace, monthReference, type ChangeIn, type FindingKind } from '@/lib/ads/finding-rules';
 import * as fs from '@/lib/ads/findings-store';
 import * as rs from '@/lib/ads/revision-store';
 import { addDays, daysBetween, zonedParts } from '@/lib/ads/rules';
@@ -259,6 +259,8 @@ export type AccountData = {
   campaigns: { nativeId: string; name: string | null; status: string | null; servingStatus: string | null; channelType: string | null; budgetNativeId: string | null; startDate: string | null; endDate: string | null; adSchedule: unknown }[];
   goal: GoalInfo;
   leadsPerMonth: number | null;
+  /** Cambios de importe de los últimos 9 días: el nivel del ritmo empieza después del último (como en Cartera). */
+  budgetChanges: ChangeIn[];
 };
 
 export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Date, historyDays = 800): Promise<AccountData> {
@@ -281,24 +283,38 @@ export async function loadAccountData(tenantId: string, acc: AdsAccount, now: Da
     budgets,
     campaigns: camps.map((c) => ({ nativeId: c.nativeId, name: c.name, status: c.status, servingStatus: c.servingStatus, channelType: c.channelType, budgetNativeId: c.budgetNativeId, startDate: c.startDate, endDate: c.endDate, adSchedule: c.adSchedule ?? null })),
     goal: await goalInfo(tenantId, acc, today, leadsPerMonth),
-    leadsPerMonth
+    leadsPerMonth,
+    budgetChanges: (await fs.budgetChangesByAccount(tenantId, [acc.id], new Date(now.getTime() - 9 * 86_400_000))).get(acc.id) ?? []
+  };
+}
+
+/** Objetivo, presupuestos y campañas como los piden las reglas del ritmo. */
+function paceInput(d: AccountData) {
+  return {
+    goal: d.goal.kind ? { kind: d.goal.kind, cplMax: d.goal.cplMax, budgetUsual: d.goal.budgetUsual } : null,
+    budgets: d.budgets.map((b) => ({ nativeId: b.nativeId, amount: b.amount, period: b.period, status: b.status })),
+    campaigns: d.campaigns.map((c) => ({ ...c, adSchedule: (c.adSchedule ?? null) as never }))
   };
 }
 
 /** Referencia del mes (lo pactado o la suma de presupuestos) con la función de la regla 8. */
 function referenceFor(d: AccountData, month: string): { amount: number; mode: 'acuerdo' | 'presupuestos' } | null {
-  return monthReference({
-    goal: d.goal.kind ? { kind: d.goal.kind, cplMax: d.goal.cplMax, budgetUsual: d.goal.budgetUsual } : null,
-    budgets: d.budgets.map((b) => ({ nativeId: b.nativeId, amount: b.amount, period: b.period, status: b.status })),
-    campaigns: d.campaigns.map((c) => ({ ...c, adSchedule: (c.adSchedule ?? null) as never })),
-    today: month
-  });
+  return monthReference({ ...paceInput(d), today: month });
+}
+
+/** El ritmo del mes en curso, con los mismos datos y la misma función que Resumen, Cartera y Revisión (`portfolioView`). */
+function paceOf(d: AccountData) {
+  const tz = d.acc.timeZone || DEFAULT_TZ;
+  return monthPace(
+    { ...paceInput(d), today: d.today, covered: d.covered, changes: d.budgetChanges, daily: d.daily.map((x) => ({ campaignNativeId: '', day: x.day, cost: x.cost, impressions: 0, clicks: x.clicks, conversions: x.conversions })) },
+    (at) => zonedParts(at, tz).date
+  );
 }
 
 export function closeFor(d: AccountData, month: string): CloseCalc {
   const ref = referenceFor(d, month);
   const band = d.goal.kind === 'acordado' ? { min: d.goal.budgetMin, max: d.goal.budgetMax } : null;
-  return closeMonth({ month, today: d.today, daily: d.daily, covered: d.covered, reference: ref, band });
+  return closeMonth({ month, today: d.today, daily: d.daily, covered: d.covered, reference: ref, band, pace: month === monthStart(d.today) ? paceOf(d) : null });
 }
 
 /**

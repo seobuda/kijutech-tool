@@ -227,6 +227,8 @@ type CloseCalcBase = {
   calendarFinished: boolean;
   /** El último día del mes ya está maduro. */
   monthMature: boolean;
+  /** El presupuesto cambió hace menos de 3 días completos: no se dice cómo acabará el mes. */
+  pacePending?: boolean;
 };
 
 /** Hay al menos un día maduro: todas las cifras son solo de `effective`. */
@@ -265,9 +267,10 @@ export type CloseCalc = CloseCalcReady | CloseCalcPending;
  * Cuadre del mes: gasto hasta el último día maduro (o del mes entero si ya ha madurado), proyección, referencia (lo
  * pactado o la suma de presupuestos) y banda (mínimo-máximo del acuerdo; sin ellos, ±10 % de la referencia, como la
  * regla 8). Si el mes terminó pero sus últimos días aún no están maduros, sigue siendo 'previo' y se proyecta.
+ * `pace`: el ritmo de `monthPace`, el mismo de Resumen, Cartera y Revisión, para el mes en curso; sin él, lineal.
  * Dar el mes por definitivo exige status 'ready', calendarFinished, monthMature y complete.
  */
-export function closeMonth(x: { month: string; today: string; daily: DayRow[]; covered: Set<string>; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; band: { min: number | null; max: number | null } | null; tolerance?: number }): CloseCalc {
+export function closeMonth(x: { month: string; today: string; daily: DayRow[]; covered: Set<string>; reference: { amount: number; mode: 'acuerdo' | 'presupuestos' } | null; band: { min: number | null; max: number | null } | null; tolerance?: number; pace?: { projection: number; pending: string | null } | null }): CloseCalc {
   const first = x.month;
   const last = monthEnd(first);
   const mature = maturePeriod({ desde: first, hasta: last }, x.today);
@@ -282,7 +285,8 @@ export function closeMonth(x: { month: string; today: string; daily: DayRow[]; c
     reference: ref,
     band,
     calendarFinished: x.today > last,
-    monthMature
+    monthMature,
+    ...(!monthMature && x.pace?.pending ? { pacePending: true } : {})
   };
   // La comparación con `first` es necesaria: en un mes futuro, el periodo pedido se recorta y dejaría de ser este mes.
   if (mature.status === 'pending' || first > mature.latestMatureDay) {
@@ -309,7 +313,7 @@ export function closeMonth(x: { month: string; today: string; daily: DayRow[]; c
   let missing = 0;
   for (let d = first; d <= through; d = addDays(d, 1)) if (!x.covered.has(d)) missing++;
   const total = daysInMonth(first);
-  const projection = monthMature ? spend : round2((spend / elapsed) * total);
+  const projection = monthMature ? spend : (x.pace?.projection ?? round2((spend / elapsed) * total));
   const verdict: CloseCalcReady['verdict'] = !ref || !band ? 'sin_referencia' : projection > band.max ? 'por_encima' : projection < band.min ? 'por_debajo' : 'en_banda';
   return {
     ...base,

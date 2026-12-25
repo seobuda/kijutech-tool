@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { barraRango, epoca, leeFactura, lecturaGasto, lecturaResultado, prontoParaProyectar, puedeCerrar, ritmoDelMes, type Prevision } from '@/lib/ads/mes-v2';
+import { barraRango, epoca, leeFactura, lecturaGasto, lecturaResultado, prontoParaProyectar, proyeccionGasto, puedeCerrar, ritmoDelMes, type Prevision } from '@/lib/ads/mes-v2';
 import { closeMonth, monthEnd, prevMonth } from '@/lib/ads/revision-rules';
 import { addDays } from '@/lib/ads/rules';
 import { createElement } from 'react';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gte } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsDailyCampaign, adsDailyCoverage, adsMonthCloses } from '@/lib/db/schema';
 import { mesDatos } from '@/lib/ads/mes-datos';
@@ -46,6 +46,17 @@ describe('Mes v2: lectura de las cifras', () => {
     expect(lecturaGasto(cierre('2026-10-20', { coste: 30 })).tono).toBe('ojo');
     // Un solo día flojo no permite decir que una campaña se ha parado.
     expect(lecturaGasto(cierre('2026-10-04', { coste: 1 }))).toMatchObject({ tono: 'neutro', texto: expect.stringContaining('pronto') });
+  });
+  it('usa el ritmo que le dan y, con el presupuesto recién cambiado, no dice cómo acabará', () => {
+    const base = { month: '2026-10-01', today: '2026-10-20', daily: dias('2026-10-01', '2026-10-20').map((day) => ({ day, cost: 10, conversions: 1 })), covered: new Set(dias('2026-10-01', '2026-10-20')), reference: { amount: 310, mode: 'presupuestos' as const }, band: null };
+    const c = closeMonth({ ...base, pace: { projection: 200, pending: null } });
+    expect(c).toMatchObject({ projection: 200, verdict: 'por_debajo', deviation: -0.3548 });
+    expect(proyeccionGasto(c)).toBe(200);
+    const recien = closeMonth({ ...base, pace: { projection: 200, pending: 'cambio' } });
+    expect(proyeccionGasto(recien)).toBeNull();
+    expect(lecturaGasto(recien)).toMatchObject({ tono: 'neutro', texto: expect.stringContaining('acaba de cambiar') });
+    // Un mes terminado y maduro es lo gastado, no una previsión.
+    expect(closeMonth({ ...base, today: '2026-11-10', pace: { projection: 999, pending: 'cambio' } })).toMatchObject({ projection: 200, monthMature: true });
   });
   it('compara el ritmo con el rango, no solo con lo más probable', () => {
     expect(lecturaResultado(45, prev())!.texto).toBe('Vas por encima.');
@@ -105,6 +116,18 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     expect(html).toContain(`/informe?mes=${anterior}`);
     // Nada de lo anterior desaparece.
     for (const t of ['Presupuestos diarios propuestos', 'aciertos anteriores', 'escenarios de presupuesto', 'Recalcular ahora']) expect(texto).toContain(t);
+  });
+  it('Mes y Resumen dan la misma previsión de gasto, también si el gasto acaba de subir', async () => {
+    const { portfolioView } = await import('@/lib/ads/views');
+    const ahora = new Date(`${anterior.slice(0, 8)}20T12:00:00Z`);
+    const cuenta = await cuentaFicticia(fx.tenantId, { nombre: 'Gasto Que Sube', tipo: 'contactos', leads: 1, dias: 120 });
+    await db.update(adsDailyCampaign).set({ cost: '30' }).where(and(eq(adsDailyCampaign.accountId, cuenta.id), gte(adsDailyCampaign.day, `${anterior.slice(0, 8)}13`)));
+    const mes = (await mesDatos(fx.tenantId, cuenta.id, null, ahora))!.mes.computed.close;
+    const fila = (await portfolioView(fx.tenantId, ahora)).rows.find((r) => r.accountId === cuenta.id)!;
+    expect(fila.projection).toEqual(expect.any(Number));
+    expect(proyeccionGasto(mes)).toBe(fila.projection);
+    // La cuenta por igual entre días daría otra cifra: si coincidieran, la prueba no diría nada.
+    expect(Math.abs((mes.spend! / mes.elapsed) * 30 - fila.projection!)).toBeGreaterThan(50);
   });
   it('solo el responsable ve el botón de cerrar', async () => {
     await loginAs(fx.users.editor);
