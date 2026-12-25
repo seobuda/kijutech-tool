@@ -184,6 +184,7 @@ describe('A7 · la tarea lleva contexto', () => {
 describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
   const SLUG = 'prueba-ads-avisos-llegan';
   const SLUG2 = 'prueba-ads-avisos-sombra';
+  const SLUG3 = 'prueba-ads-avisos-sombra-festivo';
   const EURY = '33333333-3333-3333-3333-333333333333';
   let tid = '';
   let tid2 = '';
@@ -242,6 +243,7 @@ describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
   const cleanup = async () => {
     await db.delete(tenants).where(eq(tenants.slug, SLUG));
     await db.delete(tenants).where(eq(tenants.slug, SLUG2));
+    await db.delete(tenants).where(eq(tenants.slug, SLUG3));
   };
 
   beforeAll(async () => {
@@ -325,6 +327,26 @@ describe('Avisos que llegan bien con la base de datos (salidas falsas)', () => {
     const newMails = mails.slice(mailsBefore).filter((m) => m.tenantId === tid && !m.key.startsWith('ads:parte'));
     expect(newMails).toHaveLength(1);
     expect(newMails[0].subject).toMatch(/Página de destino caída/);
+  }, 60_000);
+
+  it('en un festivo nacional no sale nada y el aviso queda pendiente; sale una vez el siguiente día laborable', async () => {
+    const { runAdsAlerts } = await import('@/lib/ads/alerts');
+    const { saveRouting } = await import('@/lib/ads/avisos-store');
+    const [t] = await db.insert(tenants).values({ name: 'Prueba avisos en festivo', slug: SLUG3 }).returning();
+    await db.insert(adsSettings).values({ tenantId: t.id, authMode: 'service_account', alertsEnabled: true, syncEnabled: false, alertHours: '09:00-19:00', alertDays: '1,2,3,4,5' });
+    const [a] = await db.insert(adsAccounts).values({ tenantId: t.id, customerId: '9990000401', name: 'Festivo 1', tracked: true }).returning();
+    await saveRouting(t.id, { routes: [{ kind: 'landing_caida', target: `p:${EURY}`, channels: 'telegram' }], people: [], tasks: [] }, 'prueba');
+    const id = await finding(t.id, a.id, { kind: 'landing_caida', cause: 'prueba:festivo:1', severity: 'alta' });
+    const enviados = () => tg.filter((x) => x.tenantId === t.id && x.html.includes(id)).length;
+    const estado = async () => (await db.select().from(adsFindings).where(eq(adsFindings.id, id)))[0].notifyState;
+    await runAdsAlerts(t.id, new Date('2026-12-25T10:00:00Z')); // viernes, Navidad
+    expect(enviados()).toBe(0);
+    expect(await estado()).toBeNull();
+    await runAdsAlerts(t.id, new Date('2026-12-28T10:00:00Z')); // lunes
+    expect(enviados()).toBe(1);
+    expect(await estado()).not.toBeNull();
+    await runAdsAlerts(t.id, new Date('2026-12-28T10:05:00Z'));
+    expect(enviados()).toBe(1);
   }, 60_000);
 
   it('lastGroupedAt devuelve el instante exacto guardado, aislado por organización, canal, tipo y destino', async () => {
