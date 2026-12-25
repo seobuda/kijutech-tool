@@ -1,0 +1,29 @@
+# La previsión del mes no desaparece de madrugada
+**Fecha:** 2026-12-26  
+**Rama:** fix/ads-prevision-de-madrugada  
+**Commit:** 137a9df386dc13886eb0d33f455cb2af553d5d40
+
+## Qué se construyó
+- `lib/ads/cierre-rules.ts` (`diaDelRitmo`): hasta las 07:00 de la cuenta, si ayer aún no está cerrado, el ritmo se calcula como la noche anterior y se dice hasta qué día llega.
+- `lib/ads/views.ts`, `lib/ads/revision.ts`, `lib/ads/revision-rules.ts`: Cartera, Resumen, Revisión y Mes usan ese día (`paceHasta`).
+- `lib/ads/format.ts` (`conDatosHasta`): la misma coletilla, «con datos hasta el 24 dic», en Resumen, «Resumen completo», Mes, Revisión, guion, ficha de reunión y detalle de Cartera.
+- `tests/ads-v2-mes.test.ts`: horarios, día 1 y misma cifra de madrugada que la noche anterior.
+
+## Migraciones aplicadas
+Ninguna.
+
+## Decisiones técnicas tomadas en auto mode
+- La espera acaba a las 07:00: incluye el cierre (03:10) y el repaso de las 06:30. Después, «Faltan días por descargar» vuelve a significar que algo ha fallado.
+- El día 1 no se mantiene nada: ayer es de otro mes y hasta el día 10 no hay previsión.
+- El aviso «el mes acabará en…» no cambia: la regla sigue esperando a tener ayer cerrado.
+- Todas las cuentas y el panel de ritmo dan solo el porcentaje, sin repetir la fecha; la cabecera ya dice «Datos hasta el…».
+
+## Qué verificar manualmente
+- Entre las 00:00 y las 03:10, Mes y Resumen de una cuenta dan la misma cifra con su fecha.
+
+## Pendientes detectados
+ADS-MADRUGADA. Base 60744d06 (desplegada el 26 dic a las 00:15). Enric pidió el 26 dic prepararlo y publicarlo. Los veredictos y las pruebas del commit exacto quedan en el registro de Brain.
+- Precisión sobre [la sesión anterior](2026-12-25-23-ads-mes-misma-prevision.md): Sonnet rechazó `d97afa5e` por una prueba sin presupuesto y aprobó `60744d06`.
+- Decide Enric: juzgar el gasto con el mínimo y máximo pactados en todas las pantallas (hoy solo en Mes).
+
+Mapa Visual: sin pasos nuevos.
