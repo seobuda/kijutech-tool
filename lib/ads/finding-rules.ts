@@ -1046,8 +1046,13 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
   const findings: FindingDraft[] = [];
   const spending = a.landing.filter((l) => l.cost7d > 0);
   let unchecked = 0;
+  // Un aviso vivo solo se cierra si la página (o su formulario) se comprobó y está bien: una dirección que deja de ser
+  // comprobable, o un primer fallo tras no poder comprobarla, lo dejan «sin comprobar». Sin gasto en 7 días sí se cierra.
+  const uncheckedCauses: string[] = [];
+  const landingKey = (kind: 'landing' | 'formulario', l: LandingIn) => `${kind}:${a.accountId}:${l.urlNormalized}`.slice(0, 300);
   for (const l of spending) {
     if (l.lastCheckAt === null) unchecked++;
+    if (l.lastCheckOk !== true) uncheckedCauses.push(landingKey('landing', l));
     if (l.lastCheckOk === false && l.consecutiveFailures >= 2) {
       const perHour = l.cost7d / 7 / 24;
       findings.push(
@@ -1055,7 +1060,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
           kind: 'landing_caida',
           scope: l.campaignNativeIds.length === 1 ? 'campana' : 'cuenta',
           campaignNativeId: l.campaignNativeIds.length === 1 ? l.campaignNativeIds[0] : null,
-          causeKey: `landing:${a.accountId}:${l.urlNormalized}`.slice(0, 300),
+          causeKey: landingKey('landing', l),
           channel: 'interrupcion',
           severity: 'alta',
           title: `Página de destino caída con gasto: ${l.urlNormalized.replace(/^https?:\/\//, '').slice(0, 80)}`,
@@ -1072,6 +1077,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
   const formRulesApply = a.accountType !== 'tienda';
   const down = new Set(findings.map((f) => (f.data as { url?: string }).url));
   for (const l of spending) {
+    if (formRulesApply && l.formStatus === 'no_comprobable') uncheckedCauses.push(landingKey('formulario', l));
     // Tres comprobaciones seguidas con al menos una hora entre ellas (un formulario que se pinta con JavaScript o una página
     // de desafío anti-bot no deben avisar a la primera; revisor, 29 nov).
     if (!formRulesApply || down.has(l.url) || !l.formSeenAt || (l.formFailures ?? 0) < 3) continue;
@@ -1084,7 +1090,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
         kind: 'landing_caida',
         scope: l.campaignNativeIds.length === 1 ? 'campana' : 'cuenta',
         campaignNativeId: l.campaignNativeIds.length === 1 ? l.campaignNativeIds[0] : null,
-        causeKey: `formulario:${a.accountId}:${l.urlNormalized}`.slice(0, 300),
+        causeKey: landingKey('formulario', l),
         channel: 'interrupcion',
         severity: 'alta',
         title: gone ? `El formulario ha desaparecido de la página de destino: ${l.urlNormalized.replace(/^https?:\/\//, '').slice(0, 70)}` : `El formulario envía a una dirección que no existe: ${l.urlNormalized.replace(/^https?:\/\//, '').slice(0, 70)}`,
@@ -1099,7 +1105,7 @@ export function ruleLandingDown(a: AccountInput): RuleResult {
     );
   }
   if (!findings.length && spending.length && unchecked === spending.length) return { outcome: 'no_comprobado', reason: 'las páginas con gasto aún no se han comprobado', findings: [], dataThrough: null };
-  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: unchecked ? `${unchecked} página(s) sin comprobar todavía` : null, findings, dataThrough: a.today };
+  return { outcome: findings.length ? 'hallazgo' : 'ok', reason: unchecked ? `${unchecked} página(s) sin comprobar todavía` : null, findings, dataThrough: a.today, uncheckedCauses: uncheckedCauses.filter((k) => !findings.some((f) => f.causeKey === k)) };
 }
 
 // --- Regla 2: anuncio rechazado con gasto ------------------------------------------------------------------------------

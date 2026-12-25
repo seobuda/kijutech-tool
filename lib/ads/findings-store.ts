@@ -464,7 +464,7 @@ export async function landingToCheck(accountId: string, limit = 20): Promise<(ty
 export const LANDING_RECHECK_MAX = 5;
 
 /**
- * Páginas dadas por caídas con su aviso vivo que ya no entran entre las de más gasto (`exclude`): sin volver a pedirlas, el
+ * Páginas caídas, o que dejaron de poder comprobarse, con su aviso vivo y que ya no entran entre las de más gasto (`exclude`): sin volver a pedirlas, el
  * aviso no se cerraría nunca. Primero la que lleva más sin comprobarse, para que con más de `limit` roten. Sin gasto en 7
  * días no hace falta: la regla ya cierra el aviso. La clave es la de `ruleLandingDown` (cortada a 300).
  */
@@ -476,7 +476,7 @@ export async function downLandingsToRecheck(tenantId: string, accountId: string,
       and(
         eq(adsLandingUrls.tenantId, tenantId),
         eq(adsLandingUrls.accountId, accountId),
-        eq(adsLandingUrls.lastCheckOk, false),
+        sql`${adsLandingUrls.lastCheckOk} IS NOT TRUE`,
         sql`${adsLandingUrls.cost7d} > 0`,
         exclude.length ? notInArray(adsLandingUrls.id, exclude) : undefined,
         sql`exists (select 1 from ${adsFindings} where ${adsFindings.tenantId} = ${tenantId} and ${adsFindings.accountId} = ${accountId} and ${adsFindings.kind} = 'landing_caida'
