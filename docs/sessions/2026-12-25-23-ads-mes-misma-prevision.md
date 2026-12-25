@@ -1,7 +1,7 @@
 # Mes da la misma previsión de gasto que Resumen
 **Fecha:** 2026-12-25  
 **Rama:** fix/ads-mes-misma-prevision  
-**Commit:** 07ddae8f38a430cb0e408f8b12ae204d8140297a
+**Commit:** fc89817d254ae7110ad365b8a174423b210ced19
 
 ## Qué se construyó
 - `lib/ads/revision.ts` (`closeFor`): el mes en curso se proyecta con `monthPace`, la función de Resumen, Cartera y Revisión. Antes, Mes repartía el gasto por igual entre los días (CentrosDym: 99,75 € frente a 79,99 €). Lo heredan la ficha de reunión y el cuadre previo diario.
@@ -9,6 +9,8 @@
 - `tests/ads-v2-mes.test.ts`: las dos pantallas dan la misma cifra con una cuenta simulada cuyo gasto sube a mitad de mes.
 
 - Primera vuelta de revisión (sobre `c810b638`; Sonnet y Fable, aprobar con cambios): si falta por descargar algún día hasta ayer, Mes, Resumen (`cuentas/[accountId]/page.tsx`) y el guion (`review-script.tsx`) ya no dan previsión; lo contaban como 0. Los motivos salen de `motivoSinRitmo` en todas. La nota de presupuestos propuestos no cita un desvío que no se puede afirmar.
+
+- Segunda vuelta (sobre `f5259e82`; Sonnet aprobar, Fable aprobar con cambios): la tarjeta «Ritmo del mes» de «Resumen completo de antes» (`resumen-panel.tsx`, `paceCard`) pone el motivo en el sitio de la cifra; el guion no se repite y juzga con `paceBand`; sin presupuesto previsto, Mes tampoco da previsión.
 
 Los meses terminados no cambian. La previsión de resultados (leads o ventas) tampoco.
 
