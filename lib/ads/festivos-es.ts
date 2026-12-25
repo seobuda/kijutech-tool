@@ -149,6 +149,9 @@ export function festivosFor(region: Comunidad | null, from: string, to: string, 
   return out;
 }
 
+/** ¿Es festivo en toda España? (de los años cargados) */
+export const esFestivoNacional = (day: string): boolean => FESTIVOS_ES.some((f) => f.day === day && f.where === 'todas');
+
 /** ¿Están cargados los festivos de los años que toca el periodo? Si no, los años que faltan. */
 export function festivosCargados(from: string, to: string): number[] {
   const missing: number[] = [];

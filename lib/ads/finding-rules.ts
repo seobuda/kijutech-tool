@@ -10,6 +10,7 @@ import { addDays, CORE_SOURCES, daysBetween, SOURCE_LABEL, type AdsSource, type 
 import { SHARE_FLOOR } from '@/lib/ads/share';
 import { CHANGE_STATUS, changeFieldKey, changeFieldLabel, changeLabel, changeRowText } from '@/lib/ads/glossary';
 import { day as dayEs, money as moneyEs } from '@/lib/ads/format';
+import { esFestivoNacional } from '@/lib/ads/festivos-es';
 
 // --- Tipos ------------------------------------------------------------------------------------------------------------
 
@@ -2694,9 +2695,12 @@ export function parseAlertDays(v: string | null | undefined): number[] {
   return out.length ? out.sort() : [1, 2, 3, 4, 5];
 }
 
-/** ¿Estamos en horario laboral de avisos? (hora y día de la semana de Madrid, ya calculados). */
-export function inAlertWindow(local: { hour: number; minute: number; weekday: number }, hours: string, days: string): boolean {
-  const iso = local.weekday === 0 ? 7 : local.weekday;
+/**
+ * ¿Estamos en horario laboral de avisos? (hora, día de la semana y fecha de Madrid, ya calculados). Un festivo nacional
+ * cuenta como domingo: lo pendiente espera al siguiente día de avisos, salvo que se avise también los domingos.
+ */
+export function inAlertWindow(local: { hour: number; minute: number; weekday: number; date?: string }, hours: string, days: string): boolean {
+  const iso = local.weekday === 0 || (local.date && esFestivoNacional(local.date)) ? 7 : local.weekday;
   if (!parseAlertDays(days).includes(iso)) return false;
   const w = parseAlertHours(hours);
   const m = local.hour * 60 + local.minute;
