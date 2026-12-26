@@ -1,4 +1,4 @@
-// SEO v2 · Mi día: la lista de quien ha entrado, por orden de lo que más frena a cada cliente.
+// SEO v2 · Mi día: la lista de quien ha entrado. Primero lo urgente, después las apuestas activas y luego los arreglos.
 import Link from 'next/link';
 import { Aviso, Chip, EtiquetaDemo, Pantalla, Titulo, TituloSeccion, Vacio, boton } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -32,7 +32,7 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
     <Pantalla>
       <Titulo
         contexto={<span className="flex flex-wrap items-center gap-2 font-semibold">{new Date(`${today}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}{demo && <EtiquetaDemo />}</span>}
-        bajada={hoy.length ? `${hoy.length === 1 ? '1 tarea' : `${hoy.length} tareas`}, por orden de lo que más frena a cada cliente.` : 'No queda nada por hacer hoy.'}
+        bajada={hoy.length ? `${hoy.length === 1 ? '1 tarea' : `${hoy.length} tareas`}, primero lo urgente y después la estrategia.` : 'No queda nada por hacer hoy.'}
         acciones={
           total > 0 ? (
             <div className="w-80 max-w-full">
@@ -55,7 +55,7 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
       {vuelto > 0 && <Aviso titulo={vuelto === 1 ? 'Una tarea ha vuelto.' : `${vuelto} tareas han vuelto.`}>Brain lo comprobó y sigue mal.</Aviso>}
       {hoy.length === 0 ? (
         <Vacio titulo={hechasHoy.length ? (elegida && elegida.id === me?.id ? 'Has terminado lo de hoy' : 'Lo de hoy está terminado') : !elegida ? 'Nadie tiene tareas de SEO' : elegida.id === me?.id ? 'No tienes tareas de SEO' : `${elegida.name} no tiene tareas de SEO`} accion={<Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
-          {hechasHoy.length ? 'Brain lo comprueba y te avisa si algo sigue mal.' : 'Aparecen al aprobar el plan de un cliente asignado.'}
+          {hechasHoy.length ? 'Brain lo comprueba y te avisa si algo sigue mal.' : 'Aparecen al aprobar la estrategia o los arreglos de un cliente asignado.'}
         </Vacio>
       ) : (
         <>

@@ -61,3 +61,14 @@ Pestaña segunda, tras Resumen. Vistas: **La estrategia** (propuesta por decidir
 - Sin IA nueva: el plan preveía que la IA explicara el porqué. Las reglas ya tienen el dato y el motivo, y el plan de servicio aprobado aporta la redacción cuando existe. Coste añadido, 0 $.
 - `local_ficha_resenas` conserva la clave (hay historial) y pasa a ser «Ficha de Google», versión 2, sin pedir reseñas.
 - Las propuestas antiguas (`seo_jefe_proposals`, tipo `ciclo`) dejan de crearse y caducan al crear la primera de las nuevas. No se borra nada.
+
+## 6. Ajustes tras la revisión de la base (mandan sobre lo anterior)
+- **Temas y orden:** de A, en `ciclos.ts`: `setTopic(t, p, slotId, topic, by, reason?)` y `moveTopic(t, p, slotId, week, by)`, con versión y acción `edit`. El único `(line_id, due_week, n)` no es diferible: calcular el `n` libre bajo candado.
+- **Necesidades del cliente:** `seedNeeds` solo cuando ya existe el ciclo, nunca con ciclo nulo.
+- **Cifras:** una sola función, `lib/seo/estrategia/cifras.ts`, de A: `strategyFigures(t, p, now?)`. La usan A (partida), B (`currentFigures` la reexpone) y E (final).
+- **Objetivos:** SEO no escribe en `est_objectives`. A añade al núcleo (`lib/core/capabilities.ts`) `registerClientGoals`/`clientGoals` y lo implementa en `lib/estrategia/register.ts` con `listObjectives` y `saveObjective`. Provisional sin meta = `hito`. Sin cliente en el proyecto, `StrategyError` que dice que hay que asignarlo.
+- **Tareas de una apuesta:** D ofrece `tasksOfLine(t, p, lineId)` y `closeTasks(tx, t, ids, reason)`; las usa B.
+- **Rutas:** `projects/[projectId]/estrategia/historial/**` es solo de E; el resto de `estrategia/**`, de C.
+- **`lib/seo/jefe/metricas.ts`:** de A; lee las propuestas nuevas y pierde la autonomía. C quita sus usos.
+- **Toda la cuenta:** A ofrece `listOpenProposals(t): Promise<(ProposalView & { projectId: string })[]>`, con estrategias y cambios.
+- `objective_id`, `proposal_id`, `carried_from` y `cycle_line_id` no llevan clave foránea: al leer el objetivo de una estrategia manda `doc.goal`.

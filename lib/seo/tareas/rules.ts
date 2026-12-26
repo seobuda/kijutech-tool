@@ -36,7 +36,12 @@ export type TaskDraft = {
   requestUrl?: string | null;
   /** Días hasta comprobar si quedó bien. */
   verifyDays?: number;
+  /** Apuesta de la estrategia a la que sirve. Nulo = Arreglos. */
+  cycleLineId?: string | null;
 };
+
+/** Hoy en Madrid (AAAA-MM-DD). */
+export const madridToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(now);
 
 const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 const pl = (t: string) => t.replace(/\b1 (página|servicio|tema)\(s\)/g, '1 $1').replace(/(\d+) (página|servicio|tema)\(s\)/g, '$1 $2s');
@@ -82,6 +87,7 @@ export type PlanSource = {
   requestRef: string | null;
   requestUrl?: string | null;
   dueOn?: string | null;
+  cycleLineId?: string | null;
 };
 
 const REVIEW = new Set(['canibalizacion_resuelta', 'unificar_o_diferenciar', 'canonical_corregido', 'redireccion_corregida', 'nueva_landing_servicio', 'pagina_zona']);
@@ -117,11 +123,12 @@ export function planTask(p: PlanSource, projectId: string): TaskDraft {
     dueOn: p.dueOn ?? null,
     requestRef: p.requestRef,
     requestUrl: p.requestUrl ?? null,
-    verifyDays: h.verify?.checkAfterDays ?? 14
+    verifyDays: h.verify?.checkAfterDays ?? 14,
+    cycleLineId: p.cycleLineId ?? null
   };
 }
 
-export type ArticleSource = { id: string; title: string; keyword: string; kind: string; step: string; why: string; assigneeId: string | null; plannedOn: string | null };
+export type ArticleSource = { id: string; title: string; keyword: string; kind: string; step: string; why: string; assigneeId: string | null; plannedOn: string | null; cycleLineId?: string | null };
 /** Lo que le toca a una persona en cada paso del artículo; los demás pasos los hace Brain. */
 const ARTICLE_STEP: Record<string, { title: string; steps: string[]; done: string; minutes: number; level: Level } | undefined> = {
   control: {
@@ -159,7 +166,8 @@ export function articleTask(a: ArticleSource, projectId: string): TaskDraft | nu
     minutes: s.minutes,
     assigneeId: a.assigneeId,
     dueOn: a.plannedOn,
-    verifyDays: 2
+    verifyDays: 2,
+    cycleLineId: a.cycleLineId ?? null
   };
 }
 
@@ -225,13 +233,13 @@ export function path(url: string): string {
 }
 
 // --- Orden del día -----------------------------------------------------------------------------------------------------
-export type Sortable = { priority: number; dueOn: string | null; returns: number; confidence: string; minutes: number; createdAt: string };
-/** Primero lo que ha vuelto o ha vencido, después prioridad, fecha, lo confirmado y lo más corto. */
+export type Sortable = { priority: number; dueOn: string | null; returns: number; confidence: string; minutes: number; createdAt: string; betActive?: boolean };
+/** Urgencias (ha vuelto, ha vencido o es de prioridad alta), después las apuestas activas y luego prioridad, fecha, lo confirmado y lo más corto. */
 export function sortTasks<T extends Sortable>(tasks: T[], today: string): T[] {
   const late = (t: T) => (t.dueOn && t.dueOn < today ? 0 : 1);
   const conf = (t: T) => ['confirmado', 'probable', 'por_comprobar'].indexOf(t.confidence);
   return [...tasks].sort(
-    (a, b) => Number(b.returns > 0) - Number(a.returns > 0) || late(a) - late(b) || a.priority - b.priority || (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') || conf(a) - conf(b) || a.minutes - b.minutes || a.createdAt.localeCompare(b.createdAt)
+    (a, b) => Number(b.returns > 0) - Number(a.returns > 0) || late(a) - late(b) || Number(b.priority === 1) - Number(a.priority === 1) || Number(b.betActive ?? false) - Number(a.betActive ?? false) || a.priority - b.priority || (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') || conf(a) - conf(b) || a.minutes - b.minutes || a.createdAt.localeCompare(b.createdAt)
   );
 }
 
@@ -244,6 +252,22 @@ export function dayList<T extends { minutes: number }>(tasks: T[], minutes = 360
     used += tasks[i].minutes;
   }
   return { today: tasks.slice(0, i), later: tasks.slice(i) };
+}
+
+/** Minutos que se ofrecen al terminar: lo previsto primero y, después, otras opciones cercanas. */
+export function minuteOptions(estimate: number): number[] {
+  const others = [10, 15, 30, 45, 60, 90, 120, 180, 240, 360].filter((m) => m !== estimate).sort((a, b) => Math.abs(Math.log(a / estimate)) - Math.abs(Math.log(b / estimate)));
+  return [estimate, ...others.slice(0, 4).sort((a, b) => a - b)];
+}
+/** Tiempo real apuntado: entero entre 1 minuto y 24 horas. */
+export const validMinutes = (m: unknown): m is number => typeof m === 'number' && Number.isInteger(m) && m >= 1 && m <= 1440;
+
+/** ¿Se ha empezado? Alguien la trabajó o pidió algo por ella. Aplazarla o cambiar de responsable no es empezar. */
+export function isStarted(t: { origin: string; status: string; waitReason: string | null; returns: number; actualMinutes: number | null }, events: string[]): boolean {
+  // El texto de un artículo ya está escrito cuando nace su tarea.
+  if (t.origin === 'articulo' || t.status === 'hecha' || t.returns > 0 || t.actualMinutes) return true;
+  if (t.status === 'esperando' && t.waitReason !== 'hoy_no') return true;
+  return events.some((e) => ['hecha', 'cliente', 'atascado', 'respondida', 'reabierta'].includes(e));
 }
 
 /** Días hasta comprobar una tarea hecha. Los del plan los dice su técnica (`planDays`). */
@@ -264,9 +288,10 @@ export const addDays = (day: string, n: number): string => new Date(Date.parse(`
  * Qué pasa con una tarea guardada al recalcular. `alive`: su origen sigue pidiendo trabajo. `requestDone`: su encargo está
  * cerrado en la herramienta de tareas.
  */
-export function nextMove(t: { origin: string; status: string; verifyOn: string | null; waitUntil: string | null; waitReason?: string | null }, i: { alive: boolean; requestDone?: boolean; verdict?: Verdict }, today: string): Move | null {
+export function nextMove(t: { origin: string; status: string; verifyOn: string | null; waitUntil: string | null; waitReason?: string | null }, i: { alive: boolean; requestDone?: boolean; verdict?: Verdict; /** Su apuesta se retiró o su hueco se saltó, y nadie la había empezado. */ retired?: boolean }, today: string): Move | null {
   if (t.status === 'pendiente' || t.status === 'esperando') {
     if (i.requestDone) return { status: 'hecha', event: 'encargo_cerrado' };
+    if (i.retired) return { status: 'cerrada', event: 'apuesta_retirada' };
     if (!i.alive) return { status: 'cerrada', event: 'cerrada_sola' };
     // Quien pide ayuda espera a que alguien conteste: no caduca.
     if (t.status === 'esperando' && t.waitReason !== 'atascado' && t.waitUntil && t.waitUntil <= today) return { status: 'pendiente', event: 'fin_espera' };
@@ -300,6 +325,8 @@ export const EVENT_LABEL: Record<string, string> = {
   reabierta: 'Reabierta',
   asignada: 'Cambió de responsable',
   encargo_cerrado: 'Se cerró su encargo',
+  apuesta_retirada: 'Cerrada: ya no está en la estrategia',
+  programa_parado: 'Cerrada: se pausó el programa de reseñas',
   cerrada_sola: 'Brain dejó de verlo y la cerró',
   fin_espera: 'Terminó la espera',
   verificada: 'Brain comprobó que está bien',

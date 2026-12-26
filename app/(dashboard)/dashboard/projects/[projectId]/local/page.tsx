@@ -1,5 +1,5 @@
 // Proyecto → Local (SEO parte 5a, 26 nov 2026): la ficha de Google del cliente (identificada y vigilada), sus reseñas
-// frente a la competencia y el enlace para conseguir reseñas. Datos de DataForSEO (Google Places no permite guardarlos).
+// frente a la competencia. El programa de reseñas vive en Estrategia. Datos de DataForSEO (Google Places no permite guardarlos).
 import { notFound } from 'next/navigation';
 import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -33,7 +33,7 @@ export default async function LocalPage({ params, searchParams }: { params: Prom
           { key: 'citas', label: 'Teléfonos antiguos y directorios', count: citas.oldNap.length, alert: true }
         ]}
       />
-      {vista === 'ficha' && <LocalPanel projectId={projectId} view={view} canEdit={canEdit} clientName={dossier.project.clientName ?? dossier.project.name} />}
+      {vista === 'ficha' && <LocalPanel projectId={projectId} view={view} canEdit={canEdit} />}
       {vista === 'mapa' && (view.client ? <GeogridPanel projectId={projectId} grid={grid} canEdit={canEdit} /> : <p className="text-sm text-muted-foreground">Primero hay que confirmar su ficha de Google (vista «Ficha»).</p>)}
       {vista === 'citas' && !view.clientId && <p className="text-sm text-muted-foreground">El proyecto no tiene cliente: edítalo y elige el cliente para buscar sus teléfonos antiguos y sus directorios.</p>}
       {vista === 'citas' && view.clientId && <CitasPanel projectId={projectId} citas={citas} canEdit={canEdit} name={view.client?.snap?.title ?? dossier.project.clientName ?? dossier.project.name} category={view.client?.snap?.category ?? null} projectPath={`/dashboard/projects/${projectId}`} />}

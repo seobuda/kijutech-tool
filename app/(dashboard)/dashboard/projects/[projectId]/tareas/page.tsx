@@ -50,7 +50,7 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
       />
       {!activa ? (
         parte === 'hacer' ? (
-          <Vacio titulo="Nada por hacer en este cliente" accion={<a href={`/dashboard/projects/${projectId}/rumbo`} className={boton()}>Ver el plan</a>}>Las tareas nacen del plan aprobado, del mapa de contenidos y de los artículos.</Vacio>
+          <Vacio titulo="Nada por hacer en este cliente" accion={<a href={`/dashboard/projects/${projectId}/estrategia`} className={boton()}>Ver la estrategia</a>}>Las tareas nacen de la estrategia, los arreglos y los artículos.</Vacio>
         ) : (
           <Vacio titulo={parte === 'esperando' ? 'No hay nada esperando' : 'Todavía no hay tareas terminadas'} />
         )

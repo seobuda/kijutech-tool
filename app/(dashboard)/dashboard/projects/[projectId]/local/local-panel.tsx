@@ -1,13 +1,15 @@
 'use client';
 
 // Proyecto → Local: identificar la ficha de Google (proponer, confirmar o pegar el enlace de Maps), ver lo vigilado y los
-// cambios (aceptarlos si los hicimos nosotros), reseñas frente a la competencia y el enlace para conseguir reseñas.
+// cambios (aceptarlos si los hicimos nosotros), reseñas frente a la competencia y el paso al programa de reseñas.
 import { useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, Copy, ExternalLink, Loader2, MapPin, RefreshCw, Search, Star, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2, MapPin, RefreshCw, Search, Star, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
+import { boton } from '@/components/ui/piezas';
 import type { LocalView, PlaceView } from '@/lib/seo/local/view';
 import { acceptPlaceChangesAction, checkLocalNowAction, decidePlaceAction, proposeClientPlaceAction, proposeCompetitorPlacesAction, setPlaceFromUrlAction } from '@/lib/seo/local-actions';
 
@@ -19,13 +21,12 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'warning' | 'dan
 const fmt = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString('es-ES', { dateStyle: 'medium' }) : '—');
 const mapsUrl = (cid: string) => `https://maps.google.com/?cid=${cid}`;
 
-export function LocalPanel({ projectId, view, canEdit, clientName }: { projectId: string; view: LocalView; canEdit: boolean; clientName: string }) {
+export function LocalPanel({ projectId, view, canEdit }: { projectId: string; view: LocalView; canEdit: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
   const [url, setUrl] = useState('');
   const [compUrl, setCompUrl] = useState('');
-  const [copied, setCopied] = useState(false);
   const act = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>, ok?: string) =>
     start(async () => {
       const r = await fn();
@@ -35,7 +36,6 @@ export function LocalPanel({ projectId, view, canEdit, clientName }: { projectId
 
   if (!view.clientId) return <EmptyState icon={MapPin} title="El proyecto no tiene cliente" description="Edita el proyecto y elige el cliente: la ficha de Google es del cliente." />;
 
-  const message = `Hola, ¡gracias por confiar en ${clientName}! Si te ha gustado nuestro trabajo, nos ayudaría muchísimo que nos dejaras una reseña en Google (es un minuto): ${view.reviewLink ?? ''}`;
   const clientProposals = view.proposals.filter((p) => p.role === 'cliente');
   const compProposals = view.proposals.filter((p) => p.role === 'competidor');
 
@@ -196,30 +196,8 @@ export function LocalPanel({ projectId, view, canEdit, clientName }: { projectId
         )}
       </Section>
 
-      <Section title="Conseguir reseñas" description="Enlace directo para que sus clientes escriban una reseña, y un texto para enviarlo por WhatsApp o correo. Lo ideal: pedirla justo después de cada trabajo, varias al mes.">
-        {view.reviewLink ? (
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <code className="max-w-full truncate rounded bg-muted px-2 py-1 text-xs">{view.reviewLink}</code>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  navigator.clipboard?.writeText(view.reviewLink!).then(() => setCopied(true)).catch(() => undefined);
-                }}
-              >
-                <Copy className="size-3.5" />
-                {copied ? 'Copiado' : 'Copiar enlace'}
-              </Button>
-            </div>
-            <div>
-              <p className="mb-1 text-xs text-muted-foreground">Texto propuesto (cópialo y adáptalo):</p>
-              <p className="rounded-lg border bg-muted/40 p-3 text-sm">{message}</p>
-            </div>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">Aparece cuando su ficha de Google esté confirmada.</p>
-        )}
+      <Section title="Programa de reseñas" description="Enlace, mensajes y evolución de sus reseñas. Las pide el cliente.">
+        <Link href={`/dashboard/projects/${projectId}/estrategia/resenas`} className={boton()}>Abrir el programa</Link>
       </Section>
     </div>
   );

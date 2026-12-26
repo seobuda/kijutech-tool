@@ -23,7 +23,7 @@ export async function answerTaskAction(taskId: string, answer: Answer): Promise<
     const r = await answerTask(user.tenantId, taskId, answer, { name: user.name ?? user.email, userId: user.id });
     if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
     refresh(r.projectId);
-    return { ok: true, message: DONE[answer.kind] };
+    return { ok: true, message: r.closed ? 'Hecho y apuntado.' : DONE[answer.kind] };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo guardar la respuesta') };
   }

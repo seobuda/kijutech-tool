@@ -5,19 +5,22 @@ import { useState, useTransition, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { boton } from '@/components/ui/piezas';
 import { answerTaskAction, assignTaskAction } from '@/lib/seo/tareas-actions';
+import { minuteOptions } from '@/lib/seo/tareas/rules';
+import { minutos } from './minutos';
 
-type Abierto = 'atascado' | 'cliente' | 'no_problema' | null;
-const PREGUNTA: Record<Exclude<Abierto, null>, { label: string; boton: string }> = {
+type Abierto = 'hecha' | 'atascado' | 'cliente' | 'no_problema' | null;
+const PREGUNTA: Record<Exclude<Abierto, null | 'hecha'>, { label: string; boton: string }> = {
   atascado: { label: '¿En qué te has atascado?', boton: 'Pedir ayuda' },
   cliente: { label: '¿Qué esperas del cliente?', boton: 'Pasar a «Esperando»' },
   no_problema: { label: '¿Por qué no es un problema?', boton: 'Guardar' }
 };
 
-export function Respuestas({ taskId, status, conEncargo }: { taskId: string; status: string; conEncargo: boolean }) {
+export function Respuestas({ taskId, status, conEncargo, minutes }: { taskId: string; status: string; conEncargo: boolean; minutes: number }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState<Abierto>(null);
   const [nota, setNota] = useState('');
   const [fecha, setFecha] = useState('');
+  const [otro, setOtro] = useState('');
   const [aviso, setAviso] = useState<{ ok: boolean; text: string } | null>(null);
   const [pendiente, start] = useTransition();
   const enviar = (answer: Parameters<typeof answerTaskAction>[1]) =>
@@ -33,7 +36,7 @@ export function Respuestas({ taskId, status, conEncargo }: { taskId: string; sta
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (abierto === 'no_problema') enviar({ kind: 'no_problema', note: nota });
-    else if (abierto) enviar({ kind: 'esperar', reason: abierto, note: nota, until: fecha || null });
+    else if (abierto && abierto !== 'hecha') enviar({ kind: 'esperar', reason: abierto, note: nota, until: fecha || null });
   };
   const abierta = status === 'pendiente' || status === 'esperando';
   return (
@@ -41,7 +44,7 @@ export function Respuestas({ taskId, status, conEncargo }: { taskId: string; sta
       <div className="flex flex-wrap gap-2">
         {abierta ? (
           <>
-            <button type="button" disabled={pendiente} onClick={() => enviar({ kind: 'hecha' })} className={boton('principal')}>Ya está hecha</button>
+            <button type="button" disabled={pendiente} aria-expanded={abierto === 'hecha'} onClick={() => setAbierto(abierto === 'hecha' ? null : 'hecha')} className={boton('principal')}>Ya está hecha</button>
             <button type="button" disabled={pendiente} aria-expanded={abierto === 'atascado'} onClick={() => setAbierto(abierto === 'atascado' ? null : 'atascado')} className={boton()}>Estoy atascado</button>
             {status === 'pendiente' && <button type="button" disabled={pendiente} onClick={() => enviar({ kind: 'esperar', reason: 'hoy_no' })} className={boton()}>Hoy no puedo</button>}
             <button type="button" disabled={pendiente} aria-expanded={abierto === 'cliente'} onClick={() => setAbierto(abierto === 'cliente' ? null : 'cliente')} className={boton()}>Espero al cliente</button>
@@ -50,7 +53,25 @@ export function Respuestas({ taskId, status, conEncargo }: { taskId: string; sta
         ) : null}
         {status !== 'pendiente' && <button type="button" disabled={pendiente} onClick={() => enviar({ kind: 'reabrir' })} className={boton('borde')}>Reabrir la tarea</button>}
       </div>
-      {abierto && (
+      {abierto === 'hecha' && abierta && (
+        <fieldset disabled={pendiente} className="space-y-3 rounded-xl border bg-muted/40 p-4">
+          <legend className="float-left mb-3 text-sm font-medium">¿Cuánto has tardado?</legend>
+          <div className="clear-both flex flex-wrap gap-2">
+            {minuteOptions(minutes).map((m, i) => (
+              <button key={m} type="button" onClick={() => enviar({ kind: 'hecha', minutes: m })} className={boton(i === 0 ? 'principal' : 'secundario')}>{minutos(m)}{i === 0 && ', lo previsto'}</button>
+            ))}
+            <button type="button" onClick={() => enviar({ kind: 'hecha' })} className={boton('borde')}>No lo sé</button>
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); enviar({ kind: 'hecha', minutes: Number(otro) }); }} className="flex flex-wrap items-end gap-2">
+            <label className="text-sm font-medium">
+              Otro, en minutos
+              <input type="number" inputMode="numeric" min={1} max={1440} step={1} required value={otro} onChange={(e) => setOtro(e.target.value)} className="mt-1 block min-h-11 w-32 rounded-lg border border-input bg-background px-3 text-base font-normal" />
+            </label>
+            <button type="submit" className={boton()}>Guardar</button>
+          </form>
+        </fieldset>
+      )}
+      {abierto && abierto !== 'hecha' && (
         <form onSubmit={onSubmit} className="space-y-3 rounded-xl border bg-muted/40 p-4">
           <label className="block text-sm font-medium">
             {PREGUNTA[abierto].label}

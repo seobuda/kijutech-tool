@@ -4,14 +4,19 @@ import 'server-only';
 // del núcleo: ni IA ni llamadas externas. No crea encargos: si el trabajo ya tiene uno, guarda su referencia.
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
+import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { articleStep } from '@/lib/seo/articulos/rules';
 import { projectSettings, responsibles, teamPeople } from '@/lib/seo/equipo/equipo';
-import { addDays, articleTask, linkTasks, nextMove, overlapTask, planTask, sortTasks, verifyDaysOf, type TaskDraft, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
+import type { TaskPurpose } from '@/lib/seo/estrategia/contrato';
+import { PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
+import { reminderAnswered } from '@/lib/seo/resenas/programa';
+import { isReminder, reminderTask } from '@/lib/seo/resenas/programa-rules';
+import { addDays, articleTask, isStarted, linkTasks, madridToday, nextMove, overlapTask, planTask, sortTasks, validMinutes, verifyDaysOf, type TaskDraft, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
 
-export const madridToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(now);
+export { madridToday };
+export type TaskTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const SYSTEM = 'Brain';
 
 type Source = { draft: TaskDraft; requestDone?: boolean };
@@ -21,7 +26,7 @@ async function planSources(tenantId: string, projectId: string): Promise<Source[
   const rows = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'hecha']))).limit(400);
   return rows.map((p) => ({
     requestDone: p.status === 'hecha',
-    draft: planTask(
+    draft: isReminder(p) ? reminderTask(p, projectId) : planTask(
       {
         id: p.id,
         title: p.title,
@@ -35,7 +40,8 @@ async function planSources(tenantId: string, projectId: string): Promise<Source[
         evidence: p.evidence as Parameters<typeof planTask>[0]['evidence'],
         hypothesis: p.hypothesis as Parameters<typeof planTask>[0]['hypothesis'],
         requestRef: p.requestRef,
-        requestUrl: p.requestUrl
+        requestUrl: p.requestUrl,
+        cycleLineId: p.cycleLineId
       },
       projectId
     )
@@ -45,7 +51,7 @@ async function planSources(tenantId: string, projectId: string): Promise<Source[
 async function articleSources(tenantId: string, projectId: string): Promise<Source[]> {
   const [rows, settings] = await Promise.all([
     db
-      .select({ a: seoArticles, briefStatus: seoBriefs.status, hasArticle: sql<boolean>`coalesce(${seoBriefs.data} ? 'article', false)`, wpPostId: seoBriefs.wpPostId, total: sql<number>`count(${seoArticleImages.id})::int`, ready: sql<number>`(count(*) filter (where ${seoArticleImages.status} = 'lista'))::int` })
+      .select({ a: seoArticles, briefStatus: seoBriefs.status, cycleLineId: seoBriefs.cycleLineId, hasArticle: sql<boolean>`coalesce(${seoBriefs.data} ? 'article', false)`, wpPostId: seoBriefs.wpPostId, total: sql<number>`count(${seoArticleImages.id})::int`, ready: sql<number>`(count(*) filter (where ${seoArticleImages.status} = 'lista'))::int` })
       .from(seoArticles)
       .leftJoin(seoBriefs, eq(seoBriefs.id, seoArticles.briefId))
       .leftJoin(seoArticleImages, eq(seoArticleImages.articleId, seoArticles.id))
@@ -56,9 +62,9 @@ async function articleSources(tenantId: string, projectId: string): Promise<Sour
   ]);
   const s = settings.get(projectId);
   const imagesOff = !s || s.imageProvider === 'ninguno' || !(Number(s.imageBudgetUsd) > 0 || s.imageProvider === 'simulado');
-  return rows.flatMap(({ a, briefStatus, hasArticle, wpPostId, total, ready }) => {
+  return rows.flatMap(({ a, briefStatus, cycleLineId, hasArticle, wpPostId, total, ready }) => {
     const step = articleStep({ decision: a.decision, briefStatus, hasArticle, hasFinalHtml: Boolean(a.finalHtml), images: { total: Number(total), ready: Number(ready) }, imagesOff, wpPostId, checked: Boolean(a.checkedAt) });
-    const draft = articleTask({ id: a.id, title: a.title, keyword: a.keyword, kind: a.kind, step, why: a.why, assigneeId: a.assigneeId, plannedOn: a.plannedOn }, projectId);
+    const draft = articleTask({ id: a.id, title: a.title, keyword: a.keyword, kind: a.kind, step, why: a.why, assigneeId: a.assigneeId, plannedOn: a.plannedOn, cycleLineId }, projectId);
     return draft ? [{ draft }] : [];
   });
 }
@@ -124,15 +130,53 @@ async function verdictOf(t: SeoTask, alive: boolean): Promise<Verdict> {
 
 const event = (t: { tenantId: string; id: string }, kind: string, byName: string, userId: number | null = null, note: string | null = null) => ({ tenantId: t.tenantId, taskId: t.id, kind, byName: byName.slice(0, 120), userId, note: note?.slice(0, 1000) ?? null });
 
+/** Las que alguien ya empezó: se terminan aunque su apuesta se retire. */
+async function startedIds(q: Pick<TaskTx, 'select'>, tasks: SeoTask[]): Promise<Set<string>> {
+  if (!tasks.length) return new Set();
+  const events = await q.select({ id: seoTaskEvents.taskId, kind: seoTaskEvents.kind }).from(seoTaskEvents).where(inArray(seoTaskEvents.taskId, tasks.map((t) => t.id)));
+  return new Set(tasks.filter((t) => isStarted(t, events.filter((e) => e.id === t.id).map((e) => e.kind))).map((t) => t.id));
+}
+
+export type LineTask = { id: string; title: string; status: string; minutes: number; started: boolean };
+/** Tareas abiertas de una apuesta. Al retirarla, las empezadas se terminan y las demás se cierran. */
+export async function tasksOfLine(tenantId: string, projectId: string, lineId: string): Promise<LineTask[]> {
+  const rows = await db.select().from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), eq(seoTasks.cycleLineId, lineId), inArray(seoTasks.status, ['pendiente', 'esperando']))).orderBy(asc(seoTasks.createdAt));
+  const started = await startedIds(db, rows);
+  return rows.map((t) => ({ id: t.id, title: t.title, status: t.status, minutes: t.minutes, started: started.has(t.id) }));
+}
+
+/** Cierra tareas abiertas con su motivo, en la transacción de quien retira la apuesta. Su propuesta del plan caduca: los hallazgos vuelven a Arreglos. */
+export async function closeTasks(tx: TaskTx, tenantId: string, ids: string[], reason: string, by = SYSTEM): Promise<number> {
+  if (!ids.length) return 0;
+  const rows = await tx.update(seoTasks).set({ status: 'cerrada', waitUntil: null, waitReason: null, updatedAt: new Date() }).where(and(eq(seoTasks.tenantId, tenantId), inArray(seoTasks.id, ids), inArray(seoTasks.status, ['pendiente', 'esperando']))).returning();
+  if (!rows.length) return 0;
+  await tx.insert(seoTaskEvents).values(rows.map((t) => event(t, 'apuesta_retirada', by, null, reason)));
+  const items = rows.filter((t) => t.origin === 'plan' && t.originRef).map((t) => t.originRef!);
+  if (items.length) await tx.update(seoPlanItems).set({ status: 'caducada', rejectNote: reason.slice(0, 1000), updatedAt: new Date() }).where(and(eq(seoPlanItems.tenantId, tenantId), inArray(seoPlanItems.id, items), eq(seoPlanItems.status, 'aprobada')));
+  return rows.length;
+}
+
+/** Por qué ya no toca: la apuesta se retiró o se saltó su hueco. */
+async function retiredReasons(tenantId: string, projectId: string): Promise<(x: { cycleLineId?: string | null; originRef: string | null }) => string | null> {
+  const [lines, slots] = await Promise.all([
+    db.select({ id: seoCycleLines.id, reason: seoCycleLines.closeReason }).from(seoCycleLines).where(and(eq(seoCycleLines.tenantId, tenantId), eq(seoCycleLines.projectId, projectId), eq(seoCycleLines.status, 'cancelada'))),
+    db.select({ id: seoCycleSlots.planItemId, reason: seoCycleSlots.skipReason }).from(seoCycleSlots).where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), eq(seoCycleSlots.status, 'saltado'), sql`${seoCycleSlots.planItemId} IS NOT NULL`))
+  ]);
+  const byLine = new Map(lines.map((l) => [l.id, l.reason || 'La apuesta se retiró']));
+  const byItem = new Map(slots.map((s) => [s.id!, s.reason || 'Este trabajo se saltó']));
+  return (x) => (x.cycleLineId && byLine.get(x.cycleLineId)) || (x.originRef && byItem.get(x.originRef)) || null;
+}
+
 /** Pone al día las tareas de un proyecto. Repetirlo no duplica nada. */
 export async function syncTasks(tenantId: string, projectId: string, now = new Date()): Promise<{ created: number; moved: number }> {
   const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) throw new Error('Proyecto no encontrado');
   const today = madridToday(now);
-  const [sources, who, existing] = await Promise.all([
+  const [sources, who, existing, retiredBy] = await Promise.all([
     Promise.all([planSources(tenantId, projectId), articleSources(tenantId, projectId), overlapSources(tenantId, projectId), linkSources(tenantId, projectId)]).then((x) => x.flat()),
     responsibles(tenantId, projectId),
-    db.select().from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId)))
+    db.select().from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId))),
+    retiredReasons(tenantId, projectId)
   ]);
   const known = new Map(existing.map((t) => [t.dedupeKey, t]));
   const alive = new Map(sources.map((s) => [s.draft.dedupeKey, s]));
@@ -143,6 +187,7 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
     const cur = known.get(d.dedupeKey);
     if (!cur) {
       if (requestDone || (d.origin === 'enlaces' && openLinks >= MAX_LINK_TASKS)) continue; // terminado antes de existir la tarea: no se crea para cerrarla
+      if (d.origin === 'plan' && retiredBy(d)) continue; // retirado de la estrategia antes de empezar
       const [row] = await db
         .insert(seoTasks)
         .values({ tenantId, projectId, dedupeKey: d.dedupeKey, origin: d.origin, originRef: d.originRef, ...content(d), assigneeId: d.assigneeId ?? (d.origin === 'articulo' ? who.articles : who.seo), dueOn: d.dueOn ?? null })
@@ -159,15 +204,19 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
       await db.update(seoTasks).set({ ...content(d), dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
         // Solo si nadie la cambió desde que se leyó; si no, se pone al día en la próxima pasada.
         .where(and(eq(seoTasks.id, cur.id), eq(seoTasks.status, cur.status), sql`${seoTasks.assigneeId} IS NOT DISTINCT FROM ${cur.assigneeId}::uuid`, sql`${seoTasks.assignedBy} IS NOT DISTINCT FROM ${cur.assignedBy}::varchar`));
-    }
+    } else if (d.cycleLineId && !cur.cycleLineId) await db.update(seoTasks).set({ cycleLineId: d.cycleLineId }).where(eq(seoTasks.id, cur.id));
   }
+  const outOfPlan = existing.filter((t) => ['pendiente', 'esperando'].includes(t.status) && retiredBy(t));
+  const begun = await startedIds(db, outOfPlan);
   for (const t of existing) {
     // Novedades y ensayos los abre una persona: no tienen un origen que consultar.
     const manual = t.origin === 'novedad' || t.origin === 'ensayo';
     const src = alive.get(t.dedupeKey);
-    const isAlive = manual || Boolean(src && !src.requestDone);
+    const reason = outOfPlan.includes(t) ? retiredBy(t) : null;
+    // Lo empezado de una apuesta retirada se termina, aunque su propuesta ya no esté en el plan.
+    const isAlive = manual || Boolean(src && !src.requestDone) || Boolean(reason && !src && begun.has(t.id));
     const verdict = t.status === 'hecha' && t.verifyOn && t.verifyOn <= today ? await verdictOf(t, isAlive) : undefined;
-    const m = nextMove(t, { alive: isAlive, requestDone: src?.requestDone, verdict }, today);
+    const m = nextMove(t, { alive: isAlive, requestDone: src?.requestDone, verdict, retired: Boolean(reason) && !begun.has(t.id) }, today);
     if (!m) continue;
     // Condicionado al estado leído: si una persona respondió mientras tanto, manda lo suyo.
     const [row] = await db
@@ -183,12 +232,12 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
       .returning();
     if (!row) continue;
     moved++;
-    if (m.event !== 'sin_dato_nuevo') await db.insert(seoTaskEvents).values(event(row, m.event, SYSTEM));
+    if (m.event !== 'sin_dato_nuevo') await db.insert(seoTaskEvents).values(event(row, m.event, SYSTEM, null, m.event === 'apuesta_retirada' ? reason : null));
   }
   return { created, moved };
 }
 function content(d: TaskDraft) {
-  return { title: d.title.slice(0, 300), why: d.why, gain: d.gain, steps: d.steps, doneWhen: d.doneWhen, evidence: d.evidence, prepared: d.prepared, confidence: d.confidence, level: d.level, priority: d.priority, minutes: d.minutes, requestRef: d.requestRef ?? null, requestUrl: d.requestUrl ?? null };
+  return { title: d.title.slice(0, 300), why: d.why, gain: d.gain, steps: d.steps, doneWhen: d.doneWhen, evidence: d.evidence, prepared: d.prepared, confidence: d.confidence, level: d.level, priority: d.priority, minutes: d.minutes, requestRef: d.requestRef ?? null, requestUrl: d.requestUrl ?? null, cycleLineId: d.cycleLineId ?? null };
 }
 
 /** Pasada de toda la cuenta (planificador). Un proyecto que falla no para a los demás. */
@@ -208,8 +257,20 @@ export async function syncAllTasks(tenantId: string): Promise<{ projects: number
   return out;
 }
 
-export type TaskView = Omit<SeoTask, 'createdAt' | 'updatedAt' | 'doneAt'> & { createdAt: string; updatedAt: string; doneAt: string | null; projectName: string; assigneeName: string | null };
+export type TaskView = Omit<SeoTask, 'createdAt' | 'updatedAt' | 'doneAt'> & { createdAt: string; updatedAt: string; doneAt: string | null; projectName: string; assigneeName: string | null; purpose: TaskPurpose; /** Su apuesta sigue activa en la estrategia vigente. */ betActive: boolean };
 export type TaskFilter = { projectId?: string; assigneeId?: string | null; status?: string[]; limit?: number };
+
+/** Para qué sirve cada apuesta: una sola consulta para toda la lista. */
+async function purposes(tenantId: string, lineIds: string[]): Promise<Map<string, { purpose: NonNullable<TaskPurpose>; active: boolean }>> {
+  if (!lineIds.length) return new Map();
+  const rows = (await db.execute(sql`
+    SELECT l.id, l.playbook, (l.status = 'activa' AND c.status = 'activo') AS active, c.name, v.doc->'goal'->>'title' AS goal,
+      (SELECT b->>'title' FROM jsonb_array_elements(v.doc->'bets') b WHERE b->>'key' = l.playbook LIMIT 1) AS bet
+    FROM ${seoCycleLines} l JOIN ${seoCycles} c ON c.id = l.cycle_id
+    LEFT JOIN LATERAL (SELECT doc FROM seo_strategy_versions WHERE cycle_id = c.id ORDER BY n DESC LIMIT 1) v ON true
+    WHERE l.tenant_id = ${tenantId} AND l.id IN (${sql.join(lineIds.map((id) => sql`${id}::uuid`), sql`, `)})`)) as unknown as { id: string; playbook: string; active: boolean; name: string; goal: string | null; bet: string | null }[];
+  return new Map(rows.map((r) => [r.id, { active: r.active, purpose: { lineId: r.id, bet: r.bet ?? PLAYBOOKS[r.playbook as PlaybookKey]?.label ?? r.playbook, goal: r.goal ?? r.name } }]));
+}
 
 export async function listTasks(tenantId: string, f: TaskFilter = {}): Promise<TaskView[]> {
   const [rows, people] = await Promise.all([
@@ -232,8 +293,10 @@ export async function listTasks(tenantId: string, f: TaskFilter = {}): Promise<T
     teamPeople(tenantId)
   ]);
   const names = new Map(people.map((p) => [p.id, p.name]));
+  const why = await purposes(tenantId, [...new Set(rows.flatMap(({ t }) => t.cycleLineId ?? []))]);
+  const of = (id: string | null) => (id ? why.get(id) : undefined);
   return sortTasks(
-    rows.map(({ t, project, client }) => ({ ...t, createdAt: t.createdAt.toISOString(), updatedAt: t.updatedAt.toISOString(), doneAt: t.doneAt?.toISOString() ?? null, projectName: client ?? project, assigneeName: t.assigneeId ? (names.get(t.assigneeId) ?? null) : null })),
+    rows.map(({ t, project, client }) => ({ ...t, purpose: of(t.cycleLineId)?.purpose ?? null, betActive: of(t.cycleLineId)?.active ?? false, createdAt: t.createdAt.toISOString(), updatedAt: t.updatedAt.toISOString(), doneAt: t.doneAt?.toISOString() ?? null, projectName: client ?? project, assigneeName: t.assigneeId ? (names.get(t.assigneeId) ?? null) : null })),
     madridToday()
   );
 }
@@ -244,20 +307,23 @@ export async function taskEvents(tenantId: string, taskId: string): Promise<Task
   return rows.map((e) => ({ kind: e.kind, byName: e.byName, note: e.note, at: e.createdAt.toISOString() }));
 }
 
-export type Answer = { kind: 'hecha' } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' } | { kind: 'responder'; note: string };
+export type Answer = { kind: 'hecha'; /** Tiempo real, si lo apunta. */ minutes?: number | null } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' } | { kind: 'responder'; note: string };
 /** Respuesta de una persona. Con encargo, «hecha» no lo cierra: se dice en la pantalla y se cierra donde está. */
-export async function answerTask(tenantId: string, taskId: string, a: Answer, by: { name: string; userId: number }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string }> {
+export async function answerTask(tenantId: string, taskId: string, a: Answer, by: { name: string; userId: number }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string; /** No hay nada que comprobar después. */ closed?: boolean }> {
   const today = madridToday(now);
   const open = ['pendiente', 'esperando'];
-  let set: Partial<typeof seoTasks.$inferInsert>;
+  let set: Partial<Omit<typeof seoTasks.$inferInsert, 'actualMinutes'>> & { actualMinutes?: number | null | ReturnType<typeof sql> };
   let from = open;
   let kind: string;
   let note: string | null = null;
   if (a.kind === 'hecha') {
+    if (a.minutes != null && !validMinutes(a.minutes)) return { ok: false, error: 'Pon el tiempo en minutos, entre 1 y 1440' };
     const [t] = await db.select({ origin: seoTasks.origin, originRef: seoTasks.originRef, dedupeKey: seoTasks.dedupeKey }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
     const days = t ? await verifyDays(tenantId, t) : 7;
-    set = { status: 'hecha', doneAt: now, verifyOn: addDays(today, days), waitUntil: null, waitReason: null };
+    set = { status: 'hecha', doneAt: now, verifyOn: addDays(today, days), waitUntil: null, waitReason: null, // Si volvió, el tiempo se suma: es trabajo de más.
+      ...(a.minutes ? { actualMinutes: sql`coalesce(${seoTasks.actualMinutes}, 0) + ${a.minutes}::int` } : {}) };
     kind = 'hecha';
+    if (a.minutes) note = `Tardó ${a.minutes} min`;
   } else if (a.kind === 'no_problema') {
     note = a.note.trim();
     if (note.length < 3) return { ok: false, error: 'Di por qué no es un problema' };
@@ -279,14 +345,15 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
     kind = 'respondida';
   } else {
     from = ['esperando', 'hecha', 'no_problema', 'cerrada', 'verificada'];
-    set = { status: 'pendiente', waitUntil: null, waitReason: null, verifyOn: null, doneAt: null };
+    set = { status: 'pendiente', waitUntil: null, waitReason: null, verifyOn: null, doneAt: null, actualMinutes: null };
     kind = 'reabierta';
   }
   return db.transaction(async (tx) => {
     const [row] = await tx.update(seoTasks).set({ ...set, updatedAt: now }).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, from), a.kind === 'responder' ? eq(seoTasks.waitReason, 'atascado') : undefined)).returning();
     if (!row) return { ok: false, error: 'La tarea ya no está en ese estado. Recarga la página.' };
     await tx.insert(seoTaskEvents).values(event(row, kind, by.name, by.userId, note));
-    return { ok: true, projectId: row.projectId };
+    const recordatorio = row.origin === 'plan' && row.originRef && (kind === 'hecha' || kind === 'no_problema' || kind === 'reabierta') ? await reminderAnswered(tx, row, kind, by.name, today) : false;
+    return { ok: true, projectId: row.projectId, closed: recordatorio && kind === 'hecha' };
   });
 }
 
