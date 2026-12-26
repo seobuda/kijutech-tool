@@ -57,7 +57,8 @@ export function Cifra({ etiqueta, valor, nota, tono, href, sinDato }: { etiqueta
   );
   return href ? <Link href={href} className={cn(cls, 'hover:border-input focus-visible:outline-2 focus-visible:outline-ring')}>{body}</Link> : <div className={cls}>{body}</div>;
 }
-export const Cifras = ({ children }: { children: ReactNode }) => <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{children}</div>;
+/** `compacta`: dos columnas también en el móvil. */
+export const Cifras = ({ children, compacta }: { children: ReactNode; compacta?: boolean }) => <div className={cn('grid gap-3 xl:grid-cols-4', compacta ? 'grid-cols-2' : 'sm:grid-cols-2')}>{children}</div>;
 
 export function Aviso({ titulo, children }: { titulo: ReactNode; children?: ReactNode }) {
   return (

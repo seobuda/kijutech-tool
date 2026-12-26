@@ -52,6 +52,7 @@ type ParamDef =
 export type Playbook = {
   key: PlaybookKey;
   version: number;
+  /** Nombre visible, el mismo para el equipo y para el cliente. */
   label: string;
   description: string;
   role: Role;
@@ -89,7 +90,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   cimientos: {
     key: 'cimientos',
     version: 1,
-    label: 'Cimientos',
+    label: 'Preparar la base',
     description: 'Arreglar lo técnico grave, completar la ficha de Google y dejar la línea base. Es la cola del plan de mejora por reglas: el primer ciclo de todo cliente.',
     role: 'tecnico',
     technique: 'otra',
@@ -106,7 +107,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   contenido_cadencia: {
     key: 'contenido_cadencia',
     version: 1,
-    label: 'Contenido con cadencia',
+    label: 'Artículos nuevos',
     description: 'Publicar artículos nuevos con un ritmo fijo, con la mezcla de tipos elegida y, si se quiere, centrados en un servicio. Brief con la SERP real y artículo redactado con IA; revisión humana.',
     role: 'redactor',
     technique: 'contenido_nuevo',
@@ -128,7 +129,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   refuerzo_al_alcance: {
     key: 'refuerzo_al_alcance',
     version: 1,
-    label: 'Refuerzo de lo que está cerca',
+    label: 'Mejorar páginas que ya están cerca',
     description: 'Mejorar páginas que ya están entre las posiciones 4 y 15 (título, contenido, enlazado) para subirlas al top 3.',
     role: 'tecnico',
     technique: 'optimizar_al_alcance',
@@ -144,7 +145,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   paginas_servicio_zona: {
     key: 'paginas_servicio_zona',
     version: 1,
-    label: 'Páginas de servicio y zona',
+    label: 'Una página para cada zona',
     description: 'Crear páginas propias por servicio y población donde hay demanda y no hay página (regla anti-páginas puerta: contenido propio de cada sitio).',
     role: 'redactor',
     technique: 'pagina_zona',
@@ -162,7 +163,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
     // aparte, como recomendación.
     key: 'local_ficha_resenas',
     version: 2,
-    label: 'Ficha de Google',
+    label: 'Completar la ficha de Google',
     description: 'Completar y cuidar la ficha: categorías, servicios, descripción, fotos, horario y datos iguales a los de la web.',
     role: 'tecnico',
     technique: 'ficha_google',
@@ -178,7 +179,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   autoridad_enlaces: {
     key: 'autoridad_enlaces',
     version: 1,
-    label: 'Enlaces desde webs relevantes',
+    label: 'Conseguir enlaces de otras webs',
     description: 'Conseguir enlaces de las webs que ya enlazan a la competencia (asociaciones, prensa local, proveedores, directorios del sector de calidad). Nunca comprar enlaces.',
     role: 'tecnico',
     technique: 'enlaces_externos',
@@ -194,7 +195,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   datos_estructurados: {
     key: 'datos_estructurados',
     version: 1,
-    label: 'Datos estructurados',
+    label: 'Ayudar a Google a entender el negocio',
     description: 'Poner y corregir los datos estructurados del negocio, los servicios y las preguntas frecuentes.',
     role: 'tecnico',
     technique: 'schema_negocio',
@@ -211,7 +212,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   recuperacion_contenido: {
     key: 'recuperacion_contenido',
     version: 1,
-    label: 'Recuperar contenido que pierde tráfico',
+    label: 'Poner al día páginas que pierden visitas',
     description: 'Actualizar las páginas que más clics han perdido en 90 días (contenido, intención, enlazado).',
     role: 'redactor',
     technique: 'recuperar_pagina',
@@ -227,7 +228,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   paginas_servicio: {
     key: 'paginas_servicio',
     version: 1,
-    label: 'Páginas de servicio',
+    label: 'Una página para cada servicio',
     description: 'Crear la página propia de cada servicio confirmado que aún no la tiene: qué incluye, para quién, cómo se trabaja, preguntas y cómo contactar.',
     role: 'redactor',
     technique: 'nueva_landing_servicio',
@@ -243,7 +244,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
   enlazado_interno: {
     key: 'enlazado_interno',
     version: 1,
-    label: 'Enlaces internos',
+    label: 'Enlazar mejor las páginas de la web',
     description: 'Enlazar las páginas importantes desde las que ya tienen visitas, con el texto adecuado.',
     role: 'tecnico',
     technique: 'enlazado_interno',
@@ -278,12 +279,27 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
 /** Su trabajo pasa por el brief (esquema y borrador). Lo demás, por una propuesta de Arreglos. */
 export const CONTENT_PLAYBOOKS: PlaybookKey[] = ['contenido_cadencia', 'paginas_servicio', 'paginas_servicio_zona', 'recuperacion_contenido'];
 export const PLAYBOOK_KEYS = Object.keys(PLAYBOOKS) as PlaybookKey[];
+/** Nombres de antes del 26 dic 2026: siguen escritos en propuestas guardadas. */
+const OLD_LABELS: Partial<Record<PlaybookKey, string>> = {
+  cimientos: 'Cimientos',
+  contenido_cadencia: 'Contenido con cadencia',
+  refuerzo_al_alcance: 'Refuerzo de lo que está cerca',
+  paginas_servicio_zona: 'Páginas de servicio y zona',
+  local_ficha_resenas: 'Ficha de Google',
+  autoridad_enlaces: 'Enlaces desde webs relevantes',
+  datos_estructurados: 'Datos estructurados',
+  recuperacion_contenido: 'Recuperar contenido que pierde tráfico',
+  paginas_servicio: 'Páginas de servicio',
+  enlazado_interno: 'Enlaces internos'
+};
+/** De nombre visible, el de ahora o el de antes, a apuesta del catálogo. */
+export const playbookOf = (label: string): PlaybookKey | undefined => PLAYBOOK_KEYS.find((k) => PLAYBOOKS[k].label === label || OLD_LABELS[k] === label);
 export const MAX_LINES = 3;
 export const DEFAULT_RESERVE_PCT = 30;
 /** Horas al mes que se guardan siempre para arreglos, aunque el 30 % sea menos. */
 export const MIN_RESERVE_HOURS = 2;
 
-/** Cuántas apuestas caben: hasta 8 h al mes, una; hasta 20, dos; más, tres. Sin horas puestas, el máximo del catálogo. */
+/** Con cuántas apuestas se empieza: hasta 8 h al mes, una; hasta 20, dos; más, tres. Si se quedan sin temas y sobran horas, se añade otra (`allocate`). Sin horas puestas, el máximo del catálogo. */
 export const maxBets = (monthlyHours: number | null) => (monthlyHours == null ? MAX_LINES : monthlyHours <= 8 ? 1 : monthlyHours <= 20 ? 2 : MAX_LINES);
 
 const r1 = (n: number) => Math.round(n * 10) / 10;

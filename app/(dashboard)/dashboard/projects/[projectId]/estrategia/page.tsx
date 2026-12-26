@@ -27,7 +27,7 @@ import { ConResultado, Resultado } from './accion';
 import { Activa, Avisos, EstaSemana, Propuesta, Tira } from './estrategia-panel';
 import { Objetivo } from './objetivo-form';
 import { trabajosEnCurso, type EnCurso } from './trabajo';
-import { activeFor, enumera, faltaPara, fecha, proposalFor, tocaPreparar } from './vista';
+import { activeFor, enumera, faltaPara, fecha, proposalFor, resumenActiva, tocaPreparar } from './vista';
 
 export const metadata = { title: 'Estrategia SEO' };
 
@@ -79,7 +79,7 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
       <ProjectSeoNav projectId={projectId} active="estrategia" />
       <Titulo
         contexto={verPropuesta ? `${doc!.name} · del ${fecha(doc!.startsOn)} al ${fecha(doc!.endsOn)}` : activa ? `${activa.name} · ${cuandoVa(activa.startsOn, activa.endsOn, madridToday()).toLowerCase()}` : undefined}
-        bajada={doc?.summary}
+        bajada={activa && !verPropuesta ? resumenActiva(activa) : doc?.summary}
         acciones={verPropuesta && porDecidir && isAdmin ? <a href="#decidir" className={boton('borde')}>Ir a la decisión</a> : undefined}
       >
         {verPropuesta && porDecidir ? 'Estrategia propuesta' : 'Estrategia'}
@@ -131,7 +131,7 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
               <Proponer projectId={projectId} texto="Proponer la siguiente" tipo="borde" />
             </Caja>
           )}
-          <Avisos avisos={avisos} />
+          <Avisos avisos={avisos} breve={Boolean(cambio)} />
           <Activa projectId={projectId} a={activa} isAdmin={isAdmin} />
         </>
       )}

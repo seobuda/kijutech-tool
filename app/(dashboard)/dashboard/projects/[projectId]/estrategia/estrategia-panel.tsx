@@ -9,23 +9,26 @@ import { Cancelar, Decidir, RechazarAprobada } from './decidir';
 import { Objetivo } from './objetivo-form';
 import { Apuesta, ApuestasActivas, Datos, Detalles, Partida, Plegado, Recomendado } from './piezas';
 import type { EnCurso } from './trabajo';
-import { costeTotal, fecha, horas, usd } from './vista';
+import { costeTotal, fecha, horas, sinRepartir, usd } from './vista';
 
 const ENLACE = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-2';
 
 function Horas({ p, isAdmin }: { p: ProposalView; isAdmin: boolean }) {
   const { hours } = p.doc;
   const coste = isAdmin ? costeTotal(p.doc) : null;
+  const libres = sinRepartir(hours);
   const filas = [
     { l: 'Apuestas', v: horas(hours.bets) },
     { l: 'Arreglos', v: horas(hours.reserve) },
     ...(hours.recommendations ? [{ l: 'Reseñas', v: horas(hours.recommendations) }] : []),
+    ...(libres ? [{ l: 'Sin repartir', v: horas(libres) }] : []),
     { l: 'Total', v: hours.total == null ? 'Sin dato' : horas(hours.total) },
     ...(isAdmin ? [{ l: 'Coste de datos e IA', v: coste == null ? 'Sin dato' : usd(coste) }] : [])
   ];
   return (
     <>
       <dl className="flex flex-wrap gap-x-8 gap-y-3">{filas.map((f) => <div key={f.l}><dt className="text-sm text-muted-foreground">{f.l}</dt><dd className="font-semibold tabular-nums">{f.v}</dd></div>)}</dl>
+      {libres > 0 && hours.unassigned?.why && <p className="max-w-prose text-sm"><span className="font-medium">Sin repartir: </span>{hours.unassigned.why}</p>}
       {isAdmin && p.doc.cost.note && <p className="max-w-prose text-sm text-muted-foreground">{p.doc.cost.note}</p>}
     </>
   );
@@ -60,12 +63,13 @@ export function Propuesta({ projectId, p, vigente, kpis, isAdmin, hayActiva }: {
 }
 
 const TONO_AVISO = { grave: 'mal', aviso: 'aviso', info: 'info' } as const;
-export function Avisos({ avisos }: { avisos: AlertView[] }) {
+/** `breve`: con un cambio por decidir, el detalle de cada aviso va plegado para no competir con la decisión. */
+export function Avisos({ avisos, breve }: { avisos: AlertView[]; breve?: boolean }) {
   if (!avisos.length) return null;
   return (
     <ul aria-label="Avisos" className="divide-y rounded-xl border bg-card">
       {avisos.slice(0, 5).map((a) => (
-        <li key={a.id} className="space-y-1 px-4 py-3 text-sm"><p className="flex flex-wrap items-center gap-2"><Chip tono={TONO_AVISO[a.severity as keyof typeof TONO_AVISO] ?? 'info'}>{a.severity === 'grave' ? 'Grave' : 'Aviso'}</Chip><strong className="min-w-0 [overflow-wrap:anywhere]">{a.title}</strong></p><p className="max-w-prose text-muted-foreground">{a.detail}</p>{a.action && <Link href={a.action.href} className={ENLACE}>{a.action.label}</Link>}</li>
+        <li key={a.id} className="space-y-1 px-4 py-3 text-sm"><p className="flex flex-wrap items-center gap-2"><Chip tono={TONO_AVISO[a.severity as keyof typeof TONO_AVISO] ?? 'info'}>{a.severity === 'grave' ? 'Grave' : 'Aviso'}</Chip><strong className="min-w-0 [overflow-wrap:anywhere]">{a.title}</strong></p>{breve ? <details><summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold focus-visible:outline-2 focus-visible:outline-ring">Ver el detalle</summary><p className="max-w-prose text-muted-foreground">{a.detail}</p></details> : <p className="max-w-prose text-muted-foreground">{a.detail}</p>}{a.action && <Link href={a.action.href} className={ENLACE}>{a.action.label}</Link>}</li>
       ))}
       {avisos.length > 5 && <li className="px-4 py-3 text-sm text-muted-foreground">y {avisos.length - 5} más</li>}
     </ul>
@@ -125,7 +129,7 @@ export function Activa({ projectId, a, isAdmin }: { projectId: string; a: Active
   return (
     <>
       <section aria-label="Cifras" className="space-y-3"><TituloSeccion>Desde el inicio</TituloSeccion><Partida figures={a.doc.baseline} now={a.now} /></section>
-      <Recomendado doc={a.doc} base={base} />
+      <Recomendado doc={a.doc} base={base} breve />
       <section aria-label="Lo aprobado" className="grid gap-2.5">
         <TituloSeccion nota={`Versión ${a.versionN}`} accion={<Link href={`${base}/estrategia/historial`} className={`text-sm ${ENLACE}`}>Ver versiones</Link>}>Lo que se aprobó</TituloSeccion>
         <Plegado titulo="Cada apuesta, al detalle" n={a.doc.bets.length}>{a.doc.bets.map((b, i) => <Apuesta key={b.key} bet={b} n={i + 1} plana />)}</Plegado>

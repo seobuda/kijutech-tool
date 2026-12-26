@@ -68,7 +68,7 @@ export function ResenasPanel({ projectId, program: p, canEdit }: { projectId: st
 
       {activo && programStalled(p.readings) && <Aviso titulo="Lleva 60 días sin reseñas nuevas.">Pregunta al cliente si las está pidiendo.</Aviso>}
 
-      <Cifras>
+      <Cifras compacta>
         <Cifra etiqueta="Reseñas" valor={num(p.now.votes)} sinDato={p.now.votes === null} nota={empezado && p.baseline.votes !== null ? `al empezar, ${num(p.baseline.votes)}` : p.now.asOf ? `a ${dia(p.now.asOf)}` : undefined} />
         <Cifra etiqueta="Nota" valor={num(p.now.rating)} sinDato={p.now.rating === null} nota={empezado && p.baseline.rating !== null ? `al empezar, ${num(p.baseline.rating)}` : undefined} />
         <Cifra etiqueta="Nuevas al mes" valor={num(p.now.monthly)} sinDato={p.now.monthly === null} nota={p.baseline.monthly !== null ? `antes, ${num(p.baseline.monthly)}` : p.now.monthly === null ? 'faltan lecturas' : undefined} />

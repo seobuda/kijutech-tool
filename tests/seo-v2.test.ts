@@ -259,7 +259,10 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
   it('estrategias de la DEMO: una por decidir, una en la semana 7, un historial y un cliente vacío', async () => {
     const p = (await openProposal(tenantId, pid()))!;
     expect(p).toMatchObject({ kind: 'inicial', status: 'pendiente' });
-    expect(p.doc.bets).toHaveLength(2);
+    // 12 h al mes: las dos primeras se quedan sin temas y entra una tercera. El contrato queda repartido.
+    expect(p.doc.bets.map((b) => b.title)).toEqual(['Mejorar páginas que ya están cerca', 'Enlazar mejor las páginas de la web', 'Artículos nuevos']);
+    expect(p.doc.hours).toMatchObject({ total: 36, bets: 23 });
+    expect(p.doc.hours.unassigned).toBeUndefined();
     expect(p.doc.goal).toMatchObject({ title: 'Más solicitudes de primera visita', provisional: false, objectiveId: expect.any(String) });
     expect(await getActive(tenantId, pid())).toBeNull();
     expect(await getReviewProgram(tenantId, pid())).toMatchObject({ status: 'activo', baseline: { votes: 31 }, now: { votes: 52 } });

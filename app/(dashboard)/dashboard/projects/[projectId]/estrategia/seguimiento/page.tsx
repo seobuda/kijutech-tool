@@ -12,7 +12,7 @@ import { listNeeds } from '@/lib/seo/estrategia/necesidades';
 import { getActive } from '@/lib/seo/estrategia/seguimiento';
 import { ProjectSeoNav } from '../../seo-nav';
 import { Datos, Partida } from '../piezas';
-import { HECHO, SENAL, fecha, horas, hoy, nf, resultado } from '../vista';
+import { HECHO, SENAL, fecha, horas, hoy, nf, resultado, retiradasAlFinal } from '../vista';
 import { cuandoVa } from '@/lib/seo/cartera/rules';
 import { trabajosEnCurso, type EnCurso } from '../trabajo';
 import { LoDelCliente } from './cliente';
@@ -77,7 +77,7 @@ export default async function SeguimientoPage({ params }: { params: Promise<{ pr
         <>
           <Datos data={a.data} base={`/dashboard/projects/${projectId}`} />
           <Partida figures={a.doc.baseline} now={a.now} />
-          {a.bets.map((b) => <Seguida key={b.lineId} b={b} projectId={projectId} canEdit={canEdit} editable={!a.extendedUntil} enCurso={enCurso} />)}
+          {retiradasAlFinal(a.bets).map((b) => <Seguida key={b.lineId} b={b} projectId={projectId} canEdit={canEdit} editable={!a.extendedUntil} enCurso={enCurso} />)}
           <section aria-label="Arreglos" className="flex flex-wrap items-center justify-between gap-x-4 rounded-xl border bg-card px-5 py-3">
             <TituloSeccion nota={`${nf(a.reserve.done)} de ${horas(a.reserve.hours)} reservadas`}>Arreglos</TituloSeccion>
             <Link href={`/dashboard/projects/${projectId}/plan`} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2">Ver Arreglos</Link>

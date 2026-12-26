@@ -12,7 +12,7 @@ import { reviewsBehind } from '@/lib/seo/local/ficha-rules';
 import { FOUNDATIONS } from '@/lib/seo/estrategia/caso-rules';
 import type { PoolTopic, Pools } from '@/lib/seo/estrategia/propuesta-rules';
 
-const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const pathOf = (u: string) => u.replace(/^https?:\/\/[^/]+/, '') || '/';
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);

@@ -17,8 +17,8 @@ import { recognizeCase } from '@/lib/seo/estrategia/caso-rules';
 import { reviewAreas } from '@/lib/seo/estrategia/areas-rules';
 import { forecastBet } from '@/lib/seo/estrategia/prevision-rules';
 import { loadPools, profileOf } from '@/lib/seo/estrategia/temas';
-import { addDaysTo, allocate, betEvidence, COPY, needsOf, REPEATED, strategyName, withManual, withWeeks, type Allocated, type Candidate } from '@/lib/seo/estrategia/propuesta-rules';
-import { availableHours, CONTENT_PLAYBOOKS, eligibility, maxBets, PLAYBOOKS, reserveHours, rhythmFor, weeksOf, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
+import { addDaysTo, allocate, betEvidence, COPY, inline, needsOf, REPEATED, strategyName, whyUnassigned, withManual, withWeeks, type Allocated, type Candidate } from '@/lib/seo/estrategia/propuesta-rules';
+import { availableHours, CONTENT_PLAYBOOKS, eligibility, maxBets, playbookOf, PLAYBOOKS, reserveHours, rhythmFor, weeksOf, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 
 export type Carry = { lineId: string; bet: StrategyBet }[];
 export type BuildOpts = { now?: Date; startsOn?: string; carry?: Carry; /** Apuestas que quien aprueba no quiere. */ exclude?: string[]; /** Las que Brain no incluye por cómo fue el trimestre anterior, con su motivo. */ retire?: { playbook: string; text: string }[]; excludeTopics?: string[]; /** Temas puestos a mano: van los primeros de su apuesta. */ manual?: { playbook: string; topic: StrategyTopic }[] };
@@ -26,7 +26,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const r1 = (n: number) => Math.round(n * 10) / 10;
-const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
 /** Sin horas puestas se calcula con esto, y se dice; no se puede aprobar hasta ponerlas. */
 const ASSUMED_HOURS = 10;
 /** La siguiente se puede pedir a mano desde cuatro semanas antes del final. */
@@ -36,7 +36,6 @@ const SERP_USD = 0.002;
 
 const DROPPED_BET = 'Quitada al revisar la propuesta.';
 export const DROPPED_TOPIC = 'Tema quitado al revisar la propuesta.';
-export const playbookOf = (label: string): string | undefined => Object.values(PLAYBOOKS).find((p) => p.label === label)?.key;
 /** Lo que quien aprueba ya quitó, y lo que Brain dejó fuera: se respeta al rehacerla. */
 export const droppedOf = (doc: StrategyDoc) => ({
   bets: doc.not.filter((n) => n.reason === DROPPED_BET).flatMap((n) => playbookOf(n.title) ?? []),
@@ -172,6 +171,15 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
   const bets = chosen.map((a) => betOf(a, { startsOn, months, clicks: traffic?.clicks ?? null, brandSplit: traffic?.brandSplit ?? false }));
   const keys = bets.map((b) => b.playbook as PlaybookKey);
   const betHours = r1(bets.reduce((a, b) => a + b.hours, 0));
+  // Horas del contrato que nadie usa: se dicen, no se rellenan con trabajo sin motivo.
+  const free = monthly == null ? 0 : r1(monthly * months - reserve - reviewHours - betHours);
+  const unassigned = free >= 1 ? {
+    hours: free,
+    why: whyUnassigned(bets, [
+      ...out.map((o) => ({ title: PLAYBOOKS[o.playbook].label, reason: o.reason })),
+      ...(starter ? [] : kase.order.flatMap((k) => (bag.has(k) && !excluded.has(k) ? [{ title: PLAYBOOKS[k].label, reason: bag.get(k)! }] : [])))
+    ])
+  } : null;
 
   const areas = reviewAreas({
     open: kinds, crawled: Boolean(crawl), hasWeb: ctx.hasWeb, hasSearchConsole: Boolean(traffic), isLocal, hasGoogleProfile: ctx.hasGoogleProfile,
@@ -191,7 +199,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     months,
     caseKey: kase.key,
     caseWhy: kase.why,
-    summary: starter ? 'Un mes de cimientos: conectar los datos, dejar la base sana y decidir después dónde apostar.' : `${bets.length === 1 ? 'Una apuesta' : `${bets.length} apuestas`}: ${bets.map((b) => b.title.toLowerCase()).join(', ')}.`,
+    summary: starter ? 'Un mes de cimientos: conectar los datos, dejar la base sana y decidir después dónde apostar.' : `${bets.length === 1 ? 'Una apuesta' : `${bets.length} apuestas`}: ${bets.map((b) => inline(b.title)).join(', ')}.`,
     goal,
     baseline: figures,
     bets,
@@ -214,7 +222,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     ],
     changeIf: ['Si el trabajo está hecho y en el doble de su plazo no hay señales, se propone cambiar esa apuesta.', ...(kase.key === 'en_caida' ? [] : ['Si las visitas caen de golpe, primero se busca la causa.'])],
     recommendations: reviewHours ? [{ key: 'resenas', title: 'Ayudar al cliente a pedir reseñas', why: `${profile?.votes != null ? `Tiene ${nf(profile.votes)}${profile.rivalVotes != null ? ` y su competencia, ${nf(profile.rivalVotes)} de mediana` : ''}. ` : ''}Las pide él: nosotros preparamos el material y lo seguimos.`, hours: reviewHours }] : [],
-    hours: { monthly, total: monthly == null ? null : r1(monthly * months), bets: betHours, reserve, recommendations: reviewHours },
+    hours: { monthly, total: monthly == null ? null : r1(monthly * months), bets: betHours, reserve, recommendations: reviewHours, ...(unassigned ? { unassigned } : {}) },
     cost: {
       aiUsd: content ? (perArticle == null ? null : Math.round(perArticle * content * 100) / 100) : 0,
       dataUsd: Math.round(content * SERP_USD * 1000) / 1000,

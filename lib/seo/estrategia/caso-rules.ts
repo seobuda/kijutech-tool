@@ -23,7 +23,7 @@ export type CaseInput = {
 };
 export type CaseResult = { key: CaseKey; why: string; months: number; order: PlaybookKey[]; not: { title: string; reason: string }[] };
 
-const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
 /** Que Google pueda leerla y páginas de servicio, enlaces internos, zonas y artículos; los enlaces externos, al final. */
 const BASE: PlaybookKey[] = ['paginas_servicio', 'refuerzo_al_alcance', 'enlazado_interno', 'local_ficha_resenas', 'paginas_servicio_zona', 'recuperacion_contenido', 'conversion', 'contenido_cadencia', 'autoridad_enlaces'];
 const first = (...keys: PlaybookKey[]) => [...keys, ...BASE.filter((k) => !keys.includes(k))];

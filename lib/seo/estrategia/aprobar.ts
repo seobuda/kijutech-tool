@@ -11,10 +11,10 @@ import { contractOf, searchTaken } from '@/lib/seo/estrategia/ciclos';
 import { searchTraffic } from '@/lib/seo/estrategia/cifras';
 import { closeCycle } from '@/lib/seo/estrategia/cierre';
 import { seedNeeds } from '@/lib/seo/estrategia/necesidades';
-import { activeCycleOf, betOf, buildStrategy, DROPPED_TOPIC, droppedOf, lockProject, playbookOf, saveProposal, type Carry } from '@/lib/seo/estrategia/propuesta';
+import { activeCycleOf, betOf, buildStrategy, DROPPED_TOPIC, droppedOf, lockProject, saveProposal, type Carry } from '@/lib/seo/estrategia/propuesta';
 import { addDaysTo, needsOf, shiftDoc, weekWithin, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
 import { keywordKey } from '@/lib/seo/demanda/rules';
-import { availableHours, CONTENT_PLAYBOOKS, expandSlots, maxBets, mondayOf, PLAYBOOKS, spreadWeeks, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
+import { availableHours, CONTENT_PLAYBOOKS, expandSlots, mondayOf, playbookOf, PLAYBOOKS, spreadWeeks, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { addVersion } from '@/lib/seo/estrategia/versiones';
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -42,8 +42,6 @@ async function openOne(q: Pick<Tx, 'select'>, tenantId: string, projectId: strin
 function checkFits(doc: StrategyDoc, monthly: number | null): void {
   if (!doc.bets.length) throw new StrategyError('La propuesta se ha quedado sin apuestas: pide otra.');
   if (monthly == null) throw new StrategyError('Faltan las horas al mes del proyecto. Ponlas en Editar proyecto y vuelve a aprobar.', 'horas');
-  const max = maxBets(monthly);
-  if (doc.bets.length > max) throw new StrategyError(`Con ${nf(monthly)} h al mes ${max === 1 ? 'cabe una apuesta' : `caben ${max} apuestas`} y hay ${doc.bets.length}. Quita alguna o prepara la propuesta otra vez.`);
   const have = availableHours(monthly, doc.months)!;
   const need = r1(doc.bets.reduce((a, b) => a + b.hours, 0) + doc.hours.recommendations);
   if (need > have + 0.1) throw new StrategyError(`La propuesta pide ${nf(need)} h y con ${nf(monthly)} h al mes hay ${nf(have)}. Prepárala otra vez.`);

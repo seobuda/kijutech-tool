@@ -52,10 +52,10 @@ import { relayPass } from '@/lib/seo/estrategia/relevo';
 import { getActive } from '@/lib/seo/estrategia/seguimiento';
 import { listAlerts } from '@/lib/seo/estrategia/avisos';
 import { getGoal, saveGoal } from '@/lib/seo/estrategia/objetivo';
-import { availableHours, eligibility, expandSlots, lineHours, maxBets, PLAYBOOKS, PLAYBOOK_KEYS, reserveHours, rhythmFor, weeksOf, type EligibilityContext, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
+import { availableHours, eligibility, expandSlots, lineHours, maxBets, playbookOf, PLAYBOOKS, PLAYBOOK_KEYS, reserveHours, rhythmFor, weeksOf, type EligibilityContext, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { forecastBet } from '@/lib/seo/estrategia/prevision-rules';
 import { buildStrategy, listOpenProposals, openProposal, proposeStrategy } from '@/lib/seo/estrategia/propuesta';
-import { allocate, COPY, needsOf, shiftDoc, strategyName, weekWithin, withManual, withWeeks, type Candidate, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
+import { allocate, betEvidence, COPY, needsOf, shiftDoc, strategyName, weekWithin, whyUnassigned, withManual, withWeeks, type Candidate, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
 
 const topic = (key: string, over: Partial<PoolTopic> = {}): PoolTopic => ({ key, title: `Tema ${key}`, keyword: key, topicKey: null, targetUrl: null, findingIds: [], why: 'Motivo.', week: null, ...over });
 const topics = (n: number, over: Partial<PoolTopic> = {}) => Array.from({ length: n }, (_, k) => topic(`t${k}`, over));
@@ -81,7 +81,10 @@ describe('catálogo: horas y ritmos', () => {
       }
   });
   it('las reseñas no son trabajo de la ficha, y la conversión exige medir contactos', () => {
-    expect(PLAYBOOKS.local_ficha_resenas).toMatchObject({ version: 2, label: 'Ficha de Google' });
+    expect(PLAYBOOKS.local_ficha_resenas).toMatchObject({ version: 2, label: 'Completar la ficha de Google' });
+    // Lo guardado con el nombre de antes se sigue reconociendo.
+    expect(['Refuerzo de lo que está cerca', 'Mejorar páginas que ya están cerca', 'Que las visitas contacten', 'Otra'].map(playbookOf)).toEqual(['refuerzo_al_alcance', 'refuerzo_al_alcance', 'conversion', undefined]);
+    expect(new Set(PLAYBOOK_KEYS.map((k) => PLAYBOOKS[k].label)).size).toBe(PLAYBOOK_KEYS.length);
     expect(JSON.stringify([PLAYBOOKS.local_ficha_resenas, COPY.local_ficha_resenas.how])).not.toMatch(/pedir reseñas/i);
     const ctx: EligibilityContext = { hasWeb: true, hasSearchConsole: true, servicesConfirmed: 2, zoneConfirmed: true, hasGoogleProfile: true, competitorsConfirmed: 2, topicsWithDemand: 5, strikingDistance: 2, decliningPages: 0, linkGapDomains: 0, schemaMissing: false, zonesWithoutPage: 0, servicesWithoutPage: 1, linkTargets: 2, contactsMeasured: false, servicePagesWithVisits: 3 };
     expect(eligibility(ctx).eligible).toEqual(expect.arrayContaining(['paginas_servicio']));
@@ -163,7 +166,8 @@ describe('previsión', () => {
   });
 });
 
-const cand = (playbook: PlaybookKey, n: number, over: Partial<Candidate> = {}): Candidate => ({ playbook, topics: topics(n).map((t) => ({ ...t, key: `${playbook}:${t.key}`, keyword: `${playbook} ${t.keyword}` })), masterItemId: null, masterTitle: null, carriedFrom: null, params: {}, units: null, ...over });
+/** Palabras distintas de verdad: `keywordKey` no distingue «t1» de «t2» y todo contaría como la misma búsqueda. */
+const cand = (playbook: PlaybookKey, n: number, over: Partial<Candidate> = {}): Candidate => ({ playbook, topics: topics(n).map((t, k) => ({ ...t, key: `${playbook}:${t.key}`, keyword: `${playbook} palabra${'abcdefghijklmnopqrstuvwxyz'[k].repeat(3)}` })), masterItemId: null, masterTitle: null, carriedFrom: null, params: {}, units: null, ...over });
 describe('reparto', () => {
   it('un trabajo por tema, sin pasarse de horas ni de apuestas', () => {
     const r = allocate([cand('paginas_servicio', 9), cand('refuerzo_al_alcance', 9), cand('enlazado_interno', 9)], { hours: 19, max: 2, months: 3 });
@@ -182,6 +186,25 @@ describe('reparto', () => {
   it('lo que continúa va delante y sin temas no hay apuesta', () => {
     const r = allocate([cand('paginas_servicio', 2), cand('refuerzo_al_alcance', 2, { carriedFrom: 'x' }), cand('conversion', 0)], { hours: 4, max: 1, months: 3 });
     expect(r.bets.map((b) => b.playbook)).toEqual(['refuerzo_al_alcance']);
+  });
+  it('si las elegidas se quedan sin temas y sobran horas, entra otra: la que más aproveche, y nunca más de tres', () => {
+    const few = [cand('refuerzo_al_alcance', 3), cand('enlazado_interno', 9), cand('recuperacion_contenido', 3), cand('contenido_cadencia', 12)];
+    const r = allocate(few, { hours: 23.2, max: 2, months: 3 });
+    expect(r.bets.map((b) => [b.playbook, b.hours])).toEqual([['refuerzo_al_alcance', 4.5], ['enlazado_interno', 4.5], ['contenido_cadencia', 14]]);
+    expect(r.out).toEqual([{ playbook: 'recuperacion_contenido', reason: 'Como mucho, tres apuestas a la vez.' }]);
+    // Con temas de sobra en las elegidas, no se abre otra.
+    expect(allocate([cand('refuerzo_al_alcance', 20), cand('contenido_cadencia', 20), cand('recuperacion_contenido', 9)], { hours: 23.2, max: 2, months: 3 }).bets).toHaveLength(2);
+    // Un rato suelto no da para otra apuesta, y sin temas no se inventa.
+    expect(allocate([cand('refuerzo_al_alcance', 1), cand('enlazado_interno', 9)], { hours: 3, max: 1, months: 3 }).bets).toHaveLength(1);
+    expect(allocate([cand('refuerzo_al_alcance', 2), cand('conversion', 0)], { hours: 20, max: 2, months: 3 }).bets).toHaveLength(1);
+    expect(whyUnassigned([{ title: 'A' }, { title: 'B' }], [{ title: 'C', reason: 'Falta la zona.' }])).toBe('«A» y «B» no pueden usar más horas con motivo. C: falta la zona.');
+  });
+  it('la evidencia lleva el dato real, y solo suma lo que se sabe de todas', () => {
+    const page = (position: number | null, impressions90: number | null) => topic(`p${position}`, { position, impressions90 });
+    expect(betEvidence({ playbook: 'refuerzo_al_alcance', topics: [page(5.2, 1500), page(9, 1800), page(14.1, 2400)] })).toEqual([{ text: '3 páginas entre los puestos 5 y 14, 1.900 apariciones al mes.', source: 'Search Console' }]);
+    expect(betEvidence({ playbook: 'refuerzo_al_alcance', topics: [page(5, 1500), page(null, null)] })[0].text).toBe('2 páginas cerca de los primeros puestos.');
+    expect(betEvidence({ playbook: 'contenido_cadencia', topics: [topic('a', { volume: 90 }), topic('b', { volume: 110 })] }).map((e) => e.text)).toEqual(['2 temas que la web aún no responde.', '200 búsquedas al mes entre todos los temas.']);
+    expect(betEvidence({ playbook: 'datos_estructurados', topics: topics(2) })).toEqual([]);
   });
   it('una búsqueda va una sola vez aunque salga en varias apuestas', () => {
     const own = (playbook: PlaybookKey, words: string[]) => cand(playbook, 0, { topics: words.map((w) => topic(`${playbook}:${w}`, { keyword: w })) });
@@ -387,7 +410,9 @@ describe('propuesta y aprobación', () => {
     const doc = await buildStrategy(T, P);
     expect(doc.bets.map((b) => b.playbook)).toEqual(['paginas_servicio', 'refuerzo_al_alcance']);
     expect(doc.bets[0].topics.map((t) => t.keyword)).toEqual(['implantes', 'endodoncia']);
-    expect(doc.hours.bets + doc.hours.reserve + doc.hours.recommendations).toBeLessThanOrEqual(30);
+    // Todo el contrato queda explicado.
+    expect(doc.hours.bets + doc.hours.reserve + doc.hours.recommendations + (doc.hours.unassigned?.hours ?? 0)).toBeCloseTo(30, 1);
+    expect(doc.hours.unassigned?.why).toMatch(/no pueden usar más horas con motivo/);
     expect(doc.bets[1].expect).toMatchObject({ mode: 'clics' });
     expect(doc.cost.aiUsd).toBeNull();
     expect(doc.bets.every((b) => b.topics.every((t) => t.week! >= doc.startsOn && t.week! <= doc.endsOn))).toBe(true);

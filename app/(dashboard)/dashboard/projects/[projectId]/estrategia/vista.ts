@@ -40,11 +40,23 @@ export function costeTotal(doc: StrategyDoc): number | null {
   return aiUsd == null && dataUsd == null ? null : (aiUsd ?? 0) + (dataUsd ?? 0);
 }
 
-/** «De 14 a 18-22». Sin cifra de partida, solo la meta. */
+/** Las que siguen, primero; las retiradas, al final. */
+export const retiradasAlFinal = <T extends { status: string }>(bets: T[]): T[] => [...bets].sort((x, y) => Number(x.status === 'cancelada') - Number(y.status === 'cancelada'));
+/** La bajada de lo que está en marcha: si se ha cambiado una apuesta, el resumen aprobado ya no vale y se cuentan las activas. */
+export function resumenActiva(a: Pick<ActiveStrategy, 'bets' | 'doc'>): string {
+  if (!a.bets.some((b) => b.status === 'cancelada')) return a.doc.summary;
+  const xs = a.bets.filter((b) => b.status === 'activa').map((b) => b.title.toLowerCase());
+  return !xs.length ? 'No queda ninguna apuesta activa.' : `${xs.length === 1 ? 'Una apuesta' : `${xs.length} apuestas`}: ${enumera(xs)}.`;
+}
+
+/** Qué cuenta cada cifra, dicho con la meta. */
+const MIDE: Record<string, string> = { gsc_clicks: 'clics al mes', gsc_impressions: 'impresiones al mes', gsc_ctr: '% de CTR', gsc_position: 'de posición media', ga4_organic: 'visitas orgánicas al mes', ga4_sessions: 'visitas al mes', ga4_keyEvents: 'contactos al mes', ga4_engagement: '% de interacción', ga4_ai: 'visitas al mes desde asistentes de IA', ga4_users: 'usuarios al mes', gbp_views: 'vistas de la ficha al mes', gbp_calls: 'llamadas al mes', gbp_website: 'clics a la web al mes', gbp_directions: 'rutas pedidas al mes', gbp_messages: 'mensajes al mes', gbp_bookings: 'reservas al mes' };
+/** «De 9 a entre 11 y 16 contactos al mes». Sin cifra de partida, solo la meta. */
 export function metaTexto(g: StrategyGoal): string | null {
   if (g.target == null) return null;
-  const meta = g.low != null && g.high != null && g.low !== g.high ? `${nf(Math.min(g.low, g.high))}-${nf(Math.max(g.low, g.high))}` : nf(g.target);
-  return g.baseline == null ? `Meta: ${meta}` : `De ${nf(g.baseline)} a ${meta}`;
+  const meta = g.low != null && g.high != null && g.low !== g.high ? `entre ${nf(Math.min(g.low, g.high))} y ${nf(Math.max(g.low, g.high))}` : nf(g.target);
+  const que = g.kpiKey && MIDE[g.kpiKey] ? ` ${MIDE[g.kpiKey]}` : '';
+  return g.baseline == null ? `Meta: ${meta}${que}` : `De ${nf(g.baseline)} a ${meta}${que}`;
 }
 
 /** Por debajo de esto, un cambio puede ser casualidad y no se colorea. */
@@ -114,12 +126,28 @@ export function faltaPara(p: { client: boolean; monthlyHours: number | null; web
 }
 export const enumera = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
 
+/** Horas que ni son de una apuesta ni de Arreglos ni de reseñas: sin ellas, la suma no da el total. */
+export function sinRepartir(h: StrategyDoc['hours']): number {
+  return h.total == null ? 0 : Math.max(0, Math.round((h.total - h.bets - h.reserve - h.recommendations) * 10) / 10);
+}
+
+const TEMAS: Record<string, string> = { cimientos: 'trabajos de base', contenido_cadencia: 'artículos', refuerzo_al_alcance: 'páginas que reforzar', paginas_servicio_zona: 'páginas de zona', local_ficha_resenas: 'mejoras en la ficha', autoridad_enlaces: 'webs que contactar', datos_estructurados: 'plantillas', recuperacion_contenido: 'páginas que poner al día', paginas_servicio: 'páginas de servicio', enlazado_interno: 'enlaces internos', conversion: 'páginas que revisar' };
+/** «8 enlaces internos: a, b y 6 más». Hasta dos temas, sus nombres. */
+export function resumeTemas(b: Pick<StrategyBet, 'playbook' | 'topics'>): string {
+  const xs = b.topics.map((t) => t.title);
+  if (!xs.length) return 'Sin temas';
+  if (xs.length <= 2) return xs.join(' y ');
+  // «Enlazar: Implantes» → «Implantes»: el tipo de trabajo ya lo dice la cuenta.
+  const corto = (x: string) => { const y = x.replace(/^\p{L}{3,14}: +/u, ''); return y.length > 48 ? `${y.slice(0, 47).trimEnd()}…` : y; };
+  return `${xs.length} ${TEMAS[b.playbook] ?? 'temas'}: ${xs.slice(0, 2).map(corto).join(', ')} y ${xs.length - 2} más`;
+}
+
 /** Antes y después de una apuesta: solo lo que cambia. */
 export function antesDespues(from: StrategyBet, to: StrategyBet | null): { label: string; antes: string; despues: string }[] {
-  const temas = (b: StrategyBet) => b.topics.map((t) => t.title).join(', ') || 'Sin temas';
+  const temas = (b: StrategyBet) => b.topics.map((t) => t.title).join('|');
   return [
     { label: 'Apuesta', antes: from.title, despues: to?.title ?? 'Se retira' },
     { label: 'Horas', antes: horas(from.hours), despues: to ? horas(to.hours) : 'Pasan a otra apuesta o a Arreglos' },
-    ...(to ? [{ label: 'Temas', antes: temas(from), despues: temas(to) }, { label: 'Qué esperamos', antes: from.expect.text, despues: to.expect.text }] : [])
+    ...(to ? [...(temas(from) === temas(to) ? [] : [{ label: 'Temas', antes: resumeTemas(from), despues: resumeTemas(to) }]), { label: 'Qué esperamos', antes: from.expect.text, despues: to.expect.text }] : [])
   ].filter((f) => f.antes !== f.despues);
 }

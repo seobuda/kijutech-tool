@@ -9056,7 +9056,8 @@ export type StrategyDoc = {
   risks: string[];
   changeIf: string[];
   recommendations: { key: 'resenas'; title: string; why: string; hours: number }[];
-  hours: { monthly: number | null; total: number | null; bets: number; reserve: number; recommendations: number };
+  /** `unassigned`: horas del contrato que ninguna apuesta puede usar con motivo, y por qué. Falta si no sobra nada (o en lo guardado antes). */
+  hours: { monthly: number | null; total: number | null; bets: number; reserve: number; recommendations: number; unassigned?: { hours: number; why: string } };
   cost: { aiUsd: number | null; dataUsd: number | null; note: string };
   learning: { bet: string; text: string; cases: number; clients: number }[];
   generatedAt: string;

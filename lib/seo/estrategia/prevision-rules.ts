@@ -11,7 +11,7 @@ export const trafficMode = (clicks: number | null): StrategyForecast['mode'] => 
 
 export type TopicFacts = { impressions90?: number | null; position?: number | null; volume?: number | null };
 const NEW_PAGES: PlaybookKey[] = ['paginas_servicio', 'paginas_servicio_zona', 'contenido_cadencia'];
-const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
 
 /** Rango en trabajos: la mitad en el peor caso, dos tercios en el normal y todos en el mejor. */
 const share = (n: number) => ({ low: Math.floor(n / 2), mid: Math.round((n * 2) / 3), high: n });

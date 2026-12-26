@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Caja, Chip, ChipBorde, Cifra, Cifras, boton } from '@/components/ui/piezas';
 import type { ActiveStrategy, BetProgress, DataAnswer, StrategyBet, StrategyDoc, StrategyFigure } from '@/lib/seo/estrategia/contrato';
-import { AREA, DATOS, DECISION, HECHO, SEGURIDAD, SENAL, cambio, fecha, hoy, horas, nf, resultado } from './vista';
+import { AREA, DATOS, DECISION, HECHO, SEGURIDAD, SENAL, cambio, fecha, hoy, horas, nf, resultado, retiradasAlFinal } from './vista';
 
 const RESUMEN = 'min-h-11 cursor-pointer items-center font-semibold focus-visible:outline-2 focus-visible:outline-ring';
 /** `plano`: dentro de otra caja, solo una línea que separa. */
@@ -20,7 +20,7 @@ export function Partida({ figures, now }: { figures: StrategyFigure[]; now?: Str
   const today = hoy();
   const clics = (now ?? figures).find((x) => x.unit === 'clics')?.value ?? null;
   return (
-    <Cifras>
+    <Cifras compacta>
       {figures.slice(0, 4).map((f) => {
         const v = now ? now.find((x) => x.key === f.key) : f;
         const d = now ? cambio(f, v, { today, clics }) : null;
@@ -58,7 +58,7 @@ export function Apuesta({ bet, n, plana, children }: { bet: StrategyBet; n: numb
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Par titulo="Temas"><Temas bet={bet} /></Par>
-        <Par titulo="Qué esperamos"><p className="text-sm">{bet.expect.text}</p><p className="text-sm text-muted-foreground">{SEGURIDAD[bet.expect.mode]}{bet.expect.byDays ? ` · se sabrá a los ${bet.expect.byDays} días` : ''}</p></Par>
+        <Par titulo="Qué esperamos"><p className="text-sm">{bet.expect.text}</p><p className="text-sm text-muted-foreground">{SEGURIDAD[bet.expect.mode]}{bet.expect.byDays ? ` · se sabrá unas ${Math.round(bet.expect.byDays / 7)} semanas después de hacerlo` : ''}</p></Par>
       </div>
       <details className="border-t pt-1 text-sm">
         <summary className={`inline-flex ${RESUMEN}`}>Cómo y quién hace qué</summary>
@@ -81,10 +81,10 @@ export function Apuesta({ bet, n, plana, children }: { bet: StrategyBet; n: numb
 }
 
 /** Reseñas: se recomienda, nunca es una apuesta. También con la estrategia en marcha. */
-export function Recomendado({ doc, base }: { doc: StrategyDoc; base: string }) {
+export function Recomendado({ doc, base, breve }: { doc: StrategyDoc; base: string; breve?: boolean }) {
   return doc.recommendations.map((r) => (
     <Caja key={r.key} tono="duda" className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0 space-y-1"><h2 className="flex flex-wrap items-center gap-2 font-semibold">{r.title}<Chip>Recomendado</Chip></h2><p className="max-w-prose text-sm text-muted-foreground">{r.why}</p></div>
+      <div className="min-w-0 space-y-1"><h2 className="flex flex-wrap items-center gap-2 font-semibold">{r.title}<Chip>Recomendado</Chip></h2>{!breve && <p className="max-w-prose text-sm text-muted-foreground">{r.why}</p>}</div>
       <Link href={`${base}/estrategia/resenas`} className={boton('borde')}>Ver reseñas</Link>
     </Caja>
   ));
@@ -138,7 +138,7 @@ export function TresRespuestas({ b }: { b: BetProgress }) {
   ];
   return (
     <dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
-      {filas.map((k) => <div key={k.q} className="flex flex-wrap items-center gap-1.5"><dt className="text-muted-foreground">{k.q}</dt><dd className="flex flex-wrap items-center gap-1.5"><Chip tono={k.c?.t}>{k.c?.l ?? 'Sin dato'}</Chip>{k.x && <span className="tabular-nums">{k.x}</span>}</dd></div>)}
+      {filas.map((k) => <div key={k.q} className="flex items-start gap-1.5"><dt className="shrink-0 text-muted-foreground">{k.q}</dt><dd className="flex min-w-0 flex-wrap items-center gap-x-1.5"><Chip tono={k.c?.t}>{k.c?.l ?? 'Sin dato'}</Chip>{k.x && <span className="tabular-nums">{k.x}</span>}</dd></div>)}
     </dl>
   );
 }
@@ -146,7 +146,7 @@ export function TresRespuestas({ b }: { b: BetProgress }) {
 export function ApuestasActivas({ a, base }: { a: ActiveStrategy; base: string }) {
   return (
     <ul className="divide-y border-t">
-      {a.bets.map((b) => (
+      {retiradasAlFinal(a.bets).map((b) => (
         <li key={b.lineId} className="space-y-1 py-2.5 last:pb-0">
           <h3 className="flex flex-wrap items-center gap-2 font-semibold text-pretty"><Link href={`${base}/estrategia/seguimiento#apuesta-${b.key}`} className="inline-flex min-h-11 items-center underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-ring">{b.title}</Link>{b.status === 'cancelada' && <Chip>Retirada</Chip>}</h3>
           <TresRespuestas b={b} />

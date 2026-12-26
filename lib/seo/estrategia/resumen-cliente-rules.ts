@@ -10,20 +10,6 @@ export type SummaryInput = {
   needs: string[];
   reviews: string | null;
 };
-/** Las apuestas, dichas para alguien que no trabaja en esto. */
-export const CLIENT_LABEL: Partial<Record<string, string>> = {
-  cimientos: 'Preparar la base: datos, accesos y fallos de la web',
-  paginas_servicio: 'Crear una página para cada servicio',
-  paginas_servicio_zona: 'Crear páginas para las zonas donde trabajas',
-  contenido_cadencia: 'Publicar artículos que respondan a lo que busca la gente',
-  refuerzo_al_alcance: 'Mejorar páginas que ya están cerca de los primeros puestos',
-  recuperacion_contenido: 'Poner al día páginas que estaban perdiendo visitas',
-  local_ficha_resenas: 'Completar tu ficha de Google',
-  enlazado_interno: 'Conectar mejor entre sí las páginas de tu web',
-  conversion: 'Que a quien visita tu web le sea más fácil contactar',
-  datos_estructurados: 'Ayudar a Google a entender tu negocio',
-  autoridad_enlaces: 'Conseguir que otras webs te enlacen'
-};
 const day = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const list = (title: string, items: string[]) => (items.length ? [`${title}\n${items.map((i) => `- ${i}`).join('\n')}`] : []);
 

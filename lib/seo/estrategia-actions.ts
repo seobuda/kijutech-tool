@@ -6,7 +6,7 @@
 import { revalidatePath } from 'next/cache';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { projects } from '@/lib/db/schema';
+import { projects, seoCycles } from '@/lib/db/schema';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { approveStrategy, CHANGED, editProposal, rejectStrategy, requestChanges, type ChangeRequest, type ProposalEdit } from '@/lib/seo/estrategia/aprobar';
@@ -15,6 +15,8 @@ import { approvePending, cancelCycle, CycleError, materialize, moveTopic, setTop
 import { StrategyError, type Falta } from '@/lib/seo/estrategia/contrato';
 import { saveGoal, type GoalInput } from '@/lib/seo/estrategia/objetivo';
 import { proposeStrategy } from '@/lib/seo/estrategia/propuesta';
+import { shortDay } from '@/lib/seo/estrategia/seguimiento-rules';
+import { madridToday } from '@/lib/seo/tareas/tareas';
 
 type Ok = { ok: true; message?: string } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,7 +47,7 @@ export async function cancelCycleAction(projectId: string, cycleId: string, reas
 
 /** `falta`: lo que hay que poner antes, para enlazar a donde se pone. */
 type No = { ok: false; error: string; falta?: Falta };
-type Res = { ok: true; message: string } | No;
+type Res = { ok: true; message: string; /** Lo que no ha salido del todo: se enseña en tono de aviso. */ aviso?: string } | No;
 const refresh = (id: string) => {
   revalidatePath(path(id), 'layout');
   revalidatePath('/dashboard/seo', 'layout');
@@ -81,14 +83,14 @@ export async function saveGoalAction(projectId: string, input: GoalInput): Promi
 }
 
 /** Lo de las dos próximas semanas se encarga ya; si algo falla, la pasada de mañana lo reintenta. */
-async function startWork(tenantId: string, projectId: string, by: string): Promise<string> {
+async function startWork(tenantId: string, projectId: string, by: string): Promise<{ text: string; aviso?: string }> {
   const m = await materialize(tenantId, projectId, by).catch((e) => {
     console.error('[seo] estrategia: encargar al aprobar', projectId, e instanceof Error ? e.message : e);
     return null;
   });
   refresh(projectId);
-  if (!m || m.errores.length) return 'Algún trabajo no se ha podido encargar todavía: se reintenta mañana.';
-  return m.encargados ? `${m.encargados} ${m.encargados === 1 ? 'trabajo encargado' : 'trabajos encargados'} ya.` : 'Los trabajos se encargan solos dos semanas antes.';
+  if (!m || m.errores.length) return { text: '', aviso: 'Algún trabajo no se ha podido encargar todavía: se reintenta mañana.' };
+  return { text: m.encargados ? ` ${m.encargados} ${m.encargados === 1 ? 'trabajo encargado' : 'trabajos encargados'} ya.` : ' Los trabajos se encargan solos dos semanas antes.' };
 }
 
 /** Estrategia antigua, sin propuesta: aprueba de una vez los trabajos que esperan (`ActiveStrategy.pendingApproval`). */
@@ -99,7 +101,8 @@ export async function approvePendingAction(projectId: string, cycleId: string): 
     const by = user.name || user.email;
     const n = await approvePending(user.tenantId, projectId, cycleId, by);
     await resolve(user.tenantId, projectId, `sin_aprobar:${cycleId}`);
-    return { ok: true, message: `${n === 1 ? 'Un trabajo aprobado' : `${n} trabajos aprobados`}. ${await startWork(user.tenantId, projectId, by)}` };
+    const w = await startWork(user.tenantId, projectId, by);
+    return { ok: true, message: `${n === 1 ? 'Un trabajo aprobado' : `${n} trabajos aprobados`}.${w.text}`, aviso: w.aviso };
   } catch (e) {
     return oops(e);
   }
@@ -116,7 +119,9 @@ export async function approveStrategyAction(projectId: string, proposalId: strin
       refresh(projectId);
       return { ok: true, message: 'Aprobada. Empezará sola cuando acabe la estrategia actual.' };
     }
-    return { ok: true, message: `Estrategia en marcha. ${await startWork(user.tenantId, projectId, by)}` };
+    const w = await startWork(user.tenantId, projectId, by);
+    const [c] = await db.select({ startsOn: seoCycles.startsOn }).from(seoCycles).where(and(eq(seoCycles.id, r.cycleId), eq(seoCycles.tenantId, user.tenantId))).limit(1);
+    return { ok: true, message: `${c && c.startsOn > madridToday() ? `Estrategia aprobada. Empieza el ${shortDay(c.startsOn)}.` : 'Estrategia en marcha.'}${w.text}`, aviso: w.aviso };
   } catch (e) {
     return oops(e);
   }

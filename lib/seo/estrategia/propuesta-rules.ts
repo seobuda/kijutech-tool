@@ -13,12 +13,30 @@ export type Allocated = Candidate & { hours: number };
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const DAY = 86_400_000;
 export const addDaysTo = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
 
 const hoursOf = (p: PlaybookKey, t: PoolTopic) => t.hours ?? PLAYBOOKS[p].hoursPerUnit;
 
 export const REPEATED = 'Sus búsquedas ya van en otra apuesta.';
 const searchOf = (t: { keyword: string | null }) => (t.keyword ? keywordKey(t.keyword) : null);
+
+/** Menos de esto no da para otra apuesta. */
+const MIN_EXTRA_HOURS = 2;
+const capOf = (c: Candidate, months: number) => Math.min(c.topics.length, c.units ?? 99, Math.max(1, maxUnits(c.playbook, months)));
+/** Horas que aprovecharía una apuesta con los temas que nadie ha cogido. */
+function usable(c: Candidate, searches: Set<string>, left: number, months: number): number {
+  const seen = new Set(searches);
+  let [n, used] = [0, 0];
+  for (const t of c.topics) {
+    const k = searchOf(t);
+    if (n >= capOf(c, months) || used + hoursOf(c.playbook, t) > left + 0.001) break;
+    if (k && seen.has(k)) continue;
+    if (k) seen.add(k);
+    n++;
+    used += hoursOf(c.playbook, t);
+  }
+  return used;
+}
 
 /** Los temas puestos a mano van los primeros de su apuesta, y Brain no propone esa misma búsqueda en otro sitio. */
 export function withManual(pools: Pools, manual: { playbook: string; topic: StrategyTopic }[]): Pools {
@@ -61,24 +79,42 @@ export function allocate(cands: Candidate[], i: { hours: number; max: number; mo
     else if (!lead) out.push({ playbook: c.playbook, reason: REPEATED });
     else if (first > left + 0.001) out.push({ playbook: c.playbook, reason: `Un trabajo pide ${nf(first)} h y quedan ${nf(r1(left))} h.` });
     else {
-      chosen.push({ c, topics: [take(lead)], used: first, cap: Math.min(c.topics.length, c.units ?? 99, Math.max(1, maxUnits(c.playbook, i.months))) });
+      chosen.push({ c, topics: [take(lead)], used: first, cap: capOf(c, i.months) });
       left -= first;
     }
   }
   const weight = (k: number) => (k === 0 ? 3 : 2);
-  for (;;) {
-    const next = chosen
-      .flatMap((x, k) => {
-        const t = x.topics.length < x.cap ? nextOf(x.c, x.topics) : undefined;
-        return t ? [{ x, t, need: hoursOf(x.c.playbook, t), share: x.used / weight(k) }] : [];
-      })
-      .filter((o) => o.need <= left + 0.001)
-      .sort((a, b) => a.share - b.share)[0];
-    if (!next) break;
-    next.x.topics.push(take(next.t));
-    next.x.used += next.need;
-    left -= next.need;
+  const fill = () => {
+    for (;;) {
+      const next = chosen
+        .flatMap((x, k) => {
+          const t = x.topics.length < x.cap ? nextOf(x.c, x.topics) : undefined;
+          return t ? [{ x, t, need: hoursOf(x.c.playbook, t), share: x.used / weight(k) }] : [];
+        })
+        .filter((o) => o.need <= left + 0.001)
+        .sort((a, b) => a.share - b.share)[0];
+      if (!next) break;
+      next.x.topics.push(take(next.t));
+      next.x.used += next.need;
+      left -= next.need;
+    }
+  };
+  fill();
+  // Las elegidas ya no pueden usar más horas y queda un buen rato: entra otra apuesta con motivo, la que más aproveche. A igualdad, la primera.
+  while (chosen.length < MAX_LINES && left >= Math.max(MIN_EXTRA_HOURS, i.hours * 0.15)) {
+    const best = sorted
+      .filter((c) => !chosen.some((x) => x.c.playbook === c.playbook))
+      .map((c) => ({ c, use: usable(c, searches, left, i.months) }))
+      .sort((a, b) => b.use - a.use)[0];
+    if (!best || best.use < Math.min(MIN_EXTRA_HOURS, left)) break;
+    const lead = take(nextOf(best.c)!);
+    const first = hoursOf(best.c.playbook, lead);
+    chosen.push({ c: best.c, topics: [lead], used: first, cap: capOf(best.c, i.months) });
+    left -= first;
+    out.splice(out.findIndex((o) => o.playbook === best.c.playbook), 1);
+    fill();
   }
+  if (chosen.length === MAX_LINES) for (const o of out) if (o.reason.startsWith('Con estas horas cabe')) o.reason = 'Como mucho, tres apuestas a la vez.';
   return { bets: chosen.map(({ c, topics, used }) => ({ ...c, topics, hours: r1(used) })), out };
 }
 
@@ -107,15 +143,38 @@ export const COPY: Record<PlaybookKey, Copy> = {
   autoridad_enlaces: { why: 'Hay webs que enlazan a la competencia y no al cliente.', how: ['Contactar con cada una con un motivo real para enlazar', 'Nunca se compran enlaces'], brain: 'Brain da la lista y a quién enlaza cada una.', person: 'Una persona contacta y hace el seguimiento.', checked: 'Brain mira cada mes si ha aparecido el enlace.', signal: { metric: 'enlaces', what: 'Alguna web nueva enlaza', byWeek: 6, min: 1 }, changeIf: 'Si tras contactar con la mitad no responde nadie, se cambia de webs.', needs: [need('relaciones', 'Proveedores, asociaciones y prensa con los que tiene trato', 2)] }
 };
 
-/** Texto con el dato delante: cuántas y cuánta gente las ve. */
-export function betEvidence(b: Allocated): StrategyBet['evidence'] {
+type Fact = { one: string; many: string; source: string };
+/** Qué son los temas de cada apuesta, según de dónde salen (temas.ts). */
+const FACT: Partial<Record<PlaybookKey, Fact>> = {
+  cimientos: { one: 'trabajo de base por hacer', many: 'trabajos de base por hacer', source: 'Estado del proyecto' },
+  paginas_servicio: { one: 'servicio sin página propia', many: 'servicios sin página propia', source: 'Mapa de contenidos' },
+  paginas_servicio_zona: { one: 'búsqueda de la zona sin página que responda', many: 'búsquedas de la zona sin página que responda', source: 'Search Console y demanda' },
+  contenido_cadencia: { one: 'tema que la web aún no responde', many: 'temas que la web aún no responde', source: 'Mapa de palabras' },
+  refuerzo_al_alcance: { one: 'página cerca de los primeros puestos', many: 'páginas cerca de los primeros puestos', source: 'Search Console' },
+  recuperacion_contenido: { one: 'página que pierde visitas', many: 'páginas que pierden visitas', source: 'Search Console' },
+  local_ficha_resenas: { one: 'mejora pendiente en la ficha', many: 'mejoras pendientes en la ficha', source: 'Última lectura de la ficha' },
+  enlazado_interno: { one: 'página que puede recibir más enlaces de la propia web', many: 'páginas que pueden recibir más enlaces de la propia web', source: 'Mapa de contenidos' },
+  conversion: { one: 'página de servicio con visitas', many: 'páginas de servicio con visitas', source: 'Search Console' },
+  autoridad_enlaces: { one: 'web que enlaza a la competencia y no al cliente', many: 'webs que enlazan a la competencia y no al cliente', source: 'Enlaces de la competencia' }
+};
+/** El dato real que justifica la apuesta: cuántas, en qué puestos y cuánta gente las ve. Solo se suma lo que se sabe de todas. */
+export function betEvidence(b: Pick<Allocated, 'playbook' | 'topics'>): StrategyBet['evidence'] {
   const n = b.topics.length;
-  const imp = b.topics.reduce((a, t) => a + (t.impressions90 ?? 0), 0);
-  const vol = b.topics.reduce((a, t) => a + (t.volume ?? 0), 0);
+  const f = FACT[b.playbook];
+  if (!n || !f) return [];
+  const all = (k: 'impressions90' | 'position' | 'volume') => {
+    const v = b.topics.map((t) => t[k]);
+    return v.every((x): x is number => typeof x === 'number' && x > 0) ? v : null;
+  };
+  const [imp, pos, vol] = [all('impressions90'), all('position'), all('volume')];
+  const sum = (v: number[]) => v.reduce((x, y) => x + y, 0);
+  const [from, to] = pos ? [Math.round(Math.min(...pos)), Math.round(Math.max(...pos))] : [0, 0];
+  const place = pos ? (from === to ? ` en el puesto ${from}` : ` entre los puestos ${from} y ${to}`) : '';
+  const what = b.playbook === 'refuerzo_al_alcance' && pos ? (n === 1 ? 'página' : 'páginas') : n === 1 ? f.one : f.many;
+  const people = imp ? `, ${nf(Math.round(sum(imp) / 3))} apariciones al mes` : '';
   return [
-    { text: b.playbook === 'cimientos' ? `${n} ${n === 1 ? 'trabajo' : 'trabajos'} de base por hacer.` : `${n} ${n === 1 ? 'tema elegido' : 'temas elegidos'} con motivo propio.`, source: b.playbook === 'cimientos' ? 'Estado del proyecto' : 'Brain' },
-    ...(imp ? [{ text: `Salieron ${nf(imp)} veces en Google en 90 días.`, source: 'Search Console' }] : []),
-    ...(vol ? [{ text: `${nf(vol)} búsquedas al mes entre todos.`, source: 'Google, volumen aproximado' }] : [])
+    { text: `${n} ${what}${b.playbook === 'refuerzo_al_alcance' ? place : ''}${people}.`, source: f.source },
+    ...(vol ? [{ text: `${nf(sum(vol))} búsquedas al mes${n === 1 ? '' : ' entre todos los temas'}.`, source: 'Google, volumen aproximado' }] : [])
   ];
 }
 
@@ -154,3 +213,12 @@ export function weekWithin(day: string, startsOn: string, endsOn: string): strin
   const last = mondayOf(new Date(`${endsOn}T00:00:00Z`)).toISOString().slice(0, 10);
   return w < first ? first : w > last ? last : w;
 }
+
+/** Por qué quedan horas del contrato sin repartir: las apuestas elegidas no tienen más trabajo y las demás no se pueden hacer. */
+export function whyUnassigned(bets: { title: string }[], others: { title: string; reason: string }[]): string {
+  const names = bets.map((b) => `«${b.title}»`);
+  const first = names.length ? `${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} y ${names.at(-1)}`} ${names.length === 1 ? 'no puede' : 'no pueden'} usar más horas con motivo.` : '';
+  return [first, ...others.slice(0, 3).map((o) => `${o.title}: ${o.reason.charAt(0).toLowerCase()}${o.reason.slice(1)}`)].filter(Boolean).join(' ');
+}
+/** Título dentro de una frase, sin perder las mayúsculas de «Google». */
+export const inline = (title: string) => title.charAt(0).toLowerCase() + title.slice(1);

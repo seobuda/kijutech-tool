@@ -15,7 +15,7 @@ import { checkCauses, handover, shouldChange, splitTasks, type Check, type Total
 import { StrategyError, type ProposalView } from '@/lib/seo/estrategia/contrato';
 import { mondayOf } from '@/lib/seo/estrategia/playbooks';
 import { buildStrategy } from '@/lib/seo/estrategia/propuesta';
-import { addDays, problemOf } from '@/lib/seo/estrategia/seguimiento-rules';
+import { addDays, problemOf, shortDay } from '@/lib/seo/estrategia/seguimiento-rules';
 import { OWN_DATA, track, type Tracked, type TrackedBet } from '@/lib/seo/estrategia/seguimiento';
 import { addVersion, currentDoc, docOfCycle, type StrategyTx } from '@/lib/seo/estrategia/versiones';
 import { DIAG_KIND } from '@/lib/seo/medir/diagnostico-rules';
@@ -142,7 +142,7 @@ export async function proposeChange(tenantId: string, projectId: string, lineId:
   const option = built?.bets.filter((x) => !used.includes(x.playbook)).map((x) => fitBet(x, freed)).find((x): x is StrategyBet => Boolean(x)) ?? null;
   const change: ChangeDoc = {
     reason: opts.reason?.trim() || problemOf(b.answers, b.trigger),
-    what: (option ? `Dejar «${b.title}» y empezar «${option.title}» el ${startsOn.slice(8, 10)}/${startsOn.slice(5, 7)}.` : `Dejar «${b.title}».${freed ? ` Sus ${freed.toLocaleString('es-ES')} h pasan a Arreglos.` : ''}`) + byHand(cancel.filter((w) => w.url).length),
+    what: (option ? `Dejar «${b.title}» y empezar «${option.title}» el ${shortDay(startsOn)}.` : `Dejar «${b.title}».${freed ? ` Sus ${freed.toLocaleString('es-ES')} h pasan a Arreglos.` : ''}`) + byHand(cancel.filter((w) => w.url).length),
     discarded: checks.map((c) => ({ cause: c.cause, result: c.result })),
     from: b.bet,
     to: option,

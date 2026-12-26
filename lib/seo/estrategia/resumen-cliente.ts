@@ -7,7 +7,8 @@ import { db } from '@/lib/db/drizzle';
 import { clients, projects, seoClientNeeds, seoCycles } from '@/lib/db/schema';
 import { betFacts, docsOf } from '@/lib/seo/estrategia/cierre';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
-import { CLIENT_LABEL, composeSummary } from '@/lib/seo/estrategia/resumen-cliente-rules';
+import { PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
+import { composeSummary } from '@/lib/seo/estrategia/resumen-cliente-rules';
 import { getReviewProgram } from '@/lib/seo/resenas/programa';
 
 /** Texto llano para copiar y enviar a mano. Sin costes, horas internas ni promesas. */
@@ -31,7 +32,7 @@ export async function clientSummary(tenantId: string, projectId: string, now = n
     endsOn: c.extendedUntil ?? c.endsOn,
     finished: c.status !== 'activo',
     goal: doc?.goal ? { title: doc.goal.title, provisional: doc.goal.provisional } : null,
-    bets: facts.filter((f) => f.line.status === 'activa').map((f) => ({ title: CLIENT_LABEL[f.line.playbook] ?? f.title, done: f.work.done, planned: f.work.planned, signal: f.signal })),
+    bets: facts.filter((f) => f.line.status === 'activa').map((f) => ({ title: PLAYBOOKS[f.line.playbook as PlaybookKey]?.label ?? f.title, done: f.work.done, planned: f.work.planned, signal: f.signal })),
     needs: needs.map((n) => n.title),
     reviews: reviews?.clientText ?? null
   });

@@ -7,11 +7,11 @@ import { useRouter } from 'next/navigation';
 import type { Falta } from '@/lib/seo/estrategia/contrato';
 import { FALTA } from './vista';
 
-export type Res = { ok: true; message?: string; aplicado?: boolean } | { ok: false; error: string; falta?: Falta };
+export type Res = { ok: true; message?: string; aplicado?: boolean; /** Lo que no ha salido del todo, en tono de aviso. */ aviso?: string } | { ok: false; error: string; falta?: Falta };
 export const CAMPO = 'block min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base font-normal focus-visible:outline-2 focus-visible:outline-ring sm:text-sm';
 
 /** `neutro`: ha ido bien, pero no ha cambiado nada. */
-type Msg = { ok: boolean; text: string; falta?: Falta; neutro?: boolean };
+type Msg = { ok: boolean; text: string; falta?: Falta; neutro?: boolean; aviso?: string };
 const Decir = createContext<((m: Msg) => void) | null>(null);
 const Dicho = createContext<Msg | null>(null);
 
@@ -36,7 +36,7 @@ export function useAccion() {
   const ir = (fn: () => Promise<Res>, despues?: () => void, arriba?: boolean, siFalla?: () => void) =>
     start(async () => {
       const r = await fn().catch(() => ({ ok: false as const, error: 'No se pudo conectar. Lo escrito sigue aquí: prueba otra vez.', falta: undefined }));
-      const m: Msg = r.ok ? { ok: true, text: r.message ?? 'Guardado.', neutro: r.aplicado === false } : { ok: false, text: r.error, falta: r.falta };
+      const m: Msg = r.ok ? { ok: true, text: r.message ?? 'Guardado.', neutro: r.aplicado === false, aviso: r.aviso } : { ok: false, text: r.error, falta: r.falta };
       const sube = Boolean(arriba && decir && m.ok && !m.neutro);
       if (sube) decir!(m);
       setMsg(sube ? null : m);
@@ -55,12 +55,13 @@ export function useAccion() {
 export function Mensaje({ msg, projectId }: { msg: Msg | null; projectId?: string }) {
   if (!msg) return null;
   const falta = msg.falta && projectId ? FALTA[msg.falta] : null;
-  return (
+  const parrafo = (
     <p role={msg.ok ? 'status' : 'alert'} className={!msg.ok ? 'text-sm text-destructive' : msg.neutro ? 'text-sm' : 'text-sm text-success'}>
       {msg.text}
       {falta && <> <Link href={falta.href(projectId!)} className="font-semibold underline underline-offset-2">{falta.donde}</Link></>}
     </p>
   );
+  return msg.aviso ? <div className="space-y-1">{parrafo}<p role="status" className="text-sm text-warning-strong">{msg.aviso}</p></div> : parrafo;
 }
 
 export const Etiqueta = ({ texto, opcional, children, className }: { texto: string; opcional?: boolean; children: ReactNode; className?: string }) => (

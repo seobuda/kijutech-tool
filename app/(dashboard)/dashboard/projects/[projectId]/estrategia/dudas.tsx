@@ -6,6 +6,7 @@ import { Chip, TituloSeccion, boton } from '@/components/ui/piezas';
 import type { NoteView } from '@/lib/seo/estrategia/contrato';
 import { addNoteAction, answerNoteAction } from '@/lib/seo/estrategia/notas-actions';
 import { CAMPO, Etiqueta, Mensaje, useAccion } from './accion';
+import { Plegado } from './piezas';
 import { fecha } from './vista';
 
 type Apuesta = { key: string; title: string };
@@ -28,6 +29,15 @@ export function Dudas({ projectId, notas, apuestas, canEdit, isAdmin }: { projec
   const [bet, setBet] = useState('');
   const orden = [...notas].sort((a, b) => Number(Boolean(a.answer)) - Number(Boolean(b.answer)) || b.createdAt.localeCompare(a.createdAt));
   if (!orden.length && !canEdit) return null;
+  const abiertas = orden.filter((x) => !x.answer);
+  const contestadas = orden.filter((x) => x.answer);
+  const fila = (x: NoteView) => (
+    <li key={x.id} className={x.answer ? 'space-y-2 py-3 text-sm' : 'space-y-2 p-4 text-sm'}>
+      <p className="flex flex-wrap items-center gap-2 text-muted-foreground"><strong className="text-foreground">{x.byName}</strong>{fecha(x.createdAt)}{x.bet && <span>· {apuestas.find((a) => a.key === x.bet)?.title ?? 'Otra apuesta'}</span>}{!x.answer && <Chip tono="aviso">Sin responder</Chip>}</p>
+      <p className="max-w-prose whitespace-pre-line [overflow-wrap:anywhere]">{x.body}</p>
+      {x.answer ? <p className="max-w-prose whitespace-pre-line border-l-2 pl-3 [overflow-wrap:anywhere]"><strong>{x.answeredBy ?? 'Respuesta'}:</strong> {x.answer}</p> : isAdmin && <Contestar projectId={projectId} id={x.id} />}
+    </li>
+  );
   return (
     <section id="dudas" aria-label="Dudas" className="scroll-mt-20 space-y-3">
       <TituloSeccion accion={canEdit && !abierto ? <button type="button" onClick={() => setAbierto(true)} className={boton('borde')}>Dejar una duda</button> : undefined}>Dudas</TituloSeccion>
@@ -42,18 +52,8 @@ export function Dudas({ projectId, notas, apuestas, canEdit, isAdmin }: { projec
         </form>
       )}
       <Mensaje msg={msg} />
-      {orden.length > 0 && (
-        <ul className="divide-y rounded-xl border bg-card">
-          {orden.slice(0, 20).map((x) => (
-            <li key={x.id} className="space-y-2 p-4 text-sm">
-              <p className="flex flex-wrap items-center gap-2 text-muted-foreground"><strong className="text-foreground">{x.byName}</strong>{fecha(x.createdAt)}{x.bet && <span>· {apuestas.find((a) => a.key === x.bet)?.title ?? 'Otra apuesta'}</span>}{!x.answer && <Chip tono="aviso">Sin responder</Chip>}</p>
-              <p className="max-w-prose whitespace-pre-line [overflow-wrap:anywhere]">{x.body}</p>
-              {x.answer ? <p className="max-w-prose whitespace-pre-line border-l-2 pl-3 [overflow-wrap:anywhere]"><strong>{x.answeredBy ?? 'Respuesta'}:</strong> {x.answer}</p> : isAdmin && <Contestar projectId={projectId} id={x.id} />}
-            </li>
-          ))}
-          {orden.length > 20 && <li className="p-4 text-sm text-muted-foreground">y {orden.length - 20} más</li>}
-        </ul>
-      )}
+      {abiertas.length > 0 && <ul className="divide-y rounded-xl border bg-card">{abiertas.slice(0, 20).map(fila)}{abiertas.length > 20 && <li className="p-4 text-sm text-muted-foreground">y {abiertas.length - 20} más</li>}</ul>}
+      {contestadas.length > 0 && <Plegado titulo="Contestadas" n={contestadas.length}><ul className="divide-y">{contestadas.slice(0, 20).map(fila)}{contestadas.length > 20 && <li className="py-3 text-muted-foreground">y {contestadas.length - 20} más</li>}</ul></Plegado>}
     </section>
   );
 }

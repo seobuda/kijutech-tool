@@ -30,8 +30,9 @@ import EstrategiaPage from '@/app/(dashboard)/dashboard/projects/[projectId]/est
 import SeguimientoPage from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/seguimiento/page';
 import RumboPage from '@/app/(dashboard)/dashboard/projects/[projectId]/rumbo/page';
 import { SECTIONS, SEO_GROUPS, sectionPath, type SeoSection } from '@/app/(dashboard)/dashboard/projects/[projectId]/seo-nav';
-import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaTexto, mismoObjetivo, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
+import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaTexto, mismoObjetivo, resumeTemas, resumenActiva, sinRepartir, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
 import { trabajosEnCurso } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/trabajo';
+import { Mensaje } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/accion';
 import { ParaQue } from '@/app/(dashboard)/dashboard/seo/_ui/tarea';
 import type { TaskView } from '@/lib/seo/tareas/tareas';
 import { breadcrumbs } from '@/components/app-shell/nav';
@@ -117,7 +118,7 @@ describe('la pantalla, según quién mira', () => {
     expect(html).toContain('Pedir cambios');
     expect(html).toContain('Ajustar temas');
     expect(html).toContain('Editar objetivo');
-    expect(html).toContain('De 14 a 18-22');
+    expect(html).toContain('De 14 a entre 18 y 22 contactos al mes');
     expect(html).toContain('Sin dato');
   });
   it('por decidir: a un editor no le llegan ni el coste ni los botones, pero sí la propuesta y las dudas', async () => {
@@ -303,7 +304,7 @@ describe('arreglos de las revisiones de código y de diseño', () => {
     const html = await ver();
     const vista = sin(html);
     expect(vista).toContain(SEGURIDAD.posiciones);
-    expect(vista).toContain('se sabrá a los 90 días');
+    expect(vista).toContain('se sabrá unas 13 semanas después de hacerlo');
     expect(vista).not.toContain('Escribir');
     expect(html).toContain('Escribir');
     const prosa = [...vista.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, ' ').trim()).filter((x) => x.split(/\s+/).length >= 5);
@@ -345,6 +346,52 @@ describe('arreglos de las revisiones de código y de diseño', () => {
     expect(texto('articulo')).toContain('Artículo');
     expect(texto('articulo')).not.toContain('Arreglos');
   });
+  it('temas resumidos, horas que cuadran y meta con su unidad', () => {
+    const tema = (title: string) => ({ ...bet().topics[0], key: title, title });
+    const b = bet({ playbook: 'enlazado_interno', topics: ['Implantes', 'Ortodoncia', 'c', 'd', 'e', 'f', 'g', 'h'].map((x) => tema(`Enlazar: ${x}`)) });
+    expect(resumeTemas(b)).toBe('8 enlaces internos: Implantes, Ortodoncia y 6 más');
+    expect(antesDespues(b, bet({ playbook: 'enlazado_interno', topics: b.topics.slice(0, 7) })).find((x) => x.label === 'Temas')?.despues).toBe('7 enlaces internos: Implantes, Ortodoncia y 5 más');
+    expect(sinRepartir({ monthly: 10, total: 30, bets: 10, reserve: 9, recommendations: 2 })).toBe(9);
+    expect(sinRepartir({ monthly: null, total: null, bets: 10, reserve: 9, recommendations: 2 })).toBe(0);
+    expect(metaTexto({ ...META, baseline: null, low: null, high: null })).toBe('Meta: 20 contactos al mes');
+  });
+  it('horas y decisión: lo que queda sin repartir se ve, con su motivo', async () => {
+    Object.assign(h, { perms: EDITOR, abierta: propuesta({ doc: doc({ goal: META, hours: { monthly: 10, total: 30, bets: 10, reserve: 9, recommendations: 2, unassigned: { hours: 9, why: 'No hay más temas con motivo.' } } }) }) });
+    const html = await ver();
+    expect(html).toMatch(/Sin repartir<\/dt><dd[^>]*>9 h/);
+    expect(html).toContain('No hay más temas con motivo.');
+  });
+  it('tras cambiar una apuesta, la bajada cuenta solo las activas y la retirada va al final', async () => {
+    const a = activa();
+    expect(resumenActiva(a)).toBe(a.doc.summary);
+    a.bets = [{ ...a.bets[0], lineId: randomUUID(), key: 'enlaces', title: 'Enlaces internos', status: 'cancelada' }, a.bets[0], { ...a.bets[0], lineId: randomUUID(), key: 'contenido', title: 'Contenido nuevo' }];
+    expect(resumenActiva(a)).toBe('2 apuestas: cuatro páginas de servicio y contenido nuevo.');
+    Object.assign(h, { perms: ['view'], activa: a });
+    const html = await ver();
+    expect(html).toContain('2 apuestas: cuatro páginas de servicio y contenido nuevo.');
+    expect(html.indexOf('#apuesta-enlaces')).toBeGreaterThan(html.indexOf('#apuesta-contenido'));
+  });
+  it('lo que falla al encargar va en tono de aviso, no en verde', () => {
+    const html = JSON.stringify(Mensaje({ msg: { ok: true, text: 'Estrategia aprobada. Empieza el 28 dic.', aviso: 'Algún trabajo no se ha podido encargar.' } }));
+    expect(html).toMatch(/text-success[^}]*Estrategia aprobada/);
+    expect(html).toMatch(/text-warning-strong[^}]*Algún trabajo/);
+  });
+  it('con un cambio por decidir, 150 palabras de prosa como mucho', async () => {
+    const larga = 'Los ocho trabajos están terminados desde hace diez semanas y Google sigue sin mostrar más estas páginas que antes de empezar.';
+    const temas = Array.from({ length: 8 }, (_, n) => ({ ...bet().topics[0], key: `t${n}`, title: `Enlazar: guía completa de tratamientos número ${n}` }));
+    const c: ChangeDoc = { reason: larga, what: `Dejar «Cuatro páginas» y empezar «Reforzar» el 28 dic. ${larga}`, discarded: [{ cause: 'Temporada', result: larga }], from: bet({ playbook: 'enlazado_interno', topics: temas }), to: bet({ title: 'Reforzar tres páginas', hours: 6, topics: temas.slice(0, 5) }), costHours: 6, tasksToFinish: [{ id: 'a', title: larga }], tasksToCancel: [{ id: 'b', title: larga }] };
+    const nota = { id: 'n', bet: null, body: larga, byName: 'Jesús', answer: larga, answeredBy: 'Enric', createdAt: '2026-12-26T10:00:00Z', answeredAt: '2026-12-26T10:00:00Z' };
+    const avisos = Array.from({ length: 5 }, (_, n) => ({ id: `${n}`, kind: 'x', severity: 'aviso', title: 'Sin señales a tiempo', detail: larga, createdAt: '2026-12-26T10:00:00Z', action: null }));
+    const a = activa();
+    a.doc = doc({ goal: META, recommendations: [{ key: 'resenas', title: 'Ayudar a pedir reseñas', why: larga, hours: 2 }] });
+    Object.assign(h, { perms: ADMIN, activa: a, cambio: propuesta({ kind: 'cambio', change: c }), avisos, notas: [nota] });
+    const html = sin(await ver());
+    // Como medir-pantalla.js: textos de ocho palabras o más que no son título, enlace ni botón.
+    const bloques = [...html.matchAll(/<(p|dd|li|dt)[^>]*>((?:(?!<(?:p|dd|li|dt|ul|div)[ >])[\s\S])*?)<\/\1>/g)].map((m) => m[2].replace(/<(a|button|h[1-6]|label)[ >][\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ').trim().split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w)).length).filter((n) => n >= 8);
+    expect(bloques.length).toBeGreaterThan(0);
+    expect(bloques.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(150);
+    expect(html).toContain('5 páginas de zona');
+  });
   it('mismo objetivo aunque la cifra venga redondeada', () => {
     expect(mismoObjetivo(META, { ...META, target: 20.004 })).toBe(true);
     expect(mismoObjetivo(META, { ...META, target: 21 })).toBe(false);
@@ -380,7 +427,7 @@ describe('reglas de presentación', () => {
     expect(costeTotal(docFor(doc(), false))).toBeNull();
   });
   it('objetivo, cifras y semanas', () => {
-    expect(metaTexto(META)).toBe('De 14 a 18-22');
+    expect(metaTexto(META)).toBe('De 14 a entre 18 y 22 contactos al mes');
     expect(metaTexto({ ...META, target: null })).toBeNull();
     const pos = { key: 'p', label: 'Posición', value: 14, unit: 'posicion' as const, asOf: null };
     const i = { today: '2027-01-20', clics: 200 };
