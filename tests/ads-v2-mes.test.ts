@@ -56,7 +56,9 @@ describe('Mes v2: lectura de las cifras', () => {
     expect(lecturaGasto(cierre('2026-10-20', { ref: null })).tono).toBe('neutro');
     expect(lecturaGasto(cierre('2026-10-20', { faltan: ['2026-10-05'] })).tono).toBe('neutro');
     expect(lecturaGasto(cierre('2026-10-20'))).toEqual({ texto: 'Normal: no hay que tocar presupuestos.', tono: 'bien' });
-    expect(lecturaGasto(cierre('2026-10-20', { coste: 30 })).tono).toBe('ojo');
+    expect(lecturaGasto(cierre('2026-10-20', { coste: 30 }))).toEqual({ texto: 'Por encima de los presupuestos diarios: díselo a tu responsable.', tono: 'ojo' });
+    // Solo se dice «pactado» si hay un acuerdo con el cliente.
+    expect(lecturaGasto({ ...cierre('2026-10-20', { coste: 30 }), reference: { amount: 310, mode: 'acuerdo' } }).texto).toContain('Por encima de lo pactado');
     // Un solo día flojo no permite decir que una campaña se ha parado.
     expect(lecturaGasto(cierre('2026-10-04', { coste: 1 }))).toMatchObject({ tono: 'neutro', texto: expect.stringContaining('pronto') });
   });
@@ -154,7 +156,7 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     expect(noche.paceHasta).toBeNull();
     expect(proyeccionGasto(mesMadrugada.mes.computed.close)).toBe(noche.projection);
     const { VaAsi } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/bloques');
-    expect((await pinta(createElement(VaAsi, { d: mesMadrugada }))).texto).toContain('con datos hasta el 18');
+    expect((await pinta(createElement(VaAsi, { d: mesMadrugada }))).texto).toMatch(/Suma de presupuestos diarios: .*con datos hasta el 18/);
     // Pasada la espera, sin descargar ayer, la previsión lo contaría como 0: ninguna de las dos la da y ambas dicen el mismo motivo.
     const sinAyer = (await mesDatos(fx.tenantId, cuenta.id, null, ahora))!.mes.computed;
     const filaSinAyer = (await portfolioView(fx.tenantId, ahora)).rows.find((r) => r.accountId === cuenta.id)!;
@@ -208,7 +210,7 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     const { Cierre } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/bloques');
     return pinta(createElement(Cierre, { d, canEdit: o.canEdit ?? true, isAdmin: o.isAdmin ?? true }));
   };
-  const SIN_JUICIO = /dentro de lo que|fuera de lo que|sobre lo previsto|mejor que|peor que/;
+  const SIN_JUICIO = /dentro de lo que|fuera de lo que|sobre lo pactado|sobre los presupuestos|mejor que|peor que/;
   it('acabado pero sin madurar: cifras parciales, sin comparar, sin cotejar la factura y sin poder cerrar', async () => {
     // Día 1 del mes siguiente: los últimos días del mes aún no han madurado.
     const d = (await mesDatos(fx.tenantId, tienda.id, null, new Date(`${hoy.slice(0, 7)}-01T12:00:00Z`)))!;

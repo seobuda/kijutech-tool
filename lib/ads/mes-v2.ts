@@ -1,5 +1,6 @@
 // Google Ads v2 · Mes y presupuesto: reglas de lectura. Puro. Las cifras llegan ya maduras (R2) de `closeMonth`.
 import { motivoSinRitmo } from '@/lib/ads/cartera-rules';
+import { contraQue } from '@/lib/ads/format';
 import { daysInMonth } from '@/lib/ads/finding-rules';
 import { monthEnd, type CloseCalc, type CloseCalcReady } from '@/lib/ads/revision-rules';
 import type { MonthView } from '@/lib/ads/revision-views';
@@ -30,7 +31,7 @@ export function lecturaGasto(c: CloseCalc): Lectura {
   if (c.status !== 'ready' || !c.reference) return { texto: 'Sin presupuesto de referencia: no se puede comparar.', tono: 'neutro' };
   if (!c.complete) return { texto: 'Faltan días por descargar: la cifra puede cambiar.', tono: 'neutro' };
   if (c.verdict === 'en_banda') return { texto: 'Normal: no hay que tocar presupuestos.', tono: 'bien' };
-  return { texto: c.verdict === 'por_encima' ? 'Por encima de lo previsto: díselo a tu responsable.' : 'Por debajo de lo previsto: mira si alguna campaña se ha parado.', tono: 'ojo' };
+  return { texto: c.verdict === 'por_encima' ? `Por encima de ${contraQue(c.reference.mode)}: díselo a tu responsable.` : `Por debajo de ${contraQue(c.reference.mode)}: mira si alguna campaña se ha parado.`, tono: 'ojo' };
 }
 export function lecturaResultado(ritmo: number | null, p: Prevision, acabado = false): Lectura | null {
   if (ritmo === null || !p.ok || p.bajo === null || p.alto === null || p.probable === null) return null;

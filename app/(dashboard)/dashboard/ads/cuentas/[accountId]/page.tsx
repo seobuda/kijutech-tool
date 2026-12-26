@@ -7,7 +7,7 @@ import { motivoSinRitmo } from '@/lib/ads/cartera-rules';
 import { cambioTexto, cuantas, factores, lectura, palabras, ritmoResultados, veredicto } from '@/lib/ads/cuenta-v2';
 import { avanceDescarga } from '@/lib/ads/avance-descarga';
 import { diasRecientes, hoyDeCuenta, mesResumen, origenResultados, terminosPeriodo } from '@/lib/ads/cuenta-v2-datos';
-import { conDatosHasta, day, money, month, num, pct } from '@/lib/ads/format';
+import { conDatosHasta, contraQue, day, money, month, num, pct } from '@/lib/ads/format';
 import { adsDeepLink } from '@/lib/ads/links';
 import { maturePeriodLabel } from '@/lib/ads/period-labels';
 import { hasPeriod, periodQuery, withPeriod, type RawPeriodQuery } from '@/lib/ads/periodo';
@@ -103,7 +103,7 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       )}
 
       {!sinCifras && <Veredicto why={why} tipo={a.accountType} href={con('/porque')} reintentar={con('')} mes={mes} />}
-      {ready && !sinCifras && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending || !r.paceComplete, pronto: r.paceEarly } : null} />}
+      {ready && !sinCifras && <CifrasCuenta why={ready} tipo={a.accountType} pactado={pactado} ritmo={r ? { ratio: r.paceRatio, banda: r.paceBand, pendiente: r.pacePending || !r.paceComplete, pronto: r.paceEarly, modo: r.reference?.mode ?? null } : null} />}
       {poniendo && <PuestaAlDia avance={poniendo} base={base} />}
 
       <Tareas comprobada={d.coverage?.checked ?? false} poniendo={poniendo !== null} tablero={tablero?.tablero ?? null} accountId={accountId} base={base} />
@@ -122,8 +122,8 @@ export default async function AdsAccountPage({ params, searchParams }: { params:
       <div className="grid gap-3 md:grid-cols-2">
         <AunNoCuentan hoy={lecturaHoy} dias={recientes} today={hoy} moneda={a.currency} tipo={a.accountType} href={`${base}/datos?vista=horas&dia=${hoy}`} />
         <Tarjeta etiqueta={`Este mes · ${month(hoy)}`} valor={r && (r.spentMonth > 0 || mes?.enCurso) ? `${money(r.spentMonth, a.currency)} hasta hoy${mes?.enCurso ? ` · ${cuantas(mes.enCurso.resultados, p)} hasta el ${day(mes.enCurso.hasta)}` : ''}` : 'sin datos'} href={`${base}/mes`} accion="Ver el mes →">
-          {r?.reference && <BarraMes gastado={r.spentMonth} previsto={r.reference.amount} />}
-          <p>{r && r.projection !== null && r.reference && !motivoSinRitmo(r) ? `Acabará en unos ${money(r.projection, a.currency)} (previsto ${money(r.reference.amount, a.currency)})${conDatosHasta(r.paceHasta)}.` : ((r && motivoSinRitmo(r)?.frase) ?? 'Todavía no se puede decir cómo acabará.')}</p>
+          {r?.reference && <BarraMes gastado={r.spentMonth} previsto={r.reference.amount} modo={r.reference.mode} />}
+          <p>{r && r.projection !== null && r.reference && !motivoSinRitmo(r) ? `Acabará en unos ${money(r.projection, a.currency)} (${r.reference.mode === 'acuerdo' ? 'pactado' : 'presupuestos diarios'}: ${money(r.reference.amount, a.currency)})${conDatosHasta(r.paceHasta)}.` : ((r && motivoSinRitmo(r)?.frase) ?? 'Todavía no se puede decir cómo acabará.')}</p>
         </Tarjeta>
         <Tarjeta etiqueta="Revisión quincenal" valor={!r?.lastReview ? (poniendo ? 'Cuando acabe la descarga' : 'Nunca se ha hecho') : r.reviewOverdue ? 'Toca hacerla' : `Al día · próxima el ${day(r.nextReview)}`} tono={!r?.lastReview && poniendo ? undefined : !r?.lastReview || r.reviewOverdue ? 'aviso' : 'bien'} href={`${base}/revision`} accion={(!r?.lastReview && poniendo) || (r && !r.reviewOverdue) ? 'Ver la revisión →' : 'Empezar la revisión →'}>
           <p>{r?.lastReview ? `Última: ${day(r.lastReview.at)}. ` : ''}4 preguntas, unos 15 minutos.</p>
@@ -195,7 +195,7 @@ function Veredicto({ why, tipo, href, reintentar, mes }: { why: Why; tipo: Tipo;
   );
 }
 
-function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<Why>, { status: 'ready' }>; tipo: Tipo; pactado: number | null; ritmo: { ratio: number | null; banda: number; pendiente: boolean; pronto: boolean } | null }) {
+function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<Why>, { status: 'ready' }>; tipo: Tipo; pactado: number | null; ritmo: { ratio: number | null; banda: number; pendiente: boolean; pronto: boolean; modo: 'acuerdo' | 'presupuestos' | null } | null }) {
   const p = palabras(tipo);
   const { cur } = why;
   // Con días sin descargar una suma sería parcial: hueco, no cifra.
@@ -208,7 +208,7 @@ function CifrasCuenta({ why, tipo, pactado, ritmo }: { why: Extract<NonNullable<
   const tono = (antes: number | null | undefined, ahora: number | null | undefined, subirEsBueno: boolean, fmt: (v: number) => string = (v) => num(v)) => (antes == null || ahora == null || fmt(antes) === fmt(ahora) ? 'neutro' : ahora > antes === subirEsBueno ? 'bien' : 'mal');
   return (
     <Cifras>
-      <Cifra etiqueta="Gasto" valor={m ? eur(m.cost) : 'sin datos'} sinDato={!m} tono={desvio === null ? 'neutro' : enRitmo ? 'bien' : 'mal'} nota={desvio === null ? (ritmo?.pronto ? 'Mes: aún es pronto' : 'Ritmo del mes sin confirmar') : enRitmo ? `● Mes en ritmo (${signo})` : `Mes ${desvio > 0 ? 'por encima' : 'por debajo'} de lo previsto (${signo})`} />
+      <Cifra etiqueta="Gasto" valor={m ? eur(m.cost) : 'sin datos'} sinDato={!m} tono={desvio === null ? 'neutro' : enRitmo ? 'bien' : 'mal'} nota={desvio === null ? (ritmo?.pronto ? 'Mes: aún es pronto' : 'Ritmo del mes sin confirmar') : enRitmo ? `● Mes en ritmo (${signo})` : `Mes ${desvio > 0 ? 'por encima' : 'por debajo'} de ${contraQue(ritmo!.modo)} (${signo})`} />
       <Cifra etiqueta={p.Muchas} valor={m ? num(m.conversions) : 'sin datos'} sinDato={!m} tono={tono(b?.conversions, m?.conversions, true)} nota={b && m ? cambioTexto(b.conversions, m.conversions, undefined, b.conversions >= 10) : undefined} />
       <Cifra etiqueta={p.coste} valor={m?.cpl == null ? (m ? `sin ${p.muchas}` : 'sin datos') : eur(m.cpl)} sinDato={m?.cpl == null}
         tono={pactado !== null && m?.cpl != null ? (m.cpl <= pactado ? 'bien' : 'mal') : tono(b?.cpl, m?.cpl, false, eur)}

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { cambioConversiones } from '@/lib/ads/cartera-aviso';
 import { motivoSinRitmo, paceState, type CarteraAccountPeriod } from '@/lib/ads/cartera-rules';
 import type { EstadoFila, FilaCuenta } from '@/lib/ads/cuentas-vista';
-import { money, num, pct, plural } from '@/lib/ads/format';
+import { contraQue, money, num, pct, plural } from '@/lib/ads/format';
 import { hrefTarea } from '@/lib/ads/tarea-respuesta';
 import type { PortfolioRow } from '@/lib/ads/views';
 import { cn } from '@/lib/utils';
@@ -77,7 +77,7 @@ export function TablaCuentas({ etiqueta, filas, periodos }: { etiqueta: string; 
               ) : f.estado === 'descargando' ? (
                 <Link href={`/dashboard/ads/cuentas/${r.accountId}/objetivo`} className="underline-offset-2 hover:underline">Objetivo rápido</Link>
               ) : (
-                <span className="text-muted-foreground">{f.estado === 'sin_datos' ? 'Esperar los datos: lo hace Brain' : ritmo === 'debajo' ? 'Gasta menos de lo previsto: ¿es a propósito?' : 'Nada hoy'}{f.estado === 'sin_datos' && r.problems.length > 0 && <Nota>{r.problems.join('. ')}</Nota>}</span>
+                <span className="text-muted-foreground">{f.estado === 'sin_datos' ? 'Esperar los datos: lo hace Brain' : ritmo === 'debajo' ? `Gasta menos que ${contraQue(r.reference?.mode)}: ¿es a propósito?` : 'Nada hoy'}{f.estado === 'sin_datos' && r.problems.length > 0 && <Nota>{r.problems.join('. ')}</Nota>}</span>
               )}
             </td>
           </tr>

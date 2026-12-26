@@ -1,7 +1,7 @@
 // Google Ads v2 · Mes y presupuesto: los bloques del diseño (Mes.dc.html). Sin estado; el cierre con formulario va aparte.
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { conDatosHasta, day, money, num, pct, plural } from '@/lib/ads/format';
+import { conDatosHasta, contraQue, day, money, num, pct, plural } from '@/lib/ads/format';
 import type { MesDatos } from '@/lib/ads/mes-datos';
 import { barraRango, epoca, faltanParaInvertir, lecturaGasto, lecturaResultado, proyeccionGasto, ritmoDelMes, type Lectura } from '@/lib/ads/mes-v2';
 import { palabras } from '@/lib/ads/palabras-tipo';
@@ -61,14 +61,14 @@ export function VaAsi({ d }: { d: MesDatos }) {
           <h3 className="font-semibold">Gasto</h3>
           <p className="flex justify-between gap-3 text-muted-foreground">
             <span>{aMedias ? `Gastado hasta el ${day(c.effective.to)}` : 'Gastado'}: <b className="text-foreground tabular-nums">{money(c.spend, d.cuenta.moneda)}</b></span>
-            <span>{c.reference ? `Previsto: ${money(c.reference.amount, d.cuenta.moneda)}` : 'Sin presupuesto previsto'}</span>
+            <span>{c.reference ? `${c.reference.mode === 'acuerdo' ? 'Pactado' : 'Suma de presupuestos diarios'}: ${money(c.reference.amount, d.cuenta.moneda)}` : 'Sin presupuesto previsto'}</span>
           </p>
-          <div role="img" aria-label={parte === null ? 'Sin presupuesto con el que comparar' : `Gastado el ${parte} % de lo previsto`} className={cn('h-2.5 overflow-hidden rounded-full', parte === null ? 'border border-dashed border-input' : 'bg-secondary')}>
+          <div role="img" aria-label={parte === null ? 'Sin presupuesto con el que comparar' : `Gastado el ${parte} % de ${contraQue(c.reference?.mode)}`} className={cn('h-2.5 overflow-hidden rounded-full', parte === null ? 'border border-dashed border-input' : 'bg-secondary')}>
             {parte !== null && <div className={cn('h-full rounded-full', BARRA[gasto.tono])} style={{ width: `${parte}%` }} />}
           </div>
           <p>
             {acabara !== null && <>Acabará en unos <b className="tabular-nums">{money(acabara, d.cuenta.moneda)}</b>{c.deviation !== null && ` (${signo(c.deviation)})`}{conDatosHasta(c.paceHasta)}. </>}
-            {c.monthMature && c.deviation !== null && <>Frente a lo previsto: <b>{signo(c.deviation)}</b>. </>}
+            {c.monthMature && c.deviation !== null && <>Frente a {contraQue(c.reference?.mode)}: <b>{signo(c.deviation)}</b>. </>}
             <span className={COLOR[gasto.tono]}>{gasto.texto}</span>
           </p>
         </div>
@@ -178,7 +178,7 @@ export function Cierre({ d, canEdit, isAdmin }: { d: MesDatos; canEdit: boolean;
       <TituloSeccion accion={<span className="text-sm text-muted-foreground">{pasos} de 3 pasos</span>}><span id="cierre-titulo">Cierre de {mes}</span></TituloSeccion>
       {c.status === 'ready' && (
         <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-          <Cifra3 etiqueta="Gasto" valor={money(c.spend, d.cuenta.moneda)} nota={parcial ?? (c.deviation === null ? 'sin presupuesto con el que comparar' : `${signo(c.deviation)} sobre lo previsto`)} tono={parcial ? 'neutro' : c.verdict === 'en_banda' ? 'bien' : c.verdict === 'sin_referencia' ? 'neutro' : 'ojo'} />
+          <Cifra3 etiqueta="Gasto" valor={money(c.spend, d.cuenta.moneda)} nota={parcial ?? (c.deviation === null ? 'sin presupuesto con el que comparar' : `${signo(c.deviation)} sobre ${contraQue(c.reference?.mode)}`)} tono={parcial ? 'neutro' : c.verdict === 'en_banda' ? 'bien' : c.verdict === 'sin_referencia' ? 'neutro' : 'ojo'} />
           <Cifra3 etiqueta={w.Varios} valor={num(c.conversions)} nota={parcial ?? (lectura ? `${dentro ? 'dentro' : 'fuera'} de lo que Brain esperaba (${num(p.bajo, 0)}–${num(p.alto, 0)})` : 'sin previsión con la que comparar')} tono={lectura?.tono ?? 'neutro'} />
           <Cifra3
             etiqueta={w.coste}

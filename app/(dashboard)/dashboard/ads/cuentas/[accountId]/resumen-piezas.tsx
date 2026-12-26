@@ -7,7 +7,7 @@ import type { AvanceDescarga, EstadoPaso, PasoDescarga } from '@/lib/ads/avance-
 import { palabras, type Factor, type TipoCuenta, type Tramo } from '@/lib/ads/cuenta-v2';
 import { cifrasTexto, diaSemana, horaDe, primeraLectura, type CifrasDia, type DiaReciente, type Lectura } from '@/lib/ads/dias-frescos';
 import type { Tarea } from '@/lib/ads/tareas-v2';
-import { num, pct } from '@/lib/ads/format';
+import { contraQue, num, pct } from '@/lib/ads/format';
 import { TriangleAlert } from 'lucide-react';
 import { InfoTip } from '../../info-tip';
 import { boton, Caja, ChipConfianza, ChipNivel } from '../../_ui/v2';
@@ -183,10 +183,10 @@ export function PuestaAlDia({ avance, base }: { avance: AvanceDescarga; base: st
 }
 
 /** Barra del gasto del mes con la marca de lo previsto. */
-export function BarraMes({ gastado, previsto }: { gastado: number; previsto: number }) {
+export function BarraMes({ gastado, previsto, modo }: { gastado: number; previsto: number; modo: 'acuerdo' | 'presupuestos' }) {
   const ancho = Math.min(100, Math.round((gastado / previsto) * 100));
   return (
-    <div role="img" aria-label={`Gastado el ${num(ancho, 0)} % de lo previsto`} className="h-2 overflow-hidden rounded-full bg-secondary">
+    <div role="img" aria-label={`Gastado el ${num(ancho, 0)} % de ${contraQue(modo)}`} className="h-2 overflow-hidden rounded-full bg-secondary">
       <span className="block h-full rounded-full bg-success" style={{ width: `${ancho}%` }} />
     </div>
   );
