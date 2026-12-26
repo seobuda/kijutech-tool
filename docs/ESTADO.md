@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **26 dic 2026 · [Estrategia SEO por cliente](sessions/2026-12-26-17-estrategia-seo.md).** Rama `feature/estrategia-seo`, migración aditiva `0125_seo_estrategia.sql`; el registro de Brain indica si ya está desplegada (base: `c8ad8a86`). Pestaña Estrategia en cada cliente: propuesta con una a tres apuestas, previsión y motivos; una sola aprobación; seguimiento en tres preguntas; cambio de una apuesta; cierre, historial y aprendizaje; programa de reseñas aparte. Corrige además el rumbo del año, que fallaba con Search Console conectado.
+
 > **26 dic 2026 · [SEO v2](sessions/2026-12-26-10-seo-v2.md).** **Desplegado** 26 dic, 11:06 UTC (`c8ad8a86`), con la migración aditiva `0124_seo_v2.sql`. SEO pasa a ser un espacio como Google Ads: Mi día, Clientes, Artículos, Novedades, Supervisión y Ajustes. Cada tarea explica qué pasa, qué se gana y cómo se hace. Mapa de contenidos con pilares, satélites, páginas que se pisan y enlaces. Artículos con imágenes hasta el borrador en WordPress, con responsable. Cuenta DEMO para no depender del saldo de DataForSEO ([guía](seo/SEO-V2-DEMO.md)). Detalle en §6.133.
 
 > **25 dic 2026 · [Anchos y pendientes menores de Ads](sessions/2026-12-25-12-ads-anchos-y-pendientes.md).** **Desplegada el 25 dic** (`7144995e`, sin migración). Todo Google Ads comparte 1.240 px con su cabecera (`_ui/ancho.ts`). Los avisos por Telegram tratan un festivo nacional como domingo. Responder sobre una acción de conversión ya no silencia el aviso de la cuenta entera. Un aviso de página caída no se cierra sin comprobar. Los importes dicen lo que miden y no se proyecta el mes con menos de 7 días; [Cartera y Revisión](sessions/2026-12-25-21-ads-prevision-minima.md), con la misma regla, **desplegado el 25 dic** (`46ffd118`). [Mes da la misma cifra que Resumen](sessions/2026-12-25-23-ads-mes-misma-prevision.md), **desplegado el 26 dic** (`60744d06`). [De madrugada se mantiene la última previsión](sessions/2026-12-26-01-ads-prevision-de-madrugada.md), **desplegado el 26 dic** (`4cd9f096`). [«Previsto» dice con qué se compara](sessions/2026-12-26-02-ads-texto-previsto.md) (el registro de Brain indica si está desplegado).
@@ -967,6 +969,24 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
 
+### 6.134 Estrategia SEO por cliente (26 dic 2026, rama `feature/estrategia-seo`, migración aditiva 0125)
+
+Reglas y reparto: `docs/seo/ESTRATEGIA-ESPECIFICACION.md`. Todo por reglas, sin llamadas nuevas a la IA (0 $).
+
+- **Propuesta** (`lib/seo/estrategia/propuesta.ts`, `seo_strategy_proposals`): reconoce el caso del cliente, repasa todas las áreas, elige de una a tres apuestas con sus temas y calcula horas y previsión. Dice también lo que no se hace y por qué. Con 2 h al mes o menos no hay propuesta.
+- **Aprobar** (`aprobar.ts`): solo administradores, una vez para todo el trimestre y solo la versión que se está viendo. Hacen falta objetivo, horas y cliente. Los trabajos se encargan dos semanas antes de su semana. Ya no hay aprobación mensual.
+- **Objetivo:** se guarda en `est_objectives` por la capacidad `clientGoals` del núcleo. SEO nunca cambia un objetivo ajeno.
+- **Cifras:** partida, seguimiento y cierre salen de `cifras.ts`.
+- **Seguimiento** (`seguimiento.ts`, `seo_strategy_alerts`): si se está haciendo, si hay primeras señales y si funciona. «Funciona» y «no funciona» piden dos mediciones con su plazo cumplido.
+- **Cambio y relevo** (`cambio.ts`, `relevo.ts`, `seo_strategy_versions`): como mucho un cambio de apuesta por trimestre. Si no da tiempo, el motivo pasa a la propuesta siguiente. Prórroga de hasta cuatro semanas. Una estrategia cancelada no se vuelve a proponer sola.
+- **Cierre, historial y aprendizaje** (`cierre.ts`, `historial.ts`, `aprendizaje.ts`): cifras congeladas, veredicto por apuesta y consejo entre clientes sin nombres. El resumen para el cliente solo da cifras comparadas y tras 28 días.
+- **Reseñas** (`lib/seo/resenas`, `seo_review_programs`, `seo_review_readings`): enlace, QR propio, mensajes y guía. Se piden a todos los clientes. No es una apuesta, no guarda el texto y no envía nada.
+- **Tareas:** a qué apuesta sirven, minutos reales al terminar, dudas (`seo_strategy_notes`) y lo que debe el cliente (`seo_client_needs`).
+- **Estrategias anteriores a esto:** se conservan. Si tienen trabajos sin aprobar, sale «Aprobar lo pendiente».
+- **Retirado:** crear estrategias a mano, aprobar el mes, la autonomía de editores y `lib/seo/rumbo`. «Mejoras» se llama Arreglos y «Plan de servicio», Rumbo del año.
+- **Corregido de paso:** `expediente.ts` pedía `gsc_daily.position`, que no existe. El rumbo del año fallaba en todo cliente con Search Console conectado desde el 27 nov.
+- **Límites:** al retirar una apuesta, sus encargos abiertos en ClickUp se cierran a mano (Brain dice cuáles). La DEMO tiene un ejemplo de cada caso.
+
 ### 6.133 SEO v2: el sistema dirige y el equipo ejecuta (26 dic 2026, rama `feature/seo-v2`, migración aditiva 0124, publicada `c8ad8a86`)
 
 Especificación y decisiones D1-D9 con su auditoría: `docs/seo/SEO-V2-ESPECIFICACION.md`.
@@ -975,7 +995,7 @@ Especificación y decisiones D1-D9 con su auditoría: `docs/seo/SEO-V2-ESPECIFIC
 - **Mapa de contenidos** (`lib/seo/inventario`, `seo_content_pages`, `seo_content_overlaps`, `seo_link_suggestions`): tipo e intención de cada página, pilares y satélites, canibalización por contenido y por Search Console, enlaces que faltan y propuestas. Lo corregido a mano no se recalcula. Las palabras del oficio que van en el nombre del cliente («dental») no cuentan como marca.
 - **Artículos** (`lib/seo/articulos`, `seo_articles`, `seo_article_images`): ocho pasos hasta el borrador en WordPress. Nunca publica. Responsable por cliente y por artículo. Un artículo aprobado se puede retirar mientras no esté en WordPress.
 - **Imágenes:** proveedor y tope mensual por proyecto en SEO → Ajustes; apagadas de fábrica. Gemini reserva 0,068 $ por imagen antes de pedirla. Tienen su tope: no consumen el de los datos. Su gasto respeta el tope general de IA, pero todavía no suma en él.
-- **Plan único** (`lib/seo/rumbo`): año, trimestre y mejoras en una pantalla. Aprobar el trimestre no encarga nada en ese momento.
+- **Plan único:** sustituido por la pestaña Estrategia (§6.134).
 - **Novedades y ensayos** (`lib/seo/novedades`, `seo_news_impacts`, `seo_experiments`): a qué clientes toca cada novedad y por qué, y ensayos con páginas de control.
 - **Supervisión y cartera** (`lib/seo/cartera`): decisiones pendientes, ayuda pedida, carga por persona y clientes ordenados por necesidad.
 - **Cuenta DEMO** (`lib/seo/demo`, `lib/core/demo.ts`): `docs/seo/SEO-V2-DEMO.md`. Variables de prueba: `SEO_DEMO`, `SEO_DEMO_FALLO`.
