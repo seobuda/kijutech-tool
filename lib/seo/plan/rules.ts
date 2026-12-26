@@ -70,7 +70,7 @@ const RECIPES: Record<string, Recipe> = {
   enlaces_externos_corregidos: { technique: 'enlaces_externos_corregidos', title: (n) => `Arreglar enlaces rotos hacia otras webs en ${n} página(s)`, how: 'En cada página, quita el enlace roto o cámbialo por la página nueva de esa web (búscala o usa archive.org si era una fuente). En WordPress, un plugin como Broken Link Checker ayuda a encontrarlos todos.', minutesPerUrl: 5, baseHours: 0.25, metric: 'impresiones', windowDays: 42 },
   recuperar_mapa: { technique: 'recuperar_mapa', title: (n) => (n === 1 ? 'Recuperar el puesto en el mapa de Google' : `Recuperar el mapa de Google en ${n} búsquedas`), how: 'En su ficha de Google Business Profile: revisa que siga abierta y verificada, la categoría principal y las secundarias (compáralas con quien ha entrado). Mira también el horario, las fotos, las publicaciones y las reseñas (pide alguna nueva y responde todas). Comprueba que el nombre, la dirección y el teléfono coinciden con la web.', minutesPerUrl: 0, baseHours: 1.5, metric: 'impresiones', windowDays: 42 },
   ficha_google_corregida: { technique: 'ficha_google_corregida', title: () => 'Corregir la ficha de Google', how: 'Entra en Business Profile del cliente: si aparece cerrada sin estarlo, márcala abierta; si cambió el nombre, la categoría, el teléfono, la web o el horario sin pedirlo, revisa las «ediciones de Google» y corrígelas. Si el cambio era correcto, pulsa «Aceptar el cambio» en la pestaña Ficha local.', minutesPerUrl: 0, baseHours: 0.5, metric: 'impresiones', windowDays: 28 },
-  campana_resenas: { technique: 'campana_resenas', title: () => 'Campaña para conseguir reseñas', how: 'Envía al cliente el enlace directo para escribir una reseña (pestaña Ficha local → Conseguir reseñas) con el texto propuesto. Pídele que lo mande por WhatsApp o correo a sus clientes recientes. Objetivo: varias reseñas nuevas al mes, de forma constante. Responder a todas las reseñas también ayuda.', minutesPerUrl: 0, baseHours: 1, metric: 'impresiones', windowDays: 56 },
+  campana_resenas: { technique: 'campana_resenas', title: () => 'Campaña para conseguir reseñas', how: 'Abre Estrategia → Reseñas y empieza el programa. Entrega al cliente el enlace y los mensajes. Pídele que los mande a todos sus clientes recientes, sin regalos ni elegir solo a los contentos. Apunta una lectura al mes y recuérdaselo. Responder a todas las reseñas también ayuda.', minutesPerUrl: 0, baseHours: 1, metric: 'impresiones', windowDays: 56 },
   optimizar_ficha_zona: { technique: 'optimizar_ficha_zona', title: () => 'Mejorar la presencia en el mapa por zonas', how: 'En su ficha de Google, pon la categoría principal y las secundarias de quien le gana en cada zona. Añade servicios y descripción con las búsquedas, fotos y publicaciones recientes. Consigue reseñas nuevas que mencionen el servicio y la población. En la web: una página por servicio y, si atiende fuera de su población, páginas de zona útiles (no copias). Mide de nuevo el mapa por zonas al mes.', minutesPerUrl: 0, baseHours: 2, metric: 'impresiones', windowDays: 56 },
   denunciar_spam: { technique: 'denunciar_spam', title: () => 'Sugerir a Google la corrección de un competidor', how: 'Abre su ficha en Google Maps → «Sugerir una edición» → «Cambiar el nombre u otros datos». Pon su nombre real (el de su rótulo o su web). Si no se corrige en unas semanas, usa el formulario «Business Redressal Complaint» de Google. Hazlo solo si el nombre es claramente relleno de palabras clave.', minutesPerUrl: 0, baseHours: 0.25, metric: 'impresiones', windowDays: 42 },
   contenido_actualizado: { technique: 'contenido_actualizado', title: (n) => `Actualizar ${n} página(s) que pierden tráfico`, how: 'Mira la causa en cada aviso. Si pierde posición: pide un brief de su búsqueda principal (Artículos → Briefs). Actualiza la página con lo que falta (subtemas, datos al día, fecha). Si pierde CTR con la misma posición: mejora título y descripción. Si baja la demanda, no toques el contenido: apúntalo.', minutesPerUrl: 45, baseHours: 0.5, metric: 'clics', windowDays: 56 },
@@ -215,6 +215,9 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.cwv_average': 'velocidad'
 };
 
+/** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
+export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);
+
 const SEV_WEIGHT: Record<PlanSeverity, number> = { critico: 8, importante: 4, aviso: 2, info: 1 };
 const SEV_ORDER: PlanSeverity[] = ['critico', 'importante', 'aviso', 'info'];
 
@@ -230,7 +233,7 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
   const byTech = new Map<string, PlanFinding[]>();
   for (const f of findings) {
     const t = KIND_TECHNIQUE[f.kind];
-    if (!t) continue;
+    if (!t || NO_PROPOSAL.has(f.kind)) continue;
     byTech.set(t, [...(byTech.get(t) ?? []), f]);
   }
   const drafts: PlanDraft[] = [];

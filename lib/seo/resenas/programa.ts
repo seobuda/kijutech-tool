@@ -3,7 +3,7 @@ import 'server-only';
 // Programa de reseñas contra la base (26 dic 2026; docs/seo/ESTRATEGIA-ESPECIFICACION.md §1 y §3). Es una recomendación aparte de la
 // estrategia: guarda el punto de partida, junta lecturas a mano y de la ficha, y recuerda a la persona responsable una vez al mes.
 // No envía nada al cliente, no crea encargos y no consulta nada de pago.
-import { and, desc, eq, inArray, like } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, like } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects, seoLocalPlaces, seoLocalSnapshots, seoPlanItems, seoReviewPrograms, seoReviewReadings, seoTaskEvents, seoTasks } from '@/lib/db/schema';
 import { StrategyError, type ReviewProgram, type ReviewReading } from '@/lib/seo/estrategia/contrato';
@@ -40,15 +40,19 @@ async function measures(tenantId: string, projectId: string, clientId: string | 
   };
 }
 
+/** Desde cuándo se compara: el inicio del programa o, si la primera lectura llegó más tarde, el día de esa lectura (va en `kit`). */
+const comparedFrom = (row: { startedOn: string; kit: Record<string, unknown> }): string => (typeof row.kit.baselineOn === 'string' ? row.kit.baselineOn : row.startedOn);
+
 export async function getReviewProgram(tenantId: string, projectId: string, now = new Date()): Promise<ReviewProgram> {
   const { p, row } = await base(tenantId, projectId);
   const m = await measures(tenantId, projectId, p.clientId);
   const last = m.readings.at(-1) ?? null;
   const reviewUrl = m.placeUrl ?? row?.reviewUrl ?? null;
   const baseline = { votes: row?.baselineVotes ?? null, rating: row?.baselineRating ?? null, monthly: row?.baselineMonthly ?? null };
-  // El ritmo de ahora cuenta desde que empezó el programa, con el punto de partida como primera lectura.
-  const since = row && baseline.votes !== null ? mergeReadings([{ takenOn: row.startedOn, votes: baseline.votes, rating: baseline.rating, source: 'manual' }], m.readings) : m.readings;
-  const current = { votes: last?.votes ?? null, rating: last?.rating ?? null, monthly: last ? monthlyRate(since, last.takenOn, row?.startedOn) : null, asOf: last?.takenOn ?? null };
+  const from = row ? comparedFrom(row) : null;
+  // El ritmo de ahora cuenta desde el inicio de la comparación, con el punto de partida como primera lectura.
+  const since = from && baseline.votes !== null ? mergeReadings([{ takenOn: from, votes: baseline.votes, rating: baseline.rating, source: 'manual' }], m.readings) : m.readings;
+  const current = { votes: last?.votes ?? null, rating: last?.rating ?? null, monthly: last ? monthlyRate(since, last.takenOn, from ?? undefined) : null, asOf: last?.takenOn ?? null };
   return {
     status: (row?.status as ReviewProgram['status'] | undefined) ?? 'sin_empezar',
     startedOn: row?.startedOn ?? null,
@@ -61,7 +65,7 @@ export async function getReviewProgram(tenantId: string, projectId: string, now 
     deliveredOn: row?.deliveredOn ?? null,
     lastReminderOn: row?.lastReminderOn ?? null,
     reminderDue: row ? reminderDueOf(row, madridToday(now)) : false,
-    clientText: clientTextOf(row?.startedOn ?? null, baseline, current)
+    clientText: clientTextOf(from, baseline, current)
   };
 }
 
@@ -90,17 +94,23 @@ export async function startReviewProgram(tenantId: string, projectId: string, by
   await fillBaseline(tenantId, projectId);
 }
 
-/** Completa lo que falte del punto de partida: la lectura más cercana al inicio (siete días como mucho) y el ritmo anterior. */
+/**
+ * Completa lo que falte del punto de partida: la lectura más cercana al inicio (siete días como mucho) o, si no la hay, la primera
+ * posterior, con su fecha. Y el ritmo anterior al programa.
+ */
 async function fillBaseline(tenantId: string, projectId: string): Promise<void> {
   const { p, row } = await base(tenantId, projectId);
   if (!row || (row.baselineVotes !== null && row.baselineMonthly !== null)) return;
   const { readings } = await measures(tenantId, projectId, p.clientId);
   const gap = (r: ReviewReading) => Math.abs(Date.parse(r.takenOn) - Date.parse(row.startedOn));
   const near = readings.filter((r) => r.takenOn >= addDays(row.startedOn, -7) && r.takenOn <= addDays(row.startedOn, 7)).sort((a, b) => gap(a) - gap(b))[0];
-  await db
-    .update(seoReviewPrograms)
-    .set({ ...(row.baselineVotes === null && near ? { baselineVotes: near.votes, baselineRating: near.rating } : {}), ...(row.baselineMonthly === null ? { baselineMonthly: monthlyRate(readings, row.startedOn) } : {}), updatedAt: new Date() })
-    .where(program(tenantId, projectId));
+  const later = near ? undefined : readings.find((r) => r.takenOn > row.startedOn);
+  const first = near ?? later;
+  const monthly = row.baselineMonthly === null ? monthlyRate(readings, row.startedOn) : null;
+  const at = { updatedAt: new Date() };
+  if (row.baselineVotes === null && first)
+    await db.update(seoReviewPrograms).set({ baselineVotes: first.votes, baselineRating: first.rating, ...(later ? { kit: { ...row.kit, baselineOn: later.takenOn } } : {}), ...at }).where(and(program(tenantId, projectId), isNull(seoReviewPrograms.baselineVotes)));
+  if (monthly !== null) await db.update(seoReviewPrograms).set({ baselineMonthly: monthly, ...at }).where(and(program(tenantId, projectId), isNull(seoReviewPrograms.baselineMonthly)));
 }
 
 export async function setReviewProgram(tenantId: string, projectId: string, input: { status?: 'activo' | 'pausado' | 'terminado'; reviewUrl?: string | null }, by: string): Promise<void> {
@@ -152,7 +162,7 @@ async function mark(tenantId: string, projectId: string, by: string, delivered: 
   const { placeUrl } = await measures(tenantId, projectId, p.clientId);
   await db.transaction(async (tx) => {
     // Al entregar se guarda el material tal como se dio.
-    await tx.update(seoReviewPrograms).set({ lastReminderOn: today, ...(delivered ? { deliveredOn: today, kit: kitFor(p.client ?? p.project, placeUrl ?? row.reviewUrl) } : {}), updatedBy: by.slice(0, 120), updatedAt: new Date() }).where(program(tenantId, projectId));
+    await tx.update(seoReviewPrograms).set({ lastReminderOn: today, ...(delivered ? { deliveredOn: today, kit: { ...row.kit, ...kitFor(p.client ?? p.project, placeUrl ?? row.reviewUrl) } } : {}), updatedBy: by.slice(0, 120), updatedAt: new Date() }).where(program(tenantId, projectId));
     await settle(tx, tenantId, projectId, 'hecha', 'hecha', by);
   });
 }
@@ -182,7 +192,10 @@ export async function reminderAnswered(tx: Tx, task: { id: string; tenantId: str
 export async function reviewPass(tenantId: string, projectId: string, now = new Date()): Promise<{ created: boolean }> {
   const { p, row } = await base(tenantId, projectId);
   const today = madridToday(now);
-  if (!row || p.status !== 'active' || !reminderDueOf(row, today)) return { created: false };
+  if (!row || p.status !== 'active') return { created: false };
+  // Las lecturas de la ficha llegan solas: el punto de partida que faltaba se completa aquí.
+  if (row.status === 'activo') await fillBaseline(tenantId, projectId);
+  if (!reminderDueOf(row, today)) return { created: false };
   const [open] = await db.select({ id: seoPlanItems.id }).from(seoPlanItems).where(and(reminders(tenantId, projectId), eq(seoPlanItems.status, 'aprobada'))).limit(1);
   if (open) return { created: false };
   const entrega = !row.deliveredOn;

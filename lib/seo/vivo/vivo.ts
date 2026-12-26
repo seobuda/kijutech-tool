@@ -5,7 +5,7 @@ import 'server-only';
 //   IA): ninguna llamada externa al pintar.
 // - El informe es un BORRADOR determinista que entra en la bandeja de mensajes al cliente SIEMPRE con aprobación
 //   (forceApproval, auditoría grave 1) y una sola vez por proyecto y mes (dedupeKey). Nunca se envía solo.
-import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, notLike, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, interventions, projects, seoPlanItems } from '@/lib/db/schema';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
@@ -13,6 +13,7 @@ import { leadsSummary, type LeadsSummary } from '@/lib/core/connections';
 import { createClientMessage } from '@/lib/core/comms';
 import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getAiPanelView } from '@/lib/seo/panel-ia/panel';
+import { REMINDER_KEY } from '@/lib/seo/resenas/programa-rules';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
 import { countableProperties, monthsWithData } from '@/lib/seo/vivo/month-rules';
 
@@ -84,6 +85,17 @@ export function clicksFor(view: LiveView, url: string): number | null {
   return v === undefined ? null : v;
 }
 
+/** «Lo siguiente» del informe. El recordatorio de reseñas es interno: el cliente no lo ve. */
+export async function nextWork(tenantId: string, projectId: string): Promise<string[]> {
+  const rows = await db
+    .select({ title: seoPlanItems.title })
+    .from(seoPlanItems)
+    .where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'pendiente']), notLike(seoPlanItems.planKey, `${REMINDER_KEY}%`)))
+    .orderBy(seoPlanItems.priority)
+    .limit(5);
+  return rows.map((r) => r.title);
+}
+
 /** Prepara el borrador del informe del mes pasado y lo deja en la bandeja con aprobación obligatoria. */
 export async function draftMonthlyReport(tenantId: string, projectId: string, by: { name: string; userId: number | null }): Promise<{ ok: true; created: boolean } | { ok: false; error: string }> {
   const v = await getLiveView(tenantId, projectId);
@@ -97,13 +109,7 @@ export async function draftMonthlyReport(tenantId: string, projectId: string, by
   const mp = v.leads?.byMonth.find((x) => x.month === ym(prev));
   const g = v.gscMonthly.find((x) => x.month === ym(ref));
   const gp = v.gscMonthly.find((x) => x.month === ym(prev));
-  const next = await db
-    .select({ title: seoPlanItems.title })
-    .from(seoPlanItems)
-    .where(and(eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'pendiente'])))
-    .orderBy(seoPlanItems.priority)
-    .limit(5)
-    .catch(() => [] as { title: string }[]);
+  const next = await nextWork(tenantId, projectId).catch(() => [] as string[]);
   const text = monthlyReportText({
     clientName: v.clientName,
     monthLabel,
@@ -112,7 +118,7 @@ export async function draftMonthlyReport(tenantId: string, projectId: string, by
     positions: v.positions,
     ai: v.ai,
     work: v.work.filter((w) => w.doneAt && w.doneAt.slice(0, 7) === ym(ref)).map((w) => ({ title: w.title.charAt(0).toUpperCase() + w.title.slice(1), verdict: w.verdict })),
-    next: next.map((n) => n.title)
+    next
   });
   const r = await createClientMessage({
     tenantId,

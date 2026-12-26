@@ -145,15 +145,19 @@ export async function tasksOfLine(tenantId: string, projectId: string, lineId: s
   return rows.map((t) => ({ id: t.id, title: t.title, status: t.status, minutes: t.minutes, started: started.has(t.id) }));
 }
 
-/** Cierra tareas abiertas con su motivo, en la transacción de quien retira la apuesta. Su propuesta del plan caduca: los hallazgos vuelven a Arreglos. */
-export async function closeTasks(tx: TaskTx, tenantId: string, ids: string[], reason: string, by = SYSTEM): Promise<number> {
-  if (!ids.length) return 0;
+/** Cierra tareas abiertas con su motivo, en la transacción de quien retira la apuesta. Su propuesta del plan caduca: los hallazgos vuelven a Arreglos.
+ *  Devuelve los encargos de ClickUp que siguen abiertos: aquí no se cierran, los cierra una persona. */
+export async function closeTasks(tx: TaskTx, tenantId: string, ids: string[], reason: string, by = SYSTEM): Promise<{ closed: number; requests: { title: string; url: string | null }[] }> {
+  if (!ids.length) return { closed: 0, requests: [] };
   const rows = await tx.update(seoTasks).set({ status: 'cerrada', waitUntil: null, waitReason: null, updatedAt: new Date() }).where(and(eq(seoTasks.tenantId, tenantId), inArray(seoTasks.id, ids), inArray(seoTasks.status, ['pendiente', 'esperando']))).returning();
-  if (!rows.length) return 0;
+  if (!rows.length) return { closed: 0, requests: [] };
   await tx.insert(seoTaskEvents).values(rows.map((t) => event(t, 'apuesta_retirada', by, null, reason)));
   const items = rows.filter((t) => t.origin === 'plan' && t.originRef).map((t) => t.originRef!);
-  if (items.length) await tx.update(seoPlanItems).set({ status: 'caducada', rejectNote: reason.slice(0, 1000), updatedAt: new Date() }).where(and(eq(seoPlanItems.tenantId, tenantId), inArray(seoPlanItems.id, items), eq(seoPlanItems.status, 'aprobada')));
-  return rows.length;
+  await expireItems(tx, tenantId, items, reason);
+  return { closed: rows.length, requests: rows.filter((t) => t.requestRef || t.requestUrl).map((t) => ({ title: t.title, url: t.requestUrl })) };
+}
+async function expireItems(q: Pick<TaskTx, 'update'>, tenantId: string, items: string[], reason: string): Promise<void> {
+  if (items.length) await q.update(seoPlanItems).set({ status: 'caducada', rejectNote: reason.slice(0, 1000), updatedAt: new Date() }).where(and(eq(seoPlanItems.tenantId, tenantId), inArray(seoPlanItems.id, items), eq(seoPlanItems.status, 'aprobada')));
 }
 
 /** Por qué ya no toca: la apuesta se retiró o se saltó su hueco. */
@@ -187,7 +191,11 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
     const cur = known.get(d.dedupeKey);
     if (!cur) {
       if (requestDone || (d.origin === 'enlaces' && openLinks >= MAX_LINK_TASKS)) continue; // terminado antes de existir la tarea: no se crea para cerrarla
-      if (d.origin === 'plan' && retiredBy(d)) continue; // retirado de la estrategia antes de empezar
+      const out = d.origin === 'plan' ? retiredBy(d) : null;
+      if (out) {
+        await expireItems(db, tenantId, [d.originRef!], out); // retirado de la estrategia antes de empezar
+        continue;
+      }
       const [row] = await db
         .insert(seoTasks)
         .values({ tenantId, projectId, dedupeKey: d.dedupeKey, origin: d.origin, originRef: d.originRef, ...content(d), assigneeId: d.assigneeId ?? (d.origin === 'articulo' ? who.articles : who.seo), dueOn: d.dueOn ?? null })
@@ -218,6 +226,10 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
     const verdict = t.status === 'hecha' && t.verifyOn && t.verifyOn <= today ? await verdictOf(t, isAlive) : undefined;
     const m = nextMove(t, { alive: isAlive, requestDone: src?.requestDone, verdict, retired: Boolean(reason) && !begun.has(t.id) }, today);
     if (!m) continue;
+    if (reason && m.event === 'apuesta_retirada') {
+      moved += (await db.transaction((tx) => closeTasks(tx, tenantId, [t.id], reason))).closed;
+      continue;
+    }
     // Condicionado al estado leído: si una persona respondió mientras tanto, manda lo suyo.
     const [row] = await db
       .update(seoTasks)
@@ -232,7 +244,7 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
       .returning();
     if (!row) continue;
     moved++;
-    if (m.event !== 'sin_dato_nuevo') await db.insert(seoTaskEvents).values(event(row, m.event, SYSTEM, null, m.event === 'apuesta_retirada' ? reason : null));
+    if (m.event !== 'sin_dato_nuevo') await db.insert(seoTaskEvents).values(event(row, m.event, SYSTEM));
   }
   return { created, moved };
 }
@@ -345,7 +357,7 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
     kind = 'respondida';
   } else {
     from = ['esperando', 'hecha', 'no_problema', 'cerrada', 'verificada'];
-    set = { status: 'pendiente', waitUntil: null, waitReason: null, verifyOn: null, doneAt: null, actualMinutes: null };
+    set = { status: 'pendiente', waitUntil: null, waitReason: null, verifyOn: null, doneAt: null };
     kind = 'reabierta';
   }
   return db.transaction(async (tx) => {

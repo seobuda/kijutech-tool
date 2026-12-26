@@ -3,13 +3,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, projects, seoCycleLines, seoCycles, seoCycleSlots, seoLocalPlaces, seoLocalSnapshots, seoPlanItems, seoReviewPrograms, seoStrategyVersions, seoTasks, tenants, users, type StrategyDoc } from '@/lib/db/schema';
+import { clients, findings, projects, seoCycleLines, seoCycles, seoCycleSlots, seoLocalPlaces, seoLocalSnapshots, seoPlanItems, seoReviewPrograms, seoStrategyVersions, seoTasks, tenants, users, type StrategyDoc } from '@/lib/db/schema';
 import type { ReviewReading } from '@/lib/seo/estrategia/contrato';
 import { addNeed, listNeeds, needDue, seedNeeds, setNeed } from '@/lib/seo/estrategia/necesidades';
 import { addNote, answerNote, listNotes } from '@/lib/seo/estrategia/notas';
 import { addReading, getReviewProgram, markDelivered, markReminded, reviewPass, setReviewProgram, startReviewProgram } from '@/lib/seo/resenas/programa';
 import { cleanReviewUrl, clientTextOf, kitFor, mergeReadings, monthlyRate, programStalled, reminderDueOf, rivalsOf } from '@/lib/seo/resenas/programa-rules';
 import { correction, formatBits, qrMatrix, qrSvg } from '@/lib/seo/resenas/qr';
+import { getLocalView } from '@/lib/seo/local/view';
+import { buildPlan, techniqueRecipe } from '@/lib/seo/plan/rules';
+import { regeneratePlan } from '@/lib/seo/plan/plan';
+import { nextWork } from '@/lib/seo/vivo/vivo';
+import '@/lib/seo/salud/audit';
 import { isStarted, minuteOptions, nextMove, sortTasks } from '@/lib/seo/tareas/rules';
 import { answerTask, closeTasks, listTasks, syncTasks, taskEvents, tasksOfLine } from '@/lib/seo/tareas/tareas';
 
@@ -196,6 +201,22 @@ describe('contra la base, con dos cuentas', () => {
     await expect(setReviewProgram(t, p, { reviewUrl: 'https://malo.example' }, 'x')).rejects.toThrow(/Google/);
   });
 
+  it('si la primera lectura llega tarde, la pasada la toma como partida y el texto dice su fecha', async () => {
+    const [cl] = await db.select({ id: projects.clientId }).from(projects).where(eq(projects.id, ajeno));
+    await startReviewProgram(otra, ajeno, 'Prueba', {}, dia('2026-09-01'));
+    await reviewPass(otra, ajeno, dia('2026-09-10'));
+    expect((await getReviewProgram(otra, ajeno)).baseline.votes).toBeNull();
+    const [pl] = await db.insert(seoLocalPlaces).values({ tenantId: otra, clientId: cl.id!, role: 'cliente', cid: '987654321', title: 'x', status: 'confirmada' }).returning();
+    const foto = (d: string, votes: number) => db.insert(seoLocalSnapshots).values({ tenantId: otra, placeRowId: pl.id, votes, rating: 4, takenAt: dia(d) });
+    await foto('2026-09-20', 10);
+    await reviewPass(otra, ajeno, dia('2026-09-21'));
+    await markDelivered(otra, ajeno, 'Prueba', dia('2026-09-22'));
+    await foto('2026-10-20', 16);
+    const g = await getReviewProgram(otra, ajeno, dia('2026-10-20'));
+    expect(g).toMatchObject({ startedOn: '2026-09-01', baseline: { votes: 10 }, now: { votes: 16, monthly: 6 } });
+    expect(g.clientText).toBe('Empezaste con 10 reseñas el 20 de septiembre de 2026 y tienes 16 a 20 de octubre de 2026.');
+  });
+
   it('el recordatorio es una tarea normal: una al mes, sin encargo, y al hacerla no queda nada por comprobar', async () => {
     expect(await reviewPass(t, p, dia('2026-09-01'))).toEqual({ created: true });
     expect(await reviewPass(t, p, dia('2026-09-02'))).toEqual({ created: false });
@@ -228,6 +249,31 @@ describe('contra la base, con dos cuentas', () => {
     expect((await db.select().from(seoReviewPrograms).where(eq(seoReviewPrograms.projectId, p)))[0].kit).toMatchObject({ whatsapp: expect.stringContaining('Clínica A') });
   });
 
+  it('el recordatorio interno no sale en el informe del cliente', async () => {
+    await item('resenas:2020-01', { title: 'Reseñas de Google: recordatorio del mes', technique: 'campana_resenas', priority: 1 });
+    const trabajo = await item('regla#informe', { title: 'Trabajo que sí se cuenta' });
+    expect(await nextWork(t, p)).toEqual(['Trabajo que sí se cuenta']);
+    expect(await nextWork(otra, p)).toEqual([]);
+    await db.update(seoPlanItems).set({ status: 'descartada' }).where(eq(seoPlanItems.id, trabajo));
+    await db.update(seoPlanItems).set({ status: 'descartada' }).where(and(eq(seoPlanItems.projectId, p), eq(seoPlanItems.planKey, 'resenas:2020-01')));
+  });
+
+  it('pocas reseñas o paradas: aviso en Ficha local, sin propuesta de campaña', async () => {
+    const f = (kind: string) => ({ id: randomUUID(), kind, url: null, query: null, severity: 'aviso' as const });
+    expect(buildPlan([f('seo.reviews_behind'), f('seo.reviews_stalled')], new Map(), null)).toEqual([]);
+    expect(buildPlan([f('seo.reviews_behind'), f('seo.gbp_changed')], new Map(), null).map((d) => d.technique)).toEqual(['ficha_google_corregida']);
+    expect(techniqueRecipe('campana_resenas')).toMatch(/Estrategia → Reseñas/);
+    expect(techniqueRecipe('campana_resenas')).not.toMatch(/Conseguir reseñas/);
+    for (const kind of ['seo.reviews_behind', 'seo.reviews_stalled']) await db.insert(findings).values({ tenantId: t, projectId: p, source: 'seo.local:ficha', kind, dedupeKey: kind, severity: 'aviso', status: 'abierto' } as typeof findings.$inferInsert);
+    // Una propuesta de campaña de antes, sin decidir, caduca al rehacer el plan.
+    const vieja = await item('campana_resenas#1', { technique: 'campana_resenas', status: 'pendiente', origin: 'reglas' });
+    await regeneratePlan(t, p);
+    expect((await db.select().from(seoPlanItems).where(eq(seoPlanItems.id, vieja)))[0].status).toBe('caducada');
+    expect(await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, p), eq(seoPlanItems.technique, 'campana_resenas'), eq(seoPlanItems.status, 'pendiente')))).toEqual([]);
+    expect((await getLocalView(t, p))?.reviewAlerts).toHaveLength(2);
+    expect(await getLocalView(otra, p)).toBeNull();
+  });
+
   it('cada tarea dice a qué apuesta sirve; lo demás es Arreglos', async () => {
     const a = await item('ciclo:a', { cycleId: cycle, cycleLineId: lines[0] });
     const b = await item('ciclo:b', { cycleId: cycle, cycleLineId: lines[1] });
@@ -251,13 +297,13 @@ describe('contra la base, con dos cuentas', () => {
     await answerTask(t, k.id, { kind: 'hecha', minutes: 15 }, by);
     expect((await tarea(id))?.actualMinutes).toBe(45);
     await answerTask(t, k.id, { kind: 'reabrir' }, by);
-    expect((await tarea(id))?.actualMinutes).toBeNull();
+    expect((await tarea(id))?.actualMinutes).toBe(45);
     expect((await answerTask(t, k.id, { kind: 'hecha' }, by)).ok).toBe(true);
-    expect((await tarea(id))?.actualMinutes).toBeNull();
+    expect((await tarea(id))?.actualMinutes).toBe(45);
   });
 
   it('apuesta retirada: lo no empezado se cierra con su motivo y lo empezado se termina', async () => {
-    const nueva = await item('ciclo:nueva', { cycleId: cycle, cycleLineId: lines[1] });
+    const nueva = await item('ciclo:nueva', { cycleId: cycle, cycleLineId: lines[1], requestRef: 'x1', requestUrl: 'https://app.clickup.com/t/x1' });
     const empezada = await item('ciclo:empezada', { cycleId: cycle, cycleLineId: lines[1] });
     const saltada = await item('ciclo:saltada', { cycleId: cycle, cycleLineId: lines[0] });
     await syncTasks(t, p);
@@ -266,10 +312,10 @@ describe('contra la base, con dos cuentas', () => {
     expect(lista.find((x) => x.title === 'ciclo:empezada')?.started).toBe(true);
     expect(lista.find((x) => x.title === 'ciclo:nueva')?.started).toBe(false);
     expect(await tasksOfLine(otra, p, lines[1])).toEqual([]);
-    expect(await db.transaction((tx) => closeTasks(tx, otra, lista.map((x) => x.id), 'x'))).toBe(0);
+    expect(await db.transaction((tx) => closeTasks(tx, otra, lista.map((x) => x.id), 'x'))).toEqual({ closed: 0, requests: [] });
     // Cierre al decidir el cambio: la propuesta del plan caduca.
     const cerrar = lista.filter((x) => x.title === 'ciclo:nueva').map((x) => x.id);
-    expect(await db.transaction((tx) => closeTasks(tx, t, cerrar, 'No daba resultado', 'Enric'))).toBe(1);
+    expect(await db.transaction((tx) => closeTasks(tx, t, cerrar, 'No daba resultado', 'Enric'))).toEqual({ closed: 1, requests: [{ title: 'ciclo:nueva', url: 'https://app.clickup.com/t/x1' }] });
     expect((await taskEvents(t, cerrar[0]))[0]).toMatchObject({ kind: 'apuesta_retirada', note: 'No daba resultado', byName: 'Enric' });
     expect((await db.select().from(seoPlanItems).where(eq(seoPlanItems.id, nueva)))[0].status).toBe('caducada');
     // Red de seguridad de la pasada: línea retirada y hueco saltado.
@@ -283,6 +329,10 @@ describe('contra la base, con dos cuentas', () => {
     expect((await tarea(saltada))?.status).toBe('cerrada');
     expect((await taskEvents(t, (await tarea(saltada))!.id))[0]).toMatchObject({ kind: 'apuesta_retirada', note: 'Ya no hace falta' });
     expect(await tarea(tarde)).toBeUndefined();
+    // Sus propuestas caducan con el motivo, tuvieran tarea o no: los hallazgos vuelven a Arreglos.
+    const plan = async (id: string) => (await db.select({ status: seoPlanItems.status, note: seoPlanItems.rejectNote }).from(seoPlanItems).where(eq(seoPlanItems.id, id)))[0];
+    expect(await plan(saltada)).toEqual({ status: 'caducada', note: 'Ya no hace falta' });
+    expect(await plan(tarde)).toEqual({ status: 'caducada', note: 'Cambio de apuesta' });
   });
 
   it('dudas: se enganchan a la estrategia, se contestan y no se ven desde otra cuenta', async () => {
@@ -312,8 +362,12 @@ describe('contra la base, con dos cuentas', () => {
     expect((await listNeeds(t, p)).map((x) => [x.title, x.status])).toEqual([['Acceso a la web', 'pendiente'], ['Fotos del local', 'recibido']]);
     await expect(addNeed(t, p, { title: 'Algo', dueOn: 'ayer' }, 'x')).rejects.toThrow(/fecha/);
     await expect(addNeed(otra, p, { title: 'Algo' }, 'x')).rejects.toThrow(/no encontrado/);
-    // Al cerrarse la estrategia, lo suyo deja de pedirse.
+    await setNeed(t, p, n.id, { status: 'pendiente' }, 'Jesús');
+    // Al cerrarse la estrategia, lo suyo deja de pedirse; lo que añadió una persona sigue hasta que llegue.
     await db.update(seoCycles).set({ status: 'cerrado' }).where(eq(seoCycles.id, cycle));
+    const [queda, ...mas] = await listNeeds(t, p);
+    expect([queda.title, mas]).toEqual(['Acceso a la web', []]);
+    await setNeed(t, p, queda.id, { status: 'recibido' }, 'Jesús');
     expect(await listNeeds(t, p)).toEqual([]);
   });
 });

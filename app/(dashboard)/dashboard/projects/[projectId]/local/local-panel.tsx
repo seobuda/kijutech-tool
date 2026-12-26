@@ -5,7 +5,7 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, ExternalLink, Loader2, MapPin, RefreshCw, Search, Star, X } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, Loader2, MapPin, RefreshCw, Search, Star, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
@@ -197,6 +197,7 @@ export function LocalPanel({ projectId, view, canEdit }: { projectId: string; vi
       </Section>
 
       <Section title="Programa de reseñas" description="Enlace, mensajes y evolución de sus reseñas. Las pide el cliente.">
+        {view.reviewAlerts.map((a) => <p key={a} className="mb-3 flex items-start gap-2 text-sm"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning-strong" aria-hidden />{a}</p>)}
         <Link href={`/dashboard/projects/${projectId}/estrategia/resenas`} className={boton()}>Abrir el programa</Link>
       </Section>
     </div>

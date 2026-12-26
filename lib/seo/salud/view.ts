@@ -6,7 +6,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientAssets, clientLocations, clients, crawlPages, jobs, projectAssets, projects, seoPlanItems } from '@/lib/db/schema';
 import { detectTech, SEO_PLUGIN_LABEL, type Tech } from '@/lib/seo/salud/audit-rules-2b';
-import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
+import { KIND_TECHNIQUE, NO_PROPOSAL } from '@/lib/seo/plan/rules';
 import { listFindings, openFindingCounts, type Severity } from '@/lib/core/findings';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { latestProjectCrawl, projectWebUrl, SALUD_SOURCE } from '@/lib/seo/salud/audit';
@@ -57,7 +57,7 @@ export type SaludView = {
 type PlanRef = SaludFinding['plan'];
 const toFinding = (f: Awaited<ReturnType<typeof listFindings>>[number], planOf: Map<string, NonNullable<PlanRef>> = new Map()): SaludFinding => ({
   plan: planOf.get(f.id) ?? null,
-  plannable: Boolean(KIND_TECHNIQUE[f.kind]),
+  plannable: Boolean(KIND_TECHNIQUE[f.kind]) && !NO_PROPOSAL.has(f.kind),
   id: f.id,
   kind: f.kind,
   severity: f.severity as Severity,

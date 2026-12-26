@@ -91,7 +91,6 @@ export function kitFor(name: string, url: string | null): ReviewProgram['kit'] {
 }
 
 export const isReminder = (p: { planKey: string; technique: string }) => p.technique === 'campana_resenas' && p.planKey.startsWith(REMINDER_KEY);
-// También puede salir en el informe del cliente («lo siguiente»): se escribe para que lo lea cualquiera.
 export const reminderTitle = (entrega: boolean) => (entrega ? 'Reseñas de Google: entregar el material' : 'Reseñas de Google: recordatorio del mes');
 /** El recordatorio del mes como tarea normal: entregar el material la primera vez y recordarlo después. */
 export function reminderTask(p: { id: string; estHours: string; evidence: unknown }, projectId: string): TaskDraft {

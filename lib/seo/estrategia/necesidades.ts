@@ -3,7 +3,7 @@ import 'server-only';
 // Estrategia SEO · lo que debe el cliente (26 dic 2026). Nace al aprobar la estrategia (seedNeeds) y lo mantiene quien la lleva. El
 // aviso de lo vencido es de seguimiento (avisos.ts). No envía nada al cliente.
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, like, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { seoClientNeeds, seoCycles, type StrategyNeed } from '@/lib/db/schema';
 import { StrategyError, type NeedView } from '@/lib/seo/estrategia/contrato';
@@ -11,16 +11,17 @@ import { assertProject } from '@/lib/seo/estrategia/notas';
 import { addDays, madridToday } from '@/lib/seo/tareas/rules';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+const MANUAL = 'manual:';
 export type NeedStatus = 'pendiente' | 'recibido' | 'descartado';
 
-/** Lo de la estrategia activa y lo que no es de ninguna: primero lo pendiente, por fecha. */
+/** Lo de la estrategia activa, lo que no es de ninguna y lo que añadió una persona y sigue pendiente: primero lo pendiente, por fecha. */
 export async function listNeeds(tenantId: string, projectId: string): Promise<NeedView[]> {
   await assertProject(tenantId, projectId);
   const rows = await db
     .select({ n: seoClientNeeds })
     .from(seoClientNeeds)
     .leftJoin(seoCycles, eq(seoCycles.id, seoClientNeeds.cycleId))
-    .where(and(eq(seoClientNeeds.tenantId, tenantId), eq(seoClientNeeds.projectId, projectId), or(isNull(seoClientNeeds.cycleId), eq(seoCycles.status, 'activo'))))
+    .where(and(eq(seoClientNeeds.tenantId, tenantId), eq(seoClientNeeds.projectId, projectId), or(isNull(seoClientNeeds.cycleId), eq(seoCycles.status, 'activo'), and(eq(seoClientNeeds.status, 'pendiente'), like(seoClientNeeds.needKey, `${MANUAL}%`)))))
     .orderBy(sql`${seoClientNeeds.status} <> 'pendiente'`, sql`${seoClientNeeds.dueOn} ASC NULLS LAST`, asc(seoClientNeeds.createdAt));
   return rows.map(({ n }) => ({ id: n.id, bet: n.bet, title: n.title, detail: n.detail, required: n.required, dueOn: n.dueOn, status: n.status, note: n.note }));
 }
@@ -69,6 +70,6 @@ export async function addNeed(tenantId: string, projectId: string, input: { titl
   if (title.length < 3 || title.length > 200) throw new StrategyError('Di qué hace falta, en 200 letras como mucho.');
   const dueOn = validDay(input.dueOn);
   const [cycle] = await db.select({ id: seoCycles.id }).from(seoCycles).where(and(eq(seoCycles.tenantId, tenantId), eq(seoCycles.projectId, projectId), eq(seoCycles.status, 'activo'))).limit(1);
-  const [row] = await db.insert(seoClientNeeds).values({ tenantId, projectId, cycleId: cycle?.id ?? null, needKey: `manual:${randomUUID()}`, bet: input.bet?.trim().slice(0, 40) || null, title, detail: input.detail?.trim().slice(0, 2000) || null, required: input.required ?? true, dueOn, byName: by.slice(0, 120) }).returning({ id: seoClientNeeds.id });
+  const [row] = await db.insert(seoClientNeeds).values({ tenantId, projectId, cycleId: cycle?.id ?? null, needKey: `${MANUAL}${randomUUID()}`, bet: input.bet?.trim().slice(0, 40) || null, title, detail: input.detail?.trim().slice(0, 2000) || null, required: input.required ?? true, dueOn, byName: by.slice(0, 120) }).returning({ id: seoClientNeeds.id });
   return row.id;
 }
