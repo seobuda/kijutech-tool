@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, interventions, projects, seoClientNeeds, seoCycleLines, seoCycles, seoCycleSlots, seoPlanItems, seoStrategyProposals, seoStrategyVersions, seoTasks, tenants, users, type StrategyBet, type StrategyDoc, type StrategyForecast } from '@/lib/db/schema';
+import { clientAssets, clients, gscDaily, gscDailyTotals, gscPages, gscProperties, gscQueries, interventions, projectAssets, projects, seoClientNeeds, seoCycleLines, seoCycles, seoCycleSlots, seoPlanItems, seoStrategyProposals, seoStrategyVersions, seoTasks, tenants, users, type StrategyBet, type StrategyDoc, type StrategyForecast } from '@/lib/db/schema';
+import { ensureGscPartition } from '@/lib/core/gsc';
+import { textHash } from '@/lib/core/gsc-rules';
 import { lessons, MAX_PER_CLIENT, track, type Case } from '@/lib/seo/estrategia/aprendizaje-rules';
 import { lessonsFor, trackRecord } from '@/lib/seo/estrategia/aprendizaje';
-import { addMonths, againstForecast, closingSignal, judgeBet, readDate, realFor, realHours, workDone, type Judge } from '@/lib/seo/estrategia/cierre-rules';
+import { addMonths, againstForecast, closingSignal, judgeBet, readDate, realFor, realHours, sumForecasts, workDone, type Judge } from '@/lib/seo/estrategia/cierre-rules';
 import { closeCycle, readDue } from '@/lib/seo/estrategia/cierre';
 import type { Verdict } from '@/lib/seo/estrategia/contrato';
 import { compareStrategies, listPast, listVersions } from '@/lib/seo/estrategia/historial';
@@ -17,7 +19,7 @@ import { addVersion } from '@/lib/seo/estrategia/versiones';
 import { addDays, madridToday } from '@/lib/seo/tareas/rules';
 
 const expectOf = (over: Partial<StrategyForecast> = {}): StrategyForecast => ({ mode: 'posiciones', metric: 'Páginas que suben de posición', low: 2, mid: 3, high: 4, unit: 'páginas', byDays: 56, text: 'Entre 2 y 4.', assumptions: [], ...over });
-const item = (done: boolean, week = '2026-10-05', hours = 2) => ({ status: done ? 'hecho' : 'aprobado', hours, week, done, doneOn: done ? week : null });
+const item = (done: boolean, week = '2026-10-05', hours = 2) => ({ status: done ? 'hecho' : 'aprobado', hours, week, done, doneOn: done ? week : null, skip: null as string | null });
 
 describe('cierre y lectura (reglas)', () => {
   const j = (over: Partial<Judge> = {}): Judge => ({ technique: 'optimizar_al_alcance', work: { planned: 4, done: 4, pct: 100 }, measures: [], expected: expectOf(), real: null, matureDays: 120, own: null, ...over });
@@ -36,6 +38,14 @@ describe('cierre y lectura (reglas)', () => {
     expect(workDone(items).pct).toBe(50);
     expect(workDone(items, '2026-11-01')).toEqual({ planned: 2, done: 2, pct: 100 });
     expect(workDone([])).toEqual({ planned: 0, done: 0, pct: 0 });
+  });
+  it('lo saltado porque ya no hacía falta no cuenta; lo que no dio tiempo o falló, sí', () => {
+    const skip = (reason: string, week = '2026-10-12') => ({ ...item(false, week), status: 'saltado', skip: reason });
+    expect(workDone([item(true), skip('Ya no hace falta: la página ya está bien'), skip('Ya no hace falta')])).toEqual({ planned: 1, done: 1, pct: 100 });
+    expect(workDone([item(true), skip('La estrategia terminó antes de hacerlo')]).pct).toBe(50);
+    expect(workDone([item(true), skip('No se pudo encargar')]).pct).toBe(50);
+    // Al retirar una apuesta, lo que ya tocaba y no se hizo sigue contando; lo que aún no tocaba, no.
+    expect(workDone([item(true), skip('Apuesta retirada: x'), skip('Apuesta retirada: x', '2026-12-07')], '2026-11-01').pct).toBe(50);
   });
   it('ficha y enlaces nunca se miden en visitas: enseñan su propio dato', () => {
     const v = judgeBet(j({ technique: PLAYBOOKS.local_ficha_resenas.technique, real: 99, own: 'En el mapa sale entre los tres primeros en 3 de 8 búsquedas.' }));
@@ -75,12 +85,24 @@ describe('cierre y lectura (reglas)', () => {
     expect(againstForecast(expectOf(), 5)).toBe('por_encima');
     expect(againstForecast(expectOf({ low: null }), 5)).toBeNull();
   });
+  it('previsiones de varios trimestres: se suman si miden lo mismo; si no, no hay rango', () => {
+    expect(sumForecasts([expectOf(), expectOf({ low: 1, mid: 1, high: 2 })])).toMatchObject({ low: 3, mid: 4, high: 6 });
+    const mixed = sumForecasts([expectOf(), expectOf({ metric: 'Visitas de más al mes', unit: 'clics' })]);
+    expect(againstForecast(mixed, 9)).toBeNull();
+  });
   it('horas reales solo si casi todas están apuntadas, y señales sin valorar', () => {
     expect(realHours([{ minutes: 90 }, { minutes: 30 }])).toBe(2);
     expect(realHours([{ minutes: 90 }, { minutes: null }])).toBeNull();
     expect(realHours([])).toBeNull();
-    expect(closingSignal({ done: 0, planned: 3, technique: 'contenido_nuevo', stats: null, own: null })).toMatch(/Sin trabajo/);
-    expect(closingSignal({ done: 1, planned: 3, technique: 'contenido_nuevo', stats: { pages: 1, seen: 1, impressions: 1, clicks: 2 }, own: null })).toBe('1 de 1 página sale en Google: 1 aparición y 2 visitas en 28 días.');
+    const none = { fresh: null, ready: [], recent: 0, unknown: 0 };
+    const row = (impressions: number, clicks: number) => ({ impressions, clicks, position: 8 });
+    const sig = (over: Partial<Parameters<typeof closingSignal>[0]>) => closingSignal({ done: 1, technique: 'optimizar_al_alcance', pages: none, own: null, ownReady: true, ...over });
+    expect(sig({ done: 0 })).toMatch(/Sin trabajo/);
+    expect(sig({ pages: { ...none, fresh: [row(1, 2)] } })).toBe('1 de 1 página nueva sale en Google: 1 aparición y 2 visitas en 28 días.');
+    expect(sig({ pages: { ...none, recent: 2 } })).toBe('Aún es pronto para ver señales.');
+    expect(sig({ pages: { ...none, unknown: 1 } })).toMatch(/para comparar/);
+    // La ficha, igual: su dato no es señal hasta que pasan 28 días del primer trabajo.
+    expect(sig({ technique: 'ficha_google', own: 'En el mapa, 3 de 8.', ownReady: false })).toMatch(/pronto/);
   });
 });
 
@@ -207,6 +229,67 @@ describe('contra la base', () => {
     await expect(clientSummary(tB, p.id, now)).rejects.toThrow(/no encontrado/);
   });
   const addDaysDate = (n: number) => new Date(now.getTime() + n * 86_400_000);
+  /** Search Console inventado: `per` da las apariciones diarias de cada página según el día. Un clic por cada diez. */
+  async function gsc(tenantId: string, p: { id: string; clientId: string }, days: number, pages: { n: number; per: (day: string) => number }[]) {
+    const last = addDays(today, -2);
+    const first = addDays(last, -(days - 1));
+    const host = `e-${p.id.slice(0, 6)}.example`;
+    const [asset] = await db.insert(clientAssets).values({ tenantId, clientId: p.clientId, kind: 'search_console', label: 'GSC', value: `sc-domain:${host}`, access: 'si' }).returning();
+    await db.insert(projectAssets).values({ projectId: p.id, clientAssetId: asset.id });
+    const [prop] = await db.insert(gscProperties).values({ tenantId, clientAssetId: asset.id, siteUrl: `sc-domain:${host}`, kind: 'dominio', firstDate: first, lastDate: last, status: 'activa' }).returning();
+    const [q] = await db.insert(gscQueries).values({ propertyId: prop.id, query: 'algo', queryHash: textHash('algo'), branded: false, firstSeen: first }).returning();
+    for (let d = 0; d < days; d += 20) await ensureGscPartition(addDays(first, d));
+    await ensureGscPartition(last);
+    for (const x of pages) {
+      const url = `https://${host}/${x.n}`;
+      const [page] = await db.insert(gscPages).values({ propertyId: prop.id, url, urlHash: textHash(url), firstSeen: first }).returning();
+      const rows = Array.from({ length: days }, (_, d) => addDays(first, d)).flatMap((date) => (x.per(date) ? [{ propertyId: prop.id, date, searchType: 1, device: 1, queryId: q.id, pageId: page.id, clicks: x.per(date) / 10, impressions: x.per(date), posSum: x.per(date) * 8 }] : []));
+      await db.insert(gscDaily).values(rows);
+    }
+    await db.insert(gscDailyTotals).values(Array.from({ length: days }, (_, d) => ({ propertyId: prop.id, date: addDays(first, d), searchType: 1, clicks: 5, impressions: 50, posSum: 400, queryClicks: 5 })));
+  }
+  it('señales al cliente: lo de antes del trabajo nunca se da como señal', async () => {
+    const p = await project(tA, 'Señales');
+    const start = monday(addDays(today, -98));
+    const s = await strategy(tA, p, { seq: 1, startsOn: start, status: 'activo', lines: [{ playbook: 'refuerzo_al_alcance', done: 1, total: 2 }] });
+    await gsc(tA, p, 200, [{ n: 1, per: (d) => (d < addDays(today, -60) ? 50 : 70) }]);
+    // Terminado hoy: esas apariciones son anteriores.
+    const early = await clientSummary(tA, p.id, now);
+    expect(early).toContain('aún es pronto para ver señales');
+    expect(early).not.toMatch(/apariciones|visitas/);
+    // Terminado hace 60 días: antes y ahora, con la misma ventana y sin afirmar la causa.
+    await db.update(seoCycleSlots).set({ updatedAt: new Date(`${addDays(today, -60)}T10:00:00Z`) }).where(and(eq(seoCycleSlots.cycleId, s.id), eq(seoCycleSlots.status, 'hecho')));
+    const later = await clientSummary(tA, p.id, now);
+    expect(later).toMatch(/28 días antes[^.]*1400 apariciones y 140 visitas[^.]*últimos 28[^.]*1960 apariciones y 196 visitas/);
+    expect(later).not.toMatch(/gracias|ha subido por|hemos conseguido/i);
+    const r = await closeCycle(tA, s.id, now);
+    expect(r.bets[0].signal).toMatch(/1400 apariciones.*1960 apariciones/);
+  });
+  it('señales al cliente: una página nueva enseña lo que tiene ahora', async () => {
+    const p = await project(tA, 'Nueva');
+    await strategy(tA, p, { seq: 1, startsOn: monday(addDays(today, -98)), status: 'activo', lines: [{ playbook: 'contenido_cadencia', done: 1, total: 1 }] });
+    await gsc(tA, p, 60, [{ n: 1, per: () => 10 }]);
+    expect(await clientSummary(tA, p.id, now)).toContain('280 apariciones y 28 visitas en 28 días');
+  });
+  it('una apuesta arrastrada se compara con lo previsto en todos sus trimestres', async () => {
+    const p = await project(tA, 'Arrastrada');
+    const fresh = (low: number, high: number) => expectOf({ metric: 'Páginas nuevas que salen en Google', low, mid: low, high });
+    const a = await strategy(tA, p, { seq: 1, startsOn: monday(addDays(today, -300)), status: 'cerrado', closedAt: new Date(`${addDays(today, -205)}T10:00:00Z`), lines: [{ playbook: 'contenido_cadencia', done: 2, total: 2, expect: fresh(2, 4) }] });
+    const b = await strategy(tA, p, { seq: 2, startsOn: monday(addDays(today, -200)), status: 'cerrado', closedAt: new Date(`${addDays(today, -105)}T10:00:00Z`), lines: [{ playbook: 'contenido_cadencia', done: 3, total: 3, carriedFrom: a.lines[0], expect: fresh(3, 5) }] });
+    await gsc(tA, p, 60, [1, 2, 3].map((n) => ({ n, per: () => 10 })));
+    await readDue(tA, p.id, now);
+    const bet = (await listPast(tA, p.id)).find((x) => x.cycleId === b.id)!.read!.bets[0];
+    // Con la previsión de un trimestre (2 a 4) saldría «funcionó»; entre los dos se esperaban de 5 a 9.
+    expect(bet).toMatchObject({ real: 3, expected: { low: 5, high: 9 } });
+    expect(bet.verdict).toBe('no_concluyente');
+  });
+  it('las horas previstas no cuentan dos veces una apuesta cambiada', async () => {
+    const p = await project(tA, 'Horas');
+    const s = await strategy(tA, p, { seq: 1, startsOn: monday(addDays(today, -98)), status: 'activo', lines: [{ playbook: 'refuerzo_al_alcance', done: 1, total: 3 }, { playbook: 'enlazado_interno', done: 2, total: 2 }] });
+    await db.update(seoCycleSlots).set({ status: 'saltado', skipReason: 'Apuesta retirada: sin señales' }).where(and(eq(seoCycleSlots.lineId, s.lines[0]), eq(seoCycleSlots.status, 'aprobado')));
+    await db.update(seoCycleLines).set({ status: 'cancelada', closedAt: new Date(`${addDays(today, -50)}T10:00:00Z`), closeReason: 'Apuesta retirada: sin señales' }).where(eq(seoCycleLines.id, s.lines[0]));
+    expect((await closeCycle(tA, s.id, now)).hoursPlanned).toBe(6);
+  });
   it('no cierra antes de tiempo ni una cancelada', async () => {
     const p = await project(tA, 'Pronto');
     const s = await strategy(tA, p, { seq: 1, startsOn: monday(addDays(today, -98)), status: 'activo', lines: [{ playbook: 'refuerzo_al_alcance', done: 0, total: 1 }] });
@@ -231,13 +314,13 @@ describe('contra la base', () => {
     await expect(listPast(tB, p.id)).rejects.toThrow(/no encontrado/);
     await expect(listVersions(tB, p.id)).rejects.toThrow(/no encontrado/);
   });
-  it('una apuesta que continúa se lee con su previsión y su trabajo originales, y es un solo caso', async () => {
+  it('una apuesta que continúa se lee con todo su trabajo y lo previsto en total, y es un solo caso', async () => {
     const p = await project(tA, 'Continúa');
     const first = await strategy(tA, p, { seq: 1, startsOn: monday(addDays(today, -300)), status: 'cerrado', closedAt: new Date(`${addDays(today, -205)}T10:00:00Z`), lines: [{ playbook: 'refuerzo_al_alcance', done: 2, total: 2, measured: 'funciono', expect: expectOf({ low: 7, mid: 8, high: 9 }) }] });
     const second = await strategy(tA, p, { seq: 2, startsOn: monday(addDays(today, -200)), status: 'cerrado', closedAt: new Date(`${addDays(today, -105)}T10:00:00Z`), lines: [{ playbook: 'refuerzo_al_alcance', done: 1, total: 1, carriedFrom: first.lines[0], expect: expectOf({ low: 1, mid: 1, high: 1 }) }] });
     expect(await readDue(tA, p.id, now)).toEqual({ closed: 2, read: 2 });
     const past = await listPast(tA, p.id);
-    expect(past.find((x) => x.cycleId === second.id)!.read!.bets[0]).toMatchObject({ verdict: 'funciono', expected: { low: 7 } });
+    expect(past.find((x) => x.cycleId === second.id)!.read!.bets[0]).toMatchObject({ verdict: 'funciono', expected: { low: 8 } });
     const cmp = await compareStrategies(tA, p.id, first.id, second.id);
     expect(cmp.rows.find((r) => r.label === 'Objetivo')).toEqual({ label: 'Objetivo', a: 'Objetivo de Trimestre 1', b: 'Objetivo de Trimestre 2' });
     expect(JSON.stringify(cmp)).not.toMatch(/1[.,]23|4[.,]56|secreto/);

@@ -2,6 +2,7 @@
 // se puede decir de cada apuesta y con qué palabras. Describe lo observado; nunca afirma una causa. Con dudas, «no concluyente».
 import type { ReadReport, StrategyFigure, StrategyForecast, Verdict } from '@/lib/seo/estrategia/contrato';
 import { NOT_MEASURABLE } from '@/lib/core/measure-rules';
+import { doneAnswer } from '@/lib/seo/estrategia/seguimiento-rules';
 
 /** Por debajo de este trabajo hecho no se juzga el resultado. */
 export const DONE_MIN = 60;
@@ -29,15 +30,21 @@ export const readDate = (startsOn: string, endsOn: string): string => {
 };
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
-export type Item = { status: string; hours: number; week: string; done: boolean; doneOn: string | null };
-/** Trabajo hecho, por horas. En una apuesta retirada solo cuenta lo que tocaba antes de retirarla. */
+export type Item = { status: string; hours: number; week: string; done: boolean; doneOn: string | null; /** Motivo de haberlo saltado. */ skip: string | null };
+/** Motivo que pone el cierre a lo que no dio tiempo: era trabajo previsto y no se hizo. */
+export const CLOSED_SKIP = 'La estrategia terminó antes de hacerlo';
+/** ¿Era trabajo que había que hacer? Lo saltado lo decide el seguimiento (doneAnswer): el mismo criterio en los dos sitios. */
+const expectedWork = (i: Item) => i.done || i.status !== 'saltado' || i.skip === CLOSED_SKIP || doneAnswer([{ dueWeek: i.week, status: i.status, skipReason: i.skip }], i.week).items > 0;
+/** Trabajo hecho, por horas. En una apuesta retirada cuenta también lo que ya tocaba al retirarla. */
 export function workDone(items: Item[], withdrawnOn: string | null = null): { planned: number; done: number; pct: number } {
-  const due = items.filter((i) => i.done || !withdrawnOn || i.week <= withdrawnOn);
+  const due = items.filter((i) => i.done || (withdrawnOn ? i.week <= withdrawnOn && (expectedWork(i) || /^Apuesta retirada/.test(i.skip ?? '')) : expectedWork(i)));
   const weight = (i: Item) => (i.hours > 0 ? i.hours : 1);
   const total = due.reduce((a, i) => a + weight(i), 0);
   const done = due.filter((i) => i.done);
   return { planned: due.length, done: done.length, pct: total ? Math.round((done.reduce((a, i) => a + weight(i), 0) / total) * 100) : 0 };
 }
+/** Horas previstas. Las de lo retirado o ya innecesario no se suman: pasaron a otra apuesta o a Arreglos. */
+export const plannedHours = (items: Item[]) => items.filter(expectedWork).reduce((a, i) => a + i.hours, 0);
 
 /** Horas reales: solo si casi todo lo hecho tiene tiempo apuntado; a medias engañaría. */
 export function realHours(tasks: { minutes: number | null }[]): number | null {
@@ -51,20 +58,50 @@ export function pairFigures(start: StrategyFigure[], now: StrategyFigure[] | nul
   return start.map((s) => ({ start: s, end: now?.find((n) => n.key === s.key)?.value ?? null }));
 }
 
-export type PageStats = { pages: number; seen: number; impressions: number; clicks: number } | null;
-/** Primeras señales al cerrar: lo que se ve, sin valorar. */
-export function closingSignal(i: { done: number; planned: number; technique: string; stats: PageStats; own: string | null }): string {
-  if (!i.done) return 'Sin trabajo terminado: aún no hay señales.';
-  if (NOT_MEASURABLE.has(i.technique)) return i.own ?? 'Su efecto en visitas no se puede medir.';
-  if (!i.stats || !i.stats.pages) return 'Aún sin datos de Google de estas páginas.';
-  if (!i.stats.seen) return i.stats.pages === 1 ? 'La página trabajada todavía no sale en Google.' : `Ninguna de las ${nf(i.stats.pages)} páginas trabajadas sale todavía en Google.`;
-  return `${nf(i.stats.seen)} de ${plural(i.stats.pages, 'página sale', 'páginas salen')} en Google: ${plural(i.stats.impressions, 'aparición', 'apariciones')} y ${plural(i.stats.clicks, 'visita', 'visitas')} en 28 días.`;
-}
-
 export type PageRow = { impressions: number; clicks: number; position: number | null };
 /** Con menos apariciones al mes no se da por visible una página (igual que en el seguimiento). */
 export const MIN_IMPRESSIONS = 10;
 export const totals = (rows: PageRow[]) => ({ seen: rows.filter((r) => r.impressions > 0).length, impressions: rows.reduce((a, r) => a + r.impressions, 0), clicks: rows.reduce((a, r) => a + r.clicks, 0) });
+/** Días que tienen que pasar desde el trabajo para comparar: una ventana entera ya posterior. */
+export const SIGNAL_DAYS = 28;
+/**
+ * Páginas trabajadas de una apuesta. Las nuevas valen por lo que tienen hoy. Las que ya existían, solo comparadas: `ready` son
+ * las que ya tienen una ventana entera después del trabajo; `before` y `after`, sus dos ventanas iguales (nulo = sin datos).
+ */
+export type SignalPages = { fresh: PageRow[] | null; ready: { before: PageRow; after: PageRow }[]; recent: number; unknown: number };
+export const SOON = 'Aún es pronto para ver señales.';
+/** Primeras señales: lo que se ve, sin valorar ni atribuir. El tráfico de antes del trabajo nunca se da como señal. */
+export function closingSignal(i: { done: number; technique: string; pages: SignalPages; own: string | null; ownReady: boolean }): string {
+  if (!i.done) return 'Sin trabajo terminado: aún no hay señales.';
+  if (NOT_MEASURABLE.has(i.technique)) return i.own ? (i.ownReady ? i.own : SOON) : 'Su efecto en visitas no se puede medir.';
+  const { fresh, ready, recent, unknown } = i.pages;
+  const amount = (t: { impressions: number; clicks: number }) => `${plural(t.impressions, 'aparición', 'apariciones')} y ${plural(t.clicks, 'visita', 'visitas')}`;
+  const out: string[] = [];
+  if (fresh?.length) {
+    const t = totals(fresh);
+    out.push(!t.seen ? (fresh.length === 1 ? 'La página nueva todavía no sale en Google.' : `Ninguna de las ${nf(fresh.length)} páginas nuevas sale todavía en Google.`) : `${nf(t.seen)} de ${plural(fresh.length, 'página nueva sale', 'páginas nuevas salen')} en Google: ${amount(t)} en 28 días.`);
+  }
+  if (ready.length) {
+    out.push(`${ready.length === 1 ? 'En la página mejorada' : `En ${nf(ready.length)} páginas mejoradas`}, en los 28 días antes del trabajo, ${amount(totals(ready.map((r) => r.before)))}; en los últimos 28, ${amount(totals(ready.map((r) => r.after)))}. También influyen la temporada y los cambios de Google.`);
+    if (recent) out.push(recent === 1 ? 'Otra es reciente.' : `Otras ${nf(recent)} son recientes.`);
+  } else if (recent) out.push(out.length ? 'En las páginas que ya existían aún es pronto.' : SOON);
+  else if (unknown && !out.length) out.push('Aún sin datos de Google para comparar estas páginas.');
+  return out.join(' ') || 'Aún sin datos de Google de estas páginas.';
+}
+
+/**
+ * Lo previsto para una apuesta que ha durado varios trimestres: la suma, porque el trabajo que se cuenta es el de todos. Lo que
+ * pasó sin terminar de uno a otro entra en los dos: puede pedir de más, nunca regalar un «funcionó». Medidas distintas no se suman.
+ */
+export function sumForecasts(list: StrategyForecast[]): StrategyForecast {
+  const [first] = list;
+  if (list.length < 2) return first;
+  const same = list.every((e) => e.metric === first.metric && e.unit === first.unit && e.low != null && e.high != null);
+  const add = (k: 'low' | 'mid' | 'high') => (same && list.every((e) => e[k] != null) ? Math.round(list.reduce((a, e) => a + e[k]!, 0) * 10) / 10 : null);
+  const [low, mid, high] = [add('low'), add('mid'), add('high')];
+  return { ...first, low, mid, high, text: same ? `En ${list.length} trimestres: entre ${nf(low!)} y ${nf(high!)} ${first.unit}.` : 'Cada trimestre se previó en una medida distinta: no se pueden sumar.', assumptions: [...new Set(list.flatMap((e) => e.assumptions))] };
+}
+
 /** Lo real en la misma medida que la previsión. Nulo si no se puede comparar igual con igual. `before` y `after`, por página. */
 export function realFor(e: StrategyForecast, i: { fresh: boolean; done: number; before: PageRow[] | null; after: PageRow[] | null }): number | null {
   if (e.mode === 'propio') return e.unit === 'webs' ? null : i.done;

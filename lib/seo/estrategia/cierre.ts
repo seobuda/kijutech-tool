@@ -10,7 +10,7 @@ import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { urlVariants } from '@/lib/core/measure';
 import { pickCheckpoint, type CheckpointLite } from '@/lib/core/technique-trends-rules';
 import { strategyFigures } from '@/lib/seo/estrategia/cifras';
-import { closingSignal, daysBetween, isNewContent, judgeBet, pairFigures, readDate, readSummary, realFor, realHours, totals, workDone, type Item, type Measure, type PageRow } from '@/lib/seo/estrategia/cierre-rules';
+import { closingSignal, daysBetween, isNewContent, judgeBet, pairFigures, readDate, readSummary, CLOSED_SKIP, plannedHours, realFor, realHours, SIGNAL_DAYS, sumForecasts, workDone, type Item, type Measure, type PageRow, type SignalPages } from '@/lib/seo/estrategia/cierre-rules';
 import { StrategyError, type CloseReport, type ReadReport } from '@/lib/seo/estrategia/contrato';
 import { addVersion, betOfLine, docOfCycle } from '@/lib/seo/estrategia/versiones';
 import { addDays } from '@/lib/seo/tareas/rules';
@@ -36,8 +36,10 @@ async function chainOf(tenantId: string, l: SeoCycleLine): Promise<SeoCycleLine[
   return out;
 }
 
-type Work = { items: Item[]; urls: string[]; measures: Measure[]; halfDoneOn: string | null };
-async function workOf(tenantId: string, lineIds: string[]): Promise<Work> {
+/** Página trabajada: si es nueva y la fecha del primer y del último trabajo hecho en ella. */
+type Page = { url: string; fresh: boolean; first: string; last: string };
+type Work = { items: Item[]; urls: string[]; pages: Page[]; measures: Measure[]; halfDoneOn: string | null };
+async function workOf(tenantId: string, lineIds: string[], technique: string): Promise<Work> {
   const rows = await db
     .select({ slot: seoCycleSlots, planStatus: seoPlanItems.status, planUrls: seoPlanItems.urls, briefStatus: seoBriefs.status, briefUrl: seoBriefs.publishedUrl })
     .from(seoCycleSlots)
@@ -49,13 +51,21 @@ async function workOf(tenantId: string, lineIds: string[]): Promise<Work> {
   const iv = refs.length ? await db.select().from(interventions).where(and(eq(interventions.tenantId, tenantId), inArray(interventions.source, ['seo.plan', 'seo.brief']), inArray(interventions.sourceRef, refs))) : [];
   const byRef = new Map(iv.map((i) => [i.sourceRef, i]));
   const items: Item[] = [];
-  const urls = new Set<string>();
+  const pages = new Map<string, Page>();
   for (const r of rows) {
     // Terminada la estrategia nadie repasa los huecos: cuenta también lo que se acabó después.
     const done = r.slot.status === 'hecho' || r.planStatus === 'hecha' || r.briefStatus === 'usado';
     const i = [r.slot.planItemId, r.slot.briefId, r.slot.interventionRef].map((x) => (x ? byRef.get(x) : undefined)).find(Boolean);
-    items.push({ status: r.slot.status, hours: Number(r.slot.estHours), week: r.slot.dueWeek, done, doneOn: done ? ymd(i?.doneAt ?? r.slot.updatedAt) : null });
-    if (done) for (const u of [r.briefUrl ?? r.slot.targetUrl, ...(r.planUrls ?? []), ...(i?.urls ?? [])]) if (u) urls.add(u);
+    items.push({ status: r.slot.status, hours: Number(r.slot.estHours), week: r.slot.dueWeek, done, doneOn: done ? ymd(i?.doneAt ?? r.slot.updatedAt) : null, skip: r.slot.skipReason });
+    if (!done) continue;
+    const on = items[items.length - 1].doneOn!;
+    // Un brief con página de destino actualiza una que ya existía (igual que en el seguimiento).
+    const fresh = isNewContent(technique) && !(r.slot.briefId && r.slot.targetUrl);
+    for (const u of [r.briefUrl ?? r.slot.targetUrl, ...(r.planUrls ?? []), ...(i?.urls ?? [])]) {
+      if (!u) continue;
+      const old = pages.get(u);
+      pages.set(u, { url: u, fresh: fresh || Boolean(old?.fresh), first: old && old.first < on ? old.first : on, last: old && old.last > on ? old.last : on });
+    }
   }
   const measures = iv.filter((i) => i.status === 'hecha').flatMap((i): Measure[] => {
     const checkpoints = ((i.outcome as { checkpoints?: CheckpointLite[] } | null)?.checkpoints ?? []) as (CheckpointLite & { verdict?: string })[];
@@ -63,11 +73,12 @@ async function workOf(tenantId: string, lineIds: string[]): Promise<Work> {
     return c?.verdict ? [{ verdict: c.verdict, days: c.days, confounded: (c.confounders?.length ?? 0) > 0 }] : [];
   });
   const dates = items.flatMap((i) => (i.doneOn ? [i.doneOn] : [])).sort();
-  return { items, urls: [...urls].slice(0, 300), measures, halfDoneOn: dates.length ? dates[Math.floor((dates.length - 1) / 2)] : null };
+  const list = [...pages.values()].slice(0, 300);
+  return { items, urls: list.map((p) => p.url), pages: list, measures, halfDoneOn: dates.length ? dates[Math.floor((dates.length - 1) / 2)] : null };
 }
 
 /** Search Console de cada página en 28 días, en el orden de `urls`. Nulo = sin datos de Google de esas fechas. */
-async function pagesAt(tenantId: string, projectId: string, urls: string[], until: string): Promise<PageRow[] | null> {
+async function pagesAt(tenantId: string, projectId: string, urls: string[], until: string): Promise<{ to: string; rows: PageRow[] } | null> {
   if (!urls.length) return null;
   const props = (await gscPropertiesForProject(tenantId, projectId)).filter((p) => p.status !== 'inactiva' && p.lastDate).sort((a, b) => Number(b.kind === 'dominio') - Number(a.kind === 'dominio') || a.id - b.id);
   const prop = props[0];
@@ -80,11 +91,30 @@ async function pagesAt(tenantId: string, projectId: string, urls: string[], unti
     FROM gsc_pages pg JOIN gsc_daily d ON d.page_id = pg.id AND d.property_id = pg.property_id AND d.search_type = 1 AND d.date BETWEEN ${addDays(to, -27)}::date AND ${to}::date
     WHERE pg.property_id = ${prop.id} AND pg.url IN (${sql.join([...new Set(variants.flat())].map((u) => sql`${u}`), sql`, `)}) GROUP BY 1`)) as unknown as { url: string; imp: number; clicks: number; pos: number }[];
   const by = new Map([...rows].map((r) => [r.url, r]));
-  return variants.map((vs) => {
+  return { to, rows: variants.map((vs) => {
     const mine = vs.flatMap((v) => by.get(v) ?? []);
     const impressions = mine.reduce((a, r) => a + Number(r.imp), 0);
     return { impressions, clicks: mine.reduce((a, r) => a + Number(r.clicks), 0), position: impressions ? mine.reduce((a, r) => a + Number(r.pos), 0) / impressions : null };
-  });
+  }) };
+}
+
+/** Lo que se ve de cada página trabajada, separando las nuevas de las que ya tenían visitas. */
+async function signalPages(tenantId: string, projectId: string, pages: Page[], today: string): Promise<SignalPages> {
+  const now = await pagesAt(tenantId, projectId, pages.map((p) => p.url), today);
+  const out: SignalPages = { fresh: null, ready: [], recent: 0, unknown: 0 };
+  const known = pages.map((p, n) => ({ ...p, after: now?.rows[n] ?? null }));
+  if (now) out.fresh = known.flatMap((p) => (p.fresh ? [p.after!] : []));
+  const old = known.filter((p) => !p.fresh);
+  // La ventana de ahora tiene que ser entera posterior al último trabajo en la página.
+  const ripe = old.filter((p) => daysBetween(p.last, now?.to ?? today) >= SIGNAL_DAYS);
+  out.recent = old.length - ripe.length;
+  for (const first of new Set(ripe.map((p) => p.first))) {
+    const mine = ripe.filter((p) => p.first === first);
+    const before = now ? await pagesAt(tenantId, projectId, mine.map((p) => p.url), addDays(first, -1)) : null;
+    if (!before) out.unknown += mine.length;
+    else mine.forEach((p, n) => out.ready.push({ before: before.rows[n], after: p.after! }));
+  }
+  return out;
 }
 
 /** Dato propio de lo que no se puede medir en visitas: el mapa para la ficha, los dominios para los enlaces. */
@@ -122,13 +152,15 @@ const figuresNow = (tenantId: string, projectId: string, now: Date): Promise<Str
 
 /** Qué se ha hecho y qué se ve en cada apuesta. Lo usan el cierre y el resumen para el cliente. */
 export async function betFacts(tenantId: string, cycle: Pick<SeoCycle, 'id' | 'projectId' | 'startsOn'>, docs: StrategyDoc[], today: string) {
-  const out: { line: SeoCycleLine; title: string; key: string; work: ReturnType<typeof workDone>; signal: string }[] = [];
+  const out: { line: SeoCycleLine; title: string; key: string; work: ReturnType<typeof workDone>; hours: number; signal: string }[] = [];
   for (const line of await linesOf(tenantId, cycle.id)) {
-    const w = await workOf(tenantId, [line.id]);
+    const w = await workOf(tenantId, [line.id], line.technique);
     const work = workDone(w.items, line.status === 'cancelada' && line.closedAt ? ymd(line.closedAt) : null);
-    const [pages, own] = await Promise.all([pagesAt(tenantId, cycle.projectId, w.urls, today), ownFact(tenantId, cycle.projectId, line.playbook, cycle.startsOn, today)]);
+    const [pages, own] = await Promise.all([signalPages(tenantId, cycle.projectId, w.pages, today), ownFact(tenantId, cycle.projectId, line.playbook, cycle.startsOn, today)]);
     const bet = betOf(docs, line);
-    out.push({ line, title: bet.title, key: bet.key, work, signal: closingSignal({ ...work, technique: line.technique, stats: pages && { pages: pages.length, ...totals(pages) }, own }) });
+    // El dato de la ficha o de los enlaces, también solo si se puede comparar con el del principio.
+    const firstDone = w.items.flatMap((i) => (i.doneOn ? [i.doneOn] : [])).sort()[0];
+    out.push({ line, title: bet.title, key: bet.key, work, hours: w.items.length ? plannedHours(w.items) : Number(line.hoursBudget), signal: closingSignal({ done: work.done, technique: line.technique, pages, own: own?.includes('al empezar') ? own : null, ownReady: Boolean(firstDone) && daysBetween(firstDone, today) >= SIGNAL_DAYS }) });
   }
   return out;
 }
@@ -156,7 +188,7 @@ export async function closeCycle(tenantId: string, cycleId: string, now = new Da
   const carriedIds = new Set([...next.map((n) => n.from), ...waiting.flatMap((w) => w.doc.bets.map((b) => b.carriedFrom))]);
   const report: CloseReport = {
     closedOn,
-    hoursPlanned: Math.round(facts.reduce((a, f) => a + Number(f.line.hoursBudget), 0) * 10) / 10,
+    hoursPlanned: Math.round(facts.reduce((a, f) => a + f.hours, 0) * 10) / 10,
     hoursReal: realHours(tasks),
     bets: facts.map((f) => ({ key: f.key, title: f.title, done: f.work.done, planned: f.work.planned, signal: f.signal })),
     figures: pairFigures(doc.baseline, figures),
@@ -171,7 +203,7 @@ export async function closeCycle(tenantId: string, cycleId: string, now = new Da
       .returning({ id: seoCycles.id });
     if (!r.length) return false;
     // Lo que no se llegó a encargar no queda colgando. Lo ya encargado sigue y contará en la lectura.
-    await tx.update(seoCycleSlots).set({ status: 'saltado', skipReason: 'La estrategia terminó antes de hacerlo', updatedAt: new Date() }).where(and(eq(seoCycleSlots.cycleId, cycleId), inArray(seoCycleSlots.status, ['previsto', 'aprobado'])));
+    await tx.update(seoCycleSlots).set({ status: 'saltado', skipReason: CLOSED_SKIP, updatedAt: new Date() }).where(and(eq(seoCycleSlots.cycleId, cycleId), inArray(seoCycleSlots.status, ['previsto', 'aprobado'])));
     const done = report.bets.reduce((a, b) => a + b.done, 0);
     const all = report.bets.reduce((a, b) => a + b.planned, 0);
     await addVersion(tx, { tenantId, projectId: c.projectId, cycleId, kind: 'cierre', doc, summary: `Cierre: ${done} de ${all} trabajos terminados.`, by: 'Brain' });
@@ -193,17 +225,16 @@ async function readCycle(tenantId: string, c: SeoCycle, now: Date): Promise<bool
   for (const line of lines) {
     const chain = await chainOf(tenantId, line);
     const root = chain[chain.length - 1];
-    // Una apuesta que continúa se lee con su punto de partida y su previsión originales.
+    // Una apuesta que continúa se lee desde su punto de partida original, con todo su trabajo y todo lo que se previó.
     const [rootCycle] = root.cycleId === c.id ? [c] : await db.select().from(seoCycles).where(and(eq(seoCycles.id, root.cycleId), eq(seoCycles.tenantId, tenantId))).limit(1);
-    const rootDocs = root.cycleId === c.id ? docs : await docsOf(tenantId, root.cycleId);
     const bet = betOf(docs, line);
-    const expected = betOf(rootDocs, root).expect;
+    const expected = sumForecasts(await Promise.all([...chain].reverse().map(async (l) => betOf(l.cycleId === c.id ? docs : await docsOf(tenantId, l.cycleId), l).expect)));
     const start = rootCycle?.startsOn ?? c.startsOn;
-    const w = await workOf(tenantId, chain.map((x) => x.id));
+    const w = await workOf(tenantId, chain.map((x) => x.id), line.technique);
     const work = workDone(w.items, line.status === 'cancelada' && line.closedAt ? ymd(line.closedAt) : null);
     const [after, before, own] = await Promise.all([pagesAt(tenantId, c.projectId, w.urls, today), pagesAt(tenantId, c.projectId, w.urls, addDays(start, -1)), ownFact(tenantId, c.projectId, line.playbook, start, today)]);
     const contacts = line.playbook === 'conversion' ? figures.find((f) => f.start.key === 'contactos') : null;
-    const real = realFor(expected, { fresh: isNewContent(line.technique), done: work.done, before, after });
+    const real = realFor(expected, { fresh: isNewContent(line.technique), done: work.done, before: before?.rows ?? null, after: after?.rows ?? null });
     const v = judgeBet({ technique: line.technique, work, measures: w.measures, expected, real, matureDays: w.halfDoneOn ? daysBetween(w.halfDoneOn, today) : null, own: contacts?.start.value != null && contacts.end != null ? `Contactos al mes: de ${contacts.start.value} a ${contacts.end}.` : own, withdrawnReason: line.status === 'cancelada' ? line.closeReason : null });
     verdicts.push({ id: line.id, bet: { key: bet.key, title: bet.title, verdict: v.verdict, expected, real, text: v.text } });
   }
