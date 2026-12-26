@@ -207,7 +207,7 @@ describe('reparto', () => {
     const page = (position: number | null, impressions90: number | null) => topic(`p${position}`, { position, impressions90 });
     expect(betEvidence({ playbook: 'refuerzo_al_alcance', topics: [page(5.2, 1500), page(9, 1800), page(14.1, 2400)] })).toEqual([{ text: '3 páginas entre los puestos 5 y 14, 1.900 apariciones al mes.', source: 'Search Console' }]);
     expect(betEvidence({ playbook: 'refuerzo_al_alcance', topics: [page(5, 1500), page(null, null)] })[0].text).toBe('2 páginas cerca de los primeros puestos.');
-    expect(betEvidence({ playbook: 'contenido_cadencia', topics: [topic('a', { volume: 90 }), topic('b', { volume: 110 })] }).map((e) => e.text)).toEqual(['2 temas que la web aún no responde.', '200 búsquedas al mes entre todos los temas.']);
+    expect(betEvidence({ playbook: 'contenido_cadencia', topics: [topic('a', { volume: 90 }), topic('b', { volume: 110 })] }).map((e) => e.text)).toEqual(['2 búsquedas sin página propia.', '200 búsquedas al mes entre todos los temas.']);
     expect(betEvidence({ playbook: 'datos_estructurados', topics: topics(2) })).toEqual([]);
   });
   it('una búsqueda va una sola vez aunque salga en varias apuestas', () => {
@@ -236,6 +236,7 @@ describe('reparto', () => {
     expect(w.every((x, k) => k === 0 || x > w[k - 1])).toBe(true);
     expect(strategyName('2026-12-28', 3)).toBe('Estrategia de enero a marzo de 2027');
     expect(strategyName('2027-01-04', 1)).toBe('Estrategia de enero de 2027');
+    expect(strategyName('2026-11-09', 3)).toBe('Estrategia de noviembre de 2026 a enero de 2027');
     expect(weekWithin('2027-05-05', '2026-12-28', '2027-03-28')).toBe('2027-03-22');
     const doc = { name: 'X', startsOn: '2026-12-28', endsOn: '2027-03-28', months: 3, bets: [{ topics: withWeeks(topics(2), '2026-12-28', 3) }] } as unknown as StrategyDoc;
     expect(shiftDoc(doc, '2027-01-11')).toMatchObject({ startsOn: '2027-01-11', endsOn: '2027-04-11', bets: [{ topics: [{ week: '2027-01-11' }, {}] }] });

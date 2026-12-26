@@ -151,7 +151,7 @@ const FACT: Partial<Record<PlaybookKey, Fact>> = {
   cimientos: { one: 'trabajo de base por hacer', many: 'trabajos de base por hacer', source: 'Estado del proyecto' },
   paginas_servicio: { one: 'servicio sin página propia', many: 'servicios sin página propia', source: 'Mapa de contenidos' },
   paginas_servicio_zona: { one: 'búsqueda de la zona sin página que responda', many: 'búsquedas de la zona sin página que responda', source: 'Search Console y demanda' },
-  contenido_cadencia: { one: 'tema que la web aún no responde', many: 'temas que la web aún no responde', source: 'Mapa de palabras' },
+  contenido_cadencia: { one: 'búsqueda sin página propia', many: 'búsquedas sin página propia', source: 'Mapa de palabras' },
   refuerzo_al_alcance: { one: 'página cerca de los primeros puestos', many: 'páginas cerca de los primeros puestos', source: 'Search Console' },
   recuperacion_contenido: { one: 'página que pierde visitas', many: 'páginas que pierden visitas', source: 'Search Console' },
   local_ficha_resenas: { one: 'mejora pendiente en la ficha', many: 'mejoras pendientes en la ficha', source: 'Última lectura de la ficha' },
@@ -198,7 +198,8 @@ export function strategyName(startsOn: string, months: number): string {
   const a = new Date(s.getTime() + 10 * DAY);
   const b = new Date(s.getTime() + (weeksOf(months) * 7 - 11) * DAY);
   const [x, y] = [MONTH[a.getUTCMonth()], MONTH[b.getUTCMonth()]];
-  return x === y ? `Estrategia de ${x} de ${a.getUTCFullYear()}` : `Estrategia de ${x} a ${y} de ${b.getUTCFullYear()}`;
+  const [from, to] = [a.getUTCFullYear(), b.getUTCFullYear()];
+  return x === y ? `Estrategia de ${x} de ${from}` : `Estrategia de ${x}${from === to ? '' : ` de ${from}`} a ${y} de ${to}`;
 }
 
 /** Mueve la estrategia entera a otro lunes, sin tocar su duración. */
