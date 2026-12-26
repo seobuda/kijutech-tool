@@ -12,14 +12,15 @@ import { wireApp } from '@/lib/app-wiring';
 import { agentChat, type AgentChatMessage } from '@/lib/core/capabilities';
 import { approvePlan, approvedPlan, jefeBudget, jefeSpentThisMonth, PLAN_COST_ESTIMATE_USD, PlanError, rejectPlan, requestMasterPlan, scorePlanShadow } from '@/lib/seo/jefe/plan';
 import { decidePlanChange } from '@/lib/seo/jefe/cambios';
-import { decideCycleProposal, proposeCycleFromPlan } from '@/lib/seo/jefe/ciclos';
+import { decideCycleProposal } from '@/lib/seo/jefe/ciclos';
 import { decideRevision } from '@/lib/seo/jefe/revision';
-import { accountCycleAutonomy } from '@/lib/seo/jefe/metricas';
+import { StrategyError } from '@/lib/seo/estrategia/contrato';
+import { proposeStrategy } from '@/lib/seo/estrategia/propuesta';
 import { JEFE_AGENT_KEY, JEFE_CHAT_MAX_TOKENS, jefeThread } from '@/lib/seo/jefe/chat';
 
 type Ok = { ok: true; message?: string } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const fail = (e: unknown): Ok => ({ ok: false, error: e instanceof PlanError ? e.userMessage : publicError(e, 'No se pudo completar la acción') });
+const fail = (e: unknown): Ok => ({ ok: false, error: e instanceof PlanError || e instanceof StrategyError ? e.userMessage : publicError(e, 'No se pudo completar la acción') });
 const paths = (id: string) => revalidatePath(`/dashboard/projects/${id}/servicio`);
 
 async function ownProject(tenantId: string, projectId: string): Promise<boolean> {
@@ -145,9 +146,12 @@ export async function proposeCycleAction(projectId: string): Promise<Ok> {
   try {
     const user = await requirePermission('admin');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
-    const r = await proposeCycleFromPlan(user.tenantId, projectId);
+    // Desde el 26 dic 2026 hay un solo camino: la propuesta nueva, que ya cuenta con el plan de servicio aprobado.
+    wireApp();
+    await proposeStrategy(user.tenantId, projectId, user.name || user.email);
     paths(projectId);
-    return { ok: true, message: `Estrategia propuesta con ${r.lines} línea(s). Revísala y apruébala.` };
+    revalidatePath(`/dashboard/projects/${projectId}/estrategia`);
+    return { ok: true, message: 'Propuesta lista en Estrategia. Revísala y decide.' };
   } catch (e) {
     return fail(e);
   }
@@ -155,16 +159,15 @@ export async function proposeCycleAction(projectId: string): Promise<Ok> {
 
 export async function decideCycleAction(projectId: string, proposalId: string, accept: boolean, reason: string): Promise<Ok> {
   try {
-    // D6, autonomía graduada (decisión 3 de Enric): con más del 70 % de 10 estrategias aprobadas sin editar, también las
-    // decide un editor (responsable SEO). Antes, solo administradores.
-    const user = await requirePermission('edit');
-    if (!(await checkPermission('admin')).ok && !(await accountCycleAutonomy(user.tenantId)).enabled) return { ok: false, error: 'De momento las estrategias del Jefe las aprueba un administrador (cuando acierte en más del 70 % de 10, podrá hacerlo el responsable SEO).' };
+    // Decisión de Enric (26 dic 2026): las estrategias las decide siempre un administrador.
+    if (!(await checkPermission('admin')).ok) return { ok: false, error: 'Las estrategias las decide un administrador.' };
+    const user = await requirePermission('admin');
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(proposalId)) return { ok: false, error: 'Propuesta no encontrada' };
     const r = await decideCycleProposal(user.tenantId, projectId, proposalId, Boolean(accept), user.name || user.email, String(reason ?? '').slice(0, 2000) || null);
     paths(projectId);
     revalidatePath(`/dashboard/projects/${projectId}/estrategia`);
     if (!accept) return { ok: true, message: 'Descartada. El motivo queda apuntado.' };
-    return { ok: true, message: r.cycleId ? 'Estrategia creada y activa: aprueba el lote del primer mes en Trabajo → Estrategia.' : 'Aprobada. Se creará sola en cuanto se cierre la estrategia activa.' };
+    return { ok: true, message: r.cycleId ? 'Estrategia creada y activa. Cada trabajo aprobado se encarga solo, dos semanas antes.' : 'Aprobada. Se creará sola en cuanto se cierre la estrategia activa.' };
   } catch (e) {
     return fail(e);
   }

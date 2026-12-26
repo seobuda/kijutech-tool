@@ -1,6 +1,6 @@
 'use server';
 
-// SEO v2 · novedades, ensayos y aprobación del trimestre (26 dic 2026). No tocan webs de clientes.
+// SEO v2 · novedades y ensayos (26 dic 2026). No tocan webs de clientes.
 import { and, eq } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
@@ -8,7 +8,6 @@ import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
 import { publicError } from '@/lib/errors';
 import { createExperiment, finishExperiment, matchNews, newsToTasks, reviewNews, startExperiment, type ExperimentInput } from '@/lib/seo/novedades/novedades';
-import { approveQuarter } from '@/lib/seo/rumbo/rumbo';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -78,19 +77,5 @@ export async function moveExperimentAction(id: string, to: 'empezar' | 'terminar
     return { ok: true, message: to === 'empezar' ? 'En marcha. La tarea del cambio ya está creada.' : 'Guardado.' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo guardar el ensayo') };
-  }
-}
-
-/** Aprueba los meses del trimestre. NO encarga nada ahora: lo hace la pasada diaria, a dos semanas vista (D8). */
-export async function approveQuarterAction(projectId: string): Promise<Res> {
-  try {
-    const user = await requirePermission('admin');
-    const [p] = UUID.test(projectId) ? await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, user.tenantId))).limit(1) : [];
-    if (!p) return { ok: false, error: 'Proyecto no encontrado' };
-    const n = await approveQuarter(user.tenantId, projectId, user.name ?? user.email);
-    refresh(projectId);
-    return { ok: true, message: n ? `${n === 1 ? '1 trabajo aprobado' : `${n} trabajos aprobados`}. Se encargan solos, dos semanas antes.` : 'No quedaba nada por aprobar.' };
-  } catch (e) {
-    return { ok: false, error: publicError(e, 'No se pudo aprobar el trimestre') };
   }
 }

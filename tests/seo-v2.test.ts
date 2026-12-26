@@ -5,18 +5,27 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { db } from '@/lib/db/drizzle';
 import { findings, kbFeedItems, projects, seoArticles, seoBriefs, seoCycleSlots, seoLinkSuggestions, seoNewsImpacts, seoPlanItems, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
-import { registerDemoSerp, registerSerpSource, serpSource, type SerpSource } from '@/lib/core/capabilities';
+import { registerClientGoals, registerDemoSerp, registerSerpSource, serpSource, type SerpSource } from '@/lib/core/capabilities';
 import { DEMO_SLUG, demoMode } from '@/lib/core/demo';
 import { clientState, isStale, type ClientFacts } from '@/lib/seo/cartera/rules';
 import { listClients, listPending } from '@/lib/seo/cartera/cartera';
 import { failureOf, ideasFor, organicFor, volumeFor } from '@/lib/seo/demo/reglas';
 import { demoSerpSource, registerDemo } from '@/lib/seo/demo/simulador';
 import { deleteDemo, demoContents, demoTenantId, seedDemo } from '@/lib/seo/demo/sembrar';
+import { listAlerts } from '@/lib/seo/estrategia/avisos';
+import { ESTRATEGIA_GOALS } from '@/lib/estrategia/register';
+import { openChange } from '@/lib/seo/estrategia/cambio';
+import { listPast } from '@/lib/seo/estrategia/historial';
+import { listNotes } from '@/lib/seo/estrategia/notas';
+import { approveStrategy } from '@/lib/seo/estrategia/aprobar';
+import { openProposal } from '@/lib/seo/estrategia/propuesta';
+import { getActive } from '@/lib/seo/estrategia/seguimiento';
+import { getReviewProgram } from '@/lib/seo/resenas/programa';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { compareExperiment, impactsOf, newsTopics } from '@/lib/seo/novedades/rules';
 import { createExperiment, finishExperiment, listExperiments, listNews, matchNews, newsToTasks, reviewNews, startExperiment } from '@/lib/seo/novedades/novedades';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
-import { approveQuarter, getRumbo } from '@/lib/seo/rumbo/rumbo';
+import { getRumbo } from '@/lib/seo/rumbo/rumbo';
 import { buildBrief } from '@/lib/seo/contenido/briefs';
 import { withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { pickContent } from '@/lib/seo/estrategia/ciclos';
@@ -86,6 +95,7 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
   beforeAll(async () => {
     vi.stubEnv('SEO_DEMO', '1');
     if (await demoTenantId()) await deleteDemo(DEMO_SLUG);
+    registerClientGoals(ESTRATEGIA_GOALS);
     const r = await seedDemo();
     tenantId = r.tenantId;
     ids = r.projects;
@@ -247,17 +257,42 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect(await listPending(otherTenant)).toEqual([]);
   });
 
-  it('aprobar el trimestre cambia los huecos y no encarga nada', async () => {
-    const before = await getRumbo(tenantId, pid(), true);
-    expect(before.plan?.quarters).toHaveLength(4);
-    expect(before.cycle!.pending).toBeGreaterThan(0);
-    const items = await db.select().from(seoPlanItems).where(eq(seoPlanItems.projectId, pid()));
-    await expect(approveQuarter(otherTenant, pid(), 'x')).rejects.toThrow(/no encontrado/);
-    expect(await approveQuarter(tenantId, pid(), 'Prueba')).toBe(before.cycle!.pending);
-    expect((await getRumbo(tenantId, pid(), true)).cycle!.pending).toBe(0);
-    expect(await db.select().from(seoCycleSlots).where(and(eq(seoCycleSlots.projectId, pid()), eq(seoCycleSlots.status, 'encargado')))).toHaveLength(0);
-    expect((await db.select().from(seoPlanItems).where(eq(seoPlanItems.projectId, pid()))).length).toBe(items.length);
-    expect((await getRumbo(tenantId, pid(3), true))).toMatchObject({ plan: null, cycle: null });
+  it('estrategias de la DEMO: una por decidir, una en la semana 7, un historial y un cliente vacío', async () => {
+    const p = (await openProposal(tenantId, pid()))!;
+    expect(p).toMatchObject({ kind: 'inicial', status: 'pendiente' });
+    expect(p.doc.bets).toHaveLength(2);
+    expect(p.doc.goal).toMatchObject({ title: 'Más solicitudes de primera visita', provisional: false, objectiveId: expect.any(String) });
+    expect(await getActive(tenantId, pid())).toBeNull();
+    expect(await getReviewProgram(tenantId, pid())).toMatchObject({ status: 'activo', baseline: { votes: 31 }, now: { votes: 52 } });
+    const a = (await getActive(tenantId, pid(1)))!;
+    expect(a).toMatchObject({ week: 7, weeks: 13 });
+    expect(a.bets.map((b) => b.answers.result.state)).toEqual(['buena_senal', 'sin_senal']);
+    expect((await openChange(tenantId, pid(1)))?.change).toMatchObject({ from: { key: a.bets[1].key }, to: { key: 'contenido_cadencia' } });
+    expect((await listNotes(tenantId, pid(1))).map((n) => Boolean(n.answer))).toEqual([false, true]);
+    expect((await listAlerts(tenantId, pid(1))).some((x) => x.kind === 'cliente')).toBe(true);
+    const past = await listPast(tenantId, pid(2));
+    expect(past.map((x) => x.status).sort()).toEqual(['cerrado', 'leido']);
+    expect(past.find((x) => x.status === 'leido')!.bets.map((b) => b.verdict)).toEqual(['funciono', 'no_se_hizo']);
+    expect(await getActive(tenantId, pid(3))).toBeNull();
+    expect(await openProposal(tenantId, pid(3))).toBeNull();
+    expect(await listPast(tenantId, pid(3))).toEqual([]);
+  });
+  it('aprobar la estrategia aprueba todos los trabajos, no encarga nada y otra cuenta no puede', async () => {
+    const p = (await openProposal(tenantId, pid()))!;
+    const works = p.doc.bets.flatMap((b) => b.topics).length;
+    const items = (await db.select().from(seoPlanItems).where(eq(seoPlanItems.projectId, pid()))).length;
+    await expect(approveStrategy(otherTenant, pid(), p.id, 'x')).rejects.toThrow(/no encontrado/);
+    expect(await openProposal(tenantId, pid())).toMatchObject({ id: p.id, status: 'pendiente' });
+    const { cycleId } = await approveStrategy(tenantId, pid(), p.id, 'Prueba');
+    const slots = await db.select().from(seoCycleSlots).where(eq(seoCycleSlots.cycleId, cycleId!));
+    expect(works).toBeGreaterThan(0);
+    expect(slots).toHaveLength(works);
+    expect(slots.every((s) => s.status === 'aprobado' && s.approvedBy === 'Prueba')).toBe(true);
+    const r = await getRumbo(tenantId, pid(), true);
+    expect(r.plan?.quarters).toHaveLength(4);
+    expect(r.cycle).toMatchObject({ id: cycleId, pending: 0 });
+    expect((await db.select().from(seoPlanItems).where(eq(seoPlanItems.projectId, pid()))).length).toBe(items);
+    expect(await getRumbo(tenantId, pid(3), true)).toMatchObject({ plan: null, cycle: null });
   });
 
   it('novedades: a quién toca, una tarea por cliente y sin repetir', async () => {

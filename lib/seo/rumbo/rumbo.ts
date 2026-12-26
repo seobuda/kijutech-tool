@@ -1,9 +1,9 @@
 import 'server-only';
 
 // SEO v2 · el plan único (26 dic 2026, D7 y D8): lee rumbo (seo_master_plans), trimestre (seo_cycles) y mejoras
-// (seo_plan_items) sin fusionar tablas. Aprobar el trimestre solo cambia huecos: los encargos los crea la pasada diaria.
+// (seo_plan_items) sin fusionar tablas. Solo lee: la estrategia se aprueba en lib/seo/estrategia/aprobar.ts.
 import { getPlanView } from '@/lib/seo/jefe/plan';
-import { approveMonth, getCycleView } from '@/lib/seo/estrategia/ciclos';
+import { getCycleView } from '@/lib/seo/estrategia/ciclos';
 import { listPlanItems, planSchedule } from '@/lib/seo/plan/plan';
 
 export type Rumbo = {
@@ -45,12 +45,4 @@ export async function getRumbo(tenantId: string, projectId: string, isAdmin: boo
     improvements: { pending: pendings.length, hours: Math.round(pendings.filter((i) => monthIds.has(i.id)).reduce((a, i) => a + Number(i.estHours), 0) * 10) / 10 },
     monthlyHours: cv.eligibility.monthlyHours
   };
-}
-
-export async function approveQuarter(tenantId: string, projectId: string, by: string): Promise<number> {
-  const cv = await getCycleView(tenantId, projectId);
-  if (!cv.active) return 0;
-  let n = 0;
-  for (const m of cv.active.months.filter((x) => x.pendingApproval > 0)) n += await approveMonth(tenantId, projectId, m.month, by);
-  return n;
 }

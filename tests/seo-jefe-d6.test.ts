@@ -10,10 +10,10 @@ vi.mock('@/lib/seo/jefe/plan', async (orig) => {
 });
 
 import { db } from '@/lib/db/drizzle';
-import { clients, kbFeedItems, projects, seoCycles, seoJefeProposals, seoMasterPlans, tenants, users } from '@/lib/db/schema';
+import { clients, kbFeedItems, projects, seoCycles, seoJefeProposals, seoMasterPlans, seoStrategyProposals, tenants, users } from '@/lib/db/schema';
 import { cycleAutonomy, honestRate, nextRevisionTrigger } from '@/lib/seo/jefe/revision-rules';
 import { decideRevision, jefeRevisionPass, pendingRevision } from '@/lib/seo/jefe/revision';
-import { accountCycleAutonomy, jefeMetrics } from '@/lib/seo/jefe/metricas';
+import { jefeMetrics } from '@/lib/seo/jefe/metricas';
 import { PlanError } from '@/lib/seo/jefe/errors';
 
 const D = (s: string) => new Date(`${s}T12:00:00Z`);
@@ -94,10 +94,16 @@ describe('Jefe SEO D6: pasada de revisión, decisión y métricas', () => {
     expect(await pendingRevision(T, P)).toBeNull();
   });
 
-  it('métricas y autonomía con pocos casos', async () => {
+  it('métricas: las estrategias cuentan desde las propuestas nuevas, sin los cambios de apuesta', async () => {
+    const doc = { bets: [] } as unknown as typeof seoStrategyProposals.$inferInsert.doc;
+    await db.insert(seoStrategyProposals).values([
+      { tenantId: T, projectId: P, kind: 'inicial', status: 'rechazada', startsOn: '2026-11-02', doc },
+      { tenantId: T, projectId: P, kind: 'inicial', status: 'aprobada', startsOn: '2026-11-02', doc },
+      { tenantId: T, projectId: P, kind: 'siguiente', status: 'caducada', startsOn: '2026-11-02', doc }
+    ]);
     const m = await jefeMetrics(T);
     expect(m.plans.generated).toBe(1);
     expect(m.revisions).toEqual({ proposed: 2, generated: 1 });
-    expect((await accountCycleAutonomy(T)).enabled).toBe(false);
+    expect(m.cycles).toEqual({ decided: 2, approved: 1 });
   });
 });

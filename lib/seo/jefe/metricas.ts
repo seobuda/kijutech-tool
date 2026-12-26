@@ -5,14 +5,13 @@ import 'server-only';
 //   descartadas, orden según el puntuador, cambios y estrategias aceptados, coste y días hasta el primer plan aprobado.
 // - Qué se observa al medir el trabajo hecho, por línea del catálogo y por sector (tendencias entre clientes del núcleo,
 //   con su etiqueta honesta). Se describe lo observado, nunca se afirma la causa.
-// - Autonomía graduada de los ciclos (decisión 3 de Enric).
-import { and, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm';
+// Las estrategias cuentan desde seo_strategy_proposals (26 dic 2026) y las decide siempre un administrador.
+import { and, desc, eq, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { aiJobs, interventions, projects, seoJefeProposals, seoMasterPlans } from '@/lib/db/schema';
+import { aiJobs, interventions, projects, seoJefeProposals, seoMasterPlans, seoStrategyProposals } from '@/lib/db/schema';
 import { techniqueTrends, type InterventionLite, type Trend } from '@/lib/core/technique-trends-rules';
 import { accountTechniqueTrends } from '@/lib/core/technique-trends';
 import { PLAYBOOKS } from '@/lib/seo/estrategia/playbooks';
-import { cycleAutonomy } from '@/lib/seo/jefe/revision-rules';
 
 export type JefeMetrics = {
   plans: { generated: number; approved: number; rejected: number; failed: number; shadowScored: number; shadowAvg: number | null; scoreAvg: number | null; rejectedEvidenceAvg: number | null };
@@ -33,12 +32,13 @@ const median = (xs: number[]) => {
 export async function jefeMetrics(tenantId: string): Promise<JefeMetrics> {
   const since90 = new Date(Date.now() - 90 * 86_400_000);
   const monthStart = new Date(new Date().toISOString().slice(0, 8) + '01T00:00:00Z');
-  const [plans, props, costs, firstApproved] = await Promise.all([
+  const [plans, props, strategies, costs, firstApproved] = await Promise.all([
     db
       .select({ status: seoMasterPlans.status, shadowScore: seoMasterPlans.shadowScore, scorer: seoMasterPlans.scorer, rejected: seoMasterPlans.rejectedEvidence, thesis: seoMasterPlans.thesis })
       .from(seoMasterPlans)
       .where(eq(seoMasterPlans.tenantId, tenantId)),
     db.select({ kind: seoJefeProposals.kind, status: seoJefeProposals.status }).from(seoJefeProposals).where(eq(seoJefeProposals.tenantId, tenantId)),
+    db.select({ status: seoStrategyProposals.status }).from(seoStrategyProposals).where(and(eq(seoStrategyProposals.tenantId, tenantId), ne(seoStrategyProposals.kind, 'cambio'), inArray(seoStrategyProposals.status, ['aprobada', 'rechazada']))),
     db
       .select({ fn: aiJobs.function, usd: sql<string>`coalesce(sum(${aiJobs.estimatedCost}), 0)`, calls: sql<number>`count(*)::int`, month: sql<string>`coalesce(sum(${aiJobs.estimatedCost}) FILTER (WHERE ${aiJobs.createdAt} >= ${monthStart.toISOString()}::timestamp), 0)` })
       .from(aiJobs)
@@ -69,7 +69,7 @@ export async function jefeMetrics(tenantId: string): Promise<JefeMetrics> {
       rejectedEvidenceAvg: real.length ? Math.round((rejTotal / Math.max(1, real.length)) * 10) / 10 : null
     },
     changes: { decided: decided('cambio').length, accepted: decided('cambio').filter((p) => p.status === 'aprobada').length },
-    cycles: { decided: decided('ciclo').length, approved: decided('ciclo').filter((p) => p.status === 'aprobada').length },
+    cycles: { decided: strategies.length, approved: strategies.filter((p) => p.status === 'aprobada').length },
     revisions: { proposed: by('revision').length, generated: by('revision').filter((p) => p.status === 'aprobada').length },
     cost: {
       month: Math.round(costs.reduce((a, c) => a + Number(c.month), 0) * 100) / 100,
@@ -112,15 +112,4 @@ export async function trendsBySector(tenantId: string): Promise<{ sector: string
     .map(([sector, list]) => ({ sector, trends: techniqueTrends(list) }))
     .filter((g) => g.trends.length)
     .sort((a, b) => b.trends.reduce((s, t) => s + t.n, 0) - a.trends.reduce((s, t) => s + t.n, 0));
-}
-
-/** Autonomía de los ciclos de la cuenta: las 20 propuestas de estrategia decididas más recientes. */
-export async function accountCycleAutonomy(tenantId: string) {
-  const rows = await db
-    .select({ status: seoJefeProposals.status })
-    .from(seoJefeProposals)
-    .where(and(eq(seoJefeProposals.tenantId, tenantId), eq(seoJefeProposals.kind, 'ciclo'), inArray(seoJefeProposals.status, ['aprobada', 'rechazada'])))
-    .orderBy(desc(seoJefeProposals.decidedAt))
-    .limit(20);
-  return cycleAutonomy(rows);
 }

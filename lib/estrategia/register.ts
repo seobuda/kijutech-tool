@@ -8,8 +8,10 @@ import { registerDirector } from '@/lib/estrategia/director';
 //   - herramienta del agente estrategia_cliente (lectura), comprobación de Salud y apartado del informe semanal;
 //   - botones «x:est:…» de las propuestas del estratega por Telegram y el texto de «Ajustar» u «Otro motivo».
 import {
+  kpiProvider,
   registerEventSource,
   registerClientDeleteGuard,
+  registerClientGoals,
   registerHealthCheck,
   registerModuleButtons,
   registerProjectAlertListener,
@@ -18,10 +20,11 @@ import {
   registerTaskAnswerHandler,
   registerTools,
   type AgentTool,
+  type ClientGoals,
   type ModuleCheck
 } from '@/lib/core/capabilities';
 import { findCoreClient } from '@/lib/core/clients';
-import { eventsOverlapping, historyBlocker, listRuns } from '@/lib/estrategia/store';
+import { EstError, eventsOverlapping, historyBlocker, listObjectives, listRuns, saveObjective } from '@/lib/estrategia/store';
 import { runEstrategia } from '@/lib/estrategia/scheduler';
 import { answerUrlQuestion, loadCtx } from '@/lib/estrategia/processes';
 import { handleStrategistButton, handleStrategistText, maybeAlertAnalysis } from '@/lib/estrategia/strategist';
@@ -63,6 +66,30 @@ export async function strategyHealth(tenantId: string): Promise<ModuleCheck[]> {
   ];
 }
 
+/** Objetivos del cliente para otros departamentos (SEO), por el núcleo. */
+export const ESTRATEGIA_GOALS: ClientGoals = {
+  list: async (tenantId, clientId) =>
+    (await listObjectives(tenantId, clientId))
+      .filter((o) => o.status === 'activo')
+      .map((o) => ({ id: o.id, title: o.title, kind: o.kind as 'kpi' | 'hito', kpiKey: o.kpiKey, baseline: o.baselineValue, low: o.targetLow, target: o.targetValue, high: o.targetHigh, startDate: o.startDate, dueDate: o.dueDate, priority: o.priority, notes: o.notes, createdBy: o.createdBy, updatedAt: o.updatedAt.toISOString() })),
+  async save(tenantId, clientId, g) {
+    try {
+      // Al cambiar uno que ya existe se conserva lo que el otro departamento no maneja (curva y comparación con otro año).
+      const old = g.id ? (await listObjectives(tenantId, clientId)).find((o) => o.id === g.id) : null;
+      const id = await saveObjective(
+        tenantId,
+        clientId,
+        { id: g.id, title: g.title, kind: g.kind, kpiKey: g.kpiKey, baselineValue: g.baseline, baselineYoy: old?.baselineYoy, targetValue: g.target, targetLow: g.low, targetHigh: g.high, curve: old?.curve === 'lineal' ? 'lineal' : 's', startDate: g.startDate, dueDate: g.dueDate, priority: g.priority, notes: g.notes ?? '', createdBy: g.createdBy },
+        (kpiProvider()?.list() ?? []).map((k) => k.key)
+      );
+      return { ok: true, id };
+    } catch (e) {
+      if (e instanceof EstError) return { ok: false, error: e.userMessage };
+      throw e;
+    }
+  }
+};
+
 let done = false;
 const inBackground = new Set<string>();
 export function registerEstrategiaCapabilities(): void {
@@ -71,6 +98,7 @@ export function registerEstrategiaCapabilities(): void {
   if (done) return;
   done = true;
   registerTools(ESTRATEGIA_TOOLS);
+  registerClientGoals(ESTRATEGIA_GOALS);
   registerTaskAnswerHandler('url', (tenantId, taskId, answer) => answerUrlQuestion(tenantId, taskId, answer));
   registerEventSource('estrategia', async (tenantId, from, to) => (await eventsOverlapping(tenantId, from, to)).map((e) => ({ date: e.date, endDate: e.endDate, kind: e.kind, title: e.title })));
   registerScheduled('estrategia de clientes', async (tenantId) => {

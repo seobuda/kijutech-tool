@@ -526,6 +526,23 @@ export function kpiProvider(): KpiProvider | null {
   return GK.__kijuKpiProvider ?? null;
 }
 
+// Objetivos del cliente (26 dic 2026): son de Estrategia; los demás departamentos los leen y los guardan por aquí.
+export type ClientGoal = { id: string; title: string; kind: 'kpi' | 'hito'; kpiKey: string | null; baseline: number | null; low: number | null; target: number | null; high: number | null; startDate: string; dueDate: string; priority: number; notes: string | null; createdBy: number | null; updatedAt: string };
+export type ClientGoalInput = Omit<ClientGoal, 'id' | 'updatedAt'> & { id?: string | null };
+export type ClientGoals = {
+  /** Solo los activos. */
+  list: (tenantId: string, clientId: string) => Promise<ClientGoal[]>;
+  /** Crea o cambia un objetivo. Si no es válido, dice por qué con un mensaje legible. */
+  save: (tenantId: string, clientId: string, goal: ClientGoalInput) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+};
+const GG = globalThis as unknown as { __kijuClientGoals?: ClientGoals | null };
+export function registerClientGoals(g: ClientGoals): void {
+  GG.__kijuClientGoals = g;
+}
+export function clientGoals(): ClientGoals | null {
+  return GG.__kijuClientGoals ?? null;
+}
+
 export type WorkItem = {
   taskId: string;
   /** Referencia interna para poder preguntar por el encargo. */
