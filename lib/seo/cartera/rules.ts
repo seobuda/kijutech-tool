@@ -1,5 +1,5 @@
 // SEO v2 · qué cliente va antes y por qué (26 dic 2026). PURO.
-import type { NowLine, PhaseRow } from '@/lib/seo/metodologia/rules';
+import { STRATEGY_TODO, type NowLine, type PhaseRow } from '@/lib/seo/metodologia/rules';
 
 export type ClientFacts = {
   open: number;
@@ -36,15 +36,22 @@ export function weekOf(startsOn: string, endsOn: string, today: string): { week:
   return { week: Math.min(weeks, Math.max(1, week)), weeks };
 }
 
+/** Por dónde va una estrategia, con las mismas palabras en todas las pantallas. */
+export function cuandoVa(startsOn: string, endsOn: string, today: string): string {
+  if (startsOn > today) return 'Aún no ha empezado';
+  if (endsOn < today) return 'Prorrogada';
+  const w = weekOf(startsOn, endsOn, today);
+  return `Semana ${w.week} de ${w.weeks}`;
+}
+
 /** Un solo estado: primero lo que espera a dirección; después, por dónde va. */
 export function strategyState(f: StrategyFacts, today: string): StrategyState {
-  const w = f.cycle ? weekOf(f.cycle.startsOn, f.cycle.endsOn, today) : null;
-  const va = !f.cycle || !w ? null : f.cycle.startsOn > today ? 'Aún no ha empezado' : f.cycle.endsOn < today ? 'Prorrogada' : `Semana ${w.week} de ${w.weeks}`;
+  const va = f.cycle ? cuandoVa(f.cycle.startsOn, f.cycle.endsOn, today) : null;
   const avisos = f.alerts ? (f.alerts === 1 ? '1 aviso' : `${f.alerts} avisos`) : null;
   const nota = (...xs: (string | null)[]) => xs.filter(Boolean).join(' · ') || null;
   if (f.change) return { key: 'cambio', tone: 'aviso', label: 'Cambio por decidir', note: nota(va, avisos) };
   if (f.proposal) return { key: 'por_decidir', tone: 'aviso', label: f.proposal === 'siguiente' ? 'Siguiente por decidir' : 'Por decidir', note: nota(va, avisos) };
-  if (f.cycle && f.cycle.endsOn < today) return { key: 'prorroga', tone: 'aviso', label: 'Prorrogada', note: nota('Falta la siguiente', avisos) };
+  if (f.cycle && f.cycle.endsOn < today) return { key: 'prorroga', tone: 'aviso', label: 'Prorrogada', note: nota(f.waitingFrom ? 'La siguiente está aprobada' : 'Falta la siguiente', avisos) };
   if (f.cycle) return { key: 'activa', tone: f.grave ? 'mal' : f.alerts ? 'aviso' : 'bien', label: va!, note: avisos };
   if (f.waitingFrom) return { key: 'espera', tone: 'info', label: 'Aprobada', note: 'Espera su fecha' };
   return { key: 'sin', tone: 'info', label: 'Sin estrategia', note: null };
@@ -72,14 +79,14 @@ export function clientState(f: ClientFacts): ClientState {
 /** Datos viejos: más de `days` días desde la última fecha. */
 export const isStale = (ymd: string | null, today: string, days: number): boolean => Boolean(ymd && Date.parse(`${today}T00:00:00Z`) - Date.parse(`${ymd.slice(0, 10)}T00:00:00Z`) > days * 86_400_000);
 
-/** La fase 7 de la metodología, contada por el estado real de la estrategia. */
+/** La fase «Estrategia» de la metodología, contada por el estado real de la estrategia. */
 export function strategyPhase(row: PhaseRow, s: StrategyState): PhaseRow {
   if (s.key === 'por_decidir') return { ...row, status: 'te_toca', note: s.label === 'Por decidir' ? 'Decide la estrategia propuesta' : 'Decide la siguiente estrategia' };
   if (s.key === 'cambio') return { ...row, status: 'te_toca', note: 'Decide el cambio de una apuesta' };
-  if (s.key === 'prorroga') return { ...row, status: 'en_curso', note: 'Estrategia prorrogada; falta la siguiente' };
+  if (s.key === 'prorroga') return { ...row, status: 'en_curso', note: s.note?.startsWith('Falta') ? 'Estrategia prorrogada; falta la siguiente' : 'Estrategia prorrogada' };
   if (s.key === 'activa') return { ...row, status: 'hecho', note: `Estrategia en marcha · ${s.label.toLowerCase()}` };
   if (s.key === 'espera') return { ...row, status: 'hecho', note: 'Estrategia aprobada; espera su fecha' };
-  return { ...row, status: 'pendiente', note: 'Propón la estrategia' };
+  return { ...row, status: 'pendiente', note: STRATEGY_TODO };
 }
 
 /** «Ahora» sin contradecir a la estrategia: quien no decide no recibe «Decide…», sino que espera la decisión. */
@@ -89,6 +96,7 @@ export function strategyNow(s: StrategyState | null, isAdmin: boolean, base: str
     if (l.key !== 'fase:contenido') return l;
     const href = s.key === 'por_decidir' ? `${base}/estrategia?ver=propuesta` : `${base}/estrategia`;
     if (!isAdmin && (s.key === 'por_decidir' || s.key === 'cambio')) return { ...l, href, tone: 'info', text: s.key === 'cambio' ? 'Cambio de una apuesta, pendiente de dirección' : 'Estrategia propuesta, pendiente de dirección' };
+    if (!isAdmin && s.key === 'sin') return { ...l, href, tone: 'info', text: 'Sin estrategia; la propone dirección' };
     return { ...l, href };
   });
 }

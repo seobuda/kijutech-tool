@@ -83,9 +83,9 @@ const PROYECTO = { type: 'string', description: 'Id del proyecto SEO (si lo tien
 const planTool: AgentTool = {
   name: 'seo_plan_maestro',
   module: 'seo',
-  title: 'SEO: plan de servicio',
+  title: 'SEO: rumbo del año',
   description:
-    'El plan de servicio de un proyecto SEO (12-24 meses): versión y estado (aprobada o en sombra), tesis, frentes por trimestre con su CLAVE, línea de trabajo, prioridad, motivo y evidencias, avisos del puntuador del código y los cambios propuestos pendientes o ya decididos (con el motivo de la agencia). Úsala antes de opinar o de proponer un cambio. Solo lectura.',
+    'El rumbo del año (plan de servicio, 12-24 meses) de un proyecto SEO: versión y estado (aprobada o en sombra), tesis, frentes por trimestre con su CLAVE, línea de trabajo, prioridad, motivo y evidencias, avisos del puntuador del código y los cambios propuestos pendientes o ya decididos (con el motivo de la agencia). Úsala antes de opinar o de proponer un cambio. Solo lectura.',
   risk: 'lectura',
   inputSchema: { type: 'object', properties: { proyecto: PROYECTO }, required: ['proyecto'], additionalProperties: false },
   run: async (ctx, input) => {
@@ -100,7 +100,7 @@ const proposeTool: AgentTool = {
   module: 'seo',
   title: 'SEO: proponer un cambio al plan',
   description:
-    'Deja PROPUESTO un cambio al plan de servicio de un proyecto (añadir, quitar, mover de trimestre o ajustar un frente). No cambia el plan: un administrador lo acepta o lo rechaza en Plan de servicio, y lo aceptado entra en la versión siguiente. Úsala solo si los datos lo justifican o si quien habla contigo lo pide; cita evidencias del expediente ([Q:…], [H:…], [L:…]). Antes mira el plan con seo_plan_maestro (claves de los frentes y cambios ya pendientes).',
+    'Deja PROPUESTO un cambio al rumbo del año (plan de servicio) de un proyecto (añadir, quitar, mover de trimestre o ajustar un frente). No cambia el plan: un administrador lo acepta o lo rechaza en Rumbo del año, y lo aceptado entra en la versión siguiente. Úsala solo si los datos lo justifican o si quien habla contigo lo pide; cita evidencias del expediente ([Q:…], [H:…], [L:…]). Antes mira el plan con seo_plan_maestro (claves de los frentes y cambios ya pendientes).',
   risk: 'cambio',
   actionClass: 'preparar',
   inputSchema: {
@@ -125,7 +125,7 @@ const proposeTool: AgentTool = {
       return {
         ok: true,
         proposed: true,
-        content: `Cambio propuesto${r.version != null ? ` sobre la versión ${r.version}` : ''}: queda pendiente en Plan de servicio hasta que un administrador lo acepte o lo rechace. No está hecho.${r.rejected.length ? ` Estas evidencias no existen en el expediente y se han quitado: ${r.rejected.join(', ')}.` : ''}`
+        content: `Cambio propuesto${r.version != null ? ` sobre la versión ${r.version}` : ''}: queda pendiente en Rumbo del año hasta que un administrador lo acepte o lo rechace. No está hecho.${r.rejected.length ? ` Estas evidencias no existen en el expediente y se han quitado: ${r.rejected.join(', ')}.` : ''}`
       };
     } catch (e) {
       if (e instanceof PlanError) return { ok: true, content: `No se ha propuesto: ${e.userMessage}` };

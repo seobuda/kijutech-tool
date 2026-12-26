@@ -51,7 +51,7 @@ export default async function SupervisionSeoPage() {
           <ul className="divide-y rounded-xl border bg-card">
             {dudas.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <span className="min-w-0 flex-1 text-sm"><Chip>{d.name}</Chip> <span className="ml-1 font-medium">{d.byName}:</span> <span className="[overflow-wrap:anywhere]">{d.body.length > 160 ? `${d.body.slice(0, 157)}…` : d.body}</span></span>
+                <span className="min-w-0 flex-1 text-sm"><strong className="font-semibold">{d.name}</strong> · <span className="font-medium">{d.byName}:</span> <span className="[overflow-wrap:anywhere]">{d.body.length > 160 ? `${d.body.slice(0, 157)}…` : d.body}</span></span>
                 <Link href={`/dashboard/projects/${d.projectId}/estrategia#dudas`} aria-label={`Contestar la duda de ${d.byName}: ${d.name}`} className={boton()}>Contestar</Link>
               </li>
             ))}
@@ -64,7 +64,7 @@ export default async function SupervisionSeoPage() {
           <ul className="divide-y rounded-xl border bg-card">
             {decisiones.map((p) => (
               <li key={`${p.kind}:${p.projectId}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <span className="min-w-0"><Chip tono={TIPO[p.kind].tono}>{p.name}</Chip> <span className="ml-1 text-sm">{TIPO[p.kind].t(p.n)}</span></span>
+                <span className="min-w-0 text-sm"><strong className="font-semibold">{p.name}</strong> · <span className={TIPO[p.kind].tono === 'info' ? undefined : 'font-medium text-warning-strong'}>{TIPO[p.kind].t(p.n)}</span></span>
                 <Link href={p.href} aria-label={`${TIPO[p.kind].accion}: ${p.name}`} className={boton()}>{TIPO[p.kind].accion}</Link>
               </li>
             ))}
@@ -78,7 +78,7 @@ export default async function SupervisionSeoPage() {
             {avisos.slice(0, 20).map((a) => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span className="min-w-0 flex-1 text-sm"><Chip tono={a.severity === 'grave' ? 'mal' : 'aviso'}>{a.severity === 'grave' ? 'Grave' : 'Aviso'}</Chip> <span className="ml-1 font-semibold">{cliente.get(a.projectId)}</span> · <span className="[overflow-wrap:anywhere]">{a.title}</span></span>
-                <Link href={`/dashboard/projects/${a.projectId}/estrategia`} aria-label={`Ver el aviso de ${cliente.get(a.projectId)}: ${a.title}`} className={boton('borde')}>Ver</Link>
+                <Link href={`/dashboard/projects/${a.projectId}/estrategia`} aria-label={`Ver el aviso de ${cliente.get(a.projectId)}: ${a.title}`} className={boton('borde')}>Ver el aviso</Link>
               </li>
             ))}
             {avisos.length > 20 && <li className="px-4 py-3 text-sm text-muted-foreground">y {avisos.length - 20} más</li>}

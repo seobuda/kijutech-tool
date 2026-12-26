@@ -97,11 +97,11 @@ let wired = false;
 export function registerSeoApprovalSource(): void {
   if (wired) return;
   wired = true;
-  registerTaskType({ key: SEO_PLAN_TYPE, label: 'SEO: propuesta del plan de mejora → encargo', module: 'seo', dept: 'cuentas', initial: 'N1', ceiling: 'N1', actionClass: 'interno', family: 'contenido' });
+  registerTaskType({ key: SEO_PLAN_TYPE, label: 'SEO: arreglo propuesto → encargo', module: 'seo', dept: 'cuentas', initial: 'N1', ceiling: 'N1', actionClass: 'interno', family: 'contenido' });
   registerApprovalSource({
     key: 'seo.plan',
     module: 'seo',
-    label: 'Plan de mejora SEO',
+    label: 'Arreglos SEO',
     delegable: true,
     cards: true,
     classes: ['interno'],

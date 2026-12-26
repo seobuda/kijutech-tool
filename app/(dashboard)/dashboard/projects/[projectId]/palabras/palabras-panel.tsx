@@ -46,7 +46,7 @@ const OPP_LABEL: Record<string, string> = {
   'seo.low_ctr': 'Mejorar el título'
 };
 const PLAN_STATUS: Record<string, { label: string; tone: 'warning' | 'info' | 'success' }> = {
-  pendiente: { label: 'En el plan, por aprobar', tone: 'warning' },
+  pendiente: { label: 'En Arreglos, por aprobar', tone: 'warning' },
   aprobada: { label: 'Encargo creado', tone: 'info' },
   hecha: { label: 'Encargo hecho', tone: 'success' }
 };
@@ -206,7 +206,7 @@ export function PalabrasPanel({
               <Link href={`/dashboard/projects/${projectId}/salud`} className="text-brand underline underline-offset-2">
                 Verlas en Salud web
               </Link>{' '}
-              · ya están en el plan de mejora.
+              · ya están en Arreglos.
             </div>
           )}
           <Section
@@ -554,10 +554,10 @@ function OpportunitiesSection({ projectId, items }: { projectId: string; items: 
           Lo que más puede crecer
         </span>
       }
-      description={`${items.length} oportunidades en las búsquedas que ya tiene la web: en total, unos ${n(total)} clics más al mes si se hiciera todo (estimación prudente con el CTR normal de cada posición). Ya están en el plan de mejora, agrupadas en propuestas: al aprobarlas se crea el encargo.`}
+      description={`${items.length} oportunidades en las búsquedas que ya tiene la web: en total, unos ${n(total)} clics más al mes si se hiciera todo (estimación prudente con el CTR normal de cada posición). Ya están en Arreglos, agrupadas en propuestas: al aprobarlas se crea el encargo.`}
       actions={
         <Button asChild size="sm" variant="outline">
-          <Link href={`/dashboard/projects/${projectId}/plan`}>Ir al plan</Link>
+          <Link href={`/dashboard/projects/${projectId}/plan`}>Ir a Arreglos</Link>
         </Button>
       }
     >
@@ -580,7 +580,7 @@ function OpportunitiesSection({ projectId, items }: { projectId: string; items: 
                     {PLAN_STATUS[o.plan.status]?.label ?? o.plan.status}: {o.plan.title}
                   </Badge>
                 ) : (
-                  <span>· entrará en el plan en la próxima tanda</span>
+                  <span>· entrará en Arreglos en la próxima tanda</span>
                 )}
               </p>
             </div>

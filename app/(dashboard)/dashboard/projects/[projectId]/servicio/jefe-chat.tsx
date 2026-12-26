@@ -76,7 +76,7 @@ export function JefeChat({ projectId }: { projectId: string }) {
           <MessageSquare className="size-4" aria-hidden /> Hablar con el Jefe SEO
         </span>
       }
-      description="Pregúntale por qué ha planteado algo, qué haría si cambia una circunstancia o pídele un cambio. Lee el plan y el expediente; si propone un cambio, aparece arriba para que lo aceptes o lo rechaces. Conversación compartida entre administradores. Opus 5.5: unos céntimos por mensaje, dentro del presupuesto del Jefe."
+      description="Pregúntale por qué ha planteado algo, qué haría si cambia una circunstancia o pídele un cambio. Lee el rumbo y el expediente; si propone un cambio, aparece arriba para que lo aceptes o lo rechaces. Conversación compartida entre administradores. Opus 5.5: unos céntimos por mensaje, dentro del presupuesto del Jefe."
     >
       <div className="flex flex-col gap-3 p-5">
         <div className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto" aria-live="polite">
@@ -111,7 +111,7 @@ export function JefeChat({ projectId }: { projectId: string }) {
           )}
           {busy && (
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" aria-hidden /> El Jefe SEO está pensando (mira el plan y los datos; puede tardar un minuto)…
+              <Loader2 className="size-4 animate-spin" aria-hidden /> El Jefe SEO está pensando (mira el rumbo y los datos; puede tardar un minuto)…
             </p>
           )}
           <div ref={endRef} />
@@ -205,7 +205,7 @@ export function PlanChanges({ projectId, changes }: { projectId: string; changes
   return (
     <Section
       title={`Cambios propuestos por el Jefe${pending.length ? ` · ${pending.length} pendiente(s)` : ''}`}
-      description="Salen de la conversación con el Jefe. Aceptar no cambia el plan aprobado: el cambio entra en la próxima versión (genérala cuando quieras), que revisas y apruebas como siempre. Si apruebas otra versión antes de decidir, los pendientes caducan."
+      description="Salen de la conversación con el Jefe. Aceptar no cambia el rumbo aprobado: el cambio entra en la próxima versión (genérala cuando quieras), que revisas y apruebas como siempre. Si apruebas otra versión antes de decidir, los pendientes caducan."
     >
       <ul className="divide-y">
         {pending.map((c) => (

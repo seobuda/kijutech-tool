@@ -51,7 +51,7 @@ export async function seoProjectDossier(tenantId: string, clientId: string): Pro
     const lines = [
       ...(byKind.length ? ['Hallazgos abiertos (Salud técnica, local y mapa de palabras):', ...byKind.map((k) => `- ${SALUD_KIND_BY_KEY.get(k.kind)?.title ?? k.kind}: ${k.n}${k.url ? ` (p. ej. ${k.url})` : ''}`)] : []),
       ...(plan.length
-        ? ['Plan de mejora de SEO (ya propuesto o en curso: NO lo repitas; cuenta sus horas):', ...plan.map((i) => `- [${i.status}] ${i.title} · ${Number(i.hours)} h · prioridad ${i.priority}`)]
+        ? ['Arreglos de SEO (ya propuestos o en curso: NO los repitas; cuenta sus horas):', ...plan.map((i) => `- [${i.status}] ${i.title} · ${Number(i.hours)} h · prioridad ${i.priority}`)]
         : []),
       ...(topics.length
         ? [

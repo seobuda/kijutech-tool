@@ -51,6 +51,7 @@ export function Dudas({ projectId, notas, apuestas, canEdit, isAdmin }: { projec
               {x.answer ? <p className="max-w-prose whitespace-pre-line border-l-2 pl-3 [overflow-wrap:anywhere]"><strong>{x.answeredBy ?? 'Respuesta'}:</strong> {x.answer}</p> : isAdmin && <Contestar projectId={projectId} id={x.id} />}
             </li>
           ))}
+          {orden.length > 20 && <li className="p-4 text-sm text-muted-foreground">y {orden.length - 20} más</li>}
         </ul>
       )}
     </section>

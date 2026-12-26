@@ -111,7 +111,7 @@ export function PlanPanel({ projectId, items, canEdit, ctx }: { projectId: strin
       onClick={() =>
         run(async () => {
           const r = await regeneratePlanAction(projectId);
-          return r.ok ? { ok: true, message: `Plan al día: ${r.pending} propuesta(s) pendiente(s)${r.created ? `, ${r.created} nueva(s)` : ''}.` } : r;
+          return r.ok ? { ok: true, message: `Arreglos al día: ${r.pending} propuesta(s) pendiente(s)${r.created ? `, ${r.created} nueva(s)` : ''}.` } : r;
         })
       }
     >
@@ -123,8 +123,8 @@ export function PlanPanel({ projectId, items, canEdit, ctx }: { projectId: strin
   if (items.length === 0) {
     return (
       <EmptyState
-        title="Todavía no hay plan"
-        description="El plan sale de los hallazgos de Salud web y de las oportunidades del mapa de palabras. Pasa la auditoría (pestaña Salud web) o, si ya está hecha, rehaz el plan."
+        title="Todavía no hay arreglos"
+        description="Salen de los hallazgos de Salud web y de las oportunidades del mapa de palabras. Pasa la auditoría (pestaña Salud web) o, si ya está hecha, vuelve a buscarlos."
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Button asChild variant="outline">
@@ -461,7 +461,7 @@ function ApprovePreview({
               ))}
             </ul>
           )}
-          {urls.size < item.urls.length && <p className="mt-1 text-xs text-muted-foreground">Las que quites vuelven al plan en la siguiente tanda.</p>}
+          {urls.size < item.urls.length && <p className="mt-1 text-xs text-muted-foreground">Las que quites vuelven a Arreglos en la siguiente tanda.</p>}
         </div>
       )}
       <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Nota para el equipo (opcional)" maxLength={1000} />

@@ -112,7 +112,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
           : { label: 'Salud web', value: `${crit} grave${crit === 1 ? '' : 's'}`, sub: `${imp} importante${imp === 1 ? '' : 's'}`, tone: crit > 0 ? 'grave' : null, href: `${base}/salud` }
   ];
 
-  // Una sola voz sobre la estrategia: la fase 7 y «Ahora» salen de su estado real, no del trimestre antiguo.
+  // Una sola voz sobre la estrategia: su fase y «Ahora» salen de su estado real, no del trimestre antiguo.
   const phases = meth ? (estrategia ? meth.phases.map((x) => (x.key === 'contenido' ? strategyPhase(x, estrategia) : x)) : meth.phases) : [];
   const lines = meth ? strategyNow(estrategia, isAdmin, base, nowLines({ facts: meth.facts, phases, started: meth.started, criticos: crit, mesPropuestas: thisMonth.length, mesHoras: monthHours, base, clientBase: p.clientId ? `/dashboard/clientes/${p.clientId}` : null })) : [];
   const phase = (k: PhaseKey) => meth?.phases.find((x) => x.key === k);
@@ -137,7 +137,8 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
         {meth ? (
           <>
             <Ahora projectId={projectId} lines={lines} canEdit={canEdit} />
-            <MetodologiaPanel projectId={projectId} phases={phases} index={phaseProgress(phases).index} setup={JSON.parse(JSON.stringify(meth.setup))} canEdit={canEdit} isAdmin={isAdmin} clientId={p.clientId} />
+            {/* El estado de la estrategia ya está en su bloque: aquí no se repite. */}
+            <MetodologiaPanel projectId={projectId} phases={estrategia ? phases.map((x) => (x.key === 'contenido' ? { ...x, note: '' } : x)) : phases} index={phaseProgress(phases).index} setup={JSON.parse(JSON.stringify(meth.setup))} canEdit={canEdit} isAdmin={isAdmin} clientId={p.clientId} />
           </>
         ) : (
           <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground lg:col-span-2">No se pudo cargar la metodología. Recarga la página.</p>
@@ -176,15 +177,15 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
               href={`${base}/${PHASE_SECTION.datos}`}
               cta="Leads y visitas"
             />
+            <PhaseCard n={6} title={PHASE_LABEL.contenido} lines={[`${meth.extras.briefs} brief${meth.extras.briefs === 1 ? '' : 's'} preparado${meth.extras.briefs === 1 ? '' : 's'}`]} href={`${base}/${PHASE_SECTION.contenido}`} cta="Estrategia" />
             <PhaseCard
-              n={6}
+              n={7}
               title={PHASE_LABEL.plan}
              
               lines={[PLAN_TEXT[meth.extras.plan], failed.has('plan') ? 'Propuestas: no se pudo cargar' : `${thisMonth.length} propuesta${thisMonth.length === 1 ? '' : 's'} este mes · ${String(monthHours).replace('.', ',')} h`]}
               href={`${base}/${PHASE_SECTION.plan}`}
               cta="Rumbo del año"
             />
-            <PhaseCard n={7} title={PHASE_LABEL.contenido} lines={[`${meth.extras.briefs} brief${meth.extras.briefs === 1 ? '' : 's'} preparado${meth.extras.briefs === 1 ? '' : 's'}`]} href={`${base}/${PHASE_SECTION.contenido}`} cta="Estrategia" />
             <PhaseCard
               title="Seguimiento"
               lines={[failed.has('resultados') ? 'No se pudo cargar' : ints.length ? `${ints.length} encargos hechos · ${measured} medidos · ${worked} funcionaron` : 'Aún no hay encargos hechos; se miden a las 4 semanas']}

@@ -53,13 +53,13 @@ function Generate({ projectId, view }: { projectId: string; view: PlanView }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label="Horizonte del plan" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} className="h-9 rounded-md border bg-background px-2 text-sm">
+        <select aria-label="Horizonte del rumbo" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))} className="h-9 rounded-md border bg-background px-2 text-sm">
           <option value={12}>12 meses</option>
           <option value={24}>24 meses</option>
         </select>
         <Button size="sm" disabled={pending || view.generating} onClick={() => run(() => requestMasterPlanAction(projectId, horizon))}>
           {pending || view.generating ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-          {view.generating ? 'Preparando…' : view.versions.length ? 'Generar versión nueva' : 'Generar el plan'}
+          {view.generating ? 'Preparando…' : view.versions.length ? 'Generar versión nueva' : 'Generar el rumbo'}
         </Button>
         <span className="text-xs text-muted-foreground">
           Opus 5.5 · unos 0,6 $ · gasto del Jefe este mes: {view.spent.toFixed(2)} $ de {view.budget} $
@@ -95,7 +95,7 @@ function Decide({ projectId, planId, status, score }: { projectId: string; planI
         {open && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={pending} onClick={() => run(() => approvePlanAction(projectId, planId, note), () => setNote(''))}>
-              <Check className="size-4" /> Aprobar este plan
+              <Check className="size-4" /> Aprobar este rumbo
             </Button>
             <Button size="sm" variant="outline" disabled={pending || note.trim().length < 5} onClick={() => run(() => rejectPlanAction(projectId, planId, note), () => setNote(''))}>
               <X className="size-4" /> Rechazar
@@ -117,12 +117,12 @@ export function ServicioPanel({ projectId, view, isAdmin, changes, revision }: {
         {isAdmin && <Generate projectId={projectId} view={view} />}
         <EmptyState
           icon={Compass}
-          title={view.generating ? 'El Jefe SEO está preparando el plan' : 'Aún no hay rumbo del año'}
+          title={view.generating ? 'El Jefe SEO está preparando el rumbo del año' : 'Aún no hay rumbo del año'}
           description={
             view.generating
               ? 'Tarda unos minutos: lee todo el expediente del proyecto. Recarga la página en un rato.'
               : isAdmin
-                ? 'Genera el plan: el Jefe SEO lee el expediente (Search Console, problemas, temas, competencia…) y propone qué trabajar cada trimestre. Quedará en sombra hasta que lo apruebes.'
+                ? 'Genera el rumbo: el Jefe SEO lee el expediente (Search Console, problemas, temas, competencia…) y propone qué trabajar cada trimestre. Quedará en sombra hasta que lo apruebes.'
                 : 'Cuando un administrador apruebe el plan, aparecerá aquí. Mientras tanto, el trabajo sigue en Estrategia y en Arreglos.'
           }
           action={
@@ -145,7 +145,7 @@ export function ServicioPanel({ projectId, view, isAdmin, changes, revision }: {
       {isAdmin && <Generate projectId={projectId} view={view} />}
       {isAdmin && revision && <RevisionProposal projectId={projectId} revision={revision} />}
       {view.versions.length > 1 && (
-        <nav aria-label="Versiones del plan" className="flex flex-wrap gap-2 text-sm">
+        <nav aria-label="Versiones del rumbo" className="flex flex-wrap gap-2 text-sm">
           {view.versions.map((v) => (
             <Link key={v.id} href={`${base}?v=${v.id}`} aria-current={v.id === plan.id ? 'page' : undefined} className={v.id === plan.id ? 'rounded-md border border-primary px-2 py-1 font-medium' : 'rounded-md border px-2 py-1 text-muted-foreground hover:text-foreground'}>
               v{v.version} · {STATUS[v.status]?.label ?? v.status}

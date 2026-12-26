@@ -1,4 +1,4 @@
-// Proyecto → Plan de mejora (Hito 1 SEO, 23 nov 2026). Propuestas de trabajo hechas por reglas a partir de los hallazgos
+// Proyecto → Qué hacer → Arreglos («Plan de mejora» hasta el 26 dic 2026; Hito 1 SEO, 23 nov 2026). Propuestas de trabajo hechas por reglas a partir de los hallazgos
 // de Salud técnica (sin IA), ordenadas por gravedad e impacto en Google y ajustadas a las horas del proyecto. Al aprobar
 // una, se crea el encargo y queda registrada su técnica y su hipótesis para medir después si funcionó.
 import { notFound } from 'next/navigation';
@@ -101,7 +101,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="plan" />
-      <Titulo>Mejoras</Titulo>
+      <Titulo>Arreglos</Titulo>
       <SubNav
         base={`/dashboard/projects/${projectId}/plan`}
         active={vista}

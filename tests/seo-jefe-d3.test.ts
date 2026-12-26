@@ -167,7 +167,7 @@ describe('Jefe SEO D3: conversación encolada', () => {
   it('la herramienta de plan dice que no hay plan y el texto de riesgo es genérico', async () => {
     const t = getTool('seo_plan_maestro')!;
     const r = await t.run({ tenantId: T, agentKey: SEO_HEAD_KEY, channel: 'web', conversationId: null, thread: jefeThread(P), actor: { name: 'x', isOwner: false, clickupUserId: null } }, { proyecto: 'cualquiera' });
-    expect(r.content).toMatch(/aún no tiene plan/);
+    expect(r.content).toMatch(/aún no tiene rumbo del año/);
     expect(getTool('seo_proponer_cambio_plan')?.risk).toBe('cambio');
     const msgs = await db.select().from(agtMessages).where(eq(agtMessages.tenantId, T));
     expect(msgs.length).toBe(2);

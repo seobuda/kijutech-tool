@@ -1,6 +1,6 @@
 // Estrategia SEO · lo que se enseña y a quién (26 dic 2026). PURO: sin base de datos ni pantalla.
 import type { Tono } from '@/components/ui/piezas';
-import type { ActiveStrategy, Answer3, ProposalView, StrategyBet, StrategyDoc, StrategyFigure, StrategyGoal } from '@/lib/seo/estrategia/contrato';
+import type { ActiveStrategy, Answer3, DataAnswer, Falta, ProposalView, StrategyBet, StrategyDoc, StrategyFigure, StrategyGoal } from '@/lib/seo/estrategia/contrato';
 
 /** El coste solo viaja al navegador de un administrador: para los demás se vacía aquí, en el servidor. */
 export function docFor(doc: StrategyDoc, isAdmin: boolean): StrategyDoc {
@@ -12,7 +12,20 @@ export const activeFor = (a: ActiveStrategy, isAdmin: boolean): ActiveStrategy =
 export const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 export const horas = (v: number) => `${nf(v)} h`;
 export const usd = (v: number) => `${v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
-export const fecha = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** Un día («AAAA-MM-DD») se enseña tal cual; un instante, en el día que era en España. */
+export const fecha = (x: string) => new Date(x.length > 10 ? x : `${x}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: x.length > 10 ? 'Europe/Madrid' : 'UTC' });
+
+/** Hoy en España. */
+export const hoy = (now = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(now);
+
+/** La siguiente se puede preparar en las últimas cuatro semanas de la actual o si ya ha terminado (lo mismo que admite el servidor). */
+export const tocaPreparar = (endsOn: string, now = new Date()): boolean => Date.parse(endsOn) - Date.parse(now.toISOString().slice(0, 10)) <= 28 * 86_400_000;
+
+/** ¿Es el mismo objetivo? Las cifras guardadas pueden venir redondeadas. */
+export function mismoObjetivo(a: StrategyGoal, b: StrategyGoal): boolean {
+  const cifra = (x: number | null, y: number | null) => (x == null || y == null ? x === y : Math.abs(x - y) < 0.01);
+  return a.objectiveId === b.objectiveId && a.title === b.title && a.kpiKey === b.kpiKey && a.dueOn === b.dueOn && a.provisional === b.provisional && cifra(a.baseline, b.baseline) && cifra(a.low, b.low) && cifra(a.target, b.target) && cifra(a.high, b.high);
+}
 
 /** Lunes de la semana de una fecha «AAAA-MM-DD». */
 export function lunes(ymd: string): string {
@@ -34,35 +47,65 @@ export function metaTexto(g: StrategyGoal): string | null {
   return g.baseline == null ? `Meta: ${meta}` : `De ${nf(g.baseline)} a ${meta}`;
 }
 
-/** Cambio frente al punto de partida. En posición, bajar es mejorar. */
-export function cambio(start: StrategyFigure, now: StrategyFigure | undefined): { text: string; tone: 'bien' | 'mal' | 'neutro' } | null {
+/** Por debajo de esto, un cambio puede ser casualidad y no se colorea. */
+const MINIMO: Record<StrategyFigure['unit'], number> = { clics: 30, impresiones: 300, posicion: 0, contactos: 10, resenas: 10, paginas: 10, numero: 10 };
+/** Días de antigüedad con los que una cifra sigue al día: Google, cinco; lo que se lee una vez al mes, 35. */
+const FRESCO: Record<StrategyFigure['unit'], number> = { clics: 5, impresiones: 5, posicion: 5, contactos: 35, resenas: 35, paginas: 35, numero: 35 };
+
+/** Cambio escrito frente al inicio. Color solo si cambia al menos un 10 %, hay volumen y el dato está al día. En posición, bajar es mejorar. */
+export function cambio(start: StrategyFigure, now: StrategyFigure | undefined, i: { today: string; clics: number | null }): { text: string; tone: 'bien' | 'mal' | 'neutro' } | null {
   if (start.value == null || now?.value == null) return null;
   const d = now.value - start.value;
-  if (Math.abs(d) < 0.05) return { text: 'igual que al empezar', tone: 'neutro' };
-  return { text: `empezó en ${nf(start.value)}`, tone: (start.unit === 'posicion' ? d < 0 : d > 0) ? 'bien' : 'mal' };
+  const viejo = !now.asOf || (Date.parse(i.today) - Date.parse(now.asOf.slice(0, 10))) / 86_400_000 > FRESCO[start.unit];
+  const cola = viejo && now.asOf ? ` · a ${fecha(now.asOf)}` : '';
+  if (Math.abs(d) < 0.05) return { text: `igual que al inicio${cola}`, tone: 'neutro' };
+  const pos = start.unit === 'posicion';
+  const mejor = pos ? d < 0 : d > 0;
+  const n = nf(Math.abs(d));
+  const volumen = pos ? (i.clics ?? 0) >= MINIMO.clics : Math.max(start.value, now.value) >= MINIMO[start.unit];
+  const fuerte = Math.abs(d) >= Math.abs(start.value) * 0.1;
+  return { text: `${pos ? `${n} ${n === '1' ? 'puesto' : 'puestos'} ${mejor ? 'mejor' : 'peor'}` : `${n} ${d > 0 ? 'más' : 'menos'}`} que al inicio${cola}`, tone: !viejo && volumen && fuerte ? (mejor ? 'bien' : 'mal') : 'neutro' };
 }
 
+/** Cuánto hay detrás de una previsión, en pocas palabras. */
+export const SEGURIDAD: Record<StrategyBet['expect']['mode'], string> = { clics: 'Calculado con datos de la web', posiciones: 'Orientativo: hay poco tráfico', sin_base: 'Sin base para prever visitas', propio: 'Se mide el trabajo, no las visitas' };
+
+/** Dónde se pone lo que falta para aprobar. */
+export const FALTA: Record<Falta, { text: string; donde: string; href: (projectId: string) => string }> = {
+  objetivo: { text: 'el objetivo del cliente', donde: 'Poner el objetivo', href: () => '#objetivo' },
+  horas: { text: 'las horas al mes', donde: 'Editar proyecto', href: (p) => `/dashboard/projects/${p}/edit` },
+  cliente: { text: 'el cliente', donde: 'Editar proyecto', href: (p) => `/dashboard/projects/${p}/edit` }
+};
+
 type Etiqueta = { l: string; t: Tono };
-export const DATOS: Record<Answer3['data']['state'], Etiqueta> = { bien: { l: 'Fiables', t: 'neutro' }, faltan: { l: 'Faltan', t: 'aviso' }, tarde: { l: 'Llegan tarde', t: 'aviso' } };
-export const HECHO: Record<Answer3['done']['state'], Etiqueta> = { sin_empezar: { l: 'Sin empezar', t: 'neutro' }, en_marcha: { l: 'En marcha', t: 'info' }, retraso: { l: 'Con retraso', t: 'aviso' }, no_se_hace: { l: 'No se está haciendo', t: 'mal' }, terminado: { l: 'Terminado', t: 'bien' } };
-export const RESULTADO: Record<Answer3['result']['state'], Etiqueta> = {
+export const DATOS: Record<DataAnswer['state'], Etiqueta> = { bien: { l: 'Fiables', t: 'neutro' }, faltan: { l: 'Faltan', t: 'aviso' }, tarde: { l: 'Llegan tarde', t: 'aviso' } };
+export const HECHO: Record<Answer3['done']['state'], Etiqueta> = { sin_empezar: { l: 'Sin empezar', t: 'neutro' }, en_marcha: { l: 'En marcha', t: 'info' }, retraso: { l: 'Con retraso', t: 'aviso' }, no_se_hace: { l: 'No se está haciendo', t: 'mal' }, terminado: { l: 'Terminado', t: 'neutro' } };
+/** Azul: es una pista, todavía no un resultado. El verde queda para lo medido. */
+export const SENAL: Record<Answer3['signal']['state'], Etiqueta> = {
   pronto: { l: 'Aún es pronto', t: 'neutro' },
-  buena_senal: { l: 'Buena señal', t: 'bien' },
+  buena_senal: { l: 'Buena señal', t: 'info' },
   sin_senal: { l: 'Sin señal todavía', t: 'aviso' },
+  pocos_datos: { l: 'Pocos datos', t: 'neutro' },
+  no_medible: { l: 'No se puede medir', t: 'neutro' },
+  sin_juzgar: { l: 'Sin juzgar', t: 'neutro' }
+};
+export const RESULTADO: Record<Exclude<Answer3['result']['state'], 'buena_senal' | 'sin_senal'>, Etiqueta> = {
+  pronto: { l: 'Aún es pronto', t: 'neutro' },
   funciona: { l: 'Funciona', t: 'bien' },
   no_funciona: { l: 'No funciona', t: 'mal' },
   no_concluyente: { l: 'No concluyente', t: 'neutro' },
   no_medible: { l: 'No se puede medir', t: 'neutro' },
   sin_juzgar: { l: 'Sin juzgar', t: 'neutro' }
 };
-export const TRABAJO: Record<string, Etiqueta> = { previsto: { l: 'Previsto', t: 'neutro' }, aprobado: { l: 'Previsto', t: 'neutro' }, encargado: { l: 'En marcha', t: 'info' }, hecho: { l: 'Hecho', t: 'bien' }, saltado: { l: 'Retirado', t: 'neutro' } };
+export const resultado = (s: Answer3['result']['state']): Etiqueta | undefined => (RESULTADO as Record<string, Etiqueta>)[s];
+export const TRABAJO: Record<string, Etiqueta> = { previsto: { l: 'Previsto', t: 'neutro' }, aprobado: { l: 'Previsto', t: 'neutro' }, encargado: { l: 'En marcha', t: 'info' }, hecho: { l: 'Hecho', t: 'neutro' }, saltado: { l: 'Retirado', t: 'neutro' } };
 export const AREA: Record<string, Etiqueta> = { bien: { l: 'Bien', t: 'neutro' }, flojo: { l: 'Flojo', t: 'aviso' }, mal: { l: 'Mal', t: 'mal' }, sin_dato: { l: 'Sin dato', t: 'neutro' } };
 export const DECISION: Record<string, string> = { atacar: 'Trabajar ahora', mantener: 'Mantener', aplazar: 'Más adelante' };
 
-export type Falta = { key: 'cliente' | 'horas' | 'web' | 'search_console'; text: string };
+export type PorPoner = { key: 'cliente' | 'horas' | 'web' | 'search_console'; text: string };
 /** Lo que conviene tener antes de proponer; todo se pone en Editar proyecto. */
-export function faltaPara(p: { client: boolean; monthlyHours: number | null; web: boolean; searchConsole: boolean }): Falta[] {
-  const out: Falta[] = [];
+export function faltaPara(p: { client: boolean; monthlyHours: number | null; web: boolean; searchConsole: boolean }): PorPoner[] {
+  const out: PorPoner[] = [];
   if (!p.client) out.push({ key: 'cliente', text: 'el cliente' });
   if (p.monthlyHours == null) out.push({ key: 'horas', text: 'las horas al mes' });
   if (!p.web) out.push({ key: 'web', text: 'la web' });

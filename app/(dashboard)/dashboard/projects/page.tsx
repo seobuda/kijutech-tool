@@ -67,7 +67,7 @@ export default async function ProjectsPage() {
       <PageHeader
         icon={FolderKanban}
         title="Gestionar proyectos SEO"
-        description="Cada proyecto SEO de un cliente: su salud técnica, expediente, palabras, posiciones en Google, ficha y mapa local y plan de mejora."
+        description="Cada proyecto SEO de un cliente: su salud técnica, expediente, palabras, posiciones en Google, ficha y mapa local, estrategia y arreglos."
         actions={
           <>
             {canManage && (

@@ -62,7 +62,7 @@ export async function seoProjectSummary(tenantId: string, query: string): Promis
   if (BASE_URL()) out.push(`Detalle: ${BASE_URL()}/dashboard/projects/${p.id}/resumen`);
   // Lo que viene de fuera, al final y marcado.
   const examples = top.filter(([, e]) => e.urls.length).map(([kind, e]) => `Ejemplos de «${KIND.get(kind)?.title ?? kind}»: ${e.urls.map((u) => clip(u)).join(', ')}`);
-  const planLines = plan.length ? [`Plan de mejora (pendiente o aprobado): ${plan.map((i) => `${clip(i.title)} (${i.status})`).join('; ')}`] : [];
+  const planLines = plan.length ? [`Arreglos (pendientes o aprobados): ${plan.map((i) => `${clip(i.title)} (${i.status})`).join('; ')}`] : [];
   const briefLines = briefs.length ? [`Briefs de contenido en curso: ${briefs.map((b) => `${clip(b.keyword)} (${b.status})`).join('; ')}`] : [];
   const head = out.join('\n').slice(0, 6000);
   return `${head}\n${untrusted([...planLines, ...briefLines, ...examples]).join('\n')}`.slice(0, 9000);
@@ -73,7 +73,7 @@ const tool: AgentTool = {
   module: 'seo',
   title: 'SEO de un proyecto',
   description:
-    'Estado SEO de un cliente o proyecto: qué falta de la puesta en marcha, los problemas técnicos abiertos más graves CON la receta de cómo se arreglan, lo que hay en el plan de mejora y los briefs de contenido en curso. Úsala cuando alguien del equipo pregunte cómo hacer un encargo SEO o qué toca en un proyecto. Solo lectura.',
+    'Estado SEO de un cliente o proyecto: qué falta de la puesta en marcha, los problemas técnicos abiertos más graves CON la receta de cómo se arreglan, lo que hay en Arreglos y los briefs de contenido en curso. Úsala cuando alguien del equipo pregunte cómo hacer un encargo SEO o qué toca en un proyecto. Solo lectura.',
   risk: 'lectura',
   inputSchema: { type: 'object', properties: { cliente: { type: 'string', description: 'Nombre del cliente o del proyecto SEO' } }, required: ['cliente'], additionalProperties: false },
   run: async (ctx, input) => ({ ok: true, content: await seoProjectSummary(ctx.tenantId, String(input.cliente ?? '')) })

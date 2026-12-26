@@ -107,6 +107,13 @@ describe('metodología: «Ahora»', () => {
     expect(l.map((x) => x.key)).toEqual(['fase:plan']);
   });
 
+  it('la estrategia no espera al rumbo del año: objetivo → propuesta → aprobar, y en marcha es hecha', () => {
+    const fila = (x: Partial<PhaseExtras>) => evaluatePhases(facts, { ...extras, plan: 'ninguno', briefs: 0, ...x }).find((r) => r.key === 'contenido');
+    expect(fila({ cycle: 'ninguno' })).toMatchObject({ status: 'pendiente', note: 'Pon el objetivo y propón la estrategia' });
+    expect(fila({ cycle: 'propuesto' })).toMatchObject({ status: 'te_toca', note: 'Decide la estrategia propuesta' });
+    expect(fila({ cycle: 'activo' })).toMatchObject({ status: 'hecho', note: 'Estrategia en marcha' });
+  });
+
   it('un mes con 0 impresiones es «sin datos», no cero visitas (SEO v2)', () => {
     const m = monthsWithData([{ month: '2026-10', clicks: 0, impressions: 0 }, { month: '2026-11', clicks: 0, impressions: 40 }, { month: '2026-12', clicks: 230, impressions: 900 }]);
     expect(m.map((x) => x.month)).toEqual(['2026-11', '2026-12']);
@@ -127,9 +134,10 @@ describe('metodología: «Ahora»', () => {
     expect(now(facts)).toEqual([{ key: 'nada', text: 'Nada pendiente', tone: 'info' }]);
   });
 
-  it('«Nada pendiente» solo con las 7 fases resueltas: si falta pedir el plan o algo está en marcha, lo dice (auditoría UX A1)', () => {
+  it('«Nada pendiente» solo con las 7 fases resueltas: si falta la estrategia, el rumbo o algo está en marcha, lo dice (auditoría UX A1)', () => {
     const l = now(facts, { ...extras, plan: 'ninguno', cycle: 'ninguno', briefs: 0 });
-    expect(l).toEqual([{ key: 'fase:plan', text: 'Pide el plan de servicio', tone: 'accion', href: `${base}/servicio` }]);
+    expect(l).toEqual([{ key: 'fase:contenido', text: 'Pon el objetivo y propón la estrategia', tone: 'accion', href: `${base}/estrategia` }]);
+    expect(now(facts, { ...extras, plan: 'ninguno' })).toEqual([{ key: 'fase:plan', text: 'Pide el rumbo del año', tone: 'accion', href: `${base}/servicio` }]);
     const l2 = now({ ...facts, crawl: 'en_curso' });
     expect(l2[0]).toMatchObject({ key: 'fase:web', tone: 'info', text: 'En marcha: Rastreando la web' });
     // Sin Search Console no se repite: ya lo dice la conexión que falta.

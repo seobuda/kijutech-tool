@@ -3,26 +3,31 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
-import { Aviso, Fallo, Pantalla, Titulo, Vacio, Vistas, boton } from '@/components/ui/piezas';
+import { Aviso, Caja, Fallo, Pantalla, Titulo, Vacio, Vistas, boton } from '@/components/ui/piezas';
 import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { kpiProvider } from '@/lib/core/capabilities';
 import { gatherFacts } from '@/lib/seo/arranque/arranque';
 import { strategyStates } from '@/lib/seo/cartera/cartera';
+import { cuandoVa } from '@/lib/seo/cartera/rules';
 import { listAlerts } from '@/lib/seo/estrategia/avisos';
 import { openChange } from '@/lib/seo/estrategia/cambio';
 import { listNotes } from '@/lib/seo/estrategia/notas';
 import { getGoal } from '@/lib/seo/estrategia/objetivo';
 import { lastProposals, openProposal } from '@/lib/seo/estrategia/propuesta';
 import { getActive } from '@/lib/seo/estrategia/seguimiento';
-import { listTasks } from '@/lib/seo/tareas/tareas';
+import { listTasks, madridToday } from '@/lib/seo/tareas/tareas';
+import { addDays } from '@/lib/seo/tareas/rules';
 import { ProjectSeoNav } from '../seo-nav';
 import { CambioApuesta } from './cambio-apuesta';
-import { Proponer } from './decidir';
+import { AprobarPendiente, Proponer } from './decidir';
 import { Dudas } from './dudas';
-import { Activa, Avisos, EstaSemana, Propuesta } from './estrategia-panel';
-import { activeFor, enumera, faltaPara, fecha, proposalFor } from './vista';
+import { ConResultado, Resultado } from './accion';
+import { Activa, Avisos, EstaSemana, Propuesta, Tira } from './estrategia-panel';
+import { Objetivo } from './objetivo-form';
+import { trabajosEnCurso, type EnCurso } from './trabajo';
+import { activeFor, enumera, faltaPara, fecha, proposalFor, tocaPreparar } from './vista';
 
 export const metadata = { title: 'Estrategia SEO' };
 
@@ -56,6 +61,11 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
   const doc = verPropuesta ? propuesta!.doc : activa?.doc;
   const porDecidir = propuesta && (propuesta.status === 'pendiente' || propuesta.status === 'cambios');
   const deEstrategia = activa ? tareas.filter((x) => x.cycleLineId && activa.bets.some((b) => b.lineId === x.cycleLineId)) : [];
+  // En las últimas cuatro semanas, sin otra propuesta viva (por ejemplo, porque se rechazó), se puede preparar la siguiente.
+  const preparar = Boolean(isAdmin && activa && !propuesta && !fallos.has('la estrategia') && tocaPreparar(activa.endsOn));
+  const [enCurso, previas] = await Promise.all([activa && !verPropuesta ? safe<EnCurso[] | null>(trabajosEnCurso(t, projectId, activa.cycleId), null, 'el trabajo en marcha') : null, preparar ? safe(lastProposals(t, projectId, 1), [], 'la propuesta anterior') : []]);
+  const siguienteRechazada = previas.find((x) => x.status === 'rechazada' && x.kind === 'siguiente');
+  const kpis = (kpiProvider()?.list() ?? []).map((k) => ({ key: k.key, label: k.label }));
   const vacio = !activa && !propuesta && !fallos.has('la estrategia');
   const [anteriores, datos, estados] = vacio ? await Promise.all([safe(lastProposals(t, projectId, 1), [], 'la propuesta anterior'), safe(gatherFacts(t, projectId, []), null, 'lo que falta'), safe(strategyStates(t, [projectId]), new Map(), 'el estado')]) : [[], null, new Map()];
   const falta = datos ? faltaPara({ client: Boolean(p.clientId), monthlyHours: datos.monthlyHours, web: Boolean(datos.web.url), searchConsole: datos.gsc !== 'sin_asignar' }) : [];
@@ -64,16 +74,18 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
   const antiguo = vacio && ['activa', 'prorroga'].includes(estados.get(projectId)?.key ?? '');
 
   return (
+    <ConResultado>
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="estrategia" />
       <Titulo
-        contexto={verPropuesta ? `${doc!.name} · del ${fecha(doc!.startsOn)} al ${fecha(doc!.endsOn)}` : activa ? `${activa.name} · semana ${activa.week} de ${activa.weeks}` : undefined}
+        contexto={verPropuesta ? `${doc!.name} · del ${fecha(doc!.startsOn)} al ${fecha(doc!.endsOn)}` : activa ? `${activa.name} · ${cuandoVa(activa.startsOn, activa.endsOn, madridToday()).toLowerCase()}` : undefined}
         bajada={doc?.summary}
         acciones={verPropuesta && porDecidir && isAdmin ? <a href="#decidir" className={boton('borde')}>Ir a la decisión</a> : undefined}
       >
         {verPropuesta && porDecidir ? 'Estrategia propuesta' : 'Estrategia'}
       </Titulo>
 
+      <Resultado projectId={projectId} />
       {fallos.size > 0 && <Fallo que={enumera([...fallos])} href={`${base}/estrategia`} />}
       {activa && propuesta && (
         <Vistas etiqueta="Qué estrategia ver" activa={verPropuesta ? 'propuesta' : 'marcha'} items={[{ key: 'marcha', label: 'En marcha', href: `${base}/estrategia` }, { key: 'propuesta', label: porDecidir ? 'Siguiente, por decidir' : 'Siguiente, aprobada', href: `${base}/estrategia?ver=propuesta` }]} />
@@ -95,13 +107,30 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
         </Vacio>
       )}
 
-      {verPropuesta && propuesta && <Propuesta projectId={projectId} p={propuesta} goal={porDecidir ? goal : (propuesta.doc.goal ?? goal)} kpis={(kpiProvider()?.list() ?? []).map((k) => ({ key: k.key, label: k.label }))} isAdmin={isAdmin} hayActiva={Boolean(activa)} />}
+      {/* El objetivo va antes que la propuesta: se puede poner sin tenerla. */}
+      {vacio && isAdmin && !fallos.has('el objetivo') && <Objetivo key={goal ? `${goal.objectiveId}:${goal.title}:${goal.target}:${goal.dueOn}` : 'sin'} projectId={projectId} goal={goal} kpis={kpis} finPrevisto={addDays(madridToday(), 91)} canEdit />}
+
+      {verPropuesta && propuesta && <Propuesta projectId={projectId} p={propuesta} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} hayActiva={Boolean(activa)} />}
 
       {activa && !verPropuesta && (
         <>
+          <Tira projectId={projectId} a={activa} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} />
+          {activa.pendingApproval > 0 && (
+            <Caja tono="foco" aria-label="Trabajos sin aprobar" className="space-y-3">
+              <div className="space-y-1"><h2 className="font-semibold">{activa.pendingApproval === 1 ? 'Queda 1 trabajo sin aprobar' : `Quedan ${activa.pendingApproval} trabajos sin aprobar`}</h2><p className="text-sm text-muted-foreground">{isAdmin ? 'Hasta entonces no se encargan.' : 'Los aprueba un administrador. Hasta entonces no se encargan.'}</p></div>
+              {isAdmin && <AprobarPendiente projectId={projectId} cycleId={activa.cycleId} n={activa.pendingApproval} />}
+            </Caja>
+          )}
+          {cambio && isAdmin && <CambioApuesta projectId={projectId} p={cambio} isAdmin />}
+          <EstaSemana projectId={projectId} a={activa} tareas={deEstrategia} enCurso={enCurso} />
+          {cambio && !isAdmin && <CambioApuesta projectId={projectId} p={cambio} isAdmin={false} />}
           {activa.extendedUntil && <Aviso titulo={`Prorrogada hasta el ${fecha(activa.extendedUntil)}.`}>Sigue lo aprobado; no empieza nada nuevo.</Aviso>}
-          {cambio && <CambioApuesta projectId={projectId} p={cambio} isAdmin={isAdmin} />}
-          <EstaSemana projectId={projectId} a={activa} tareas={deEstrategia} />
+          {preparar && (
+            <Caja aria-label="Siguiente estrategia" className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1"><h2 className="font-semibold">Toca preparar la siguiente</h2><p className="max-w-prose text-sm text-muted-foreground">{siguienteRechazada?.decisionReason ? `La anterior propuesta se rechazó: ${siguienteRechazada.decisionReason}` : `La actual acaba el ${fecha(activa.endsOn)}.`}</p></div>
+              <Proponer projectId={projectId} texto="Proponer la siguiente" tipo="borde" />
+            </Caja>
+          )}
           <Avisos avisos={avisos} />
           <Activa projectId={projectId} a={activa} isAdmin={isAdmin} />
         </>
@@ -109,5 +138,6 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
 
       {(activa || propuesta) && <Dudas projectId={projectId} notas={notas} apuestas={(doc?.bets ?? []).map((b) => ({ key: b.key, title: b.title }))} canEdit={canEdit} isAdmin={isAdmin} />}
     </Pantalla>
+    </ConResultado>
   );
 }

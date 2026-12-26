@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import { renderToReadableStream } from 'react-dom/server.edge';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ tenant: '', perms: ['view'] as string[], activa: null as unknown, abierta: null as unknown, cambio: null as unknown, meta: null as unknown, notas: [] as unknown[], falla: false }));
+const h = vi.hoisted(() => ({ tenant: '', perms: ['view'] as string[], activa: null as unknown, abierta: null as unknown, cambio: null as unknown, meta: null as unknown, notas: [] as unknown[], avisos: [] as unknown[], previas: [] as unknown[], falla: false }));
 vi.mock('@/lib/auth/permissions', async (orig) => {
   const m = await orig<typeof import('@/lib/auth/permissions')>();
   const user = () => ({ id: 1, tenantId: h.tenant, name: 'Prueba', email: 'x@kijutech.invalid' });
@@ -18,28 +18,36 @@ vi.mock('next/cache', () => ({ revalidatePath: () => undefined, unstable_cache: 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }), usePathname: () => '/', notFound: () => { throw new Error('404'); }, redirect: (to: string) => { throw new Error(`REDIRECT ${to}`); } }));
 vi.mock('@/lib/core/usage', () => ({ logPageView: () => undefined }));
 vi.mock('@/lib/seo/estrategia/seguimiento', async (orig) => ({ ...(await orig<object>()), getActive: async () => { if (h.falla) throw new Error('roto'); return h.activa; } }));
-vi.mock('@/lib/seo/estrategia/propuesta', async (orig) => ({ ...(await orig<object>()), openProposal: async () => h.abierta, lastProposals: async () => [] }));
+vi.mock('@/lib/seo/estrategia/propuesta', async (orig) => ({ ...(await orig<object>()), openProposal: async () => h.abierta, lastProposals: async () => h.previas }));
 vi.mock('@/lib/seo/estrategia/cambio', async (orig) => ({ ...(await orig<object>()), openChange: async () => h.cambio }));
 vi.mock('@/lib/seo/estrategia/objetivo', async (orig) => ({ ...(await orig<object>()), getGoal: async () => h.meta }));
+vi.mock('@/lib/seo/estrategia/avisos', async (orig) => { const m = await orig<{ listAlerts: (t: string, p?: string) => Promise<unknown[]> }>(); return { ...m, listAlerts: async (t: string, p?: string) => (h.avisos.length ? h.avisos : m.listAlerts(t, p)) }; });
 vi.mock('@/lib/seo/estrategia/notas', async (orig) => ({ ...(await orig<object>()), listNotes: async () => h.notas }));
 
 import { db } from '@/lib/db/drizzle';
-import { clients, projects, seoCycles, seoStrategyAlerts, seoStrategyNotes, seoStrategyProposals, tenants, users, type ChangeDoc, type StrategyBet, type StrategyDoc } from '@/lib/db/schema';
+import { clients, projects, seoCycleLines, seoCycles, seoCycleSlots, seoTasks, seoStrategyAlerts, seoStrategyNotes, seoStrategyProposals, tenants, users, type ChangeDoc, type StrategyBet, type StrategyDoc, type StrategyFigure } from '@/lib/db/schema';
 import EstrategiaPage from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/page';
 import SeguimientoPage from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/seguimiento/page';
 import RumboPage from '@/app/(dashboard)/dashboard/projects/[projectId]/rumbo/page';
 import { SECTIONS, SEO_GROUPS, sectionPath, type SeoSection } from '@/app/(dashboard)/dashboard/projects/[projectId]/seo-nav';
-import { antesDespues, cambio, costeTotal, docFor, enumera, faltaPara, lunes, metaTexto } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
+import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaTexto, mismoObjetivo, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
+import { trabajosEnCurso } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/trabajo';
+import { ParaQue } from '@/app/(dashboard)/dashboard/seo/_ui/tarea';
+import type { TaskView } from '@/lib/seo/tareas/tareas';
+import { breadcrumbs } from '@/components/app-shell/nav';
 import { listClients, listPending, openQuestions } from '@/lib/seo/cartera/cartera';
 import { clientState, strategyNow, strategyPhase, strategyState, weekOf, type StrategyFacts } from '@/lib/seo/cartera/rules';
-import type { ActiveStrategy, ProposalView } from '@/lib/seo/estrategia/contrato';
+import type { ActiveStrategy, Answer3, ProposalView } from '@/lib/seo/estrategia/contrato';
 
 const P = join('app', '(dashboard)', 'dashboard', 'projects', '[projectId]');
 const bet = (x: Partial<StrategyBet> = {}): StrategyBet => ({ key: 'paginas_servicio', playbook: 'paginas_servicio_zona', params: {}, title: 'Cuatro páginas de servicio', why: 'Implantes no tiene página propia.', evidence: [{ text: '320 búsquedas al mes', source: 'DataForSEO' }], how: ['Escribir', 'Revisar', 'Publicar', 'Enlazar'], brainDoes: 'Borradores', personDoes: 'Revisar y publicar', checkedBy: 'Brain mira si está indexada', topics: [{ key: 't1', title: 'Implantes', keyword: 'implantes', topicKey: null, targetUrl: null, findingIds: [], why: '', week: null }], hours: 10, expect: { mode: 'posiciones', metric: 'posicion', low: 8, mid: 12, high: 15, unit: '', byDays: 90, text: 'Entrar en el top 15.', assumptions: [] }, signals: [{ metric: 'indexada', what: 'Páginas indexadas', byWeek: 6, min: 1 }], changeIf: 'No aparecen en la semana 10', masterItemId: null, carriedFrom: null, ...x });
 const doc = (x: Partial<StrategyDoc> = {}): StrategyDoc => ({ schema: 1, name: 'Enero a marzo', startsOn: '2027-01-04', endsOn: '2027-04-04', months: 3, caseKey: 'estancada', caseWhy: 'Lleva seis meses igual', summary: 'Páginas de servicio primero.', goal: null, baseline: [{ key: 'clics', label: 'Visitas al mes', value: 120, unit: 'clics', asOf: '2026-12-22' }, { key: 'contactos', label: 'Contactos', value: null, unit: 'contactos', asOf: null, note: 'No se miden' }], bets: [bet()], spare: [], not: [{ title: 'Blog', reason: 'Primero los servicios' }], areas: [{ key: 'geo', label: 'Visibilidad en IA', state: 'sin_dato', decision: 'mantener', bet: null, reason: 'Se vigila', reopen: 'Haya pruebas' }], needs: [], risks: ['Acceso tardío'], changeIf: ['Nada indexado'], recommendations: [], hours: { monthly: 10, total: 30, bets: 10, reserve: 9, recommendations: 2 }, cost: { aiUsd: 1.23, dataUsd: 6.54, note: 'Coste secreto' }, learning: [], generatedAt: '2026-12-26T10:00:00Z', ...x });
-const propuesta = (x: Partial<ProposalView> = {}): ProposalView => ({ id: randomUUID(), kind: 'inicial', status: 'pendiente', doc: doc(), change: null, decidedBy: null, decisionReason: null, decidedAt: null, createdAt: '2026-12-26T10:00:00Z', waitingStart: false, ...x });
+const propuesta = (x: Partial<ProposalView> = {}): ProposalView => ({ id: randomUUID(), kind: 'inicial', status: 'pendiente', doc: doc(), change: null, decidedBy: null, decisionReason: null, decidedAt: null, createdAt: '2026-12-26T10:00:00Z', updatedAt: '2026-12-26T10:00:00.000Z', waitingStart: false, ...x });
 const META = { objectiveId: randomUUID(), provisional: true, title: 'Más primeras visitas', kpiKey: 'ga4_keyEvents', baseline: 14, low: 18, target: 20, high: 22, dueOn: '2027-04-04' };
-const activa = (): ActiveStrategy => ({ cycleId: randomUUID(), name: 'Enero a marzo', startsOn: '2027-01-04', endsOn: '2027-04-04', extendedUntil: null, week: 3, weeks: 13, versionN: 2, doc: doc({ goal: META }), reserve: { hours: 9, done: 2 }, now: [{ key: 'clics', label: 'Visitas al mes', value: 150, unit: 'clics', asOf: '2027-01-20' }], bets: [{ lineId: randomUUID(), key: 'paginas_servicio', title: 'Cuatro páginas de servicio', status: 'activa', hoursPlanned: 10, hoursDone: 2.5, hoursReal: null, answers: { data: { state: 'bien', text: 'Datos al día' }, done: { state: 'en_marcha', donePct: 25, doneItems: 1, items: 4, text: 'Una de cuatro' }, result: { state: 'pronto', text: 'Las páginas son nuevas', checkOn: '2027-03-01', meanwhile: 'Publica la siguiente' } }, signals: [], items: [{ id: randomUUID(), title: 'Página de ortodoncia', week: '2027-01-25', status: 'aprobado', hours: 2.5, keyword: 'ortodoncia' }], expect: bet().expect }] });
+const dias = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const INICIO = lunes(dias(hoy(), -14));
+const FIN = dias(INICIO, 90);
+const activa = (): ActiveStrategy => ({ data: { state: 'bien', text: 'Datos al día' }, cycleId: randomUUID(), name: 'Enero a marzo', startsOn: INICIO, endsOn: FIN, extendedUntil: null, week: 3, weeks: 13, versionN: 2, doc: doc({ goal: META }), pendingApproval: 0, reserve: { hours: 9, done: 2 }, now: [{ key: 'clics', label: 'Visitas al mes', value: 150, unit: 'clics', asOf: hoy() }], bets: [{ lineId: randomUUID(), key: 'paginas_servicio', title: 'Cuatro páginas de servicio', status: 'activa', hoursPlanned: 10, hoursDone: 2.5, hoursReal: null, answers: { data: { state: 'bien', text: 'Datos al día' }, signal: { state: 'pronto', text: 'Aún es pronto para verlas', checkOn: '2027-02-10', meanwhile: 'Publica la siguiente' }, done: { state: 'en_marcha', donePct: 25, doneItems: 1, items: 4, text: 'Una de cuatro' }, result: { state: 'pronto', text: 'Las páginas son nuevas', checkOn: '2027-03-01', meanwhile: 'Publica la siguiente' } }, signals: [], items: [{ id: randomUUID(), title: 'Página de ortodoncia', week: '2027-01-25', status: 'aprobado', hours: 2.5, keyword: 'ortodoncia' }], expect: bet().expect }] });
 
 let A = '', B = '', userId = 0;
 const ids: string[] = [];
@@ -65,7 +73,7 @@ afterAll(async () => {
   await db.delete(tenants).where(eq(tenants.id, A));
   await db.delete(tenants).where(eq(tenants.id, B));
 });
-beforeEach(() => { Object.assign(h, { tenant: A, perms: ['view'], activa: null, abierta: null, cambio: null, meta: null, notas: [], falla: false }); });
+beforeEach(() => { Object.assign(h, { tenant: A, perms: ['view'], activa: null, abierta: null, cambio: null, meta: null, notas: [], avisos: [], previas: [], falla: false }); });
 
 /** Lo que recibe el navegador, con los componentes asíncronos resueltos. */
 async function pinta(el: Promise<ReactElement>): Promise<string> {
@@ -91,6 +99,10 @@ describe('navegación', () => {
   it('la ruta antigua del plan lleva a la estrategia', async () => {
     await expect(RumboPage({ params: Promise.resolve({ projectId: ids[0] }) })).rejects.toThrow(`REDIRECT /dashboard/projects/${ids[0]}/estrategia`);
   });
+  it('las migas dicen lo mismo que las pestañas', () => {
+    const miga = (r: string) => breadcrumbs(`/dashboard/projects/${ids[0]}/${r}`).at(-1)?.label;
+    for (const k of ['plan', 'servicio', 'seguimiento', 'historial', 'resenas'] as SeoSection[]) expect(miga(sectionPath(k)), k).toBe(SECTIONS[k].label);
+  });
   it('nada de la interfaz usa ya la autonomía de editores', () => {
     for (const f of [join(P, 'servicio', 'page.tsx'), join(P, 'servicio', 'servicio-panel.tsx'), 'app/(dashboard)/dashboard/seo/jefe/page.tsx']) expect(readFileSync(f, 'utf8'), f).not.toMatch(/autonom/i);
   });
@@ -98,7 +110,7 @@ describe('navegación', () => {
 
 describe('la pantalla, según quién mira', () => {
   it('por decidir: un administrador ve coste y botones', async () => {
-    Object.assign(h, { perms: ADMIN, abierta: propuesta(), meta: META });
+    Object.assign(h, { perms: ADMIN, abierta: propuesta({ doc: doc({ goal: META }) }), meta: META });
     const html = await ver();
     expect(html).toContain('7,77 $');
     expect(html).toMatch(/>Aprobar<\/button>/);
@@ -109,7 +121,7 @@ describe('la pantalla, según quién mira', () => {
     expect(html).toContain('Sin dato');
   });
   it('por decidir: a un editor no le llegan ni el coste ni los botones, pero sí la propuesta y las dudas', async () => {
-    Object.assign(h, { perms: EDITOR, abierta: propuesta(), meta: META });
+    Object.assign(h, { perms: EDITOR, abierta: propuesta({ doc: doc({ goal: META }) }), meta: META });
     const html = await ver();
     expect(html).toContain('Cuatro páginas de servicio');
     expect(html).toContain('Dejar una duda');
@@ -126,6 +138,7 @@ describe('la pantalla, según quién mira', () => {
     const html = await ver();
     expect(html).toContain('Proponer estrategia');
     expect(html).toContain('las horas al mes');
+    expect(html).toContain('Guardar objetivo');
     expect(html).toContain(`/dashboard/projects/${ids[0]}/edit`);
     h.perms = EDITOR;
     expect(await ver()).not.toContain('Proponer estrategia');
@@ -133,7 +146,7 @@ describe('la pantalla, según quién mira', () => {
   it('activa: qué toca, objetivo, tres respuestas y semana; sin coste para un editor', async () => {
     Object.assign(h, { perms: EDITOR, activa: activa() });
     const html = await ver();
-    for (const si of ['semana 3 de 13', 'Esta semana', 'Página de ortodoncia', 'Más primeras visitas', 'Aún es pronto', 'Versión 2', 'empezó en 120']) expect(html, si).toContain(si);
+    for (const si of ['semana 3 de 13', 'Esta semana', 'Página de ortodoncia', 'Más primeras visitas', 'Aún es pronto', 'Versión 2', '30 más que al inicio', 'Señales']) expect(html, si).toContain(si);
     for (const no of ['1,23', '6,54', 'secreto', 'Cancelar la estrategia']) expect(html, no).not.toContain(no);
   });
   it('activa con la siguiente propuesta: se puede ver cada una', async () => {
@@ -181,9 +194,182 @@ describe('la pantalla, según quién mira', () => {
     Object.assign(h, { perms: EDITOR, activa: activa() });
     const pagina = () => pinta(SeguimientoPage({ params: Promise.resolve({ projectId: ids[0] }) }));
     const html = await pagina();
-    for (const si of ['¿Hay datos fiables?', '¿Se ha hecho?', '¿Da resultado?', 'Se sabrá el', 'Publica la siguiente', 'Cambiar tema o semana', 'Lo que debe el cliente']) expect(html, si).toContain(si);
+    expect(html.match(/Datos de Google/g)).toHaveLength(1);
+    for (const si of ['¿Se está haciendo?', '¿Hay primeras señales?', '¿Funciona?', 'Se mira el', 'Se sabrá el', 'Publica la siguiente', 'Cambiar tema o semana', 'Lo que debe el cliente']) expect(html, si).toContain(si);
     h.perms = ['view'];
     expect(await pagina()).not.toContain('Cambiar tema o semana');
+  });
+});
+
+describe('arreglos de las revisiones de código y de diseño', () => {
+  const sin = (html: string) => html.replace(/<details[\s\S]*?<\/details>/g, '');
+  it('el objetivo que se enseña es el de la propuesta; si el del cliente cambió, se avisa', async () => {
+    Object.assign(h, { perms: ADMIN, abierta: propuesta({ doc: doc({ goal: META }) }), meta: { ...META, title: 'Vender más ortodoncia' } });
+    const html = await ver();
+    expect(html).toContain('Más primeras visitas');
+    expect(html).toContain('El objetivo del cliente ha cambiado');
+    expect(html).toContain('Usarlo en la propuesta');
+    h.meta = META;
+    expect(await ver()).not.toContain('ha cambiado');
+  });
+  it('un objetivo del cliente no vale si la propuesta no lo lleva: formulario abierto y sin aprobar', async () => {
+    Object.assign(h, { perms: ADMIN, abierta: propuesta({ falta: ['objetivo'] }), meta: META });
+    const html = await ver();
+    expect(html).toContain('Guardar objetivo');
+    expect(html).toContain('value="Más primeras visitas"');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Aprobar</);
+  });
+  it('sin horas o sin cliente: «Aprobar» desactivado, el motivo y el enlace, en la propia caja', async () => {
+    Object.assign(h, { perms: ADMIN, abierta: propuesta({ doc: doc({ goal: META }), falta: ['horas', 'cliente'] }), meta: META });
+    const html = await ver();
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Aprobar</);
+    expect(html).toContain('Para aprobar faltan las horas al mes y el cliente.');
+    expect(html.slice(html.indexOf('id="falta-aprobar"'))).toContain(`/dashboard/projects/${ids[0]}/edit`);
+    h.abierta = propuesta({ doc: doc({ goal: META }), falta: [] });
+    expect(await ver()).not.toMatch(/<button[^>]*disabled=""[^>]*>Aprobar</);
+  });
+  it('la aprobada que espera se puede rechazar; solo un administrador', async () => {
+    Object.assign(h, { perms: ADMIN, abierta: propuesta({ status: 'aprobada', waitingStart: true, doc: doc({ goal: META }) }), meta: META });
+    expect(await ver()).toMatch(/>Rechazar<\/button>/);
+    h.perms = EDITOR;
+    expect(await ver()).not.toMatch(/>Rechazar<\/button>/);
+  });
+  it('en las últimas cuatro semanas sin otra propuesta se puede pedir la siguiente, con el motivo del rechazo', async () => {
+    const acaba = { ...activa(), endsOn: dias(hoy(), 20) };
+    Object.assign(h, { perms: ADMIN, activa: acaba, previas: [propuesta({ kind: 'siguiente', status: 'rechazada', decisionReason: 'Demasiado blog' })] });
+    const html = await ver();
+    expect(html).toContain('Proponer la siguiente');
+    expect(html).toContain('Demasiado blog');
+    h.perms = EDITOR;
+    expect(await ver()).not.toContain('Proponer la siguiente');
+    Object.assign(h, { perms: ADMIN, activa: activa() });
+    expect(await ver()).not.toContain('Proponer la siguiente');
+    expect([tocaPreparar('2027-03-29', new Date('2027-03-01T10:00:00Z')), tocaPreparar('2027-03-30', new Date('2027-03-01T10:00:00Z'))]).toEqual([true, false]);
+  });
+  it('en marcha: la tira va primero, después «Esta semana» y debajo avisos y cifras', async () => {
+    const aviso = { id: randomUUID(), kind: 'caida', severity: 'grave', title: 'Caída de visitas', detail: 'd', createdAt: '2027-01-02T10:00:00Z', action: { label: 'Ver las páginas', href: '/x/paginas' } };
+    Object.assign(h, { perms: ADMIN, activa: activa(), avisos: Array.from({ length: 7 }, (_, n) => ({ ...aviso, id: `${n}` })) });
+    const html = await ver();
+    const orden = ['Objetivo: ', 'Señales', 'Esta semana', 'Caída de visitas', 'Desde el inicio', 'Lo que se aprobó'].map((x) => html.indexOf(x));
+    expect(orden.every((x) => x >= 0)).toBe(true);
+    expect(orden).toEqual([...orden].sort((a, b) => a - b));
+    expect(html).toContain('href="/x/paginas"');
+    expect(html).toContain('y 2 más');
+  });
+  it('objetivo provisional en marcha: lo confirma un administrador; confirmado, no molesta', async () => {
+    Object.assign(h, { perms: ADMIN, activa: activa() });
+    expect(await ver()).toContain('Confirmar o cambiar el objetivo');
+    h.perms = EDITOR;
+    expect(await ver()).not.toContain('Confirmar o cambiar el objetivo');
+    Object.assign(h, { perms: ADMIN, activa: { ...activa(), doc: doc({ goal: { ...META, provisional: false } }) } });
+    expect(await ver()).not.toContain('Confirmar o cambiar el objetivo');
+    h.activa = { ...activa(), doc: doc() };
+    expect(await ver()).toContain('Poner el objetivo');
+  });
+  it('estrategia antigua con trabajos sin aprobar: cuántos son; solo un administrador los aprueba', async () => {
+    Object.assign(h, { perms: ADMIN, activa: { ...activa(), pendingApproval: 6 } });
+    const html = await ver();
+    expect(html).toContain('Quedan 6 trabajos sin aprobar');
+    expect(html).toContain('Aprobar lo pendiente');
+    h.perms = EDITOR;
+    const deEditor = await ver();
+    expect(deEditor).toContain('Quedan 6 trabajos sin aprobar');
+    expect(deEditor).not.toContain('Aprobar lo pendiente');
+    h.activa = activa();
+    expect(await ver()).not.toContain('sin aprobar');
+  });
+  it('aprobar, pedir cambios y retocar mandan la versión que se está viendo', () => {
+    const lee = (f: string) => readFileSync(join(P, 'estrategia', f), 'utf8');
+    expect(lee('decidir.tsx')).toContain('approveStrategyAction(projectId, proposalId, version)');
+    expect(lee('decidir.tsx')).toMatch(/requestChangesAction\(projectId, proposalId, \{[^}]*\}, version\)/);
+    expect(lee('ajustar.tsx').match(/editProposalAction\(projectId, proposalId, \{[^}]*\}, version\)/g)).toHaveLength(3);
+    expect(lee('estrategia-panel.tsx').match(/version=\{p\.updatedAt\}/g)).toHaveLength(2);
+  });
+  it('la recomendación de reseñas se ve también en marcha', async () => {
+    Object.assign(h, { perms: EDITOR, activa: { ...activa(), doc: doc({ goal: META, recommendations: [{ key: 'resenas', title: 'Ayudar a pedir reseñas', why: 'Tiene 12' }] as StrategyDoc['recommendations'] }) } });
+    expect(await ver()).toContain('Ayudar a pedir reseñas');
+  });
+  it('por dónde va: nunca «semana 0 de 13» ni «15 de 13»', async () => {
+    Object.assign(h, { perms: EDITOR, activa: { ...activa(), startsOn: dias(hoy(), 5), endsOn: dias(hoy(), 95), week: 0 } });
+    expect(await ver()).toContain('aún no ha empezado');
+    h.activa = { ...activa(), startsOn: dias(hoy(), -105), endsOn: dias(hoy(), -15), week: 15 };
+    const html = await ver();
+    expect(html).toContain('prorrogada');
+    expect(html).not.toContain('15 de 13');
+  });
+  it('tres apuestas: a la vista, seguridad y cuándo se sabrá; el cómo, plegado; 150 palabras de prosa como mucho', async () => {
+    const tres = ['a', 'b', 'c'].map((key) => bet({ key }));
+    Object.assign(h, { perms: ADMIN, abierta: propuesta({ doc: doc({ goal: META, bets: tres }) }), meta: META });
+    const html = await ver();
+    const vista = sin(html);
+    expect(vista).toContain(SEGURIDAD.posiciones);
+    expect(vista).toContain('se sabrá a los 90 días');
+    expect(vista).not.toContain('Escribir');
+    expect(html).toContain('Escribir');
+    const prosa = [...vista.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, ' ').trim()).filter((x) => x.split(/\s+/).length >= 5);
+    expect(prosa.join(' ').split(/\s+/).length).toBeLessThanOrEqual(150);
+  });
+  it('seguimiento: cada estado de las señales se dice y ninguno va en verde', async () => {
+    const pagina = () => pinta(SeguimientoPage({ params: Promise.resolve({ projectId: ids[0] }) }));
+    const estados = ['pronto', 'buena_senal', 'sin_senal', 'pocos_datos', 'no_medible', 'sin_juzgar'] as Answer3['signal']['state'][];
+    expect(Object.keys(SENAL).sort()).toEqual([...estados].sort());
+    for (const state of estados) {
+      const a = activa();
+      a.bets[0].answers.signal = { state, text: `texto ${state}`, checkOn: null, meanwhile: null };
+      Object.assign(h, { perms: ['view'], activa: a });
+      const html = await pagina();
+      expect(html, state).toContain(SENAL[state].l);
+      expect(html, state).toContain(`texto ${state}`);
+      expect(SENAL[state].t, state).not.toBe('bien');
+    }
+    expect(SENAL.buena_senal.t).toBe('info');
+  });
+  it('seguimiento: si faltan los datos se dice una vez y lleva a Editar proyecto; un valor sin juzgar va en gris', async () => {
+    const a = activa();
+    a.data = { state: 'faltan', text: 'Falta Search Console' };
+    a.bets = [a.bets[0], { ...a.bets[0], lineId: randomUUID(), key: 'otra', signals: [{ what: 'Impresiones', value: 'Pocos datos', ok: null, byWeek: 6 }] }];
+    Object.assign(h, { perms: ['view'], activa: a });
+    const html = await pinta(SeguimientoPage({ params: Promise.resolve({ projectId: ids[0] }) }));
+    expect(html.match(/Falta Search Console/g)).toHaveLength(1);
+    expect(html).toContain(`/dashboard/projects/${ids[0]}/edit`);
+    expect(html).toContain('Pocos datos');
+    expect(html).not.toContain('Aún no</span>');
+  });
+  it('fechas: un instante, en el día de España; un día, tal cual', () => {
+    expect(fecha('2026-12-31T23:30:00Z')).toBe(fecha('2027-01-01'));
+    expect(fecha('2026-12-31')).not.toBe(fecha('2027-01-01'));
+  });
+  it('una tarea sin apuesta dice de dónde sale: no todo son «Arreglos»', () => {
+    const texto = (origin: string) => JSON.stringify(ParaQue({ t: { origin, purpose: null } as unknown as TaskView }));
+    expect(texto('plan')).toContain('Arreglos');
+    expect(texto('articulo')).toContain('Artículo');
+    expect(texto('articulo')).not.toContain('Arreglos');
+  });
+  it('mismo objetivo aunque la cifra venga redondeada', () => {
+    expect(mismoObjetivo(META, { ...META, target: 20.004 })).toBe(true);
+    expect(mismoObjetivo(META, { ...META, target: 21 })).toBe(false);
+    expect(mismoObjetivo(META, { ...META, provisional: false })).toBe(false);
+  });
+  it('trabajo en marcha: cuenta lo encargado sin tarea y lo que espera, y dice qué se puede comprobar', async () => {
+    const [cy] = await db.insert(seoCycles).values({ tenantId: A, projectId: ids[3], seq: 1, name: 'T1', startsOn: '2026-12-07', endsOn: '2099-03-07', status: 'activo' }).returning();
+    const [ln] = await db.insert(seoCycleLines).values({ tenantId: A, projectId: ids[3], cycleId: cy.id, playbook: 'paginas_servicio_zona', technique: 'contenido' }).returning();
+    const hueco = (n: number, title: string, status: string) => ({ tenantId: A, projectId: ids[3], cycleId: cy.id, lineId: ln.id, n, title, status, dueWeek: '2026-12-07', role: 'tecnico' });
+    const [uno] = await db.insert(seoCycleSlots).values([hueco(1, 'Encargado sin tarea', 'encargado'), hueco(2, 'Previsto', 'aprobado')]).returning();
+    await db.insert(seoTasks).values({ tenantId: A, projectId: ids[3], dedupeKey: 'ensayo:x', origin: 'ensayo', title: 'Pedir accesos', why: 'w', gain: 'g', doneWhen: 'd', status: 'esperando', waitReason: 'cliente', cycleLineId: ln.id });
+    const xs = await trabajosEnCurso(A, ids[3], cy.id);
+    expect(xs.map((x) => x.title).sort()).toEqual(['Encargado sin tarea', 'Pedir accesos']);
+    expect(xs.every((x) => x.espera)).toBe(true);
+    expect(xs.find((x) => x.slotId === uno.id)?.comprobar).toBe(true);
+    const a = activa();
+    a.cycleId = cy.id;
+    a.bets[0].items = [{ ...a.bets[0].items[0], id: uno.id, title: 'Encargado sin tarea', status: 'encargado' }];
+    const seg = () => pinta(SeguimientoPage({ params: Promise.resolve({ projectId: ids[3] }) }));
+    Object.assign(h, { perms: EDITOR, activa: a });
+    expect(await seg()).toContain('Comprobar: Encargado sin tarea');
+    h.perms = ['view'];
+    expect(await seg()).not.toContain('Comprobar: ');
+    expect(await trabajosEnCurso(B, ids[3], cy.id)).toEqual([]);
+    await db.delete(seoCycles).where(eq(seoCycles.id, cy.id));
   });
 });
 
@@ -197,8 +383,10 @@ describe('reglas de presentación', () => {
     expect(metaTexto(META)).toBe('De 14 a 18-22');
     expect(metaTexto({ ...META, target: null })).toBeNull();
     const pos = { key: 'p', label: 'Posición', value: 14, unit: 'posicion' as const, asOf: null };
-    expect(cambio(pos, { ...pos, value: 9 })?.tone).toBe('bien');
-    expect(cambio(pos, { ...pos, value: null })).toBeNull();
+    const i = { today: '2027-01-20', clics: 200 };
+    expect(cambio(pos, { ...pos, value: 9, asOf: '2027-01-18' }, i)).toEqual({ text: '5 puestos mejor que al inicio', tone: 'bien' });
+    expect(cambio(pos, { ...pos, value: 9, asOf: '2027-01-18' }, { ...i, clics: 12 })?.tone).toBe('neutro');
+    expect(cambio(pos, { ...pos, value: null }, i)).toBeNull();
     expect(lunes('2027-01-10')).toBe('2027-01-04');
     expect(lunes('2027-01-04')).toBe('2027-01-04');
     expect(enumera(['a', 'b', 'c'])).toBe('a, b y c');
@@ -211,6 +399,25 @@ describe('reglas de presentación', () => {
   });
 });
 
+describe('cifras frente al inicio: texto siempre, color solo si significa algo', () => {
+  const c = (value: number, asOf: string | null, x: Partial<StrategyFigure> = {}): StrategyFigure => ({ key: 'c', label: 'Clics', value, unit: 'clics', asOf, ...x });
+  const i = { today: '2027-01-20', clics: 200 };
+  it('gris con menos del 10 %, con poco volumen o con el dato viejo', () => {
+    expect(cambio(c(100, null), c(97, '2027-01-19'), i)).toEqual({ text: '3 menos que al inicio', tone: 'neutro' });
+    expect(cambio(c(100, null), c(90, '2027-01-19'), i)).toEqual({ text: '10 menos que al inicio', tone: 'mal' });
+    expect(cambio(c(100, null), c(130, '2027-01-19'), i)?.tone).toBe('bien');
+    expect(cambio(c(10, null), c(20, '2027-01-19'), i)?.tone).toBe('neutro');
+    expect(cambio(c(100, null), c(200, '2027-01-02'), i)).toEqual({ text: `100 más que al inicio · a ${fecha('2027-01-02')}`, tone: 'neutro' });
+    expect(cambio(c(100, null), c(200, null), i)?.tone).toBe('neutro');
+    expect(cambio(c(100, null), c(100, '2027-01-19'), i)?.text).toBe('igual que al inicio');
+  });
+  it('contactos y reseñas se leen al mes: siguen al día 35 días', () => {
+    const k = { unit: 'contactos' as const };
+    expect(cambio(c(20, null, k), c(30, '2026-12-31', k), i)?.tone).toBe('bien');
+    expect(cambio(c(20, null, k), c(30, '2026-12-10', k), i)?.tone).toBe('neutro');
+  });
+});
+
 describe('estado de la estrategia de cada cliente', () => {
   const f: StrategyFacts = { cycle: { startsOn: '2027-01-04', endsOn: '2027-04-04', extendedUntil: null }, proposal: null, change: false, waitingFrom: null, alerts: 0, grave: 0 };
   it('un solo estado: manda lo que espera a dirección', () => {
@@ -218,7 +425,8 @@ describe('estado de la estrategia de cada cliente', () => {
     expect(strategyState(f, '2027-01-20')).toMatchObject({ key: 'activa', label: 'Semana 3 de 13', tone: 'bien' });
     expect(strategyState({ ...f, change: true, proposal: 'siguiente' }, '2027-01-20').key).toBe('cambio');
     expect(strategyState({ ...f, proposal: 'siguiente' }, '2027-01-20').key).toBe('por_decidir');
-    expect(strategyState(f, '2027-04-10').key).toBe('prorroga');
+    expect(strategyState(f, '2027-04-10')).toMatchObject({ key: 'prorroga', note: 'Falta la siguiente' });
+    expect(strategyState({ ...f, waitingFrom: '2027-04-05' }, '2027-04-10').note).toBe('La siguiente está aprobada');
     expect(strategyState({ ...f, cycle: null, waitingFrom: '2027-01-04' }, '2027-01-01').key).toBe('espera');
     expect(strategyState({ ...f, cycle: null }, '2027-01-01').key).toBe('sin');
   });

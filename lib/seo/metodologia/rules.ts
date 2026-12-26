@@ -4,7 +4,7 @@
 // PURO: sin base de datos ni red; se prueba en tests/seo-metodologia.test.ts. «Ahora» son reglas, sin IA.
 import { blockers, CONN_LABEL, connections, type Facts } from '@/lib/seo/arranque/rules';
 
-export const PHASE_KEYS = ['negocio', 'competencia', 'palabras', 'web', 'datos', 'plan', 'contenido'] as const;
+export const PHASE_KEYS = ['negocio', 'competencia', 'palabras', 'web', 'datos', 'contenido', 'plan'] as const;
 export type PhaseKey = (typeof PHASE_KEYS)[number];
 
 export const PHASE_LABEL: Record<PhaseKey, string> = {
@@ -13,9 +13,12 @@ export const PHASE_LABEL: Record<PhaseKey, string> = {
   palabras: 'Palabras clave',
   web: 'Web',
   datos: 'Datos y rendimiento',
-  plan: 'Plan de servicio',
-  contenido: 'Estrategia de contenido'
+  contenido: 'Estrategia',
+  plan: 'Rumbo del año'
 };
+
+/** Lo primero de la estrategia, igual en la fase, en «Ahora» y en la cartera. */
+export const STRATEGY_TODO = 'Pon el objetivo y propón la estrategia';
 
 /** Sección del proyecto donde se trabaja cada fase (rutas existentes; no se cambia ninguna dirección). */
 export const PHASE_SECTION: Record<PhaseKey, string> = {
@@ -32,9 +35,9 @@ export type PhaseStatus = 'hecho' | 'te_toca' | 'en_curso' | 'pendiente' | 'sin_
 export const PHASE_DONE: PhaseStatus[] = ['hecho', 'sin_datos', 'sin_web'];
 
 export type PhaseExtras = {
-  /** Plan de servicio del Jefe SEO más avanzado que exista. */
+  /** Rumbo del año (plan de servicio del Jefe SEO) más avanzado que exista. */
   plan: 'ninguno' | 'sombra' | 'propuesto' | 'aprobado';
-  /** Estrategia del trimestre (ciclos). */
+  /** Estrategia (ciclos). */
   cycle: 'ninguno' | 'propuesto' | 'activo';
   /** Briefs preparados (borrador, listo o usado). */
   briefs: number;
@@ -91,16 +94,15 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   else if (!x.positionsMeasured) row('datos', 'en_curso', 'Search Console listo; faltan posiciones');
   else row('datos', 'hecho', f.analytics ? 'Search Console, posiciones y Analytics' : 'Search Console y posiciones; sin Analytics');
 
-  // 6. Plan de servicio (plan de servicio del Jefe SEO)
-  if (x.plan === 'aprobado') row('plan', 'hecho', 'Plan de servicio aprobado');
-  else if (x.plan === 'sombra' || x.plan === 'propuesto') row('plan', 'te_toca', 'Revisa el plan de servicio');
-  else row('plan', 'pendiente', 'Pide el plan de servicio');
+  // 6. Estrategia: objetivo → propuesta → aprobar. No espera al rumbo del año, que solo orienta (26 dic 2026).
+  if (x.cycle === 'activo') row('contenido', 'hecho', x.briefs > 0 ? `Estrategia en marcha · ${x.briefs} brief${x.briefs === 1 ? '' : 's'}` : 'Estrategia en marcha');
+  else if (x.cycle === 'propuesto') row('contenido', 'te_toca', 'Decide la estrategia propuesta');
+  else row('contenido', 'pendiente', STRATEGY_TODO);
 
-  // 7. Estrategia de contenido
-  if (x.cycle === 'activo' && x.briefs > 0) row('contenido', 'hecho', `Estrategia activa · ${x.briefs} brief${x.briefs === 1 ? '' : 's'}`);
-  else if (x.cycle === 'propuesto') row('contenido', 'te_toca', 'Aprueba la estrategia del trimestre');
-  else if (x.cycle === 'activo') row('contenido', 'en_curso', 'Estrategia activa; sin briefs aún');
-  else row('contenido', 'pendiente', x.plan === 'aprobado' ? 'Crea la estrategia del trimestre' : 'Espera al plan de servicio');
+  // 7. Rumbo del año (plan de servicio del Jefe SEO)
+  if (x.plan === 'aprobado') row('plan', 'hecho', 'Rumbo del año aprobado');
+  else if (x.plan === 'sombra' || x.plan === 'propuesto') row('plan', 'te_toca', 'Revisa el rumbo del año');
+  else row('plan', 'pendiente', 'Pide el rumbo del año');
 
   return out;
 }

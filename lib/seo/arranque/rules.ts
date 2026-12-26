@@ -17,7 +17,7 @@ export const STAGE_LABEL: Record<StageKey, string> = {
   mapa: 'Mapa de palabras',
   mercado: 'Mercado: competencia, demanda y posiciones',
   diagnostico: 'Diagnóstico y prioridades',
-  plan: 'Plan de servicio (Jefe SEO)'
+  plan: 'Rumbo del año (Jefe SEO)'
 };
 /** De qué etapas depende cada una. */
 export const DEPENDS: Record<StageKey, StageKey[]> = {
@@ -176,7 +176,7 @@ export function evaluate(f: Facts): StageRow[] {
   else if (f.gsc === 'sin_descargar' && f.gscStuck) set({ key: 'datos', status: 'error', note: 'La descarga del histórico de Search Console no termina (lleva días sin avanzar). Revisa la conexión en la ficha del cliente o en Rendimiento; si sigue igual, avisa a Sistema.', who: 'admin' });
   else if (f.gsc === 'sin_descargar') set({ key: 'datos', status: 'en_curso', note: 'Descargando el histórico de Search Console.' });
   else if (f.gsc === 'error') set({ key: 'datos', status: 'error', note: 'Search Console sin permiso: añade la cuenta de servicio como usuario.', who: 'admin' });
-  else set({ key: 'datos', status: 'sin_datos', note: `${GSC_CLASS_LABEL[f.gsc]}: se sigue sin historial y el plan saldrá preliminar.` });
+  else set({ key: 'datos', status: 'sin_datos', note: `${GSC_CLASS_LABEL[f.gsc]}: se sigue sin historial y el rumbo del año saldrá preliminar.` });
   // Mapa (necesita Search Console con historial)
   if (!ready('mapa')) set(wait('mapa'));
   else if (res.get('datos')?.status !== 'hecho') set({ key: 'mapa', status: 'sin_datos', note: 'Sin historial de Search Console no hay mapa de palabras: lo cubren la demanda y los servicios.' });
@@ -195,7 +195,7 @@ export function evaluate(f: Facts): StageRow[] {
   else set({ key: 'diagnostico', status: 'hecho', note: 'Prioridades calculadas con lo que hay.' });
   // Plan (fase D2)
   if (!ready('plan')) set(wait('plan'));
-  else set(f.planMaestro === 'hecho' ? { key: 'plan', status: 'hecho', note: 'Plan de servicio propuesto.' } : { key: 'plan', status: f.planMaestro === 'en_curso' ? 'en_curso' : 'pendiente', note: 'Pide el plan en Plan → Plan de servicio.' });
+  else set(f.planMaestro === 'hecho' ? { key: 'plan', status: 'hecho', note: 'Rumbo del año propuesto.' } : { key: 'plan', status: f.planMaestro === 'en_curso' ? 'en_curso' : 'pendiente', note: 'Pídelo en Estrategia → Rumbo del año.' });
   // Lo que sigue «en curso» pero ya agotó sus intentos pasa a esperar a una persona (que puede continuar sin la etapa).
   for (const [k, acts] of Object.entries(STAGE_ACTIONS) as [StageKey, string[]][]) {
     const r = res.get(k);

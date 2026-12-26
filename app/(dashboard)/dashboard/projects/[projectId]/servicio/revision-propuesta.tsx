@@ -23,10 +23,10 @@ export function RevisionProposal({ projectId, revision }: { projectId: string; r
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-warning/40 bg-warning-soft p-4 text-sm">
       <p className="flex items-center gap-1.5 font-medium">
-        <RefreshCcw className="size-4" aria-hidden /> El Jefe SEO propone revisar el plan (versión {revision.payload.planVersion})
+        <RefreshCcw className="size-4" aria-hidden /> El Jefe SEO propone revisar el rumbo del año (versión {revision.payload.planVersion})
       </p>
       <p>{revision.payload.reason}</p>
-      <p className="text-xs text-muted-foreground">Generar la revisión lee otra vez el expediente con Opus (unos 0,6 $, dentro del tope del Jefe) y deja la versión nueva en sombra; el plan vigente no cambia hasta que la apruebes.</p>
+      <p className="text-xs text-muted-foreground">Generar la revisión lee otra vez el expediente con Opus (unos 0,6 $, dentro del tope del Jefe) y deja la versión nueva en sombra; el rumbo vigente no cambia hasta que la apruebes.</p>
       <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} className="h-9 rounded-md border bg-background px-2 text-sm" placeholder="Comentario (obligatorio si no hace falta)" aria-label="Comentario sobre la revisión propuesta" />
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={pending} onClick={() => decide(true)}>

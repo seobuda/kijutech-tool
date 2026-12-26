@@ -6,7 +6,7 @@ import { Caja, Chip, boton } from '@/components/ui/piezas';
 import type { StrategyGoal } from '@/lib/seo/estrategia/contrato';
 import { saveGoalAction } from '@/lib/seo/estrategia-actions';
 import { CAMPO, Etiqueta, Mensaje, useAccion } from './accion';
-import { fecha, metaTexto } from './vista';
+import { fecha, metaTexto, mismoObjetivo } from './vista';
 
 type Kpi = { key: string; label: string };
 const aTexto = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
@@ -15,18 +15,53 @@ const aNumero = (s: string): number | null => {
   return t && Number.isFinite(Number(t)) ? Number(t) : null;
 };
 
-export function Objetivo({ projectId, goal, kpis, finPrevisto, canEdit }: { projectId: string; goal: StrategyGoal | null; kpis: Kpi[]; finPrevisto: string; canEdit: boolean }) {
+/** `goal`: el que se enseña y se aprueba. `vigente`: el del cliente ahora mismo (sin pasar = no se sabe o no hace falta compararlo). */
+export function Objetivo({ projectId, goal, vigente, kpis, finPrevisto, canEdit, enMarcha }: { projectId: string; goal: StrategyGoal | null; vigente?: StrategyGoal | null; kpis: Kpi[]; finPrevisto: string; canEdit: boolean; /** Ya en marcha: en una línea, dentro de la tira de arriba. */ enMarcha?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const { pendiente, msg, ir } = useAccion();
-  const [f, setF] = useState({ title: goal?.title ?? '', kpiKey: goal?.kpiKey ?? '', baseline: aTexto(goal?.baseline), low: aTexto(goal?.low), target: aTexto(goal?.target), high: aTexto(goal?.high), dueOn: goal?.dueOn ?? finPrevisto, provisional: goal?.provisional ?? !goal });
+  const de = goal ?? vigente ?? null;
+  const cambiado = Boolean(canEdit && goal && vigente !== undefined && !(vigente && mismoObjetivo(goal, vigente)));
+  const [f, setF] = useState({ title: de?.title ?? '', kpiKey: de?.kpiKey ?? '', baseline: aTexto(de?.baseline), low: aTexto(de?.low), target: aTexto(de?.target), high: aTexto(de?.high), dueOn: de?.dueOn ?? finPrevisto, provisional: enMarcha ? false : (de?.provisional ?? !de) });
   const pon = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const mide = Boolean(f.kpiKey);
   const guardar = () =>
     ir(
-      () => saveGoalAction(projectId, { objectiveId: goal?.objectiveId ?? null, title: f.title.trim(), kpiKey: f.kpiKey || null, baseline: mide ? aNumero(f.baseline) : null, low: mide ? aNumero(f.low) : null, target: mide ? aNumero(f.target) : null, high: mide ? aNumero(f.high) : null, dueOn: f.dueOn, provisional: f.provisional }),
-      () => setAbierto(false)
+      () => saveGoalAction(projectId, { objectiveId: vigente === null ? null : (de?.objectiveId ?? null), title: f.title.trim(), kpiKey: f.kpiKey || null, baseline: mide ? aNumero(f.baseline) : null, low: mide ? aNumero(f.low) : null, target: mide ? aNumero(f.target) : null, high: mide ? aNumero(f.high) : null, dueOn: f.dueOn, provisional: f.provisional }),
+      () => setAbierto(false),
+      true
     );
-  const editar = canEdit && (abierto || !goal);
+  const editar = canEdit && (abierto || (!goal && !enMarcha));
+  const formulario = editar && (
+    <form onSubmit={(e) => { e.preventDefault(); guardar(); }} className="grid gap-3 sm:grid-cols-2">
+      <Etiqueta texto="Qué quiere conseguir" className="sm:col-span-2"><input required maxLength={200} value={f.title} onChange={pon('title')} placeholder="Más solicitudes de primera visita" className={CAMPO} /></Etiqueta>
+      <Etiqueta texto="Cómo se mide" opcional><select value={f.kpiKey} onChange={pon('kpiKey')} className={CAMPO}><option value="">Sin cifra todavía</option>{kpis.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select></Etiqueta>
+      <Etiqueta texto="Fecha límite"><input required type="date" value={f.dueOn} onChange={pon('dueOn')} className={CAMPO} /></Etiqueta>
+      {mide && (
+        <>
+          <Etiqueta texto="Hoy, al mes" opcional><input inputMode="decimal" value={f.baseline} onChange={pon('baseline')} className={CAMPO} /></Etiqueta>
+          <Etiqueta texto="Meta, al mes"><input required inputMode="decimal" value={f.target} onChange={pon('target')} className={CAMPO} /></Etiqueta>
+          <Etiqueta texto="Mínimo aceptable" opcional><input inputMode="decimal" value={f.low} onChange={pon('low')} className={CAMPO} /></Etiqueta>
+          <Etiqueta texto="Si va muy bien" opcional><input inputMode="decimal" value={f.high} onChange={pon('high')} className={CAMPO} /></Etiqueta>
+        </>
+      )}
+      <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.provisional} onChange={(e) => setF((x) => ({ ...x, provisional: e.target.checked }))} className="size-5" />Provisional: falta hablarlo con el cliente</label>
+      <div className="flex flex-wrap gap-2 sm:col-span-2">
+        <button type="submit" disabled={pendiente} className={boton('principal')}>{pendiente ? 'Guardando…' : 'Guardar objetivo'}</button>
+        {(goal || enMarcha) && <button type="button" disabled={pendiente} onClick={() => setAbierto(false)} className={boton('borde')}>Cancelar</button>}
+      </div>
+    </form>
+  );
+  if (enMarcha)
+    return (
+      <div id="objetivo" className="scroll-mt-20 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="min-w-0 text-pretty [overflow-wrap:anywhere]"><span className="text-sm text-muted-foreground">Objetivo: </span><strong className="font-semibold">{goal?.title ?? 'sin objetivo'}</strong>{goal && metaTexto(goal) && <span className="text-sm tabular-nums"> · {metaTexto(goal)}</span>}{goal?.provisional && <> <Chip tono="aviso">Provisional</Chip></>}</p>
+          {canEdit && (!goal || goal.provisional) && !abierto && <button type="button" onClick={() => setAbierto(true)} className={boton('borde')}>{goal ? 'Confirmar o cambiar el objetivo' : 'Poner el objetivo'}</button>}
+        </div>
+        {formulario}
+        <Mensaje msg={msg} projectId={projectId} />
+      </div>
+    );
   return (
     <Caja id="objetivo" tono={goal ? 'normal' : 'foco'} aria-labelledby="objetivo-t" className="scroll-mt-20 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -37,26 +72,13 @@ export function Objetivo({ projectId, goal, kpis, finPrevisto, canEdit }: { proj
         </div>
         {canEdit && goal && !abierto && <button type="button" onClick={() => setAbierto(true)} className={boton('borde')}>Editar objetivo</button>}
       </div>
-      {editar && (
-        <form onSubmit={(e) => { e.preventDefault(); guardar(); }} className="grid gap-3 sm:grid-cols-2">
-          <Etiqueta texto="Qué quiere conseguir" className="sm:col-span-2"><input required maxLength={200} value={f.title} onChange={pon('title')} placeholder="Más solicitudes de primera visita" className={CAMPO} /></Etiqueta>
-          <Etiqueta texto="Cómo se mide" opcional><select value={f.kpiKey} onChange={pon('kpiKey')} className={CAMPO}><option value="">Sin cifra todavía</option>{kpis.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select></Etiqueta>
-          <Etiqueta texto="Fecha límite"><input required type="date" value={f.dueOn} onChange={pon('dueOn')} className={CAMPO} /></Etiqueta>
-          {mide && (
-            <>
-              <Etiqueta texto="Hoy, al mes" opcional><input inputMode="decimal" value={f.baseline} onChange={pon('baseline')} className={CAMPO} /></Etiqueta>
-              <Etiqueta texto="Meta, al mes"><input required inputMode="decimal" value={f.target} onChange={pon('target')} className={CAMPO} /></Etiqueta>
-              <Etiqueta texto="Mínimo aceptable" opcional><input inputMode="decimal" value={f.low} onChange={pon('low')} className={CAMPO} /></Etiqueta>
-              <Etiqueta texto="Si va muy bien" opcional><input inputMode="decimal" value={f.high} onChange={pon('high')} className={CAMPO} /></Etiqueta>
-            </>
-          )}
-          <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.provisional} onChange={(e) => setF((x) => ({ ...x, provisional: e.target.checked }))} className="size-5" />Provisional: falta hablarlo con el cliente</label>
-          <div className="flex flex-wrap gap-2 sm:col-span-2">
-            <button type="submit" disabled={pendiente} className={boton('principal')}>{pendiente ? 'Guardando…' : 'Guardar objetivo'}</button>
-            {goal && <button type="button" disabled={pendiente} onClick={() => setAbierto(false)} className={boton('borde')}>Cancelar</button>}
-          </div>
-        </form>
+      {cambiado && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-warning pt-3 text-sm">
+          <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">{vigente ? <><strong>El objetivo del cliente ha cambiado:</strong> {[vigente.title, metaTexto(vigente), vigente.dueOn ? `antes del ${fecha(vigente.dueOn)}` : null].filter(Boolean).join(' · ')}</> : <><strong>El cliente ya no tiene este objetivo.</strong> Edítalo y guárdalo para volver a crearlo.</>}</p>
+          {vigente && <button type="button" disabled={pendiente} onClick={() => ir(() => saveGoalAction(projectId, { ...vigente, dueOn: vigente.dueOn ?? finPrevisto }), undefined, true)} className={boton()}>{pendiente ? 'Guardando…' : 'Usarlo en la propuesta'}</button>}
+        </div>
       )}
+      {formulario}
       <Mensaje msg={msg} projectId={projectId} />
     </Caja>
   );

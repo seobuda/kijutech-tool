@@ -5,10 +5,11 @@ import type { ActiveStrategy, AlertView, ProposalView, StrategyGoal } from '@/li
 import type { TaskView } from '@/lib/seo/tareas/tareas';
 import { hrefTarea, minutos } from '../../../seo/_ui/tarea';
 import { Ajustar } from './ajustar';
-import { Cancelar, Decidir } from './decidir';
+import { Cancelar, Decidir, RechazarAprobada } from './decidir';
 import { Objetivo } from './objetivo-form';
-import { Apuesta, ApuestasActivas, Detalles, Partida, Plegado } from './piezas';
-import { costeTotal, fecha, horas, metaTexto, usd } from './vista';
+import { Apuesta, ApuestasActivas, Datos, Detalles, Partida, Plegado, Recomendado } from './piezas';
+import type { EnCurso } from './trabajo';
+import { costeTotal, fecha, horas, usd } from './vista';
 
 const ENLACE = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-2';
 
@@ -24,37 +25,35 @@ function Horas({ p, isAdmin }: { p: ProposalView; isAdmin: boolean }) {
   ];
   return (
     <>
-      <dl className="flex flex-wrap gap-x-8 gap-y-3">{filas.map((f) => <div key={f.l}><dt className="text-sm text-muted-foreground">{f.l}</dt><dd className="text-lg font-semibold tabular-nums">{f.v}</dd></div>)}</dl>
+      <dl className="flex flex-wrap gap-x-8 gap-y-3">{filas.map((f) => <div key={f.l}><dt className="text-sm text-muted-foreground">{f.l}</dt><dd className="font-semibold tabular-nums">{f.v}</dd></div>)}</dl>
       {isAdmin && p.doc.cost.note && <p className="max-w-prose text-sm text-muted-foreground">{p.doc.cost.note}</p>}
     </>
   );
 }
 
-export function Propuesta({ projectId, p, goal, kpis, isAdmin, hayActiva }: { projectId: string; p: ProposalView; goal: StrategyGoal | null; kpis: { key: string; label: string }[]; isAdmin: boolean; hayActiva: boolean }) {
+export function Propuesta({ projectId, p, vigente, kpis, isAdmin, hayActiva }: { projectId: string; p: ProposalView; vigente: StrategyGoal | null | undefined; kpis: { key: string; label: string }[]; isAdmin: boolean; hayActiva: boolean }) {
   const d = p.doc;
+  // Se enseña el objetivo que se aprueba: el de la propuesta, no el que tenga ahora el cliente.
+  const goal = d.goal;
   const abierta = p.status === 'pendiente' || p.status === 'cambios';
   return (
     <>
       {!abierta && <Aviso titulo={`Aprobada. Empieza el ${fecha(d.startsOn)}.`}>Hasta entonces, sigue con <Link href={`/dashboard/projects/${projectId}/plan`} className="font-semibold underline underline-offset-2">Arreglos</Link>.</Aviso>}
       {abierta && p.decisionReason && <Aviso titulo="Se pidieron cambios:">{p.decisionReason}</Aviso>}
       {/* La `key` rehace el formulario cuando llega un objetivo guardado. */}
-      <Objetivo key={goal ? `${goal.objectiveId}:${goal.title}:${goal.target}:${goal.dueOn}` : 'sin'} projectId={projectId} goal={goal} kpis={kpis} finPrevisto={d.endsOn} canEdit={isAdmin && abierta} />
+      <Objetivo key={JSON.stringify([goal, vigente])} projectId={projectId} goal={goal} vigente={vigente} kpis={kpis} finPrevisto={d.endsOn} canEdit={isAdmin && abierta} />
       <section aria-label="Punto de partida" className="space-y-3"><TituloSeccion nota={d.caseWhy}>De dónde partimos</TituloSeccion><Partida figures={d.baseline} /></section>
       <section aria-label="Apuestas" className="space-y-3">
         <TituloSeccion>{d.bets.length === 1 ? 'La apuesta' : 'Las apuestas'}</TituloSeccion>
-        {d.bets.length ? d.bets.map((b, i) => <Apuesta key={b.key} bet={b} n={i + 1}>{abierta && isAdmin && <Ajustar projectId={projectId} proposalId={p.id} bet={b} />}</Apuesta>) : <p className="text-sm text-muted-foreground">Esta propuesta no trae ninguna apuesta.</p>}
+        {d.bets.length ? d.bets.map((b, i) => <Apuesta key={b.key} bet={b} n={i + 1}>{abierta && isAdmin && <Ajustar projectId={projectId} proposalId={p.id} version={p.updatedAt} bet={b} />}</Apuesta>) : <p className="text-sm text-muted-foreground">Esta propuesta no trae ninguna apuesta.</p>}
       </section>
       <Caja id="decidir" tono={abierta && isAdmin ? 'foco' : 'normal'} aria-labelledby="decidir-t" className="scroll-mt-20 space-y-4">
         <h2 id="decidir-t" className="text-lg font-semibold">{abierta ? 'Horas y decisión' : 'Horas'}</h2>
         <Horas p={p} isAdmin={isAdmin} />
-        {abierta && (isAdmin ? <Decidir projectId={projectId} proposalId={p.id} sinObjetivo={!goal} espera={hayActiva} /> : <p className="text-sm text-muted-foreground">La decide un administrador. Si algo no te cuadra, deja una duda.</p>)}
+        {abierta && (isAdmin ? <Decidir projectId={projectId} proposalId={p.id} version={p.updatedAt} bets={d.bets} falta={p.falta ?? (goal ? [] : ['objetivo'])} espera={hayActiva} /> : <p className="text-sm text-muted-foreground">La decide un administrador. Si algo no te cuadra, deja una duda.</p>)}
+        {isAdmin && p.waitingStart && <RechazarAprobada projectId={projectId} proposalId={p.id} />}
       </Caja>
-      {d.recommendations.map((r) => (
-        <Caja key={r.key} tono="duda" className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 space-y-1"><h2 className="flex flex-wrap items-center gap-2 font-semibold">{r.title}<Chip>Recomendado</Chip></h2><p className="max-w-prose text-sm text-muted-foreground">{r.why}</p></div>
-          <Link href={`/dashboard/projects/${projectId}/estrategia/resenas`} className={boton('borde')}>Ver reseñas</Link>
-        </Caja>
-      ))}
+      <Recomendado doc={d} base={`/dashboard/projects/${projectId}`} />
       <Detalles doc={d} />
     </>
   );
@@ -66,17 +65,18 @@ export function Avisos({ avisos }: { avisos: AlertView[] }) {
   return (
     <ul aria-label="Avisos" className="divide-y rounded-xl border bg-card">
       {avisos.slice(0, 5).map((a) => (
-        <li key={a.id} className="space-y-1 px-4 py-3 text-sm"><p className="flex flex-wrap items-center gap-2"><Chip tono={TONO_AVISO[a.severity as keyof typeof TONO_AVISO] ?? 'info'}>{a.severity === 'grave' ? 'Grave' : 'Aviso'}</Chip><strong className="min-w-0 [overflow-wrap:anywhere]">{a.title}</strong></p><p className="max-w-prose text-muted-foreground">{a.detail}</p></li>
+        <li key={a.id} className="space-y-1 px-4 py-3 text-sm"><p className="flex flex-wrap items-center gap-2"><Chip tono={TONO_AVISO[a.severity as keyof typeof TONO_AVISO] ?? 'info'}>{a.severity === 'grave' ? 'Grave' : 'Aviso'}</Chip><strong className="min-w-0 [overflow-wrap:anywhere]">{a.title}</strong></p><p className="max-w-prose text-muted-foreground">{a.detail}</p>{a.action && <Link href={a.action.href} className={ENLACE}>{a.action.label}</Link>}</li>
       ))}
+      {avisos.length > 5 && <li className="px-4 py-3 text-sm text-muted-foreground">y {avisos.length - 5} más</li>}
     </ul>
   );
 }
 
 /** Lo que toca ahora y para qué sirve: «haces esto para conseguir aquello». */
-export function EstaSemana({ projectId, a, tareas }: { projectId: string; a: ActiveStrategy; tareas: TaskView[] }) {
+export function EstaSemana({ projectId, a, tareas, enCurso }: { projectId: string; a: ActiveStrategy; tareas: TaskView[]; enCurso: EnCurso[] | null }) {
   const base = `/dashboard/projects/${projectId}`;
   const siguiente = a.bets.filter((b) => b.status === 'activa').flatMap((b) => b.items.map((i) => ({ ...i, bet: b.title }))).filter((i) => i.status === 'previsto' || i.status === 'aprobado').sort((x, y) => x.week.localeCompare(y.week))[0];
-  const meta = a.doc.goal?.title;
+  const esperan = (enCurso ?? []).filter((x) => x.espera);
   return (
     <Caja tono="foco" aria-labelledby="semana-t" className="space-y-3">
       <h2 id="semana-t" className="text-lg font-semibold">Esta semana</h2>
@@ -92,31 +92,43 @@ export function EstaSemana({ projectId, a, tareas }: { projectId: string; a: Act
           ))}
         </ul>
       ) : (
-        <p className="text-sm">{siguiente ? <>Nada de la estrategia por hacer. Lo siguiente: <strong>{siguiente.title}</strong>, la semana del {fecha(siguiente.week)}.</> : 'No queda trabajo de la estrategia por hacer.'}</p>
+        <p className="text-sm">{siguiente ? <>{esperan.length ? 'Nada que hacer ahora.' : 'Nada de la estrategia por hacer.'} Lo siguiente: <strong>{siguiente.title}</strong>, la semana del {fecha(siguiente.week)}.</> : esperan.length ? 'Nada que hacer ahora: lo que queda está en espera.' : enCurso ? 'No queda trabajo de la estrategia por hacer.' : 'No se pudo comprobar qué queda en marcha.'}</p>
       )}
-      {meta && tareas.length > 0 && <p className="text-sm"><span className="text-muted-foreground">Con esto buscamos: </span>{meta}</p>}
+      {esperan.length > 0 && (
+        <div className="space-y-1">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">En espera <Chip>{esperan.length}</Chip></h3>
+          <ul className="text-sm">
+            {esperan.slice(0, 3).map((x, i) => <li key={x.slotId ?? i} className="flex flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">{x.href ? <Link href={x.href} className={ENLACE}>{x.title}</Link> : <span className="inline-flex min-h-11 items-center font-semibold">{x.title}</span>}<span className="text-muted-foreground">{x.espera}</span></li>)}
+          </ul>
+          {esperan.length > 3 && <Link href={`${base}/estrategia/seguimiento`} className={`text-sm ${ENLACE}`}>Ver {esperan.length - 3} más</Link>}
+        </div>
+      )}
       <p className="flex flex-wrap gap-x-5"><Link href={`${base}/tareas`} className={ENLACE}>{tareas.length > 3 ? `Ver las ${tareas.length} tareas` : 'Ver qué hacer'}</Link>{!tareas.length && <Link href={`${base}/plan`} className={ENLACE}>Seguir con Arreglos</Link>}</p>
+    </Caja>
+  );
+}
+
+/** Lo primero de una estrategia en marcha: el objetivo en una línea y cómo va cada apuesta. */
+export function Tira({ projectId, a, vigente, kpis, isAdmin }: { projectId: string; a: ActiveStrategy; vigente: StrategyGoal | null | undefined; kpis: { key: string; label: string }[]; isAdmin: boolean }) {
+  const base = `/dashboard/projects/${projectId}`;
+  return (
+    <Caja aria-label="Objetivo y apuestas" className="space-y-3 p-4">
+      <Objetivo key={JSON.stringify([a.doc.goal, vigente])} projectId={projectId} goal={a.doc.goal} vigente={vigente} kpis={kpis} finPrevisto={a.endsOn} canEdit={isAdmin} enMarcha />
+      {a.data.state !== 'bien' && <Datos data={a.data} base={base} />}
+      <ApuestasActivas a={a} base={base} />
     </Caja>
   );
 }
 
 export function Activa({ projectId, a, isAdmin }: { projectId: string; a: ActiveStrategy; isAdmin: boolean }) {
   const base = `/dashboard/projects/${projectId}`;
-  const g = a.doc.goal;
   return (
     <>
-      <section aria-label="Objetivo" className="space-y-3">
-        <div>
-          <h2 className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">Objetivo del cliente{g?.provisional && <Chip tono="aviso">Provisional</Chip>}</h2>
-          <p className="text-lg font-semibold text-pretty [overflow-wrap:anywhere]">{g?.title ?? 'Sin objetivo'}</p>
-          {g && metaTexto(g) && <p className="text-sm text-muted-foreground tabular-nums">{metaTexto(g)}</p>}
-        </div>
-        <Partida figures={a.doc.baseline} now={a.now} />
-      </section>
-      <section aria-label="Apuestas" className="space-y-3"><TituloSeccion>Las apuestas</TituloSeccion><ApuestasActivas a={a} base={base} /></section>
+      <section aria-label="Cifras" className="space-y-3"><TituloSeccion>Desde el inicio</TituloSeccion><Partida figures={a.doc.baseline} now={a.now} /></section>
+      <Recomendado doc={a.doc} base={base} />
       <section aria-label="Lo aprobado" className="grid gap-2.5">
         <TituloSeccion nota={`Versión ${a.versionN}`} accion={<Link href={`${base}/estrategia/historial`} className={`text-sm ${ENLACE}`}>Ver versiones</Link>}>Lo que se aprobó</TituloSeccion>
-        <Plegado titulo="Cada apuesta, al detalle" n={a.doc.bets.length}><div className="grid gap-3">{a.doc.bets.map((b, i) => <Apuesta key={b.key} bet={b} n={i + 1} />)}</div></Plegado>
+        <Plegado titulo="Cada apuesta, al detalle" n={a.doc.bets.length}>{a.doc.bets.map((b, i) => <Apuesta key={b.key} bet={b} n={i + 1} plana />)}</Plegado>
         <Detalles doc={a.doc} />
         {isAdmin && <Plegado titulo="Cancelar esta estrategia"><Cancelar projectId={projectId} cycleId={a.cycleId} /></Plegado>}
       </section>

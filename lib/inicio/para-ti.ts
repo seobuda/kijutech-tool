@@ -28,7 +28,7 @@ export const KINDS: Record<KindKey, { label: string; dept: DeptKey; urgent: bool
   agente: { label: 'Propuestas del agente', dept: 'operaciones', urgent: false, ownerOnly: true },
   estratega: { label: 'Propuestas del estratega', dept: 'cuentas', urgent: false, ownerOnly: false },
   // Hito 1 SEO (23 nov 2026): propuestas del plan de mejora de un proyecto (una entrada por proyecto).
-  seo: { label: 'Plan de mejora SEO por aprobar', dept: 'cuentas', urgent: false, ownerOnly: false },
+  seo: { label: 'Arreglos SEO por aprobar', dept: 'cuentas', urgent: false, ownerOnly: false },
   // Google Ads paso 2 (28 nov 2026): interrupciones abiertas y hallazgos vencidos de cuentas reales (nunca las simuladas).
   ads: { label: 'Google Ads: urgente o vencido', dept: 'cuentas', urgent: true, ownerOnly: false },
   // Avisos y tareas de Google Ads (29 nov 2026): propuestas de tarea por aprobar; las decide el dueño (o un admin, en Hoy).

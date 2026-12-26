@@ -3,7 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Caja, Chip, ChipBorde, boton, type Tono } from '@/components/ui/piezas';
 import { cn } from '@/lib/utils';
-import { CONFIDENCE_LABEL, EVENT_LABEL, LEVEL_LABEL, WAIT_LABEL, type Confidence, type Level } from '@/lib/seo/tareas/rules';
+import { CONFIDENCE_LABEL, EVENT_LABEL, LEVEL_LABEL, WAIT_LABEL, type Confidence, type Level, type TaskOrigin } from '@/lib/seo/tareas/rules';
 import type { TaskEventView, TaskView } from '@/lib/seo/tareas/tareas';
 import { minutos } from './minutos';
 import { Contestar, Responsable, Respuestas } from './respuestas';
@@ -32,9 +32,10 @@ export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinClient
   );
 }
 
-/** Para qué sirve: su apuesta y el objetivo. Sin apuesta es un arreglo. */
+export const ORIGEN: Record<TaskOrigin, string> = { plan: 'Arreglos', hallazgo: 'Arreglos', solape: 'Páginas que se pisan', enlaces: 'Enlaces', articulo: 'Artículo', novedad: 'Novedad de Google', ensayo: 'Ensayo' };
+/** Para qué sirve: su apuesta y el objetivo. Sin apuesta, de dónde sale. */
 export function ParaQue({ t, corto }: { t: TaskView; corto?: boolean }) {
-  if (!t.purpose) return <span className="block text-sm text-muted-foreground">Arreglos</span>;
+  if (!t.purpose) return <span className="block text-sm text-muted-foreground">{ORIGEN[t.origin as TaskOrigin] ?? 'Tarea suelta'}</span>;
   return <span className="block text-sm text-pretty text-muted-foreground [overflow-wrap:anywhere]">Para <strong className="font-semibold text-foreground">{t.purpose.bet}</strong>{!corto && t.purpose.goal && <> y llegar a: {t.purpose.goal}</>}</span>;
 }
 

@@ -157,7 +157,7 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
               <>
                 Ordenados por gravedad. <strong>Lo que hay que arreglar no se toca aquí:</strong> pasa solo al{' '}
                 <Link href={`/dashboard/projects/${view.project.id}/plan`} className="text-brand underline underline-offset-2">
-                  Mejoras
+                  Arreglos
                 </Link>
                 , agrupado en propuestas; al aprobar una se crea el encargo para el equipo. Los botones de cada caso son solo para quitar lo que no se va a hacer: «Dejar así» (lo sabemos y es a propósito) o «No es un problema» (falso aviso). Lo quitado no vuelve a salir.
               </>
@@ -323,10 +323,10 @@ function FindingItem({ f, projectId, canEdit }: { f: SaludFinding; projectId: st
           </div>
         ) : (
           <div className="flex shrink-0 gap-1.5">
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => decide('aceptado')} title="Lo sabemos y lo dejamos así a propósito: sale del plan y no vuelve a salir. No crea ninguna tarea.">
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => decide('aceptado')} title="Lo sabemos y lo dejamos así a propósito: sale de Arreglos y no vuelve a salir. No crea ninguna tarea.">
               Dejar así
             </Button>
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setAsking(true)} title="Es un falso aviso: sale del plan y no vuelve a salir. No crea ninguna tarea.">
+            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setAsking(true)} title="Es un falso aviso: sale de Arreglos y no vuelve a salir. No crea ninguna tarea.">
               No es un problema
             </Button>
           </div>
@@ -336,18 +336,18 @@ function FindingItem({ f, projectId, canEdit }: { f: SaludFinding; projectId: st
 }
 
 const PLAN_STATUS: Record<string, { label: string; tone: 'warning' | 'info' | 'success' | 'neutral' }> = {
-  pendiente: { label: 'En el plan, por aprobar', tone: 'warning' },
+  pendiente: { label: 'En Arreglos, por aprobar', tone: 'warning' },
   aprobada: { label: 'Encargo creado', tone: 'info' },
   hecha: { label: 'Encargo hecho, falta reauditar', tone: 'success' }
 };
 
 /** Qué pasará con los casos de un tipo: en qué propuestas del plan van y cuántos quedan fuera. */
 function PlanSummary({ items }: { items: SaludFinding[] }) {
-  if (!items[0]?.plannable) return <p className="mt-1 text-xs text-muted-foreground">Informativo: no genera encargos en el plan.</p>;
+  if (!items[0]?.plannable) return <p className="mt-1 text-xs text-muted-foreground">Informativo: no genera encargos.</p>;
   const props = new Map<string, NonNullable<SaludFinding['plan']>>();
   for (const f of items) if (f.plan) props.set(f.plan.title, f.plan);
   const outside = items.filter((f) => !f.plan).length;
-  if (!props.size) return <p className="mt-1 text-xs text-muted-foreground">Entrará en Mejoras la próxima vez que se rehaga.</p>;
+  if (!props.size) return <p className="mt-1 text-xs text-muted-foreground">Entrará en Arreglos la próxima vez que se rehaga.</p>;
   return (
     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
       {[...props.values()].map((p) => (

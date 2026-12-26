@@ -191,7 +191,7 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
     await db.update(seoPlanItems).set({ title, estHours: estHours.toFixed(1), urls: keepUrls, findingIds, description, updatedAt: new Date() }).where(eq(seoPlanItems.id, item.id));
   }
   const hyp = completeHypothesis(item.technique, item.hypothesis ?? undefined);
-  const full = [description, hyp.verify ? `\n**Cómo verificaremos:** ${hyp.verify.how}` : '', o.note?.trim() ? `\n**Nota de ${by}:** ${o.note.trim().slice(0, 1000)}` : '', `\n_Plan de mejora SEO del proyecto ${project.name} (${estHours} h estimadas)._`].filter(Boolean).join('\n');
+  const full = [description, hyp.verify ? `\n**Cómo verificaremos:** ${hyp.verify.how}` : '', o.note?.trim() ? `\n**Nota de ${by}:** ${o.note.trim().slice(0, 1000)}` : '', `\n_Arreglos SEO del proyecto ${project.name} (${estHours} h estimadas)._`].filter(Boolean).join('\n');
   // Tipo de trabajo según la técnica (si la cuenta lo tiene): Operaciones aprende cuánto tarda de verdad.
   const types = new Set((await ws.workTypes?.(tenantId).catch(() => []) ?? []).map((t) => t.key));
   const wt = techniqueWorkType(item.technique);
@@ -206,7 +206,7 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
     assigneeId: o.assigneeId || null,
     dueDate: o.dueDate || null,
     priority: PRIORITY_TO_TASK[item.priority] ?? 3,
-    origin: `Plan de mejora SEO (${project.name})`
+    origin: `Arreglos SEO (${project.name})`
   });
   if (!r.ok && !r.ref) {
     // No se creó nada: vuelve a pendiente para reintentarlo.
@@ -442,7 +442,7 @@ export async function monthlyPlanNotice(tenantId: string, now = new Date()): Pro
   await telegramOutbound()?.notifyOwner(
     tenantId,
     `seo.plan.mes:${ym}`,
-    `📅 <b>Plan de mejora SEO de ${monthName(0, now)}</b>: lo que cabe este mes, listo para aprobar.\n${lines.join('\n')}${base ? `\n\nEn cada proyecto → Plan de mejora → «Aprobar lo de este mes» (${base}/dashboard/para-ti).` : ''}`
+    `📅 <b>Arreglos SEO de ${monthName(0, now)}</b>: lo que cabe este mes, listo para aprobar.\n${lines.join('\n')}${base ? `\n\nEn cada proyecto → Qué hacer → Arreglos → «Aprobar lo de este mes» (${base}/dashboard/para-ti).` : ''}`
   );
   return true;
 }

@@ -4,7 +4,7 @@ import 'server-only';
 // por cliente ni llamadas externas.
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, findings, projects, seoArticles, seoContentOverlaps, seoCycles, seoMasterPlans, seoPlanItems, seoRankChecks, seoStrategyNotes, seoTasks } from '@/lib/db/schema';
+import { clients, findings, projects, seoArticles, seoContentOverlaps, seoCycles, seoMasterPlans, seoPlanItems, seoRankChecks, seoStrategyNotes, seoStrategyProposals, seoTasks } from '@/lib/db/schema';
 import { listAlerts } from '@/lib/seo/estrategia/avisos';
 import { listOpenProposals } from '@/lib/seo/estrategia/propuesta';
 import { projectSettings, teamPeople } from '@/lib/seo/equipo/equipo';
@@ -62,20 +62,22 @@ export async function listClients(tenantId: string): Promise<ClientRow[]> {
     .sort((a, b) => b.state.score - a.state.score || a.name.localeCompare(b.name, 'es'));
 }
 
-/** Estado de la estrategia de cada proyecto pedido, con tres consultas para todos (nunca una por cliente). */
+/** Estado de la estrategia de cada proyecto pedido, con cuatro consultas para todos (nunca una por cliente). */
 export async function strategyStates(tenantId: string, ids: string[], today = madridToday()): Promise<Map<string, StrategyState>> {
   if (!ids.length) return new Map();
-  const [cycles, props, alerts] = await Promise.all([
+  const [cycles, props, alerts, waiting] = await Promise.all([
     db.select({ id: seoCycles.projectId, startsOn: seoCycles.startsOn, endsOn: seoCycles.endsOn, extendedUntil: seoCycles.extendedUntil }).from(seoCycles).where(and(eq(seoCycles.tenantId, tenantId), inArray(seoCycles.projectId, ids), eq(seoCycles.status, 'activo'))),
     listOpenProposals(tenantId),
-    listAlerts(tenantId)
+    listAlerts(tenantId),
+    // Aprobadas que esperan a empezar: ya no están por decidir, así que listOpenProposals no las trae.
+    db.select({ id: seoStrategyProposals.projectId, startsOn: seoStrategyProposals.startsOn }).from(seoStrategyProposals).where(and(eq(seoStrategyProposals.tenantId, tenantId), inArray(seoStrategyProposals.projectId, ids), sql`${seoStrategyProposals.kind} <> 'cambio'`, eq(seoStrategyProposals.status, 'aprobada'), isNull(seoStrategyProposals.cycleId)))
   ]);
   return new Map(
     ids.map((id) => {
       const mine = props.filter((p) => p.projectId === id);
-      const open = mine.find((p) => p.kind !== 'cambio' && !p.waitingStart);
+      const open = mine.find((p) => p.kind !== 'cambio');
       const a = alerts.filter((x) => x.projectId === id && x.severity !== 'info');
-      return [id, strategyState({ cycle: cycles.find((c) => c.id === id) ?? null, proposal: open ? (open.kind === 'siguiente' ? 'siguiente' : 'inicial') : null, change: mine.some((p) => p.kind === 'cambio'), waitingFrom: mine.find((p) => p.waitingStart)?.doc.startsOn ?? null, alerts: a.length, grave: a.filter((x) => x.severity === 'grave').length }, today)];
+      return [id, strategyState({ cycle: cycles.find((c) => c.id === id) ?? null, proposal: open ? (open.kind === 'siguiente' ? 'siguiente' : 'inicial') : null, change: mine.some((p) => p.kind === 'cambio'), waitingFrom: waiting.find((w) => w.id === id)?.startsOn ?? null, alerts: a.length, grave: a.filter((x) => x.severity === 'grave').length }, today)];
     })
   );
 }

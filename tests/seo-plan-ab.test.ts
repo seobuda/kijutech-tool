@@ -116,7 +116,7 @@ describe('Plan: aprobar con vista previa, este mes y descartar con motivo (base 
     expect(r.ok).toBe(true);
     const call = calls.at(-1)!;
     expect(call).toMatchObject({ title: 'Títulos de la home y servicios', listId: 'L1', assigneeId: 'M1', dueDate: '2026-12-05', priority: 4 }); // propuesta de prioridad baja → encargo de prioridad baja
-    expect(call.origin).toMatch(/Plan de mejora SEO/);
+    expect(call.origin).toMatch(/Arreglos SEO/);
     expect(call.description).not.toContain('https://w.es/c');
     expect(call.description).toContain('**Nota de Prueba:** ojo');
     const [after] = await db.select().from(seoPlanItems).where(eq(seoPlanItems.id, titles.id));

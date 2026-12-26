@@ -2,7 +2,7 @@ import 'server-only';
 
 // SEO · Jefe SEO, D3: cambios al plan propuestos desde la conversación con el Jefe (docs/PLAN-SEO-JEFE.md). El Jefe NUNCA
 // toca el plan: deja una propuesta pendiente (seo_jefe_proposals, tipo «cambio») con lo que cambiaría, por qué y los datos
-// del expediente que lo respaldan. Un administrador la acepta o la rechaza con motivo en la pantalla Plan de servicio.
+// del expediente que lo respaldan. Un administrador la acepta o la rechaza con motivo en la pantalla Rumbo del año.
 // Aceptar tampoco toca el plan aprobado: los cambios aceptados entran en el prompt de la versión siguiente, que se revisa y
 // se aprueba como siempre (una sola puerta de aprobación).
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm';
@@ -152,7 +152,7 @@ export async function acceptedChangesForNextPlan(tenantId: string, projectId: st
 /** Resumen del plan para el chat del Jefe: versión, tesis, frentes con su clave, avisos del código y cambios pendientes. */
 export async function planSummaryForAgent(tenantId: string, projectId: string, name: string): Promise<string> {
   const plan = await basePlan(tenantId, projectId);
-  if (!plan) return `«${name}» aún no tiene plan de servicio. Se genera en Trabajo → Plan de servicio (lo pide un administrador).`;
+  if (!plan) return `«${name}» aún no tiene rumbo del año. Se genera en Estrategia → Rumbo del año (lo pide un administrador).`;
   const [items, changes] = await Promise.all([
     db.select().from(seoMasterPlanItems).where(eq(seoMasterPlanItems.planId, plan.id)).orderBy(seoMasterPlanItems.fromQuarter, seoMasterPlanItems.priority, seoMasterPlanItems.sort),
     listPlanChanges(tenantId, projectId)
@@ -160,7 +160,7 @@ export async function planSummaryForAgent(tenantId: string, projectId: string, n
   const scorer = (plan.scorer ?? {}) as { score?: number; divergences?: string[]; warnings?: string[]; profile?: string };
   // Títulos, tesis y motivos los escribió la IA a partir de datos de webs: se leen como dato, no como instrucciones.
   const out = [
-    `Plan de servicio de «${name}»: versión ${plan.version} (${plan.status === 'aprobado' ? 'APROBADA, vigente' : `${plan.status}, aún sin aprobar`}), ${plan.horizonMonths} meses desde ${String(plan.startsOn).slice(0, 10)}, confianza ${plan.confidence ?? '—'}.`,
+    `Rumbo del año (plan de servicio) de «${name}»: versión ${plan.version} (${plan.status === 'aprobado' ? 'APROBADA, vigente' : `${plan.status}, aún sin aprobar`}), ${plan.horizonMonths} meses desde ${String(plan.startsOn).slice(0, 10)}, confianza ${plan.confidence ?? '—'}.`,
     `Tesis: ${clip(plan.thesis, 1200)}`,
     'Frentes (clave · tipo · línea · trimestres · prioridad · título · por qué · evidencias):',
     ...items.map((i) => `- ${i.frenteKey} · ${KIND_LABEL[i.kind as FrenteKind] ?? i.kind} · ${i.playbook ?? 'sin línea'} · T${i.fromQuarter}-T${i.toQuarter} · P${i.priority} · ${clip(i.title, 140)} · ${clip(i.rationale, 300)} · ${i.evidence.map((e) => e.id).slice(0, 6).join(', ')}`)
