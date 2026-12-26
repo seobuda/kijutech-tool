@@ -96,7 +96,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
     g ? { label: 'Clics', value: num(g.clicks), now: g.clicks, prev: g.prevClicks, href: `${base}/vivo` } : { label: 'Clics', value: null, state: gscState, href: `${base}/vivo` },
     g ? { label: 'Impresiones', value: num(g.impressions), now: g.impressions, prev: g.prevImpressions, href: `${base}/vivo` } : { label: 'Impresiones', value: null, state: gscState, href: `${base}/vivo` },
     figures.leads?.connected ? { label: 'Leads del mes', value: num(figures.leads.thisMonth), sub: `${num(figures.leads.prevMonth)} el mes anterior`, href: `${base}/vivo` } : { label: 'Leads del mes', value: null, state: failed.has('cifras') ? 'no se pudo cargar' : 'sin conectar' },
-    pos && pos.summary.tracked > 0 ? { label: 'Top 10', value: `${pos.summary.top10} de ${pos.summary.tracked}`, sub: `${pos.summary.top3} en el top 3`, href: `${base}/posiciones` } : { label: 'Top 10', value: null, state: failed.has('posiciones') ? 'no se pudo cargar' : 'sin medir', href: `${base}/posiciones` },
+    pos && pos.summary.tracked > 0 ? { label: 'Top 10', value: `${pos.summary.top10} de ${pos.summary.tracked}`, sub: pos.lastCheck ? `${pos.summary.top3} en el top 3 · medido el ${day(pos.lastCheck.slice(0, 10))}` : `${pos.summary.top3} en el top 3`, href: `${base}/posiciones` } : { label: 'Top 10', value: null, state: failed.has('posiciones') ? 'no se pudo cargar' : 'sin medir', href: `${base}/posiciones` },
     failed.has('hallazgos')
       ? { label: 'Salud técnica', value: null, state: 'no se pudo cargar', href: `${base}/salud` }
       : f && !f.web.url

@@ -41,8 +41,12 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
   const [v, canEdit] = await Promise.all([getLiveView(user.tenantId, projectId), checkPermission('edit').then((r) => r.ok)]);
   if (!v) notFound();
   const leads = v.leads;
-  const lastG = v.gscMonthly[v.gscMonthly.length - 2];
-  const curG = v.gscMonthly[v.gscMonthly.length - 1];
+  const ym = (back: number) => {
+    const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1 - back, 1)).toISOString().slice(0, 7);
+  };
+  const curG = v.gscMonthly.find((m) => m.month === ym(0));
+  const lastG = v.gscMonthly.find((m) => m.month === ym(1));
   return (
     <PageContainer>
       <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -51,7 +55,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
       </Link>
       <PageHeader
         icon={Activity}
-        title={`En vivo · ${v.clientName}`}
+        title={`Leads y visitas · ${v.clientName}`}
         actions={canEdit ? <ReportButton projectId={projectId} /> : undefined}
       />
       <ProjectSeoNav projectId={projectId} active="vivo" />
@@ -87,8 +91,9 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
           ) : (
             <div className="flex flex-col gap-3 text-sm">
               <p>
-                Mes en curso: <strong>{curG?.clicks ?? 0}</strong> · mes pasado: {lastG?.clicks ?? '—'}
+                Mes en curso: <strong>{curG?.clicks ?? '—'}</strong> · mes pasado: {lastG?.clicks ?? '—'}
               </p>
+              {v.gscMonthly.length < 13 && <p className="text-xs text-muted-foreground">Google tiene datos desde {v.gscMonthly[0].month.split('-').reverse().join('/')}. Los meses anteriores no son ceros: no hay datos.</p>}
               <Bars rows={v.gscMonthly.map((m) => ({ label: m.month, a: m.clicks }))} />
             </div>
           )}

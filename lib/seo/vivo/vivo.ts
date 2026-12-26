@@ -14,6 +14,7 @@ import { createClientMessage } from '@/lib/core/comms';
 import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getAiPanelView } from '@/lib/seo/panel-ia/panel';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
+import { monthsWithData } from '@/lib/seo/vivo/month-rules';
 
 export type LiveView = {
   clientId: string | null;
@@ -68,7 +69,7 @@ export async function getLiveView(tenantId: string, projectId: string): Promise<
     clientId: p.clientId,
     clientName: p.clientName ?? p.name,
     leads,
-    gscMonthly: monthly.map((r) => ({ month: r.month, clicks: Number(r.clicks), impressions: Number(r.impressions) })),
+    gscMonthly: monthsWithData(monthly.map((r) => ({ month: r.month, clicks: Number(r.clicks), impressions: Number(r.impressions) }))),
     pageClicks,
     work: work.map((w) => ({ title: TECH_TITLE(w.technique), doneAt: w.doneAt?.toISOString() ?? null, verdict: ((w.outcome ?? {}) as { verdict?: string }).verdict ?? (w.outcome ? null : 'pendiente') })),
     positions: pos ? { top3: pos.summary.top3, top10: pos.summary.top10, tracked: pos.summary.tracked } : null,
