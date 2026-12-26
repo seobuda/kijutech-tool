@@ -53,4 +53,7 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | Menú lateral plegado en móvil, para que el contenido sea lo primero que se ve. | Todas | L9 | Hecho en Ads (23 dic); pendiente en el resto |
 | Una sospecha nunca se cuenta como hecho: confirmado, probable o por comprobar, con texto en condicional. | Todas las que avisan | L3 | Hecho en Ads (23 dic); pendiente en el resto |
 | Días sin cerrar de Search Console y Analytics: enseñarlos aparte, con su fecha, en vez de callarlos o sumarlos. | SEO, Rendimiento del cliente | L23 | Pendiente |
-| Pestañas que no caben: más juntas y, si aun así faltan, flechas fuera de la fila que se desactivan al llegar al final (`TabRowFrame` con `onMove`). | SEO de un proyecto y demás filas de pestañas | L24 | Hecho en Ads (24 dic); pendiente en el resto |
+| Pestañas que no caben: más juntas y, si aun así faltan, flechas fuera de la fila que se desactivan al llegar al final (`TabRowFrame` con `onMove`). | Demás filas de pestañas | L24 | Hecho en Ads (24 dic) y en SEO de un proyecto (26 dic, `components/ui/tab-row.tsx`); pendiente en el resto |
+| Dos estilos de sub-vistas: pastillas antiguas (`sub-nav.tsx`: Salud web, Ficha local, Palabras, Mejoras) y `Vistas` (`components/ui/piezas.tsx`). | SEO de un proyecto | L26 | Pendiente (26 dic) |
+| `components/ui/piezas.tsx` repite piezas de `ads/_ui/v2.tsx`: que Ads use las comunes. | Ads y SEO | L26 | Pendiente (26 dic) |
+| Un texto largo que se corrige a mano se copia en el navegador mientras se escribe y se puede recuperar. | Todas las que editan textos | — | Hecho en Artículos de SEO (26 dic); pendiente en el resto |
