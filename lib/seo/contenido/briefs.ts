@@ -7,7 +7,7 @@ import 'server-only';
 // destino. Sin IA. Al marcarlo «usado» con la URL publicada se registra la intervención (la parte 8 la mide).
 import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, crawlPages, crawlRuns, projects, seoBriefs, seoDemand, seoDossierFacts, seoTopicQueries, seoTopics } from '@/lib/db/schema';
+import { clients, crawlPages, crawlRuns, projects, seoArticles, seoBriefs, seoDemand, seoDossierFacts, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { serpSource, workSource } from '@/lib/core/capabilities';
 import { briefToText, type BriefData } from '@/lib/seo/contenido/brief-text';
 import { extractMain, extractPage, sameSite, sha1 } from '@/lib/core/crawl-extract';
@@ -21,6 +21,9 @@ import { draftHtml } from '@/lib/core/connections-rules';
 import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
 import { registerScheduled } from '@/lib/core/capabilities';
+import { demoMode } from '@/lib/core/demo';
+import { draftBlock } from '@/lib/seo/articulos/rules';
+import { demoArticle, demoBriefData, demoDraft } from '@/lib/seo/articulos/ejemplo';
 import { host } from '@/lib/seo/expediente/rules';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
@@ -93,7 +96,7 @@ async function robotsAllows(url: string): Promise<boolean> {
   }
 }
 
-export async function requestBrief(tenantId: string, projectId: string, input: { keyword: string; topicKey?: string | null; targetUrl?: string | null }, by: string): Promise<string> {
+export async function requestBrief(tenantId: string, projectId: string, input: { keyword: string; topicKey?: string | null; targetUrl?: string | null; newPage?: boolean; mergeUrl?: string | null }, by: string): Promise<string> {
   const keyword = input.keyword.trim().slice(0, 200);
   if (keyword.length < 3) throw new BriefError('Escribe la búsqueda principal del brief.');
   let target: string | null = null;
@@ -102,7 +105,13 @@ export async function requestBrief(tenantId: string, projectId: string, input: {
     if (!ownPage(input.targetUrl, home)) throw new BriefError('La página de destino tiene que ser de la web del proyecto.');
     target = input.targetUrl.slice(0, 2000);
   }
-  const [b] = await db.insert(seoBriefs).values({ tenantId, projectId, keyword, topicKey: input.topicKey?.slice(0, 80) ?? null, targetUrl: target, createdBy: by.slice(0, 120) }).returning({ id: seoBriefs.id });
+  // SEO v2: un artículo nuevo no hereda la página del tema, y el que une dos páginas dice cuál desaparece.
+  const seed = { ...(input.newPage ? { newPage: true } : {}), ...(input.mergeUrl ? { mergeUrl: input.mergeUrl.slice(0, 2000) } : {}) };
+  const [b] = await db.insert(seoBriefs).values({ tenantId, projectId, keyword, topicKey: input.topicKey?.slice(0, 80) ?? null, targetUrl: target, data: seed, createdBy: by.slice(0, 120) }).returning({ id: seoBriefs.id });
+  if ((await demoMode(tenantId)) !== 'real') {
+    await buildBrief({ heartbeat: async () => undefined }, tenantId, b.id);
+    return b.id;
+  }
   await enqueueJob({ tenantId, kind: 'seo.brief.build', payload: { briefId: b.id, projectId }, scopeType: 'proyecto', scopeId: projectId, priority: 4, dedupeKey: `seo.brief:${b.id}` });
   return b.id;
 }
@@ -111,10 +120,18 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
   const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, briefId), eq(seoBriefs.tenantId, tenantId))).limit(1);
   if (!b) return { skipped: 'brief borrado' };
   const projectId = b.projectId;
+  const seed = { ...(b.data?.newPage ? { newPage: true } : {}), ...(b.data?.mergeUrl ? { mergeUrl: b.data.mergeUrl } : {}) };
   const fail = async (msg: string) => {
     await db.update(seoBriefs).set({ status: 'fallido', error: msg, updatedAt: new Date() }).where(eq(seoBriefs.id, b.id));
     return { error: msg };
   };
+  // Cuenta DEMO: datos inventados, sin leer ninguna web.
+  const mode = await demoMode(tenantId);
+  if (mode === 'bloqueada') return fail('La cuenta DEMO está apagada en este servidor.');
+  if (mode === 'demo') {
+    await db.update(seoBriefs).set({ status: 'borrador', data: { ...demoBriefData(b.keyword, b.targetUrl), ...seed }, updatedAt: new Date() }).where(eq(seoBriefs.id, b.id));
+    return { simulated: true };
+  }
   const home = await projectWebUrl(tenantId, projectId);
   const clientHost = (host(home) ?? '').replace(/^www\./, '');
   // 1. Top 10: el guardado (demanda) o una SERP en directo con el tope de gasto.
@@ -163,7 +180,7 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
       related = (await db.select({ q: seoTopicQueries.query }).from(seoTopicQueries).where(eq(seoTopicQueries.topicId, t.id)).orderBy(desc(seoTopicQueries.impressions)).limit(12)).map((r) => r.q).filter((q) => q !== b.keyword);
     }
   }
-  const target = b.targetUrl ?? topicUrl;
+  const target = b.targetUrl ?? (b.data?.newPage ? null : topicUrl);
   // 4. Enlazado interno sugerido (último rastreo propio).
   let links: { from: string; anchor: string }[] = [];
   const [run] = await db.select({ id: crawlRuns.id }).from(crawlRuns).where(and(eq(crawlRuns.projectId, projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'))).orderBy(desc(crawlRuns.createdAt)).limit(1);
@@ -209,6 +226,7 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
     }
   }
   const data = {
+    ...seed,
     query: b.keyword,
     related,
     intent: d?.intent ?? null,
@@ -255,6 +273,8 @@ export async function markBriefUsed(tenantId: string, projectId: string, id: str
  * Parte 9b (27 nov 2026; docs/DISENO-SEO-CIERRE.md §C): crea en el WordPress del cliente una entrada NUEVA en borrador con
  * el esqueleto del brief (todo escapado). Idempotente: se reclama el brief (wp_post_id 0 = creando) antes de llamar, así
  * un doble clic no crea dos borradores; si falla, se libera. Publicar lo hace siempre una persona en WordPress.
+ * SEO v2 (26 dic 2026): es el ÚNICO camino a WordPress. Si el brief es de un artículo (seo_articles), exige su control pasado
+ * y manda su HTML final, con los enlaces internos.
  */
 export async function briefToWordPress(tenantId: string, projectId: string, id: string): Promise<{ editUrl: string; created: boolean }> {
   const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId))).limit(1);
@@ -263,15 +283,23 @@ export async function briefToWordPress(tenantId: string, projectId: string, id: 
   const [p] = await db.select({ clientId: projects.clientId }).from(projects).where(eq(projects.id, projectId)).limit(1);
   if (!p?.clientId) throw new BriefError('El proyecto no tiene cliente.');
   // Un reclamo (0) de más de 10 min se dio por perdido (el proceso murió antes de llamar a WordPress): se puede reclamar.
-  const claimed = await db
+  const [claimed] = await db
     .update(seoBriefs)
     .set({ wpPostId: 0, updatedAt: new Date() })
     .where(and(eq(seoBriefs.id, id), sql`(${seoBriefs.wpPostId} IS NULL OR (${seoBriefs.wpPostId} = 0 AND ${seoBriefs.updatedAt} < now() - interval '10 minutes'))`))
-    .returning({ id: seoBriefs.id });
-  if (!claimed.length) throw new BriefError('Ya se está creando el borrador: espera unos segundos y recarga.');
+    .returning();
+  if (!claimed) throw new BriefError('Ya se está creando el borrador: espera unos segundos y recarga.');
   let created: { postId: number; editUrl: string };
   try {
-    const d = (b.data ?? {}) as BriefData;
+    // Tras el reclamo se lee todo otra vez: el texto pudo cambiar o volver a redactarse mientras tanto.
+    const d = (claimed.data ?? {}) as BriefData & { articleStatus?: { state?: string } };
+    const [own] = await db.select({ decision: seoArticles.decision, finalHtml: seoArticles.finalHtml, checkedAt: seoArticles.checkedAt, checks: seoArticles.checks }).from(seoArticles).where(and(eq(seoArticles.briefId, id), eq(seoArticles.tenantId, tenantId))).limit(1);
+    if (own) {
+      const why = d.articleStatus?.state === 'redactando' ? 'El artículo se está redactando otra vez: espera a que termine.' : draftBlock(own);
+      if (why) throw new BriefError(why);
+    }
+    const mode = await demoMode(tenantId);
+    if (mode === 'bloqueada') throw new BriefError('La cuenta DEMO está apagada en este servidor.');
     const home = await projectWebUrl(tenantId, projectId);
     const linkFrom = (d.links ?? []).map((l) => l.from).filter(Boolean).slice(0, 8);
     const html = draftHtml(
@@ -286,7 +314,7 @@ export async function briefToWordPress(tenantId: string, projectId: string, id: 
     );
     const art = (d as { article?: Article }).article;
     const title = art?.title || b.keyword.charAt(0).toUpperCase() + b.keyword.slice(1);
-    created = await createWordPressDraft(tenantId, p.clientId, { title, html: art?.html ?? html, slug: art?.slug ?? null, excerpt: art?.meta ?? null });
+    created = mode === 'demo' ? demoDraft(id) : await createWordPressDraft(tenantId, p.clientId, { title, html: own?.finalHtml ?? art?.html ?? html, slug: art?.slug ?? null, excerpt: art?.meta ?? null });
   } catch (e) {
     await db.update(seoBriefs).set({ wpPostId: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.wpPostId, 0)));
     if (e instanceof ConnectionError) throw new BriefError(e.userMessage);
@@ -307,6 +335,8 @@ const ARTICLE_JOB = 'seo.brief.articulo';
 const untrusted = (s: string) => `<<<DATO NO FIABLE\n${s}\nFIN>>>`;
 
 export async function requestArticle(tenantId: string, projectId: string, id: string, by: string): Promise<void> {
+  const mode = await demoMode(tenantId);
+  if (mode === 'bloqueada') throw new BriefError('La cuenta DEMO está apagada en este servidor.');
   const at = new Date().toISOString();
   // Reclamo atómico (revisor): solo pasa si no hay otra redacción en marcha de hace menos de 15 min. Dos clics = un pago.
   const claimed = await db
@@ -323,17 +353,24 @@ export async function requestArticle(tenantId: string, projectId: string, id: st
     )
     .returning({ id: seoBriefs.id });
   if (!claimed.length) throw new BriefError('Ya se está redactando (tarda un par de minutos), o el brief aún no está listo.');
+  if (mode === 'demo') {
+    await writeArticle(tenantId, projectId, id); // DEMO: texto de ejemplo al momento, sin cola ni IA
+    return;
+  }
   await enqueueJob({ tenantId, kind: ARTICLE_JOB, payload: { briefId: id, projectId }, scopeType: 'proyecto', scopeId: projectId, priority: 3, dedupeKey: `${ARTICLE_JOB}:${id}:${at}` });
 }
 
 async function writeArticle(tenantId: string, projectId: string, id: string): Promise<Record<string, unknown>> {
   const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId))).limit(1);
   if (!b) throw new Error('brief no encontrado');
+  const mode = await demoMode(tenantId);
+  if (mode === 'bloqueada') throw new BriefError('La cuenta DEMO está apagada en este servidor.');
+  if (mode === 'demo') return storeArticle(id, demoArticle(b.keyword, (b.data ?? {}) as BriefData), 'simulado');
   const prompt = await getPrompt(ARTICLE_PROMPT);
   if (!prompt) throw new Error('Falta el prompt seo_redactar_articulo');
   const [p] = await db.select({ name: projects.name, clientId: projects.clientId }).from(projects).where(eq(projects.id, projectId)).limit(1);
   const [c] = p?.clientId ? await db.select({ name: clients.name }).from(clients).where(eq(clients.id, p.clientId)).limit(1) : [];
-  const d = (b.data ?? {}) as BriefData & { client?: Record<string, unknown> };
+  const d = (b.data ?? {}) as BriefData & { client?: Record<string, unknown>; mergeUrl?: string };
   const val = (v: unknown) => (Array.isArray(v) ? v.map(String).join(', ') : typeof v === 'string' ? v : '') || '(sin confirmar)';
   const vals: Record<string, string> = {
     cliente: c?.name ?? p?.name ?? '',
@@ -348,7 +385,7 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
     tipo: d.pageType ?? 'sin datos',
     volumen: d.volume != null ? String(d.volume) : 'sin datos',
     palabras: d.words != null ? String(d.words) : 'sin datos',
-    destino: b.targetUrl ?? 'página nueva',
+    destino: b.targetUrl ? `${b.targetUrl}${d.mergeUrl ? ` (absorbe el contenido de ${d.mergeUrl})` : ''}` : 'página nueva',
     subtemas: (d.subtopics ?? []).length ? untrusted((d.subtopics ?? []).slice(0, 25).map((s) => `- ${s.label} (${s.sites} webs)`).join('\n')) : '(no se pudieron leer: decide tú los apartados según la intención)',
     preguntas: (d.questions ?? []).length ? untrusted((d.questions ?? []).slice(0, 15).map((q) => `- ${q}`).join('\n')) : '(sin datos: incluye las dudas típicas de quien busca esto)',
     falta: d.score?.missing?.length ? untrusted(d.score.missing.slice(0, 15).join(', ')) : '—'
@@ -370,10 +407,16 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
   });
   const article = parseArticle(res.content, b.keyword);
   if (!article) throw new Error('La respuesta no trae un artículo completo');
+  return storeArticle(id, article, ARTICLE_MODEL);
+}
+
+/** Guarda un texto nuevo e invalida lo que dependía del anterior: enlaces, control y borrador. */
+async function storeArticle(id: string, article: Article, model: string): Promise<Record<string, unknown>> {
   const now = new Date().toISOString();
+  await db.update(seoArticles).set({ finalHtml: null, links: [], checks: [], checkedAt: null, updatedAt: new Date() }).where(eq(seoArticles.briefId, id));
   await db
     .update(seoBriefs)
-    .set({ data: sql`${seoBriefs.data} || ${JSON.stringify({ article: { ...article, model: ARTICLE_MODEL, at: now }, articleStatus: { state: 'hecho', at: now } })}::jsonb`, updatedAt: new Date() })
+    .set({ data: sql`${seoBriefs.data} || ${JSON.stringify({ article: { ...article, model, at: now }, articleStatus: { state: 'hecho', at: now } })}::jsonb`, updatedAt: new Date() })
     .where(eq(seoBriefs.id, id));
   // El borrador de WordPress que hubiera (esqueleto o artículo anterior) ya no corresponde: se suelta, leyendo el estado
   // de AHORA (revisor: la IA tarda y alguien pudo crear uno mientras), y se avisa de su enlace para borrarlo a mano.
@@ -388,6 +431,7 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
 
 /** Cierre del ciclo (auditoría): una vez al día, los borradores ya publicados pasan a «usado» con su URL (y se mide). */
 export async function checkWordPressDrafts(tenantId: string): Promise<{ checked: number; published: number }> {
+  if ((await demoMode(tenantId)) !== 'real') return { checked: 0, published: 0 }; // los borradores de la DEMO no existen
   const rows = await db
     .select({ id: seoBriefs.id, projectId: seoBriefs.projectId, postId: seoBriefs.wpPostId, clientId: projects.clientId })
     .from(seoBriefs)
@@ -480,9 +524,12 @@ _Brief SEO del proyecto ${p.name}. Los subtemas y preguntas salen de webs de la 
 }
 
 export type BriefView = { id: string; keyword: string; status: string; targetUrl: string | null; publishedUrl: string | null; error: string | null; data: Record<string, unknown>; createdAt: string; createdBy: string | null; wpEditUrl: string | null };
+/** Un brief «preparando» de hace más de 15 min se quedó a medias (tiempo agotado o reinicio): pasa a fallido. */
+export async function expireBriefs(tenantId: string, projectId: string): Promise<void> {
+  await db.update(seoBriefs).set({ status: 'fallido', error: 'Se cortó a medias: vuelve a intentarlo.', updatedAt: new Date() }).where(and(eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.status, 'preparando'), sql`${seoBriefs.updatedAt} < now() - interval '15 minutes'`));
+}
 export async function listBriefs(tenantId: string, projectId: string): Promise<BriefView[]> {
-  // Un brief «preparando» de hace más de 15 min se quedó a medias (tiempo agotado o reinicio): pasa a fallido.
-  await db.update(seoBriefs).set({ status: 'fallido', error: 'Se cortó a medias: vuelve a intentarlo.', updatedAt: new Date() }).where(and(eq(seoBriefs.projectId, projectId), eq(seoBriefs.status, 'preparando'), sql`${seoBriefs.updatedAt} < now() - interval '15 minutes'`));
+  await expireBriefs(tenantId, projectId);
   const rows = await db.select().from(seoBriefs).where(and(eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.projectId, projectId))).orderBy(desc(seoBriefs.createdAt)).limit(100);
   return rows.map((r) => ({ id: r.id, keyword: r.keyword, status: r.status, targetUrl: r.targetUrl, publishedUrl: r.publishedUrl, error: r.error, data: r.data ?? {}, createdAt: r.createdAt.toISOString(), createdBy: r.createdBy, wpEditUrl: r.wpPostId ? r.wpEditUrl : null }));
 }

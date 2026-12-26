@@ -1,0 +1,381 @@
+// SEO v2 · del artículo aprobado al borrador con imágenes (26 dic 2026): reglas puras y, contra la base (cuentas propias),
+// tope de imágenes, simulador solo en la DEMO, un solo camino a WordPress y aislamiento entre cuentas. Sin red: `fetch` falla.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { and, eq, inArray } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { clientAssets, clients, projectAssets, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoDataSpend, seoProjectSettings, tenants, users } from '@/lib/db/schema';
+import { wpUserProblem, WP_MEDIA_ENABLED } from '@/lib/core/connections-rules';
+import { uploadWordPressMedia } from '@/lib/core/connections';
+import { sha1 } from '@/lib/core/crawl-extract';
+import { DEMO_SLUG } from '@/lib/core/demo';
+import { sanitizeArticleHtml } from '@/lib/seo/contenido/article-rules';
+import { briefToWordPress } from '@/lib/seo/contenido/briefs';
+import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, language, linkTargets, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
+import { geminiImageBytes, generateImage, ImageError, imageInfo, imageSpentThisMonth, placeholderPng, registerImageProvider, reserveImageSpend } from '@/lib/seo/articulos/imagenes';
+import { advanceArticle, advanceArticles, assignArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, recheck, regenerateImage, saveArticleHtml, setAlt, startArticle } from '@/lib/seo/articulos/articulos';
+
+const page = (id: string, url: string, q: string | null, extra: Partial<InventoryPage> = {}): InventoryPage => ({ id, url, title: null, h1: null, mainQuery: q, topic: null, service: null, ...extra });
+const SITE = 'https://www.clinica.example';
+const FILL = 'Un texto corriente con palabras para llegar a la longitud que hace falta en la prueba de los enlaces y del control. '.repeat(4);
+const TEXT = `<h2>Guía de implantes para empezar</h2><p>${FILL}</p><p>En la guía de implantes lo contamos. ${FILL}</p><h2>El precio</h2><p>Los implantes en la clínica se revisan cada año. ${FILL}</p><p>${FILL}</p><p>${FILL}</p><p>${FILL}</p><p>${FILL}</p><p>${FILL}</p><p>${FILL}</p>`;
+
+describe('artículo: paso', () => {
+  const base = { decision: 'aprobada', briefStatus: 'borrador', hasArticle: true, hasFinalHtml: true, images: { total: 4, ready: 1 }, imagesOff: false, wpPostId: null };
+  it('las imágenes frenan solo hasta que pasa el control', () => {
+    expect(articleStep(base)).toBe('imagenes');
+    expect(articleStep({ ...base, checked: true })).toBe('control');
+    expect(articleStep({ ...base, imagesOff: true })).toBe('control');
+    expect(articleStep({ ...base, wpPostId: 0 })).toBe('imagenes'); // 0 = creando, todavía no hay borrador
+  });
+});
+
+describe('artículo: plan de imágenes', () => {
+  it('portada y como mucho 3 interiores, tras un H2 con contenido, sin texto ni marcas ni rostros', () => {
+    const html = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Preguntas frecuentes'].map((h) => `<h2>${h}</h2><p>x</p>`).join('');
+    const plan = planImages({ title: 'T'.repeat(60) + ' palabra'.repeat(20), keyword: 'implantes', html });
+    expect(plan.map((p) => [p.slot, p.position, p.afterHeading])).toEqual([['portada', 0, null], ['interior', 1, 'Uno'], ['interior', 2, 'Dos'], ['interior', 3, 'Cuatro']]);
+    for (const p of plan) {
+      expect(p.alt.length).toBeGreaterThan(0);
+      expect(p.alt.length).toBeLessThanOrEqual(ALT_MAX);
+      expect(p.prompt).toMatch(/Sin texto.*Sin logotipos ni marcas.*Sin rostros reconocibles/);
+    }
+    expect(planImages({ title: 'Solo', keyword: 'k', html: '<p>sin apartados</p>' })).toHaveLength(1);
+  });
+});
+
+describe('artículo: enlaces después de la limpieza', () => {
+  const pilar = page('p', `${SITE}/guia`, 'guía de implantes');
+  const servicio = page('s', `${SITE}/implantes`, 'implantes en la clínica');
+  const hermano = page('h', `${SITE}/cuidados?a=1&b="2"`, 'cuidados tras la cirugía', { h1: 'Cuidados <b>&' });
+  const inv = new Set([pilar.url, servicio.url, hermano.url]);
+  const targets = linkTargets({ pillar: pilar, service: servicio, siblings: [hermano, pilar], exclude: [] });
+
+  it('enlaza dentro de un párrafo que ya lo dice, nunca en un encabezado; lo que no cabe va al final, escapado', () => {
+    const r = composeArticle({ html: TEXT, targets, inventory: inv, site: SITE });
+    expect(r.html).toContain('<h2>Guía de implantes para empezar</h2>');
+    expect(r.html).toContain(`En la <a href="${pilar.url}">guía de implantes</a> lo contamos`);
+    expect(r.html).toContain(`Los <a href="${servicio.url}">implantes en la clínica</a>`);
+    expect(r.html).toMatch(/Te puede interesar: <a href="[^"<]*&amp;b=&quot;2&quot;">Cuidados &lt;b&gt;&amp;<\/a>\.<\/p>$/);
+    expect(r.links.map((l) => [l.url, l.after])).toEqual([[pilar.url, 'Guía de implantes para empezar'], [servicio.url, 'El precio'], [hermano.url, 'Al final']]);
+    // La limpieza de siempre sigue quitándolo todo.
+    expect(sanitizeArticleHtml(r.html)).not.toMatch(/<a\b/);
+  });
+  it('como mucho uno cada 150 palabras y nunca a la propia página', () => {
+    expect(composeArticle({ html: '<p>La guía de implantes es corta.</p>', targets, inventory: inv, site: SITE }).links).toEqual([]);
+    expect(linkTargets({ pillar: pilar, service: servicio, siblings: [], exclude: [pilar.url] }).map((t) => t.url)).toEqual([servicio.url]);
+  });
+  it('solo el inventario y la propia web', () => {
+    expect(allowedUrl(pilar.url, inv, SITE)).toBe(true);
+    expect(allowedUrl(`${SITE}/otra`, inv, SITE)).toBe(false);
+    for (const u of ['https://mala.example/guia', 'javascript:alert(1)', 'https://u:p@www.clinica.example/x', 'https://www.clinica.example:8443/x']) expect(allowedUrl(u, new Set([u]), SITE), u).toBe(false);
+    expect(allowedUrl(pilar.url, inv, null)).toBe(false);
+    expect(composeArticle({ html: TEXT, targets, inventory: new Set(), site: SITE }).html).not.toContain('<a');
+  });
+  it('al pintarlo solo sobreviven los enlaces del inventario', () => {
+    const html = `<p onclick="x">Hola <a href="${pilar.url}">guía</a> y <a href="https://mala.example/">mala</a> <a href="${pilar.url}" onclick="x">rara</a><script>alert(1)</script></p>`;
+    expect(renderFinalHtml(html, inv, SITE)).toBe(`<p>Hola <a href="${pilar.url}">guía</a> y mala rara</p>`);
+  });
+  it('las imágenes van tras su apartado, con el alt escapado y solo de la web del cliente', () => {
+    const h = placeImages('<h2>Uno</h2><p>x</p>', [{ afterHeading: 'Uno', url: `${SITE}/a.png`, alt: '"><script>' }, { afterHeading: 'Uno', url: 'https://mala.example/a.png', alt: 'x' }], SITE);
+    expect(h).toBe(`<h2>Uno</h2>\n<figure><img src="${SITE}/a.png" alt="&quot;&gt;&lt;script&gt;"></figure><p>x</p>`);
+  });
+});
+
+describe('artículo: control', () => {
+  const ok: CheckInput = { title: 'Cuánto dura un implante dental', keyword: 'cuánto dura un implante', finalHtml: `<h2>Cuidados</h2><p>${FILL}</p><p><a href="${SITE}/guia">guía</a></p>`, briefWords: 60, inventory: new Set([`${SITE}/guia`]), site: SITE, others: [], images: [{ slot: 'portada', status: 'lista', alt: 'Un implante' }] };
+  const bad = (i: Partial<CheckInput>) => articleChecks({ ...ok, ...i }).filter((c) => !c.ok).map((c) => `${c.key}${c.blocking ? '!' : ''}`);
+  it('uno correcto pasa entero', () => expect(bad({})).toEqual([]));
+  it('bloquean: enlace ajeno, dato sin confirmar, parecido alto y alt que falta', () => {
+    expect(bad({ finalHtml: `${ok.finalHtml}<p><a href="https://mala.example/">x</a></p>` })).toEqual(['enlaces!']);
+    expect(bad({ finalHtml: `${ok.finalHtml}<p><a class="x" href='https://mala.example/'>x</a></p>` })).toEqual(['enlaces!']);
+    expect(bad({ finalHtml: `${ok.finalHtml}<p>Garantía de [verificar: años]</p>` })).toEqual(['datos!']);
+    expect(bad({ others: [{ url: `${SITE}/ya`, title: '¿Cuánto dura un implante dental? | Clínica', h1: null, headings: [] }] })).toEqual(['parecido!']);
+    expect(bad({ images: [{ slot: 'portada', status: 'lista', alt: ' ' }] })).toEqual(['alt!']);
+  });
+  it('avisan sin bloquear: sin imágenes, corto, otro idioma y búsqueda fuera del título', () => {
+    expect(bad({ images: [] })).toEqual(['imagenes']);
+    expect(bad({ briefWords: 2000 })).toEqual(['extension']);
+    expect(bad({ finalHtml: `${ok.finalHtml}<p>This is the part of the text that you can read on your own and it is for you.</p>` })).toEqual(['idioma']);
+    expect(bad({ title: 'Consejos de la clínica' })).toEqual(['titulo']);
+  });
+  it('marcas de dato pendiente, sin confundir el siglo XX ni la talla XXL', () => {
+    expect(unconfirmed('Cuesta XX euros, plazo sin confirmar y [teléfono]')).toEqual(['XX', 'sin confirmar', '[teléfono]']);
+    expect(unconfirmed('En el siglo XX había talla XXL y XXI ediciones')).toEqual([]);
+    expect(language('Els implants duren molt i aquest és un dels temes que més ens pregunten per la clínica')).toBe('ca');
+  });
+  it('la puerta a WordPress exige aprobado, texto final y control sin bloqueos', () => {
+    const c = { label: 'Datos', ok: true, blocking: true };
+    const a = { decision: 'aprobada', finalHtml: '<p>x</p>', checkedAt: new Date(), checks: [c] };
+    expect(draftBlock(a)).toBeNull();
+    expect(draftBlock({ ...a, decision: 'propuesta' })).toMatch(/no está aprobado/);
+    expect(draftBlock({ ...a, checkedAt: null })).toMatch(/Falta pasar el control/);
+    expect(draftBlock({ ...a, checks: [] })).toMatch(/Falta pasar el control/);
+    expect(draftBlock({ ...a, checks: [{ ...c, ok: false }] })).toMatch(/lo impide: datos/);
+  });
+});
+
+describe('imágenes: bytes y WordPress apagado', () => {
+  it('el PNG simulado es válido y se reconoce por su firma; un texto no', () => {
+    const b = placeholderPng('hola');
+    expect(imageInfo(b)).toEqual({ mime: 'image/png', width: 1200, height: 675 });
+    expect(b.length).toBeLessThan(200_000);
+    expect(imageInfo(Buffer.from('<svg onload=alert(1)>'.padEnd(64)))).toBeNull();
+    expect(imageInfo(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 2, 163, 4, 176, 3, 1, 1]))).toEqual({ mime: 'image/jpeg', width: 1200, height: 675 });
+  });
+  it('de Gemini se lee la imagen final, no la del razonamiento', () => {
+    const part = (s: string, thought = false) => ({ thought, inlineData: { mimeType: 'image/png', data: Buffer.from(s).toString('base64') } });
+    expect(geminiImageBytes({ candidates: [{ content: { parts: [part('borrador', true), {}, part('final')] } }] })?.toString()).toBe('final');
+    expect(geminiImageBytes({})).toBeNull();
+  });
+  it('subir medios está apagado; la variante estricta solo admite upload_files de más', async () => {
+    expect(WP_MEDIA_ENABLED).toBe(false);
+    await expect(uploadWordPressMedia(crypto.randomUUID(), crypto.randomUUID(), { data: placeholderPng('x'), mime: 'image/png', name: 'x', alt: 'x' })).rejects.toThrow(/no está activado/);
+    const me = (extra: Record<string, boolean>) => ({ roles: ['contributor'], capabilities: { read: true, edit_posts: true, delete_posts: true, contributor: true, ...extra } });
+    expect(wpUserProblem(me({ upload_files: true }))).toMatch(/upload_files/);
+    expect(wpUserProblem(me({ upload_files: true }), { allowMedia: true })).toBeNull();
+    expect(wpUserProblem(me({}), { allowMedia: true })).toMatch(/no puede subir/);
+    for (const c of ['publish_posts', 'manage_options', 'edit_others_posts', 'edit_pages', 'cosa_de_un_plugin']) expect(wpUserProblem(me({ upload_files: true, [c]: true }), { allowMedia: true }), c).toMatch(/de más/);
+    expect(wpUserProblem({ ...me({ upload_files: true }), roles: ['author'] }, { allowMedia: true })).toMatch(/Colaborador/);
+  });
+});
+
+// --- Base de datos ----------------------------------------------------------------------------------------------------------
+
+const SLUGS = ['seg-test-art-a', 'seg-test-art-b', DEMO_SLUG];
+type Cuenta = { t: string; project: string; pillar: string };
+const WEB = 'https://www.artculos-prueba.example';
+async function cleanup() {
+  for (const t of await db.select().from(tenants).where(inArray(tenants.slug, SLUGS))) {
+    await db.delete(projects).where(eq(projects.tenantId, t.id));
+    await db.delete(clients).where(eq(clients.tenantId, t.id));
+    await db.delete(users).where(eq(users.tenantId, t.id));
+    await db.delete(tenants).where(eq(tenants.id, t.id));
+  }
+}
+async function cuenta(slug: string): Promise<Cuenta> {
+  const [t] = await db.insert(tenants).values({ name: slug, slug }).returning();
+  const [u] = await db.insert(users).values({ tenantId: t.id, name: 'Prueba', email: `${slug}@kijutech.test`, passwordHash: 'x' }).returning();
+  const [c] = await db.insert(clients).values({ tenantId: t.id, name: `Cliente ${slug}` }).returning();
+  const [p] = await db.insert(projects).values({ tenantId: t.id, name: 'Artículos', clientId: c.id, createdBy: u.id, service: 'seo' }).returning();
+  const [w] = await db.insert(clientAssets).values({ tenantId: t.id, clientId: c.id, kind: 'web', value: WEB, isPrimary: true }).returning();
+  await db.insert(projectAssets).values({ projectId: p.id, clientAssetId: w.id });
+  const [pillar] = await db.insert(seoContentPages).values({ tenantId: t.id, projectId: p.id, url: `${WEB}/guia`, urlHash: sha1(`${WEB}/guia`), title: 'Guía de implantes', mainQuery: 'guía de implantes', pageType: 'articulo', role: 'pilar' }).returning();
+  return { t: t.id, project: p.id, pillar: pillar.id };
+}
+let n = 0;
+async function articulo(c: Cuenta, over: Partial<typeof seoArticles.$inferInsert> = {}): Promise<string> {
+  const [a] = await db.insert(seoArticles).values({ tenantId: c.t, projectId: c.project, title: `Artículo ${++n}`, keyword: 'cuánto dura un implante', dedupeKey: `t:${n}`, why: 'Prueba', decision: 'aprobada', pillarPageId: c.pillar, ...over }).returning();
+  return a.id;
+}
+/** Artículo con su brief y su texto ya escritos, sin pasar por la IA. */
+async function conTexto(c: Cuenta, html = TEXT): Promise<{ id: string; briefId: string }> {
+  const [b] = await db.insert(seoBriefs).values({ tenantId: c.t, projectId: c.project, keyword: 'cuánto dura un implante', status: 'borrador', data: { words: 300, article: { title: 'Cuánto dura un implante dental', meta: 'm', slug: 's', html, words: 600, at: 'v1' } } }).returning();
+  return { id: await articulo(c, { briefId: b.id }), briefId: b.id };
+}
+const ajustes = (c: Cuenta, imageProvider: string, usd: string, autoDraft = false) => {
+  const v = { imageProvider, imageBudgetUsd: usd, autoDraft };
+  return db.insert(seoProjectSettings).values({ projectId: c.project, tenantId: c.t, ...v }).onConflictDoUpdate({ target: seoProjectSettings.projectId, set: v });
+};
+const imagen = async (c: Cuenta, articleId: string, position = 1) => (await db.insert(seoArticleImages).values({ tenantId: c.t, articleId, slot: 'interior', position, prompt: 'p', alt: 'Una imagen' }).returning())[0].id;
+const estado = async (id: string) => (await db.select().from(seoArticleImages).where(eq(seoArticleImages.id, id)))[0];
+
+describe('artículos contra la base', () => {
+  let A: Cuenta;
+  let B: Cuenta;
+  let D: Cuenta;
+  const previo = process.env.SEO_DEMO;
+  const pagadas = vi.fn();
+  let falla: Error | null = null;
+  const red = vi.fn(async () => {
+    throw new Error('sin red en las pruebas');
+  });
+  beforeAll(async () => {
+    vi.stubGlobal('fetch', red);
+    await cleanup();
+    A = await cuenta(SLUGS[0]);
+    B = await cuenta(SLUGS[1]);
+    D = await cuenta(DEMO_SLUG);
+    // Proveedor de pago de mentira, con la clave del real: nunca se llama a Google.
+    registerImageProvider({
+      key: 'gemini',
+      costUsd: 0.06,
+      simulated: false,
+      async generate({ prompt }) {
+        pagadas();
+        await new Promise((r) => setTimeout(r, 30));
+        if (falla) throw falla;
+        return { mime: 'image/png', data: placeholderPng(prompt, 40, 20), width: 40, height: 20, costUsd: 0.06 };
+      }
+    });
+  });
+  beforeEach(() => {
+    process.env.SEO_DEMO = '1';
+    pagadas.mockClear();
+    falla = null;
+  });
+  afterAll(async () => {
+    if (previo === undefined) delete process.env.SEO_DEMO;
+    else process.env.SEO_DEMO = previo;
+    vi.unstubAllGlobals();
+    await cleanup();
+  });
+
+  it('sin proveedor o con tope 0 no se genera nada y el artículo sigue hasta el control', async () => {
+    const { id } = await conTexto(A);
+    const im = await imagen(A, id, 9);
+    await ajustes(A, 'ninguno', '5');
+    expect((await generateImage(A.t, im)).error).toMatch(/Sin proveedor/);
+    await ajustes(A, 'gemini', '0');
+    expect((await generateImage(A.t, im)).error).toMatch(/tope de imágenes es 0/);
+    expect(await reserveImageSpend(A.t, A.project, 'gemini', 0.06)).toBe(false);
+    expect((await advanceArticle(A.t, id)).step).toBe('control');
+    expect(pagadas).not.toHaveBeenCalled();
+    expect((await estado(im)).status).toBe('pendiente');
+    expect(await imageSpentThisMonth(A.project)).toBe(0);
+  });
+
+  it('dos a la vez no superan el tope, y borrar el artículo no lo libera', async () => {
+    await ajustes(A, 'gemini', '0.10'); // cabe una de 0,06
+    const { id } = await conTexto(A);
+    const ims = [await imagen(A, id, 1), await imagen(A, id, 2)];
+    const r = await Promise.all(ims.map((i) => generateImage(A.t, i)));
+    expect(r.filter((x) => x.ok)).toHaveLength(1);
+    expect(r.find((x) => !x.ok)?.error).toMatch(/tope de imágenes de este mes/);
+    expect(pagadas).toHaveBeenCalledTimes(1);
+    expect(await imageSpentThisMonth(A.project)).toBeCloseTo(0.06);
+    await db.delete(seoArticles).where(eq(seoArticles.id, id));
+    expect(await imageSpentThisMonth(A.project)).toBeCloseTo(0.06);
+  });
+
+  it('dos clics en la misma imagen son un solo pago; un fallo sin cobro devuelve la reserva y uno dudoso no', async () => {
+    await ajustes(A, 'gemini', '50');
+    const { id } = await conTexto(A);
+    const im = await imagen(A, id);
+    const antes = await imageSpentThisMonth(A.project);
+    const r = await Promise.all([generateImage(A.t, im), generateImage(A.t, im)]);
+    expect(r.filter((x) => x.ok)).toHaveLength(1);
+    expect(pagadas).toHaveBeenCalledTimes(1);
+    falla = new ImageError('Gemini respondió 429.');
+    expect((await generateImage(A.t, im, { retry: true })).ok).toBe(false);
+    expect(await imageSpentThisMonth(A.project)).toBeCloseTo(antes + 0.06);
+    expect((await estado(im)).status).toBe('lista'); // la versión anterior sigue valiendo
+    falla = new ImageError('Gemini no respondió a tiempo.', true);
+    await generateImage(A.t, im, { retry: true });
+    expect(await imageSpentThisMonth(A.project)).toBeCloseTo(antes + 0.12);
+  });
+
+  it('el simulador se niega en una cuenta normal, y la DEMO nunca usa el de pago', async () => {
+    const { id } = await conTexto(A);
+    await ajustes(A, 'simulado', '5');
+    expect((await generateImage(A.t, await imagen(A, id))).error).toMatch(/solo existen en la cuenta DEMO/);
+    const d = await conTexto(D);
+    await ajustes(D, 'gemini', '5');
+    expect((await generateImage(D.t, await imagen(D, d.id))).error).toMatch(/no usa servicios de pago/);
+    expect(pagadas).not.toHaveBeenCalled();
+  });
+
+  it('un enlace ajeno bloquea el control y el borrador; rehacer los enlaces lo arregla', async () => {
+    await ajustes(A, 'ninguno', '0');
+    const { id, briefId } = await conTexto(A);
+    await advanceArticle(A.t, id);
+    const [a] = await db.select().from(seoArticles).where(eq(seoArticles.id, id));
+    expect(a.links).toEqual([{ url: `${WEB}/guia`, anchor: 'guía de implantes', reason: 'Guía principal del tema', after: 'Guía de implantes para empezar' }]);
+    await db.update(seoArticles).set({ finalHtml: `${a.finalHtml}<p><a href="https://mala.example/">x</a></p>` }).where(eq(seoArticles.id, id));
+    expect((await recheck(A.t, id)).find((c) => c.key === 'enlaces')).toMatchObject({ ok: false, blocking: true });
+    await expect(createDraft(A.t, id)).rejects.toThrow(/enlace que no es del mapa/);
+    await expect(briefToWordPress(A.t, A.project, briefId)).rejects.toThrow(/lo impide/);
+    expect((await getArticle(A.t, id))?.finalHtml).not.toContain('mala.example');
+    expect((await recheck(A.t, id, { relink: true })).find((c) => c.key === 'enlaces')?.ok).toBe(true);
+    // Una página que sale del mapa deja de ser enlazable.
+    await db.update(seoContentPages).set({ indexable: false }).where(eq(seoContentPages.id, A.pillar));
+    expect((await recheck(A.t, id)).find((c) => c.key === 'enlaces')?.ok).toBe(false);
+    await db.update(seoContentPages).set({ indexable: true }).where(eq(seoContentPages.id, A.pillar));
+  });
+
+  it('un solo camino a WordPress: sin control pasado, el botón del brief se niega y libera el reclamo', async () => {
+    const { id, briefId } = await conTexto(A);
+    await expect(briefToWordPress(A.t, A.project, briefId)).rejects.toThrow(/Falta pasar el control/);
+    const [b] = await db.select({ wp: seoBriefs.wpPostId }).from(seoBriefs).where(eq(seoBriefs.id, briefId));
+    expect(b.wp).toBeNull();
+    // Con el control pasado llega hasta la conexión del cliente, que aquí no existe.
+    await advanceArticle(A.t, id);
+    await expect(createDraft(A.t, id)).rejects.toThrow(/no tiene WordPress conectado/);
+  });
+
+  it('corregir a mano limpia el texto, invalida lo anterior y no pisa lo de otra persona', async () => {
+    const { id } = await conTexto(A);
+    await advanceArticle(A.t, id);
+    const sucio = `${TEXT}<p onclick="x">Precio sin confirmar <a href="https://mala.example">x</a><script>alert(1)</script></p>`;
+    const r = await saveArticleHtml(A.t, id, { title: 'Cuánto dura <b>un implante', html: sucio, version: 'v1' }, 'Prueba');
+    expect(r.checks.find((c) => c.key === 'datos')?.ok).toBe(false);
+    const d = (await getArticle(A.t, id))!;
+    expect(d.title).toBe('Cuánto dura un implante');
+    expect(d.finalHtml).not.toMatch(/onclick|script|mala\.example/);
+    expect(d.finalHtml).toContain(`<a href="${WEB}/guia">`);
+    await expect(saveArticleHtml(A.t, id, { title: 'Otro título', html: TEXT, version: 'v1' }, 'Prueba')).rejects.toThrow(/Alguien cambió/);
+    await expect(saveArticleHtml(A.t, id, { title: 'Otro título', html: '<p>nada</p>', version: d.text!.version }, 'Prueba')).rejects.toThrow(/casi vacío/);
+  });
+
+  it('DEMO: de la aprobación a la medición sin red, con imágenes y borrador simulados', async () => {
+    await ajustes(D, 'simulado', '0', true);
+    red.mockClear();
+    const id = await articulo(D);
+    // Dos a la vez: un solo brief.
+    const [x, y] = await Promise.all([startArticle(D.t, id, 'Prueba'), startArticle(D.t, id, 'Prueba')]);
+    expect(x.briefId).toBe(y.briefId);
+    expect(await advanceArticle(D.t, id)).toEqual({ step: 'borrador', note: null });
+    const a = (await getArticle(D.t, id))!;
+    expect(a.checks.filter((c) => c.blocking && !c.ok)).toEqual([]);
+    expect(a.images).toHaveLength(4);
+    expect(a.images.every((i) => i.status === 'lista' && i.simulated)).toBe(true);
+    expect(new URL(a.wpEditUrl!).hostname).toMatch(/\.example$/);
+    expect(await advanceArticle(D.t, id)).toEqual({ step: 'borrador', note: null }); // repetir no cambia nada
+    await expect(saveArticleHtml(D.t, id, { title: 'Título nuevo', html: a.text!.html, version: a.text!.version }, 'x')).rejects.toThrow(/corrígelo allí/);
+    await expect(markPublished(D.t, id, 'https://otra.example/x', 'Prueba')).rejects.toThrow(/de la web del proyecto/);
+    await db.insert(seoContentPages).values({ tenantId: D.t, projectId: D.project, url: `${WEB}/nuevo/`, urlHash: sha1(`${WEB}/nuevo/`), clicks: 12, position: 8.4 });
+    expect((await markPublished(D.t, id, `${WEB}/nuevo`, 'Prueba')).measured).toBe(true);
+    expect((await listArticles(D.t, { projectId: D.project })).find((i) => i.id === id)).toMatchObject({ step: 'medicion', result: { clicks: 12, position: 8.4 } });
+    expect(red).not.toHaveBeenCalled();
+    expect(await db.select().from(seoDataSpend).where(eq(seoDataSpend.projectId, D.project))).toEqual([]);
+  });
+
+  it('DEMO apagada: ni texto ni imágenes ni borrador', async () => {
+    const { id } = await conTexto(D);
+    delete process.env.SEO_DEMO;
+    expect(await advanceArticles(D.t)).toEqual({ seen: 0, failed: 0 });
+    expect((await generateImage(D.t, await imagen(D, id))).ok).toBe(false);
+    await recheck(D.t, id);
+    await expect(createDraft(D.t, id)).rejects.toThrow(/apagada/);
+  });
+
+  it('actualizar sin página de destino se para con un motivo; una propuesta no arranca', async () => {
+    await expect(startArticle(A.t, await articulo(A, { kind: 'actualizar' }), 'x')).rejects.toThrow(/Falta la página/);
+    await expect(startArticle(A.t, await articulo(A, { decision: 'propuesta' }), 'x')).rejects.toThrow(/Aprueba antes/);
+    // Un destino de otra cuenta no cuenta como página del proyecto.
+    await expect(startArticle(A.t, await articulo(A, { kind: 'actualizar', targetPageId: B.pillar }), 'x')).rejects.toThrow(/Falta la página/);
+    const id = await articulo(A, { kind: 'actualizar', targetPageId: A.pillar });
+    const { briefId } = await startArticle(A.t, id, 'x');
+    expect((await db.select({ u: seoBriefs.targetUrl }).from(seoBriefs).where(eq(seoBriefs.id, briefId)))[0].u).toBe(`${WEB}/guia`);
+  });
+
+  it('aislamiento: otra cuenta no lee ni cambia nada', async () => {
+    await ajustes(A, 'gemini', '50');
+    const { id, briefId } = await conTexto(A);
+    const im = await imagen(A, id);
+    await generateImage(A.t, im);
+    expect(await imageFile(A.t, im)).toMatchObject({ mime: 'image/png', name: 'interior-1.png' });
+    expect(await imageFile(B.t, im)).toBeNull();
+    expect(await getArticle(B.t, id)).toBeNull();
+    expect(await getArticle(A.t, id, B.project)).toBeNull();
+    expect((await listArticles(B.t)).some((x) => x.id === id)).toBe(false);
+    for (const f of [() => assignArticle(B.t, id, null), () => planArticle(B.t, id, '2027-01-04'), () => recheck(B.t, id), () => createDraft(B.t, id), () => startArticle(B.t, id, 'x'), () => advanceArticle(B.t, id), () => setAlt(B.t, im, 'x'), () => regenerateImage(B.t, im), () => markPublished(B.t, id, `${WEB}/x`, 'x'), () => saveArticleHtml(B.t, id, { title: 'Título', html: TEXT, version: 'v1' }, 'x'), () => briefToWordPress(B.t, A.project, briefId)]) await expect(f()).rejects.toThrow(/no encontrad/i);
+    expect((await generateImage(B.t, im, { retry: true })).ok).toBe(false);
+    await expect(assignArticle(A.t, id, crypto.randomUUID())).rejects.toThrow(/no está en el equipo/);
+    await planArticle(A.t, id, '2027-01-04');
+    await expect(planArticle(A.t, id, '2027-02-31')).rejects.toThrow(/fecha/);
+    const [row] = (await listArticles(A.t, { projectId: A.project })).filter((x) => x.id === id);
+    expect(row).toMatchObject({ plannedOn: '2027-01-04' });
+    expect(JSON.stringify(row)).not.toContain('"data"');
+    expect(await db.select().from(seoArticles).where(and(eq(seoArticles.id, id), eq(seoArticles.tenantId, B.t)))).toEqual([]);
+  });
+});
