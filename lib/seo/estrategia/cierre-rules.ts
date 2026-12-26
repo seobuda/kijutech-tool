@@ -14,7 +14,8 @@ export const isNewContent = (technique: string) => CONTENT.has(technique);
 
 export const VERDICT_LABEL: Record<Verdict, string> = { funciono: 'Funcionó', no_funciono: 'No funcionó', no_concluyente: 'No concluyente', no_se_hizo: 'No se hizo', no_medible: 'No se puede medir' };
 
-const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+/** «2.402» y no «2402»: en es-ES el punto de los miles solo sale desde cinco cifras, salvo con `always`. */
+export const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
 export const plural = (n: number, one: string, many: string) => `${nf(n)} ${n === 1 ? one : many}`;
 
 /** Suma meses sin saltarse el final de mes (31 ago + 6 = 28 feb). */

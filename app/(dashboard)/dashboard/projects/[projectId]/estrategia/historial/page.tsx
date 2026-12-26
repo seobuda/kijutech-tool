@@ -6,7 +6,7 @@ import { Caja, Chip, Fallo, Pantalla, Titulo, TituloSeccion, Vacio, boton, type 
 import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { VERDICT_LABEL } from '@/lib/seo/estrategia/cierre-rules';
+import { nf, VERDICT_LABEL } from '@/lib/seo/estrategia/cierre-rules';
 import { StrategyError, type PastStrategy, type Verdict, type VersionView } from '@/lib/seo/estrategia/contrato';
 import { comparable, compareStrategies, listPast, listVersions, type Comparison } from '@/lib/seo/estrategia/historial';
 import { ProjectSeoNav } from '../../seo-nav';
@@ -17,7 +17,6 @@ const VERDICT_TONE: Record<Verdict, Tono> = { funciono: 'bien', no_funciono: 'ma
 const STATUS: Record<string, string> = { activo: 'En marcha', cerrado: 'Terminada', leido: 'Con resultado', cancelado: 'Cancelada' };
 const KIND: Record<string, string> = { aprobada: 'Aprobada', cambio: 'Cambio', tema: 'Tema', orden: 'Orden', prorroga: 'Prórroga', cierre: 'Cierre', lectura: 'Resultado' };
 const UUID = /^[0-9a-f-]{36}$/i;
-const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 const fecha = (d: string) => new Date(d.length > 10 ? d : `${d}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' });
 const SUMMARY = 'inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring';
 const SELECT = 'min-h-11 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring';

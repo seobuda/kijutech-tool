@@ -10,7 +10,7 @@ import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { urlVariants } from '@/lib/core/measure';
 import { pickCheckpoint, type CheckpointLite } from '@/lib/core/technique-trends-rules';
 import { strategyFigures } from '@/lib/seo/estrategia/cifras';
-import { closingSignal, daysBetween, isNewContent, judgeBet, pairFigures, readDate, readSummary, CLOSED_SKIP, plannedHours, realFor, realHours, SIGNAL_DAYS, joinQuarters, workDone, type Item, type Measure, type PageRow, type SignalPages } from '@/lib/seo/estrategia/cierre-rules';
+import { closingSignal, daysBetween, isNewContent, judgeBet, nf, pairFigures, readDate, readSummary, CLOSED_SKIP, plannedHours, realFor, realHours, SIGNAL_DAYS, joinQuarters, workDone, type Item, type Measure, type PageRow, type SignalPages } from '@/lib/seo/estrategia/cierre-rules';
 import { StrategyError, type CloseReport, type ReadReport } from '@/lib/seo/estrategia/contrato';
 import { addVersion, betOfLine, docOfCycle } from '@/lib/seo/estrategia/versiones';
 import { addDays } from '@/lib/seo/tareas/rules';
@@ -237,7 +237,7 @@ async function readCycle(tenantId: string, c: SeoCycle, now: Date): Promise<bool
     const [after, before, own] = await Promise.all([pagesAt(tenantId, c.projectId, w.urls, today), pagesAt(tenantId, c.projectId, w.urls, addDays(start, -1)), ownFact(tenantId, c.projectId, line.playbook, start, today)]);
     const contacts = line.playbook === 'conversion' ? figures.find((f) => f.start.key === 'contactos') : null;
     const real = realFor(expected, { fresh: isNewContent(line.technique), done: work.done, before: before?.rows ?? null, after: after?.rows ?? null });
-    const v = judgeBet({ technique: line.technique, work, measures: w.measures, expected, real, matureDays: w.halfDoneOn ? daysBetween(w.halfDoneOn, today) : null, own: contacts?.start.value != null && contacts.end != null ? `Contactos al mes: de ${contacts.start.value} a ${contacts.end}.` : own, withdrawnReason: line.status === 'cancelada' ? line.closeReason : null });
+    const v = judgeBet({ technique: line.technique, work, measures: w.measures, expected, real, matureDays: w.halfDoneOn ? daysBetween(w.halfDoneOn, today) : null, own: contacts?.start.value != null && contacts.end != null ? `Contactos al mes: de ${nf(contacts.start.value)} a ${nf(contacts.end)}.` : own, withdrawnReason: line.status === 'cancelada' ? line.closeReason : null });
     verdicts.push({ id: line.id, bet: { key: bet.key, title: bet.title, verdict: v.verdict, expected, real, text: v.text } });
   }
   const report: ReadReport = { readOn: today, bets: verdicts.map((v) => v.bet), figures };

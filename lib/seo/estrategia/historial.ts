@@ -5,7 +5,7 @@ import 'server-only';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { projects, seoCycleLines, seoCycles, seoStrategyVersions, type SeoCycle, type SeoCycleLine, type StrategyDoc, type StrategyFigure } from '@/lib/db/schema';
-import { VERDICT_LABEL } from '@/lib/seo/estrategia/cierre-rules';
+import { nf, VERDICT_LABEL } from '@/lib/seo/estrategia/cierre-rules';
 import { StrategyError, type CloseReport, type PastStrategy, type ReadReport, type Verdict, type VersionView } from '@/lib/seo/estrategia/contrato';
 import { PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { currentDoc } from '@/lib/seo/estrategia/versiones';
@@ -71,7 +71,6 @@ export async function comparable(tenantId: string, projectId: string): Promise<{
 }
 
 const NONE = 'sin dato';
-const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 async function side(tenantId: string, projectId: string, id: string) {
   const [c] = await db.select().from(seoCycles).where(and(eq(seoCycles.id, id), inProject(tenantId, projectId))).limit(1);
   if (!c) throw new StrategyError('Estrategia no encontrada.');

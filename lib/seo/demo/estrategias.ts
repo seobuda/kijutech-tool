@@ -17,7 +17,7 @@ import { saveGoal } from '@/lib/seo/estrategia/objetivo';
 import { followUp } from '@/lib/seo/estrategia/pasada';
 import { PLAYBOOKS, reserveHours, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { betOf, proposeStrategy } from '@/lib/seo/estrategia/propuesta';
-import { needsOf, strategyName, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
+import { inline, needsOf, strategyName, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
 import { addVersion } from '@/lib/seo/estrategia/versiones';
 import { addReading, markDelivered, startReviewProgram } from '@/lib/seo/resenas/programa';
 import { addDays } from '@/lib/seo/tareas/rules';
@@ -55,7 +55,7 @@ async function insertStrategy(c: Ctx, p: Plan): Promise<{ cycleId: string; lines
   const name = strategyName(p.startsOn, 3);
   const doc: StrategyDoc = {
     schema: 1, name, startsOn: p.startsOn, endsOn, months: 3, caseKey: 'estancada', caseWhy: 'La web ya sale en Google, pero lleva meses sin avanzar.',
-    summary: `${bets.length} apuestas: ${bets.map((b) => b.title.toLowerCase()).join(', ')}.`, goal: p.goal, baseline, bets, spare: [],
+    summary: `${bets.length} apuestas: ${bets.map((b) => inline(b.title)).join(', ')}.`, goal: p.goal, baseline, bets, spare: [],
     not: [{ title: 'Conseguir enlaces', reason: 'Primero, lo que ya está cerca.' }], areas: [], needs: needsOf(bets), risks: ['Una actualización de Google puede mover los resultados.'],
     changeIf: ['Si el trabajo está hecho y no hay señales en el doble de su plazo, se propone cambiar esa apuesta.'], recommendations: [],
     hours: { monthly: c.hours, total: c.hours * 3, bets: used, reserve: reserveHours(c.hours, 3), recommendations: 0 }, cost: { aiUsd: 0, dataUsd: 0, note: 'Datos simulados: sin gasto.' }, learning: [], generatedAt: at(addDays(p.startsOn, -5)).toISOString()
@@ -72,11 +72,11 @@ async function insertStrategy(c: Ctx, p: Plan): Promise<{ cycleId: string; lines
         const week = addDays(p.startsOn, w.week * 7);
         const doneAt = at(week);
         const hours = pb.hoursPerUnit.toFixed(1);
-        // Lo de esta semana y la próxima ya está encargado; lo demás espera su semana.
+        // Lo de esta semana y la próxima ya está encargado, con una referencia inventada que no lleva a ClickUp; lo demás espera su semana.
         const ordered = !w.done && week <= addDays(c.today, 7);
         let itemId: string | null = null;
         if (w.done || ordered) {
-          const [item] = await tx.insert(seoPlanItems).values({ tenantId, projectId, planKey: `demo:est:${p.seq}:${b.playbook}:${k}`, title: w.title, description: `${w.title} (dato inventado de la DEMO).`, technique: pb.technique, status: w.done ? 'hecha' : 'aprobada', estHours: hours, urls: [w.url], priority: 2, score: 60, evidence: {}, hypothesis: { metric: 'clics', windowDays: 56 }, cycleLineId: line.id, decidedBy: BY, decidedAt: signed, updatedAt: w.done ? doneAt : signed }).returning({ id: seoPlanItems.id });
+          const [item] = await tx.insert(seoPlanItems).values({ tenantId, projectId, planKey: `demo:est:${p.seq}:${b.playbook}:${k}`, title: w.title, description: `${w.title} (dato inventado de la DEMO).`, technique: pb.technique, status: w.done ? 'hecha' : 'aprobada', estHours: hours, urls: [w.url], priority: 2, score: 60, evidence: {}, hypothesis: { metric: 'clics', windowDays: 56 }, cycleLineId: line.id, requestRef: ordered ? `demo:encargo:${p.seq}:${b.playbook}:${k}` : null, decidedBy: BY, decidedAt: signed, updatedAt: w.done ? doneAt : signed }).returning({ id: seoPlanItems.id });
           itemId = item.id;
         }
         await tx.insert(seoCycleSlots).values({ tenantId, cycleId: cy.id, lineId: line.id, projectId, dueWeek: week, n: k + 1, title: w.title, role: pb.role, estHours: hours, status: w.done ? 'hecho' : ordered ? 'encargado' : 'aprobado', planItemId: itemId, keyword: w.keyword, targetUrl: w.url, approvedBy: BY, approvedAt: signed, updatedAt: w.done ? doneAt : signed });

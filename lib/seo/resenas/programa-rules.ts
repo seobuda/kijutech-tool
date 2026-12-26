@@ -33,7 +33,7 @@ export function rivalsOf(votes: (number | null)[]): ReviewProgram['rivals'] {
 }
 
 const fecha = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const n = (v: number) => v.toLocaleString('es-ES');
+const n = (v: number) => v.toLocaleString('es-ES', { useGrouping: 'always' });
 /** «entraban 2», «entraba 1», «no entraba ninguna»: el verbo concuerda. */
 const entran = (v: number, una: string, varias: string) => (v === 0 ? `no ${una} ninguna` : v < 1 ? `${una} menos de 1` : Math.round(v) === 1 ? `${una} 1` : `${varias} ${n(Math.round(v))}`);
 

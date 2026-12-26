@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { db } from '@/lib/db/drizzle';
-import { findings, kbFeedItems, projects, seoArticles, seoBriefs, seoCycleSlots, seoLinkSuggestions, seoNewsImpacts, seoPlanItems, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
+import { findings, kbFeedItems, projects, seoArticles, seoBriefs, seoCycles, seoCycleSlots, seoLinkSuggestions, seoNewsImpacts, seoPlanItems, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
 import { registerClientGoals, registerDemoSerp, registerSerpSource, serpSource, type SerpSource } from '@/lib/core/capabilities';
 import { DEMO_SLUG, demoMode } from '@/lib/core/demo';
 import { clientState, isStale, type ClientFacts } from '@/lib/seo/cartera/rules';
@@ -27,7 +27,7 @@ import { createExperiment, finishExperiment, listExperiments, listNews, matchNew
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { buildBrief } from '@/lib/seo/contenido/briefs';
 import { withdrawArticle } from '@/lib/seo/articulos/articulos';
-import { pickContent } from '@/lib/seo/estrategia/ciclos';
+import { cycleAlerts, pickContent } from '@/lib/seo/estrategia/ciclos';
 import { canSpend, dataSpentThisMonth, recordDataSpend } from '@/lib/seo/gasto';
 import { decideProposal } from '@/lib/seo/inventario/inventario';
 import { addDays, dayList, linkTasks, nextMove, sortTasks, stepsOf, verifyDaysOf } from '@/lib/seo/tareas/rules';
@@ -266,9 +266,19 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     const a = (await getActive(tenantId, pid(1)))!;
     expect(a).toMatchObject({ week: 7, weeks: 13 });
     expect(a.bets.map((b) => b.answers.signal.state)).toEqual(['buena_senal', 'sin_senal']);
+    // Las señales de los enlaces no se miran después de su resultado ni con la estrategia terminada.
+    const { signal, result } = a.bets[1].answers;
+    expect(signal.checkOn! <= result.checkOn! && signal.checkOn! <= a.endsOn).toBe(true);
     expect((await openChange(tenantId, pid(1)))?.change).toMatchObject({ from: { key: a.bets[1].key }, to: { key: 'contenido_cadencia' } });
     expect((await listNotes(tenantId, pid(1))).map((n) => Boolean(n.answer))).toEqual([false, true]);
     expect((await listAlerts(tenantId, pid(1))).some((x) => x.kind === 'cliente')).toBe(true);
+    // Lo ya encargado lleva su referencia inventada: ni aviso de encargo cortado ni un enlace a ClickUp.
+    const [cycle] = await db.select().from(seoCycles).where(eq(seoCycles.id, a.cycleId));
+    const ordered = await db.select({ ref: seoPlanItems.requestRef, url: seoPlanItems.requestUrl }).from(seoCycleSlots).innerJoin(seoPlanItems, eq(seoPlanItems.id, seoCycleSlots.planItemId)).where(and(eq(seoCycleSlots.cycleId, a.cycleId), eq(seoCycleSlots.status, 'encargado')));
+    expect(ordered.length).toBeGreaterThan(0);
+    expect(ordered.every((o) => o.ref?.startsWith('demo:') && o.url === null)).toBe(true);
+    expect(await cycleAlerts(cycle)).toEqual([]);
+    expect((await listAlerts(tenantId, pid(1))).filter((x) => x.title.startsWith('Revisa en ClickUp'))).toEqual([]);
     const past = await listPast(tenantId, pid(2));
     expect(past.map((x) => x.status).sort()).toEqual(['cerrado', 'leido', 'leido', 'leido']);
     // Un ejemplo de cada veredicto.

@@ -247,7 +247,7 @@ describe('contra la base', () => {
     // Dos a la vez: un solo cierre.
     const [r, r2] = await Promise.all([closeCycle(tA, s.id, now), closeCycle(tA, s.id, now)]);
     expect(r2).toEqual(r);
-    expect(r).toMatchObject({ closedOn: today, hoursPlanned: 6, hoursReal: 1.5, pendingClient: ['Acceso a la web'], carried: ['Apuesta Refuerzo de lo que está cerca'] });
+    expect(r).toMatchObject({ closedOn: today, hoursPlanned: 6, hoursReal: 1.5, pendingClient: ['Acceso a la web'], carried: ['Apuesta Mejorar páginas que ya están cerca'] });
     expect(r.bets).toEqual([expect.objectContaining({ done: 2, planned: 3 })]);
     expect(r.figures[0]).toMatchObject({ end: null, start: { value: 40 } });
     const [c] = await db.select().from(seoCycles).where(eq(seoCycles.id, s.id));
@@ -261,7 +261,7 @@ describe('contra la base', () => {
     // El resumen es de esta cuenta y no lleva costes ni horas.
     const text = await clientSummary(tA, p.id, now);
     expect(text).toContain('Acceso a la web');
-    expect(text).toContain('Mejorar páginas que ya están cerca de los primeros puestos');
+    expect(text).toContain('Mejorar páginas que ya están cerca');
     expect(text).not.toMatch(/1,23|4,56|secreto|horas/);
     await expect(clientSummary(tB, p.id, now)).rejects.toThrow(/no encontrado/);
   });
@@ -297,10 +297,10 @@ describe('contra la base', () => {
     // Terminado hace 60 días: antes y ahora, con la misma ventana y sin afirmar la causa.
     await db.update(seoCycleSlots).set({ updatedAt: new Date(`${addDays(today, -60)}T10:00:00Z`) }).where(and(eq(seoCycleSlots.cycleId, s.id), eq(seoCycleSlots.status, 'hecho')));
     const later = await clientSummary(tA, p.id, now);
-    expect(later).toMatch(/28 días antes[^.]*1400 apariciones y 140 visitas[^.]*últimos 28[^.]*1960 apariciones y 196 visitas/);
+    expect(later).toMatch(/28 días antes[^.]*1\.400 apariciones y 140 visitas[^.]*últimos 28[^.]*1\.960 apariciones y 196 visitas/);
     expect(later).not.toMatch(/gracias|ha subido por|hemos conseguido/i);
     const r = await closeCycle(tA, s.id, now);
-    expect(r.bets[0].signal).toMatch(/1400 apariciones.*1960 apariciones/);
+    expect(r.bets[0].signal).toMatch(/1\.400 apariciones.*1\.960 apariciones/);
   });
   it('señales al cliente: una página nueva enseña lo que tiene ahora', async () => {
     const p = await project(tA, 'Nueva');
