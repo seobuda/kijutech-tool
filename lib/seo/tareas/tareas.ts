@@ -2,7 +2,7 @@ import 'server-only';
 
 // SEO v2 · tareas explicadas contra la base (26 dic 2026; docs/seo/SEO-V2-ESPECIFICACION.md §4). Lee solo tablas propias y
 // del núcleo: ni IA ni llamadas externas. No crea encargos: si el trabajo ya tiene uno, guarda su referencia.
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
@@ -93,8 +93,22 @@ async function linkSources(tenantId: string, projectId: string): Promise<Source[
     .where(and(eq(seoLinkSuggestions.tenantId, tenantId), eq(seoLinkSuggestions.projectId, projectId), eq(seoLinkSuggestions.status, 'propuesto')))
     .orderBy(asc(seoLinkSuggestions.priority), asc(seoLinkSuggestions.createdAt))
     .limit(5000);
+  // Los destinos de la apuesta de enlaces internos ya tienen su tarea en la estrategia. Una suelta ya hecha sigue hasta comprobarse.
+  const [covered, done] = await Promise.all([
+    db
+      .select({ url: seoCycleSlots.targetUrl })
+      .from(seoCycleSlots)
+      .innerJoin(seoCycleLines, eq(seoCycleLines.id, seoCycleSlots.lineId))
+      .innerJoin(seoCycles, eq(seoCycles.id, seoCycleSlots.cycleId))
+      .where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), eq(seoCycleLines.playbook, 'enlazado_interno'), or(eq(seoCycleSlots.status, 'encargado'), and(eq(seoCycleLines.status, 'activa'), eq(seoCycles.status, 'activo'), ne(seoCycleSlots.status, 'saltado'))))),
+    db.select({ key: seoTasks.dedupeKey }).from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), eq(seoTasks.origin, 'enlaces'), eq(seoTasks.status, 'hecha')))
+  ]);
+  const coveredKeys = new Set(covered.map((c) => `enlaces:${c.url}`.slice(0, 200)));
+  const checking = new Set(done.map((t) => t.key));
   // Todos cuentan como vivos (si no, el sexto se daría por resuelto); cuántas tareas hay abiertas a la vez lo limita syncTasks.
-  return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId).map((draft) => ({ draft }));
+  return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId)
+    .filter((d) => checking.has(d.dedupeKey) || !coveredKeys.has(d.dedupeKey))
+    .map((draft) => ({ draft }));
 }
 
 async function verifyDays(tenantId: string, t: Pick<SeoTask, 'origin' | 'originRef' | 'dedupeKey'>): Promise<number> {
@@ -160,15 +174,19 @@ async function expireItems(q: Pick<TaskTx, 'update'>, tenantId: string, items: s
   if (items.length) await q.update(seoPlanItems).set({ status: 'caducada', rejectNote: reason.slice(0, 1000), updatedAt: new Date() }).where(and(eq(seoPlanItems.tenantId, tenantId), inArray(seoPlanItems.id, items), eq(seoPlanItems.status, 'aprobada')));
 }
 
-/** Por qué ya no toca: la apuesta se retiró o se saltó su hueco. */
+/** Por qué ya no toca: la apuesta se retiró o se saltó su hueco. Lo que al retirarla se dejó para terminar sigue «encargado»: ese no se toca. */
 async function retiredReasons(tenantId: string, projectId: string): Promise<(x: { cycleLineId?: string | null; originRef: string | null }) => string | null> {
   const [lines, slots] = await Promise.all([
     db.select({ id: seoCycleLines.id, reason: seoCycleLines.closeReason }).from(seoCycleLines).where(and(eq(seoCycleLines.tenantId, tenantId), eq(seoCycleLines.projectId, projectId), eq(seoCycleLines.status, 'cancelada'))),
-    db.select({ id: seoCycleSlots.planItemId, reason: seoCycleSlots.skipReason }).from(seoCycleSlots).where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), eq(seoCycleSlots.status, 'saltado'), sql`${seoCycleSlots.planItemId} IS NOT NULL`))
+    db.select({ id: seoCycleSlots.planItemId, status: seoCycleSlots.status, reason: seoCycleSlots.skipReason }).from(seoCycleSlots).where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), inArray(seoCycleSlots.status, ['saltado', 'encargado']), sql`${seoCycleSlots.planItemId} IS NOT NULL`))
   ]);
   const byLine = new Map(lines.map((l) => [l.id, l.reason || 'La apuesta se retiró']));
-  const byItem = new Map(slots.map((s) => [s.id!, s.reason || 'Este trabajo se saltó']));
-  return (x) => (x.cycleLineId && byLine.get(x.cycleLineId)) || (x.originRef && byItem.get(x.originRef)) || null;
+  const kept = new Set(slots.filter((s) => s.status === 'encargado').map((s) => s.id!));
+  const byItem = new Map(slots.filter((s) => s.status === 'saltado').map((s) => [s.id!, s.reason || 'Este trabajo se saltó']));
+  return (x) => {
+    if (x.originRef && kept.has(x.originRef)) return null;
+    return (x.cycleLineId && byLine.get(x.cycleLineId)) || (x.originRef && byItem.get(x.originRef)) || null;
+  };
 }
 
 /** Pone al día las tareas de un proyecto. Repetirlo no duplica nada. */

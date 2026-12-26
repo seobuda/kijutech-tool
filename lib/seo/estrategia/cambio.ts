@@ -11,12 +11,12 @@ import { gscPeriodTotals } from '@/lib/core/gsc';
 import { cancelIntervention } from '@/lib/core/interventions';
 import { assertProject } from '@/lib/seo/estrategia/avisos';
 import { activateBet } from '@/lib/seo/estrategia/aprobar';
-import { checkCauses, shouldChange, splitTasks, type Check, type Totals } from '@/lib/seo/estrategia/cambio-rules';
+import { checkCauses, handover, shouldChange, splitTasks, type Check, type Totals } from '@/lib/seo/estrategia/cambio-rules';
 import { StrategyError, type ProposalView } from '@/lib/seo/estrategia/contrato';
 import { mondayOf } from '@/lib/seo/estrategia/playbooks';
 import { buildStrategy } from '@/lib/seo/estrategia/propuesta';
-import { addDays } from '@/lib/seo/estrategia/seguimiento-rules';
-import { track, type Tracked, type TrackedBet } from '@/lib/seo/estrategia/seguimiento';
+import { addDays, problemOf } from '@/lib/seo/estrategia/seguimiento-rules';
+import { OWN_DATA, track, type Tracked, type TrackedBet } from '@/lib/seo/estrategia/seguimiento';
 import { addVersion, currentDoc, docOfCycle, type StrategyTx } from '@/lib/seo/estrategia/versiones';
 import { DIAG_KIND } from '@/lib/seo/medir/diagnostico-rules';
 import { closeTasks, madridToday, tasksOfLine, type LineTask } from '@/lib/seo/tareas/tareas';
@@ -24,7 +24,7 @@ import { closeTasks, madridToday, tasksOfLine, type LineTask } from '@/lib/seo/t
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const OPEN = ['pendiente', 'cambios'];
 const iso = (d: Date | null) => d?.toISOString() ?? null;
-const view = (r: SeoStrategyProposal): ProposalView => ({ id: r.id, kind: r.kind as ProposalView['kind'], status: r.status as ProposalView['status'], doc: r.doc, change: r.change ?? null, decidedBy: r.decidedBy, decisionReason: r.decisionReason, decidedAt: iso(r.decidedAt), createdAt: r.createdAt.toISOString(), waitingStart: false });
+const view = (r: SeoStrategyProposal): ProposalView => ({ id: r.id, kind: r.kind as ProposalView['kind'], status: r.status as ProposalView['status'], doc: r.doc, change: r.change ?? null, decidedBy: r.decidedBy, updatedAt: r.updatedAt.toISOString(), decisionReason: r.decisionReason, decidedAt: iso(r.decidedAt), createdAt: r.createdAt.toISOString(), waitingStart: false });
 /** Lunes de esta semana y el siguiente en el que puede empezar algo nuevo. */
 const monday = (day: string) => mondayOf(new Date(`${day}T00:00:00Z`)).toISOString().slice(0, 10);
 const nextMonday = (day: string) => (monday(day) === day ? day : addDays(monday(day), 7));
@@ -71,7 +71,8 @@ async function causes(t: Tracked, b: TrackedBet): Promise<Check[]> {
     yearPrev: yearPrev as Totals | null,
     technical: [...new Set(technical.map((f) => findingKind(f.kind)?.title ?? 'Problema grave en la web'))],
     lateNeeds: t.needs.filter((n) => n.dueOn && n.dueOn < t.today && (!n.bet || n.bet === b.key)).map((n) => n.title),
-    data: t.data
+    // La ficha y los enlaces no dependen de Search Console.
+    data: b.own ? OWN_DATA : t.data
   });
 }
 
@@ -140,7 +141,7 @@ export async function proposeChange(tenantId: string, projectId: string, lineId:
   }) : null;
   const option = built?.bets.filter((x) => !used.includes(x.playbook)).map((x) => fitBet(x, freed)).find((x): x is StrategyBet => Boolean(x)) ?? null;
   const change: ChangeDoc = {
-    reason: opts.reason?.trim() || b.answers.result.text,
+    reason: opts.reason?.trim() || problemOf(b.answers, b.trigger),
     what: (option ? `Dejar «${b.title}» y empezar «${option.title}» el ${startsOn.slice(8, 10)}/${startsOn.slice(5, 7)}.` : `Dejar «${b.title}».${freed ? ` Sus ${freed.toLocaleString('es-ES')} h pasan a Arreglos.` : ''}`) + byHand(cancel.filter((w) => w.url).length),
     discarded: checks.map((c) => ({ cause: c.cause, result: c.result })),
     from: b.bet,
@@ -230,10 +231,31 @@ async function expireChanges(tenantId: string, projectId: string, t: Tracked | n
   const open = await db.select({ id: seoStrategyProposals.id, base: seoStrategyProposals.baseCycleId, line: seoStrategyProposals.lineId, by: seoStrategyProposals.createdBy }).from(seoStrategyProposals).where(and(eq(seoStrategyProposals.tenantId, tenantId), eq(seoStrategyProposals.projectId, projectId), eq(seoStrategyProposals.kind, 'cambio'), inArray(seoStrategyProposals.status, OPEN)));
   for (const p of open) {
     const b = t && p.base === t.cycle.id ? t.bets.find((x) => x.lineId === p.line && x.status === 'activa') : null;
-    const better = b && !b.trigger && ['buena_senal', 'funciona'].includes(b.answers.result.state);
+    const better = b && !b.trigger && (b.answers.signal.state === 'buena_senal' || b.answers.result.state === 'funciona');
     if (b && !(better && p.by === 'Brain')) continue;
     await db.update(seoStrategyProposals).set({ status: 'caducada', decisionReason: better ? 'Han llegado las señales: ya no hace falta.' : 'La apuesta o la estrategia ya había terminado.', updatedAt: now }).where(and(eq(seoStrategyProposals.id, p.id), inArray(seoStrategyProposals.status, OPEN)));
   }
+}
+
+const keptOf = (past: { status: string; line: string | null; at: Date | null }[], lineId: string) => {
+  const at = past.find((p) => p.status === 'rechazada' && p.line === lineId)?.at;
+  return at ? madridToday(at) : null;
+};
+const pastChanges = (t: Tracked) => db.select({ status: seoStrategyProposals.status, line: seoStrategyProposals.lineId, at: seoStrategyProposals.decidedAt }).from(seoStrategyProposals).where(and(eq(seoStrategyProposals.tenantId, t.cycle.tenantId), eq(seoStrategyProposals.baseCycleId, t.cycle.id), eq(seoStrategyProposals.kind, 'cambio'))).orderBy(desc(seoStrategyProposals.decidedAt));
+
+export type HandoverNote = { playbook: string; title: string; text: string; drop: boolean };
+/** Lo que la propuesta siguiente tiene que saber de las apuestas que no van bien. */
+export async function handoverNotes(t: Tracked): Promise<HandoverNote[]> {
+  const bets = t.bets.filter((b) => b.status === 'activa' && (b.trigger || !b.answers.done.items));
+  if (!bets.length) return [];
+  const past = await pastChanges(t);
+  const out: HandoverNote[] = [];
+  for (const b of bets) {
+    const d = b.answers.done;
+    const h = handover({ today: t.today, trigger: b.trigger, donePct: d.donePct, doneItems: d.doneItems, items: d.items, result: problemOf(b.answers, b.trigger), checks: b.trigger ? await causes(t, b) : [], keptOn: keptOf(past, b.lineId) });
+    if (h) out.push({ playbook: b.bet.playbook, title: b.title, text: h.text, drop: h.decision === 'retirar' });
+  }
+  return out;
 }
 
 /** Mira cada apuesta y propone como mucho un cambio. Devuelve, por línea, por qué se propone o por qué no. */
@@ -242,17 +264,16 @@ export async function changePass(tenantId: string, projectId: string, t: Tracked
   const notes = new Map<string, string>();
   const candidates = t?.bets.filter((b) => b.status === 'activa' && b.trigger) ?? [];
   if (!t || !candidates.length) return notes;
-  const past = await db.select({ status: seoStrategyProposals.status, line: seoStrategyProposals.lineId, at: seoStrategyProposals.decidedAt }).from(seoStrategyProposals).where(and(eq(seoStrategyProposals.tenantId, tenantId), eq(seoStrategyProposals.baseCycleId, t.cycle.id), eq(seoStrategyProposals.kind, 'cambio'))).orderBy(desc(seoStrategyProposals.decidedAt));
+  const past = await pastChanges(t);
   let open = past.some((p) => OPEN.includes(p.status));
   // Primero lo medido como malo; después, lo que lleva más tiempo.
   candidates.sort((a, b) => Number(b.trigger === 'resultado') - Number(a.trigger === 'resultado') || (a.firstDoneOn ?? '').localeCompare(b.firstDoneOn ?? ''));
   for (const b of candidates) {
     const checks = await causes(t, b);
-    const kept = past.find((p) => p.status === 'rechazada' && p.line === b.lineId)?.at;
-    const r = shouldChange({ today: t.today, endsOn: t.cycle.endsOn, trigger: b.trigger, donePct: b.answers.done.donePct, doneItems: b.answers.done.doneItems, checks, acceptedInCycle: past.some((p) => p.status === 'aprobada'), openChange: open, keptOn: kept ? madridToday(kept) : null });
+    const r = shouldChange({ today: t.today, endsOn: t.cycle.endsOn, trigger: b.trigger, donePct: b.answers.done.donePct, doneItems: b.answers.done.doneItems, checks, acceptedInCycle: past.some((p) => p.status === 'aprobada'), openChange: open, keptOn: keptOf(past, b.lineId) });
     notes.set(b.lineId, r.why);
     if (!r.propose) continue;
-    await proposeChange(tenantId, projectId, b.lineId, 'Brain', { now, tracked: t, checks, reason: `${r.why} ${b.answers.result.text}` });
+    await proposeChange(tenantId, projectId, b.lineId, 'Brain', { now, tracked: t, checks, reason: `${r.why} ${problemOf(b.answers, b.trigger)}` });
     open = true;
   }
   return notes;

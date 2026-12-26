@@ -89,6 +89,35 @@ export function shouldChange(i: ChangeInput): { propose: boolean; why: string } 
   return { propose: true, why: i.trigger === 'resultado' ? 'El trabajo está hecho y el resultado medido es malo.' : 'El trabajo está hecho y las primeras señales no han llegado en el doble de su plazo.' };
 }
 
+export type Handover = { decision: 'continuar' | 'cambiar' | 'retirar'; text: string } | null;
+/**
+ * Qué se le dice a la propuesta siguiente de una apuesta que no va bien. A final de trimestre ya no da tiempo a cambiarla, y la
+ * decisión se toma ahí. Mismos requisitos que un cambio: trabajo hecho y otras causas descartadas.
+ */
+export function handover(i: Pick<ChangeInput, 'today' | 'trigger' | 'donePct' | 'doneItems' | 'checks' | 'keptOn'> & { items: number; result: string }): Handover {
+  const say = (decision: NonNullable<Handover>['decision'], text: string): Handover => ({ decision, text: `Motivo para ${decision === 'continuar' ? 'continuarla' : decision === 'cambiar' ? 'cambiarla' : 'retirarla'}: ${text}` });
+  if (!i.items) return say('cambiar', 'se quedó sin trabajo que hacer.');
+  if (!i.trigger) return null;
+  if (!i.doneItems || i.donePct < MIN_DONE_PCT) return say('cambiar', `solo se hizo el ${i.donePct} %, así que no se sabe si funciona. Si sigue, con un ritmo que se pueda cumplir.`);
+  const cause = i.checks.find((c) => c.blocks);
+  if (cause) return say('continuar', `no hay resultado, pero puede ser otra causa. ${cause.cause}: ${cause.result}`);
+  if (i.keptOn && i.today < addDays(i.keptOn, QUIET_DAYS)) return say('continuar', `se decidió seguir igual el ${shortDay(i.keptOn)}. ${i.result}`);
+  return say('retirar', `el trabajo está hecho. ${i.result}`);
+}
+
+const FROM_BEFORE = ' (estrategia anterior)';
+const MARK = ' De la estrategia anterior: ';
+type NextDoc = { bets: { playbook: string; why: string }[]; not: { title: string; reason: string }[] };
+/** Escribe esos motivos en la propuesta: en la apuesta, si sigue; si no, en lo que no se hace. Repetirlo no los duplica. */
+export function withHandover<T extends NextDoc>(doc: T, notes: { playbook: string; title: string; text: string }[]): T {
+  const by = new Map(notes.map((n) => [n.playbook, n.text]));
+  return {
+    ...doc,
+    bets: doc.bets.map((b) => ({ ...b, why: b.why.split(MARK)[0] + (by.has(b.playbook) ? `${MARK}${by.get(b.playbook)}` : '') })),
+    not: [...(doc.not ?? []).filter((n) => !n.title.endsWith(FROM_BEFORE)), ...notes.filter((n) => !doc.bets.some((b) => b.playbook === n.playbook)).map((n) => ({ title: `${n.title}${FROM_BEFORE}`, reason: n.text }))]
+  };
+}
+
 /** De lo ya encargado: se termina lo empezado o lo que toca esta semana; se cancela lo que nadie ha tocado. */
 export function splitTasks<T extends { dueWeek: string; started: boolean }>(tasks: T[], monday: string): { finish: T[]; cancel: T[] } {
   const finish = tasks.filter((t) => t.started || t.dueWeek <= monday);

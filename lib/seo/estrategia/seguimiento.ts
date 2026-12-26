@@ -12,10 +12,11 @@ import { urlVariants } from '@/lib/core/measure';
 import { NOT_MEASURABLE } from '@/lib/core/measure-rules';
 import { assertProject } from '@/lib/seo/estrategia/avisos';
 import { isNewContent, realHours } from '@/lib/seo/estrategia/cierre-rules';
+import { pendingApproval } from '@/lib/seo/estrategia/ciclos';
 import { strategyFigures } from '@/lib/seo/estrategia/cifras';
-import { StrategyError, type ActiveStrategy, type Answer3, type BetProgress } from '@/lib/seo/estrategia/contrato';
+import { StrategyError, type ActiveStrategy, type DataAnswer, type BetProgress } from '@/lib/seo/estrategia/contrato';
 import { PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
-import { addDays, dataAnswer, deadlines, doneAnswer, resultAnswer, signalOf, weekOf, type MeasureKind, type NeedFact, type OwnFact, type ResultOutput, type WorkFact } from '@/lib/seo/estrategia/seguimiento-rules';
+import { addDays, dataAnswer, deadlines, doneAnswer, failedSkip, resultAnswer, risesEnough, signalOf, MIN_IMPRESSIONS, weekOf, type MeasureKind, type NeedFact, type OwnFact, type ResultOutput, type WorkFact } from '@/lib/seo/estrategia/seguimiento-rules';
 import { betOfLine, currentDoc, docOfCycle } from '@/lib/seo/estrategia/versiones';
 import { madridToday } from '@/lib/seo/tareas/tareas';
 
@@ -25,8 +26,9 @@ export { strategyFigures as currentFigures };
 const madridDay = (d: Date) => madridToday(d);
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-export type TrackedBet = BetProgress & { trigger: ResultOutput['trigger']; bet: StrategyBet; firstDoneOn: string | null };
-export type Tracked = { cycle: SeoCycle; today: string; versionN: number; doc: StrategyDoc; bets: TrackedBet[]; data: Answer3['data']; needs: NeedFact[]; property: { id: number; firstDate: string | null; lastDate: string | null } | null };
+export type TrackedBet = BetProgress & { trigger: ResultOutput['trigger']; bet: StrategyBet; firstDoneOn: string | null; /** Se mide con su propio dato, no con Search Console. */ own: boolean };
+export const OWN_DATA: DataAnswer = { state: 'bien', text: 'Se mide con su propio dato.' };
+export type Tracked = { cycle: SeoCycle; today: string; versionN: number; doc: StrategyDoc; bets: TrackedBet[]; data: DataAnswer; needs: NeedFact[]; property: { id: number; firstDate: string | null; lastDate: string | null } | null };
 
 const kindOf = (l: Pick<SeoCycleLine, 'playbook' | 'technique'>): MeasureKind => (l.playbook === 'local_ficha_resenas' ? 'mapa' : l.playbook === 'autoridad_enlaces' ? 'enlaces' : NOT_MEASURABLE.has(l.technique) ? 'ninguna' : 'paginas');
 
@@ -128,23 +130,27 @@ function signalsOf(kind: MeasureKind, facts: WorkFact[], own: OwnFact, byWeek: n
   if (kind !== 'paginas') return [{ what: own?.label ?? (kind === 'mapa' ? 'Entre los tres primeros del mapa' : 'Webs que enlazan'), value: own ? `${nf(own.before)} → ${nf(own.after)}${own.unit ? ` ${own.unit}` : ''}` : 'Sin dato', ok: own ? own.after > own.before : null, byWeek }];
   const mine = facts.filter((f) => f.hasPages);
   if (!mine.length || !dataOk) return [{ what: 'Trabajos que ya se notan en Google', value: 'Sin dato', ok: null, byWeek }];
-  const seen = mine.filter((f) => signalOf(f) === true).length;
+  // Sin el mínimo de impresiones no se dice ni «cumplida» ni «aún no».
+  const FEW = 'Pocos datos';
+  const known = mine.filter((f) => signalOf(f) !== null);
+  const seen = known.filter((f) => signalOf(f) === true).length;
   const total = (k: 'impressions' | 'impressionsBefore') => mine.reduce((a, f) => a + f[k], 0);
-  const pos = (p: 'position' | 'positionBefore', w: 'impressions' | 'impressionsBefore') => (total(w) ? mine.reduce((a, f) => a + (f[p] ?? 0) * f[w], 0) / total(w) : null);
+  const pos = (p: 'position' | 'positionBefore', w: 'impressions' | 'impressionsBefore') => (total(w) >= MIN_IMPRESSIONS ? mine.reduce((a, f) => a + (f[p] ?? 0) * f[w], 0) / total(w) : null);
   const [now, before] = [pos('position', 'impressions'), pos('positionBefore', 'impressionsBefore')];
+  const up = risesEnough(total('impressionsBefore'), total('impressions'));
   return [
-    { what: 'Trabajos que ya se notan en Google', value: `${seen} de ${mine.length}`, ok: seen * 2 >= mine.length, byWeek },
-    { what: 'Veces que salen en 28 días', value: nf(total('impressions')), ok: total('impressions') > total('impressionsBefore'), byWeek },
-    { what: 'Posición media', value: now === null ? 'Sin dato' : `${nf(now, 1)}${before === null ? '' : ` (antes ${nf(before, 1)})`}`, ok: now === null || before === null ? null : now < before, byWeek }
+    { what: 'Trabajos que ya se notan en Google', value: known.length ? `${seen} de ${known.length}` : FEW, ok: known.length ? seen * 2 >= known.length : null, byWeek },
+    { what: 'Veces que salen en 28 días', value: up === null ? FEW : nf(total('impressions')), ok: up, byWeek },
+    { what: 'Posición media', value: now === null ? FEW : `${nf(now, 1)}${before === null ? '' : ` (antes ${nf(before, 1)})`}`, ok: now === null || before === null ? null : now <= before - 0.5, byWeek }
   ];
 }
 
 const MEANWHILE: Record<MeasureKind, string> = { paginas: 'Enlaza estas páginas desde las que ya tienen visitas.', mapa: 'Mantén al día los servicios, las fotos y el horario de la ficha.', enlaces: 'Sigue con las webs que aún no han contestado.', ninguna: 'Sigue con los Arreglos.' };
 
-/** Todo lo que se sabe de la estrategia activa. Nulo si no hay ninguna. */
-export async function track(tenantId: string, projectId: string, now = new Date()): Promise<Tracked | null> {
+/** Todo lo que se sabe de la estrategia activa (o de la que se pida, ya cerrada). Nulo si no hay ninguna. */
+export async function track(tenantId: string, projectId: string, now = new Date(), cycleId?: string): Promise<Tracked | null> {
   await assertProject(tenantId, projectId);
-  const [cycle] = await db.select().from(seoCycles).where(and(eq(seoCycles.tenantId, tenantId), eq(seoCycles.projectId, projectId), eq(seoCycles.status, 'activo'))).limit(1);
+  const [cycle] = await db.select().from(seoCycles).where(and(eq(seoCycles.tenantId, tenantId), eq(seoCycles.projectId, projectId), cycleId ? eq(seoCycles.id, cycleId) : eq(seoCycles.status, 'activo'))).limit(1);
   if (!cycle) return null;
   const today = madridDay(now);
   const [lines, version, props, needs, history] = await Promise.all([
@@ -175,16 +181,16 @@ export async function track(tenantId: string, projectId: string, now = new Date(
     const byWeeks = bet.signals.map((s) => s.byWeek).filter((n) => n > 0);
     const next = mine.find((w) => !['hecho', 'saltado'].includes(w.status));
     const result = resultAnswer({ kind, data, works: done, own, byWeeks, readDays: PLAYBOOKS[line.playbook as PlaybookKey]?.readDays ?? 56, today, meanwhile: next ? `Sigue con «${next.title}».` : MEANWHILE[kind] });
-    const live = mine.filter((w) => w.status !== 'saltado');
+    const live = mine.filter((w) => w.status !== 'saltado' || failedSkip(w));
     bets.push({
       lineId: line.id, key: bet.key, title: bet.title, status: line.status === 'cancelada' ? 'cancelada' : 'activa',
       hoursPlanned: round1(live.reduce((a, w) => a + w.hours, 0)),
       hoursDone: round1(mine.filter((w) => w.status === 'hecho').reduce((a, w) => a + w.hours, 0)),
       hoursReal: realHours(tasks.filter((t) => t.line === line.id)),
-      answers: { data, done: doneAnswer(mine.map((w) => ({ dueWeek: w.week, status: w.status, skipReason: w.skipReason })), today), result: result.answer },
+      answers: { data: kind === 'paginas' ? data : OWN_DATA, done: doneAnswer(mine.map((w) => ({ dueWeek: w.week, status: w.status, skipReason: w.skipReason })), today), signal: result.signal, result: result.result },
       signals: signalsOf(kind, done, own, deadlines(byWeeks, false).first, data.state === 'bien'),
       items: mine.map((w) => ({ id: w.id, title: w.title, week: w.week, status: w.status, hours: w.hours, keyword: w.keyword })),
-      expect: bet.expect, trigger: line.status === 'cancelada' ? null : result.trigger, bet, firstDoneOn
+      expect: bet.expect, trigger: line.status === 'cancelada' ? null : result.trigger, bet, firstDoneOn, own: kind !== 'paginas'
     });
   }
   return { cycle, today, versionN: version?.n ?? 0, doc, bets, data, needs, property };
@@ -195,7 +201,8 @@ export async function getActive(tenantId: string, projectId: string, now = new D
   const t = await track(tenantId, projectId, now);
   if (!t) return null;
   const c = t.cycle;
-  const [figures, [extra]] = await Promise.all([
+  const [pending, figures, [extra]] = await Promise.all([
+    pendingApproval(c),
     strategyFigures(tenantId, projectId, now).catch((e) => {
       console.error('[seo] estrategia: cifras', projectId, e instanceof Error ? e.message : e);
       return [];
@@ -205,10 +212,11 @@ export async function getActive(tenantId: string, projectId: string, now = new D
   ]);
   const weeks = weekOf(c.startsOn, c.endsOn);
   return {
-    cycleId: c.id, name: c.name, startsOn: c.startsOn, endsOn: c.endsOn, extendedUntil: c.extendedUntil, week: weekOf(c.startsOn, t.today), weeks, versionN: t.versionN, doc: t.doc,
-    bets: t.bets.map(({ trigger: _t, bet: _b, firstDoneOn: _f, ...b }) => b),
+    data: t.data, cycleId: c.id, name: c.name, startsOn: c.startsOn, endsOn: c.endsOn, extendedUntil: c.extendedUntil, week: weekOf(c.startsOn, t.today), weeks, versionN: t.versionN, doc: t.doc,
+    bets: t.bets.map(({ trigger: _t, bet: _b, firstDoneOn: _f, own: _o, ...b }) => b),
     reserve: { hours: t.doc.hours.reserve, done: round1(Number(extra?.minutes ?? 0) / 60) },
-    now: figures
+    now: figures,
+    pendingApproval: pending
   };
 }
 

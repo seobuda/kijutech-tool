@@ -9,13 +9,15 @@ const h = vi.hoisted(() => ({
   tenant: '',
   userId: 0,
   builds: [] as unknown[],
-  proposals: [] as { projectId: string; opts: { kind?: string; carry?: { lineId: string }[]; startsOn?: string } }[],
+  proposals: [] as { projectId: string; opts: { kind?: string; carry?: { lineId: string }[]; startsOn?: string; exclude?: string[] } }[],
   materialized: [] as string[],
   waiting: null as string | null,
   failWaiting: '',
   newBet: null as unknown,
   failActivate: false,
-  real: false
+  real: false,
+  failPropose: '',
+  failStart: ''
 }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock('@/lib/auth/permissions', async (orig) => {
@@ -36,10 +38,11 @@ vi.mock('@/lib/seo/estrategia/propuesta', async (orig) => {
   buildStrategy: async (_t: string, _p: string, opts: unknown) => (h.builds.push(opts), { bets: h.newBet ? [h.newBet] : [] }),
   proposeStrategy: async (tenantId: string, projectId: string, by: string, opts: { kind?: 'siguiente'; startsOn?: string }) => {
     h.proposals.push({ projectId, opts });
+    if (h.failPropose) throw new StrategyError(h.failPropose);
     if (h.real) return m.proposeStrategy(tenantId, projectId, by, opts);
     const { db } = await import('@/lib/db/drizzle');
     const { seoStrategyProposals } = await import('@/lib/db/schema');
-    const [r] = await db.insert(seoStrategyProposals).values({ tenantId, projectId, kind: opts.kind ?? 'inicial', status: 'pendiente', startsOn: opts.startsOn!, doc: { bets: [] } as never, createdBy: by, createdAt: new Date('2026-09-10T08:00:00Z') }).returning({ id: seoStrategyProposals.id });
+    const [r] = await db.insert(seoStrategyProposals).values({ tenantId, projectId, kind: opts.kind ?? 'inicial', status: 'pendiente', startsOn: opts.startsOn ?? '2026-11-02', doc: { bets: [] } as never, createdBy: by, createdAt: new Date('2026-09-10T08:00:00Z') }).returning({ id: seoStrategyProposals.id });
     return r.id;
   }
   };
@@ -50,6 +53,7 @@ vi.mock('@/lib/seo/estrategia/aprobar', async (orig) => {
   ...m,
   startWaiting: async (_t: string, p: string) => {
     if (h.failWaiting === p) throw new Error('no arranca');
+    if (h.failStart) throw new StrategyError(h.failStart);
     return h.waiting;
   },
   activateBet: async (tx: { insert: (t: unknown) => { values: (v: unknown) => { returning: () => Promise<{ id: string }[]> } } }, i: { tenantId: string; projectId: string; cycleId: string; bet: { playbook: string; hours: number } }) => {
@@ -64,9 +68,9 @@ vi.mock('@/lib/seo/estrategia/aprobar', async (orig) => {
 vi.mock('@/lib/seo/estrategia/ciclos', async (orig) => ({ ...(await orig<object>()), materialize: async (_t: string, p: string) => (h.materialized.push(p), { encargados: 0, saltados: 0, hechos: 0, errores: [] }) }));
 
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, findings, gscDaily, gscPages, gscProperties, projectAssets, projects, seoClientNeeds, seoCycles, seoCycleLines, seoCycleSlots, seoPlanItems, seoReviewPrograms, seoReviewReadings, seoStrategyAlerts, seoStrategyProposals, seoStrategyVersions, seoTaskEvents, seoTasks, tenants, users, type StrategyBet } from '@/lib/db/schema';
+import { clientAssets, clients, findings, gscDaily, gscPages, gscProperties, projectAssets, projects, seoClientNeeds, seoContentPages, seoCycles, seoCycleLines, seoCycleSlots, seoLinkSuggestions, seoPlanItems, seoReviewPrograms, seoReviewReadings, seoStrategyAlerts, seoStrategyProposals, seoStrategyVersions, seoTaskEvents, seoTasks, tenants, users, type StrategyBet } from '@/lib/db/schema';
 import { ensureGscPartition } from '@/lib/core/gsc';
-import { listAlerts, raise, syncAlerts, syncUrgent } from '@/lib/seo/estrategia/avisos';
+import { alertAction, listAlerts, raise, syncAlerts, syncUrgent } from '@/lib/seo/estrategia/avisos';
 import { checkCauses, shouldChange, splitTasks, type CauseFacts, type ChangeInput } from '@/lib/seo/estrategia/cambio-rules';
 import { decideChange, fitBet, openChange, proposeChange } from '@/lib/seo/estrategia/cambio';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
@@ -74,7 +78,9 @@ import { reviewNow, strategyPass } from '@/lib/seo/estrategia/pasada';
 import { relayPass } from '@/lib/seo/estrategia/relevo';
 import { decideChangeAction, markCheckedAction, reviewNowAction } from '@/lib/seo/estrategia/seguimiento-actions';
 import { getActive, markChecked } from '@/lib/seo/estrategia/seguimiento';
-import { addDays, alertsOf, dataAnswer, deadlines, doneAnswer, needsMoreTime, relayStep, resultAnswer, signalOf, weekOf, type ResultInput, type SlotFact, type WorkFact } from '@/lib/seo/estrategia/seguimiento-rules';
+import { addDays, alertsOf, dataAnswer, deadlines, doneAnswer, needsMoreTime, relayStep, resultAnswer, risesEnough, signalOf, weekOf, type ResultInput, type SlotFact, type WorkFact } from '@/lib/seo/estrategia/seguimiento-rules';
+import { PLAYBOOKS, spreadWeeks, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
+import { syncTasks } from '@/lib/seo/tareas/tareas';
 import { addVersion, currentDoc } from '@/lib/seo/estrategia/versiones';
 
 const ok = { state: 'bien' as const, text: 'Datos al día.' };
@@ -101,44 +107,90 @@ describe('Seguimiento · las tres preguntas (reglas)', () => {
     const one = (skipReason: string): SlotFact[] => [{ dueWeek: '2026-07-06', status: 'hecho', skipReason: null }, { dueWeek: '2026-07-06', status: 'saltado', skipReason }];
     expect(doneAnswer(one('El cliente no lo quiere'), '2026-08-20')).toMatchObject({ donePct: 100, items: 1 });
     expect(doneAnswer(one('No se pudo encargar'), '2026-08-20')).toMatchObject({ donePct: 50, items: 2 });
+    const sinAprobar = doneAnswer([{ dueWeek: '2026-07-06', status: 'hecho', skipReason: null }, ...Array.from({ length: 5 }, () => ({ dueWeek: '2026-07-06', status: 'saltado', skipReason: 'No se aprobó a tiempo' }))], '2026-08-20');
+    expect(sinAprobar).toMatchObject({ state: 'no_se_hace', doneItems: 1, items: 6, donePct: 17 });
   });
   it('resultado: sin datos no se juzga; sin trabajo hecho, tampoco', () => {
-    expect(resultAnswer(input({ data: { state: 'tarde', text: 'Tarde.' }, today: '2027-01-01' }))).toMatchObject({ answer: { state: 'sin_juzgar' }, trigger: null });
-    expect(resultAnswer(input({ works: [] })).answer.state).toBe('sin_juzgar');
+    expect(resultAnswer(input({ data: { state: 'tarde', text: 'Tarde.' }, today: '2027-01-01' }))).toMatchObject({ result: { state: 'sin_juzgar' }, trigger: null });
+    expect(resultAnswer(input({ works: [] })).result.state).toBe('sin_juzgar');
   });
   it('resultado: «aún es pronto» dice cuándo y qué hacer', () => {
     const r = resultAnswer(input());
-    expect(r.answer).toMatchObject({ state: 'pronto', checkOn: '2026-08-12', meanwhile: 'Sigue.' });
-    expect(r.answer.text).toContain('12 ago');
+    expect(r.signal).toMatchObject({ state: 'pronto', checkOn: '2026-08-12', meanwhile: 'Sigue.' });
+    expect(r.signal.text).toContain('12 ago');
   });
   it('resultado: sin señales a su plazo se dice; solo al doble hay motivo para cambiar', () => {
-    expect(resultAnswer(input({ today: '2026-08-12' }))).toMatchObject({ answer: { state: 'sin_senal', checkOn: '2026-09-23' }, trigger: null });
-    expect(resultAnswer(input({ today: '2026-09-23' }))).toMatchObject({ answer: { state: 'sin_senal' }, trigger: 'senales' });
-    expect(resultAnswer(input({ works: [work({ position: 8 })], today: '2026-08-12' })).answer.state).toBe('buena_senal');
+    expect(resultAnswer(input({ today: '2026-08-12' }))).toMatchObject({ signal: { state: 'sin_senal', checkOn: '2026-09-23' }, trigger: null });
+    expect(resultAnswer(input({ today: '2026-09-23' }))).toMatchObject({ signal: { state: 'sin_senal' }, trigger: 'senales' });
+    expect(resultAnswer(input({ works: [work({ position: 8 })], today: '2026-08-12' })).signal.state).toBe('buena_senal');
   });
   it('resultado: un contenido nuevo no falla antes de la semana 12, aunque se mida mal', () => {
     const nuevo = work({ isNew: true, impressions: 0, position: null, impressionsBefore: 0, positionBefore: null, measured: { days: 56, verdict: 'no_funciono', effectPct: -20 } });
     expect(deadlines([4], true)).toEqual({ first: 4, giveUp: 12 });
-    expect(resultAnswer(input({ works: [nuevo], byWeeks: [4], today: '2026-09-15' })).trigger).toBeNull();
-    expect(resultAnswer(input({ works: [nuevo], byWeeks: [4], today: '2026-09-23' })).trigger).toBe('resultado');
+    expect(resultAnswer(input({ works: [nuevo, nuevo], byWeeks: [4], today: '2026-09-15' })).trigger).toBeNull();
+    expect(resultAnswer(input({ works: [nuevo, nuevo], byWeeks: [4], today: '2026-09-23' })).trigger).toBe('resultado');
   });
   it('resultado: cada trabajo cuenta desde su fecha; lo reciente no pesa', () => {
     const r = resultAnswer(input({ works: [work({ position: 8 }), work({ doneOn: '2026-08-20' }), work({ doneOn: '2026-08-21' })], today: '2026-08-25' }));
-    expect(r.answer).toMatchObject({ state: 'buena_senal' });
-    expect(r.answer.text).toContain('Otros 2 son recientes');
+    expect(r.signal).toMatchObject({ state: 'buena_senal' });
+    expect(r.signal.text).toContain('Otros 2 son recientes');
     expect(resultAnswer(input({ works: [work({ measured: { days: 28, verdict: 'no_funciono', effectPct: -9 } })], today: '2026-08-05' })).trigger).toBeNull();
+  });
+  it('resultado: se compara solo con lo que ya tiene su medición, con dos como mínimo', () => {
+    const m = (verdict: string, days = 56) => work({ measured: { days, verdict, effectPct: null } });
+    const rest = (n: number, doneOn = '2026-08-20') => Array.from({ length: n }, () => work({ doneOn }));
+    const at = (works: WorkFact[]) => resultAnswer(input({ works, today: '2026-09-02' }));
+    const bad5 = at([...Array.from({ length: 5 }, () => m('no_funciono')), ...rest(9)]);
+    expect(bad5).toMatchObject({ result: { state: 'no_funciona' }, trigger: 'resultado' });
+    expect(bad5.result.text).toContain('5 de 5');
+    expect(at([m('no_funciono'), ...rest(3)]).trigger).toBeNull();
+    // A los 28 días todavía no es un resultado, ni bueno ni malo.
+    expect(at([m('no_funciono', 28), m('no_funciono', 28)]).trigger).toBeNull();
+    expect(at([m('funciono', 28), m('funciono', 28)]).result.state).not.toBe('funciona');
+    // «Funciona» con el mismo rasero: uno bueno entre muchos no concluyentes no basta, y en empate no se decide.
+    expect(at([m('funciono'), ...Array.from({ length: 5 }, () => m('no_concluyente'))]).result.state).not.toBe('funciona');
+    expect(at([m('funciono'), m('funciono'), ...rest(9)]).result.state).toBe('funciona');
+    expect(at([m('funciono'), m('funciono'), m('no_funciono'), m('no_funciono')])).toMatchObject({ result: { state: 'no_concluyente' }, trigger: null });
+  });
+  it('una apuesta que se queda sin trabajo avisa y dice por qué', () => {
+    const done = doneAnswer([1, 2].map(() => ({ dueWeek: '2026-07-06', status: 'saltado', skipReason: 'No quedan temas con demanda sin trabajar' })), '2026-08-20');
+    const [a] = alertsOf({ data: ok, bets: [{ lineId: 'l', title: 'Artículos', answers: { data: ok, done, signal: { state: 'sin_juzgar', text: '', checkOn: null, meanwhile: null }, result: { state: 'sin_juzgar', text: '', checkOn: null, meanwhile: null } }, trigger: null }], needs: [], today: '2026-08-20' });
+    expect(a).toMatchObject({ kind: 'ejecucion', key: 'ejecucion:l', severity: 'aviso' });
+    expect(a.detail).toContain('No quedan temas con demanda');
   });
   it('ficha y enlaces: su propio dato, nunca visitas; lo no medible se dice', () => {
     const own = { label: 'Webs que enlazan', unit: '', before: 10, after: 14, lowerBetter: false, asOf: '2026-08-01' };
     const r = resultAnswer(input({ kind: 'enlaces', own, today: '2026-08-20' }));
-    expect(r.answer).toMatchObject({ state: 'buena_senal' });
-    expect(r.answer.text).not.toMatch(/visita/i);
-    expect(resultAnswer(input({ kind: 'mapa', own: null })).answer.state).toBe('no_medible');
-    expect(resultAnswer(input({ kind: 'ninguna' })).answer.state).toBe('no_medible');
+    expect(r.signal).toMatchObject({ state: 'buena_senal' });
+    expect(r.signal.text).not.toMatch(/visita/i);
+    expect(r.result.state).toBe('no_medible');
+    expect(resultAnswer(input({ kind: 'mapa', own: null })).signal.state).toBe('sin_juzgar');
+    expect(resultAnswer(input({ kind: 'ninguna' })).result.state).toBe('no_medible');
     expect(signalOf(work({ hasPages: false }))).toBeNull();
   });
+  it('señales y resultado se contestan por separado, cada uno con su fecha', () => {
+    const r = resultAnswer(input({ works: [work({ position: 8 }), work({ position: 8 })], today: '2026-08-12' }));
+    expect(r.signal.state).toBe('buena_senal');
+    expect(r.result).toMatchObject({ state: 'pronto', checkOn: '2026-08-26' });
+    const nuevos = [work({ isNew: true, impressionsBefore: 0, positionBefore: null }), work({ isNew: true, impressionsBefore: 0, positionBefore: null })];
+    expect(resultAnswer(input({ works: nuevos, readDays: 56, today: '2026-08-12' })).result.checkOn).toBe('2026-09-29');
+  });
+  it('la ficha y los enlaces se juzgan sin Search Console', () => {
+    const own = { label: 'Webs que enlazan', unit: '', before: 10, after: 14, lowerBetter: false, asOf: '2026-08-01' };
+    const r = resultAnswer(input({ kind: 'enlaces', own, data: { state: 'faltan', text: 'Falta conectar Search Console.' }, today: '2026-08-20' }));
+    expect(r.signal.state).toBe('buena_senal');
+    expect(JSON.stringify(r)).not.toContain('Search Console');
+  });
+  it('de 2 a 3 impresiones no es una subida: son pocos datos', () => {
+    expect([risesEnough(2, 3), risesEnough(0, 9), risesEnough(100, 105), risesEnough(100, 110), risesEnough(0, 10), risesEnough(30, 4)]).toEqual([null, null, false, true, true, false]);
+  });
+  it('los avisos de relevo llevan a donde se resuelven', () => {
+    const go = (title: string, detail: string) => alertAction({ kind: 'relevo', title, detail }, 'p');
+    expect(go('Falta decidir la estrategia siguiente', 'Lo aprobado sigue hasta el 28 oct.')).toEqual({ label: 'Decidir', href: '/dashboard/projects/p/estrategia?ver=propuesta#decidir' });
+    expect(go('No hay estrategia siguiente', 'La propuesta se rechazó. Pide otra.')).toEqual({ label: 'Pedir otra', href: '/dashboard/projects/p/estrategia' });
+  });
   it('avisos: uno por motivo, y lo del cliente solo cuando vence', () => {
-    const answers = { data: ok, done: { state: 'no_se_hace' as const, donePct: 20, doneItems: 1, items: 9, text: 'x' }, result: { state: 'sin_juzgar' as const, text: 'y', checkOn: null, meanwhile: null } };
+    const answers = { data: ok, done: { state: 'no_se_hace' as const, donePct: 20, doneItems: 1, items: 9, text: 'x' }, signal: { state: 'sin_juzgar' as const, text: 'y', checkOn: null, meanwhile: null }, result: { state: 'sin_juzgar' as const, text: 'y', checkOn: null, meanwhile: null } };
     const a = alertsOf({ data: ok, bets: [{ lineId: 'l', title: 'Páginas', answers, trigger: null }], needs: [{ title: 'Fotos', dueOn: '2026-08-01', bet: null }, { title: 'Logo', dueOn: '2026-08-10', bet: null }], today: '2026-08-10' });
     expect(a.map((x) => [x.key, x.severity])).toEqual([['ejecucion:l', 'grave'], ['cliente:necesidades', 'aviso']]);
     expect(a[1].detail).not.toContain('Logo');
@@ -182,6 +234,40 @@ describe('Cambio de apuesta (reglas)', () => {
   });
 });
 
+/** Día (0 = primer lunes) en que salta cada regla, si todo se hace el viernes de su semana y Google no lo nota. */
+function calendar(playbook: PlaybookKey, units: number, byWeek: number) {
+  const day = (n: number) => addDays(START, n);
+  const weeks = spreadWeeks(units, new Date(`${START}T00:00:00Z`), 3);
+  const first = (f: (today: string) => boolean) => Array.from({ length: 260 }, (_, n) => n).find((n) => f(day(n))) ?? null;
+  const none = (today: string) => doneAnswer(weeks.map((dueWeek) => ({ dueWeek, status: 'encargado', skipReason: null })), today).state;
+  const isNew = PLAYBOOKS[playbook].technique !== 'optimizar_al_alcance';
+  const result = (today: string, measured: boolean) => {
+    const works = weeks.map((w) => addDays(w, 4)).filter((d) => d <= today).map((doneOn) => {
+      const days = [28, 56, 90].filter((n) => addDays(doneOn, n) <= today).at(-1);
+      return isNew ? work({ doneOn, isNew, impressions: 0, position: null, impressionsBefore: 0, positionBefore: null, measured: measured && days ? { days, verdict: 'no_funciono', effectPct: -20 } : null }) : work({ doneOn, measured: measured && days ? { days, verdict: 'no_funciono', effectPct: -20 } : null });
+    });
+    return resultAnswer(input({ works, byWeeks: [byWeek], readDays: PLAYBOOKS[playbook].readDays, today }));
+  };
+  const change = (measured: boolean) => first((today) => shouldChange({ today, endsOn: day(90), trigger: result(today, measured).trigger, donePct: 100, doneItems: 9, checks: checkCauses(calm), acceptedInCycle: false, openChange: false, keptOn: null }).propose);
+  return { retraso: first((t) => none(t) === 'retraso'), noSeHace: first((t) => none(t) === 'no_se_hace'), sinSenal: first((t) => result(t, false).signal.state === 'sin_senal'), senales: first((t) => result(t, false).trigger === 'senales'), resultado: first((t) => result(t, true).trigger === 'resultado'), cambio: change(true) ?? change(false) };
+}
+describe('Calendario de las reglas', () => {
+  it('día en que salta cada una con 5 y con 20 horas al mes (el trimestre acaba el día 90; cambio, hasta el 69)', () => {
+    const table = {
+      '5 h, 6 páginas que reforzar': calendar('refuerzo_al_alcance', 6, 5),
+      '5 h, 3 páginas nuevas': calendar('paginas_servicio', 3, 6),
+      '20 h, 14 páginas que reforzar': calendar('refuerzo_al_alcance', 14, 5),
+      '20 h, 8 páginas nuevas': calendar('paginas_servicio', 8, 6)
+    };
+    expect(table).toEqual({
+      '5 h, 6 páginas que reforzar': { retraso: 21, noSeHace: 35, sinSenal: 39, senales: 88, resultado: 74, cambio: null },
+      '5 h, 3 páginas nuevas': { retraso: 21, noSeHace: 35, sinSenal: 46, senales: 116, resultado: 122, cambio: null },
+      '20 h, 14 páginas que reforzar': { retraso: 21, noSeHace: 35, sinSenal: 39, senales: 74, resultado: 60, cambio: 60 },
+      '20 h, 8 páginas nuevas': { retraso: 21, noSeHace: 35, sinSenal: 46, senales: 95, resultado: 101, cambio: null }
+    });
+  });
+});
+
 describe('Relevo (reglas)', () => {
   const at = (today: string, o: Partial<Parameters<typeof relayStep>[0]> = {}) => relayStep({ today, endsOn: '2026-09-30', extendedUntil: null, next: null, pendingWork: 3, ...o });
   it('propone 14 días antes, avisa a 7, prorroga una vez y cierra', () => {
@@ -196,7 +282,7 @@ describe('Relevo (reglas)', () => {
     expect(at('2026-10-05', { next: 'aprobada', extendedUntil: '2026-10-28' })).toMatchObject({ close: true, alert: null });
   });
   it('sigue la apuesta empezada que necesita más tiempo, no la que no se hace ni la que falla', () => {
-    const a = (done: string, result: string, doneItems = 3) => ({ data: ok, done: { state: done, donePct: 80, doneItems, items: 4, text: '' }, result: { state: result, text: '', checkOn: null, meanwhile: null } }) as Parameters<typeof needsMoreTime>[0];
+    const a = (done: string, result: string, doneItems = 3) => ({ data: ok, done: { state: done, donePct: 80, doneItems, items: 4, text: '' }, signal: { state: result, text: '', checkOn: null, meanwhile: null }, result: { state: 'pronto', text: '', checkOn: null, meanwhile: null } }) as Parameters<typeof needsMoreTime>[0];
     expect(needsMoreTime(a('en_marcha', 'pronto'), null)).toBe(true);
     expect(needsMoreTime(a('no_se_hace', 'pronto'), null)).toBe(false);
     expect(needsMoreTime(a('en_marcha', 'sin_senal'), 'senales')).toBe(false);
@@ -231,10 +317,10 @@ async function seed(tenantId: string, o: { done?: number; gsc?: boolean; endsOn?
   const n = ++seq;
   const [c] = await db.insert(clients).values({ tenantId, name: `Cliente B${n}` }).returning();
   const [p] = await db.insert(projects).values({ tenantId, clientId: c.id, clientName: c.name, name: `Proyecto B${n}`, service: 'seo', status: 'active', createdBy: h.userId } as never).returning();
-  const [cy] = await db.insert(seoCycles).values({ tenantId, projectId: p.id, seq: 1, name: 'T3', startsOn: START, endsOn: o.endsOn ?? END, status: 'activo', monthlyHours: '20' } as never).returning();
+  const [cy] = await db.insert(seoCycles).values({ tenantId, projectId: p.id, seq: 1, name: 'T3', startsOn: START, endsOn: o.endsOn ?? END, status: 'activo', monthlyHours: '20', createdAt: new Date(`${START}T00:00:00Z`) } as never).returning();
   const [l] = await db.insert(seoCycleLines).values({ tenantId, projectId: p.id, cycleId: cy.id, playbook: 'refuerzo_al_alcance', technique: 'reescritura', hoursBudget: '20' } as never).returning();
   const url = (i: number) => `https://b${n}.example.com/p${i}`;
-  const item = async (i: number, status: string) => (await db.insert(seoPlanItems).values({ tenantId, projectId: p.id, planKey: `b:${i}`, title: `Trabajo ${i}`, description: 'x', technique: 'reescritura', estHours: '2', status, urls: [url(i)] } as never).returning())[0].id;
+  const item = async (i: number, status: string) => (await db.insert(seoPlanItems).values({ tenantId, projectId: p.id, planKey: `b:${i}`, title: `Trabajo ${i}`, description: 'x', technique: 'reescritura', estHours: '2', status, urls: [url(i)], cycleId: cy.id, cycleLineId: l.id } as never).returning())[0].id;
   const slots: { id: string; item: string | null; task: string | null }[] = [];
   const done = o.done ?? 4;
   for (let i = 0; i < done + 3; i++) {
@@ -273,7 +359,7 @@ beforeAll(async () => {
 });
 afterAll(cleanup);
 beforeEach(() => {
-  Object.assign(h, { role: null, tenant: T, builds: [], proposals: [], materialized: [], waiting: null, failWaiting: '', newBet: bet('paginas_servicio', 'Páginas de servicio', { hours: 4 }), failActivate: false, real: false });
+  Object.assign(h, { role: null, tenant: T, builds: [], proposals: [], materialized: [], waiting: null, failWaiting: '', newBet: bet('paginas_servicio', 'Páginas de servicio', { hours: 4 }), failActivate: false, real: false, failPropose: '', failStart: '' });
 });
 
 describe('Seguimiento con la base real', () => {
@@ -283,7 +369,7 @@ describe('Seguimiento con la base real', () => {
     expect(a).toMatchObject({ versionN: 1, weeks: 13, reserve: { hours: 10, done: 0 } });
     expect(a.week).toBe(weekOf(START, '2026-08-31'));
     expect(a.bets).toHaveLength(1);
-    expect(a.bets[0]).toMatchObject({ title: 'Reforzar páginas', hoursPlanned: 14, hoursDone: 8, answers: { data: { state: 'bien' }, done: { state: 'en_marcha', donePct: 100, doneItems: 4 }, result: { state: 'sin_senal' } } });
+    expect(a.bets[0]).toMatchObject({ title: 'Reforzar páginas', hoursPlanned: 14, hoursDone: 8, answers: { data: { state: 'bien' }, done: { state: 'en_marcha', donePct: 100, doneItems: 4 }, signal: { state: 'sin_senal' }, result: { state: 'sin_juzgar' } } });
     expect(a.bets[0].signals[0]).toMatchObject({ value: '0 de 4', ok: false });
     await expect(getActive(T2, s.projectId, NOW)).rejects.toBeInstanceOf(StrategyError);
   });
@@ -420,6 +506,43 @@ describe('Cambio de apuesta con la base real', () => {
     expect(await db.select().from(seoCycleSlots).where(and(eq(seoCycleSlots.lineId, s.lineId), eq(seoCycleSlots.status, 'saltado')))).toHaveLength(0);
     expect((await openChange(T, s.projectId))?.id).toBe(id);
   });
+  it('lo que toca esta semana se termina: su tarea sigue tras la pasada y al acabarla se cierra el hueco', async () => {
+    const s = await seed(T, { gsc: true });
+    const [now4, later] = [s.slots[4], s.slots[5]];
+    await db.update(seoCycleSlots).set({ dueWeek: '2026-08-31' }).where(eq(seoCycleSlots.id, now4.id));
+    const id = await proposeChange(T, s.projectId, s.lineId, 'Ana', { now: NOW });
+    await decideChange(T, s.projectId, id, true, 'Ana', null, NOW);
+    const state = async (x: typeof now4) => [(await db.select().from(seoTasks).where(eq(seoTasks.id, x.task!)))[0].status, (await db.select().from(seoCycleSlots).where(eq(seoCycleSlots.id, x.id)))[0].status];
+    await syncTasks(T, s.projectId, NOW);
+    await syncTasks(T, s.projectId, NOW);
+    expect(await state(now4)).toEqual(['pendiente', 'encargado']);
+    expect(await state(later)).toEqual(['cerrada', 'saltado']);
+    // Se cierra su encargo: el plan lo da por hecho.
+    await db.update(seoPlanItems).set({ status: 'hecha' }).where(eq(seoPlanItems.id, now4.item!));
+    await syncTasks(T, s.projectId, NOW);
+    const { materialize } = await vi.importActual<typeof import('@/lib/seo/estrategia/ciclos')>('@/lib/seo/estrategia/ciclos');
+    await materialize(T, s.projectId);
+    expect(await state(now4)).toEqual(['hecha', 'hecho']);
+  });
+  it('un destino de la apuesta de enlaces internos no sale además como tarea suelta; al retirarla, vuelve', async () => {
+    const s = await seed(T);
+    const page = (n: string) => ({ tenantId: T, projectId: s.projectId, url: `https://x.example.com/${n}`, urlHash: createHash('sha1').update(`${s.projectId}${n}`).digest('hex'), title: n });
+    const [from, inBet, free] = await db.insert(seoContentPages).values([page('origen'), page('apuesta'), page('suelta')] as never).returning();
+    await db.insert(seoLinkSuggestions).values([inBet, free].map((to) => ({ tenantId: T, projectId: s.projectId, fromPage: from.id, toPage: to.id, anchor: 'ver', kind: 'a_servicio', reason: 'x' })));
+    const open = async () => (await db.select().from(seoTasks).where(and(eq(seoTasks.projectId, s.projectId), eq(seoTasks.origin, 'enlaces'), eq(seoTasks.status, 'pendiente')))).map((t) => t.dedupeKey).sort();
+    const both = [`enlaces:${inBet.url}`, `enlaces:${free.url}`];
+    await syncTasks(T, s.projectId, NOW);
+    expect(await open()).toEqual(both);
+    // La apuesta la toma: la tarea suelta se cierra.
+    await db.update(seoCycleLines).set({ playbook: 'enlazado_interno' }).where(eq(seoCycleLines.id, s.lineId));
+    await db.update(seoCycleSlots).set({ targetUrl: inBet.url }).where(eq(seoCycleSlots.id, s.slots[6].id));
+    await syncTasks(T, s.projectId, NOW);
+    expect(await open()).toEqual([both[1]]);
+    await db.update(seoCycleLines).set({ status: 'cancelada' }).where(eq(seoCycleLines.id, s.lineId));
+    await db.update(seoCycleSlots).set({ status: 'saltado' }).where(eq(seoCycleSlots.id, s.slots[6].id));
+    await syncTasks(T, s.projectId, NOW);
+    expect(await open()).toEqual(both);
+  });
   it('«Seguir igual» exige motivo y calla cuatro semanas', async () => {
     const s = await seed(T, { gsc: true, endsOn: '2026-10-30' });
     await reviewNow(T, s.projectId, NOW);
@@ -463,9 +586,74 @@ describe('Relevo y pasada con la base real', () => {
     await relayPass(T, s.projectId, new Date('2026-10-01T09:00:00Z'));
     // Lo empezado que aún no se puede juzgar continúa desde su línea original.
     expect(h.proposals[0].opts.carry).toMatchObject([{ lineId: s.lineId }]);
+    h.waiting = 'nueva';
     await db.update(seoStrategyProposals).set({ status: 'aprobada' }).where(eq(seoStrategyProposals.projectId, s.projectId));
     expect(await relayPass(T, s.projectId, new Date('2026-10-05T09:00:00Z'))).toMatchObject({ closed: true });
     expect(await listAlerts(T, s.projectId)).toHaveLength(0);
+  });
+  const day = (d: string) => new Date(`${d}T09:00:00Z`);
+  const parada = async (projectId: string) => (await listAlerts(T, projectId)).filter((a) => a.kind === 'relevo');
+  it('sin estrategia en marcha y la siguiente rechazada: el aviso sigue y no se insiste', async () => {
+    const s = await seed(T);
+    await relayPass(T, s.projectId, day('2026-09-16'));
+    await db.update(seoStrategyProposals).set({ status: 'rechazada' }).where(eq(seoStrategyProposals.projectId, s.projectId));
+    expect(await relayPass(T, s.projectId, day('2026-10-01'))).toMatchObject({ closed: true });
+    for (const d of ['2026-10-02', '2026-10-03']) {
+      expect(await relayPass(T, s.projectId, day(d))).toMatchObject({ proposed: false });
+      expect(await parada(s.projectId)).toMatchObject([{ severity: 'grave' }]);
+    }
+    expect(h.proposals).toHaveLength(1);
+  });
+  it('si no se pudo proponer, se reintenta cada día y el aviso dice qué falta', async () => {
+    const s = await seed(T);
+    h.failPropose = 'Faltan las horas.';
+    for (const d of ['2026-09-20', '2026-10-01', '2026-10-29', '2026-10-30', '2026-10-31']) await relayPass(T, s.projectId, day(d));
+    expect((await parada(s.projectId))[0].detail).toContain('Faltan las horas.');
+    h.failPropose = '';
+    expect(await relayPass(T, s.projectId, day('2026-11-01'))).toMatchObject({ proposed: true });
+    expect(await relayPass(T, s.projectId, day('2026-11-02'))).toMatchObject({ proposed: false });
+    expect(await parada(s.projectId)).toMatchObject([{ severity: 'grave' }]);
+  });
+  it('una estrategia vencida hace meses (cliente en pausa) se cierra, se propone otra y se avisa', async () => {
+    const s = await seed(T);
+    expect(await relayPass(T, s.projectId, day('2026-12-15'))).toMatchObject({ closed: true, proposed: true });
+    await relayPass(T, s.projectId, day('2026-12-16'));
+    expect(await parada(s.projectId)).toMatchObject([{ severity: 'grave' }]);
+    expect(h.proposals).toHaveLength(1);
+  });
+  it('la aprobada que no puede empezar avisa en vez de callarse', async () => {
+    const s = await seed(T);
+    await db.update(seoCycles).set({ status: 'cerrado' }).where(eq(seoCycles.id, s.cycleId));
+    h.failStart = 'Faltan las horas al mes.';
+    await db.insert(seoStrategyProposals).values({ tenantId: T, projectId: s.projectId, kind: 'siguiente', status: 'aprobada', startsOn: '2026-10-01', doc: { bets: [] } as never, createdBy: 'Ana' });
+    await relayPass(T, s.projectId, day('2026-10-02'));
+    expect(await parada(s.projectId)).toMatchObject([{ severity: 'grave', detail: 'Faltan las horas al mes.' }]);
+    expect(h.proposals).toHaveLength(0);
+  });
+  it('sin haber tenido nunca estrategia, no hay aviso de relevo ni propuesta', async () => {
+    const s = await seed(T);
+    await db.delete(seoCycles).where(eq(seoCycles.id, s.cycleId));
+    expect(await relayPass(T, s.projectId, day('2026-10-02'))).toMatchObject({ proposed: false });
+    expect(await parada(s.projectId)).toHaveLength(0);
+  });
+  it('la apuesta que falla sin tiempo para cambiarla llega escrita a la propuesta siguiente, aunque salte después', async () => {
+    const s = await seed(T, { gsc: true });
+    await db.update(gscProperties).set({ lastDate: '2026-09-15' }).where(eq(gscProperties.siteUrl, await getSite(s.projectId)));
+    await relayPass(T, s.projectId, day('2026-09-16'));
+    expect(h.proposals[0].opts.exclude).toEqual(['refuerzo_al_alcance']);
+    const doc = async () => (await db.select().from(seoStrategyProposals).where(eq(seoStrategyProposals.projectId, s.projectId)))[0].doc;
+    const note = { title: 'Reforzar páginas (estrategia anterior)', reason: expect.stringContaining('Motivo para retirarla') };
+    expect((await doc()).not).toEqual([note]);
+    // Se rehace con la misma apuesta dentro: el motivo va con ella. Repetir la pasada no lo duplica.
+    await db.update(seoStrategyProposals).set({ doc: { bets: [bet('refuerzo_al_alcance', 'Reforzar páginas', { why: 'Está cerca.' })], not: [] } as never }).where(eq(seoStrategyProposals.projectId, s.projectId));
+    await relayPass(T, s.projectId, day('2026-09-17'));
+    await relayPass(T, s.projectId, day('2026-09-18'));
+    expect((await doc()).bets[0].why.match(/Motivo para retirarla/g)).toHaveLength(1);
+    expect((await doc()).bets[0].why).toContain('Está cerca.');
+    // El problema avisa igual, y dice por qué no se propone el cambio ahora.
+    await reviewNow(T, s.projectId, day('2026-09-16'));
+    expect(await openChange(T, s.projectId)).toBeNull();
+    expect((await listAlerts(T, s.projectId)).find((a) => a.kind === 'resultado')?.detail).toContain('se decide en la estrategia siguiente');
   });
   it('con la propuesta de verdad: queda una siguiente por decidir, sin crear trabajo', async () => {
     const s = await seed(T);

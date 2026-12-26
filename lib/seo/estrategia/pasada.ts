@@ -9,7 +9,7 @@ import { projects } from '@/lib/db/schema';
 import { demoMode } from '@/lib/core/demo';
 import { assertProject, listAlerts, syncAlerts, syncUrgent } from '@/lib/seo/estrategia/avisos';
 import { changePass } from '@/lib/seo/estrategia/cambio';
-import { materialize } from '@/lib/seo/estrategia/ciclos';
+import { cycleAlerts, materialize } from '@/lib/seo/estrategia/ciclos';
 import { readDue } from '@/lib/seo/estrategia/cierre';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
 import { relayPass } from '@/lib/seo/estrategia/relevo';
@@ -24,8 +24,9 @@ export async function followUp(tenantId: string, projectId: string, now = new Da
   const t = await track(tenantId, projectId, now);
   const notes = await changePass(tenantId, projectId, t, now);
   const alerts = t ? alertsOf({ data: t.data, bets: t.bets.filter((b) => b.status === 'activa'), needs: t.needs, today: t.today }) : [];
+  const stuck = t ? await cycleAlerts(t.cycle) : [];
   // El aviso de resultado dice también por qué se propone cambiar, o por qué todavía no.
-  await syncAlerts(tenantId, projectId, ['datos', 'ejecucion', 'resultado', 'cliente'], alerts.map((a) => ({ ...a, cycleId: t!.cycle.id, detail: a.kind === 'resultado' && a.lineId && notes.has(a.lineId) ? `${a.detail} ${notes.get(a.lineId)}` : a.detail })), now);
+  await syncAlerts(tenantId, projectId, ['datos', 'ejecucion', 'resultado', 'cliente'], [...stuck, ...alerts.map((a) => ({ ...a, cycleId: t!.cycle.id, detail: a.kind === 'resultado' && a.lineId && notes.has(a.lineId) ? `${a.detail} ${notes.get(a.lineId)}` : a.detail }))], now);
   // Las reseñas dependen del cliente: es una recomendación, nunca un fallo de la estrategia.
   const program = await getReviewProgram(tenantId, projectId, now);
   const stalled = program.status === 'activo' && programStalled(program.readings);

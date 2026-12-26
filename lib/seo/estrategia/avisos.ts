@@ -51,6 +51,18 @@ export async function syncAlerts(tenantId: string, projectId: string, kinds: Ale
     .where(and(eq(seoStrategyAlerts.tenantId, tenantId), eq(seoStrategyAlerts.projectId, projectId), eq(seoStrategyAlerts.status, 'abierta'), inArray(seoStrategyAlerts.kind, kinds), keys.length ? notInArray(seoStrategyAlerts.dedupeKey, keys) : undefined));
 }
 
+/** Dónde se resuelve cada aviso. */
+export function alertAction(a: { kind: string; title: string; detail: string }, projectId: string): AlertView['action'] {
+  const base = `/dashboard/projects/${projectId}`;
+  if (a.kind === 'relevo') {
+    const label = /pide otra/i.test(a.detail) ? 'Pedir otra' : /decidir|decisión/i.test(`${a.title} ${a.detail}`) ? 'Decidir' : 'Ver la estrategia';
+    return { label, href: `${base}/estrategia${label === 'Decidir' ? '?ver=propuesta#decidir' : ''}` };
+  }
+  if (a.kind === 'caida') return { label: 'Ver Salud', href: `${base}/salud` };
+  if (a.kind === 'resenas') return { label: 'Ver reseñas', href: `${base}/estrategia/resenas` };
+  return a.kind === 'datos' ? null : { label: 'Ver el seguimiento', href: `${base}/estrategia/seguimiento` };
+}
+
 const BY_SEVERITY = sql`CASE ${seoStrategyAlerts.severity} WHEN 'grave' THEN 0 WHEN 'aviso' THEN 1 ELSE 2 END`;
 /** Avisos abiertos de un proyecto o de toda la cuenta (sin los clientes en pausa), lo grave primero. */
 export async function listAlerts(tenantId: string, projectId?: string): Promise<(AlertView & { projectId: string })[]> {
@@ -61,7 +73,7 @@ export async function listAlerts(tenantId: string, projectId?: string): Promise<
     .where(and(eq(seoStrategyAlerts.tenantId, tenantId), eq(seoStrategyAlerts.status, 'abierta'), projectId ? eq(seoStrategyAlerts.projectId, projectId) : eq(projects.status, 'active')))
     .orderBy(BY_SEVERITY, desc(seoStrategyAlerts.createdAt))
     .limit(300);
-  return rows.map(({ a }) => ({ id: a.id, projectId: a.projectId, kind: a.kind, severity: a.severity, title: a.title, detail: a.detail, createdAt: a.createdAt.toISOString() }));
+  return rows.map(({ a }) => ({ id: a.id, projectId: a.projectId, kind: a.kind, severity: a.severity, title: a.title, detail: a.detail, createdAt: a.createdAt.toISOString(), action: alertAction(a, a.projectId) }));
 }
 
 // --- Lo urgente: una caída fuerte o la web rota ------------------------------------------------------------------------

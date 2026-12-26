@@ -4,26 +4,37 @@ import type { SeoClientNeed, SeoStrategyAlert, SeoStrategyNote, StrategyBet, Str
 
 export type { ChangeDoc, StrategyArea, StrategyBet, StrategyDoc, StrategyFigure, StrategyForecast, StrategyGoal, StrategyNeed, StrategyTopic } from '@/lib/db/schema';
 
+/** Lo que hay que poner antes de poder seguir. La pantalla enlaza a donde se pone. */
+export type Falta = 'objetivo' | 'horas' | 'cliente';
 /** Error con un mensaje que puede leer la persona. */
 export class StrategyError extends Error {
-  constructor(public userMessage: string) {
+  constructor(
+    public userMessage: string,
+    public falta?: Falta
+  ) {
     super(userMessage);
   }
 }
 
-export type ProposalView = { id: string; kind: 'inicial' | 'siguiente' | 'cambio'; status: 'pendiente' | 'cambios' | 'aprobada' | 'rechazada' | 'caducada'; doc: StrategyDoc; change: ChangeDoc | null; decidedBy: string | null; decisionReason: string | null; decidedAt: string | null; createdAt: string; waitingStart: boolean };
+export type ProposalView = { id: string; kind: 'inicial' | 'siguiente' | 'cambio'; status: 'pendiente' | 'cambios' | 'aprobada' | 'rechazada' | 'caducada'; doc: StrategyDoc; change: ChangeDoc | null; decidedBy: string | null; decisionReason: string | null; decidedAt: string | null; createdAt: string; /** Versión que se está viendo: se devuelve al aprobar, retocar o pedir cambios. */ updatedAt: string; waitingStart: boolean; /** Lo que impide aprobarla ahora. Solo la rellena `openProposal`. */ falta?: Falta[] };
 
-/** Las tres preguntas, siempre por separado (nunca una nota única). */
+/** ¿Hay datos fiables de Google? Una respuesta por proyecto, aparte de las apuestas. */
+export type DataAnswer = { state: 'bien' | 'faltan' | 'tarde'; text: string };
+/** Tres respuestas por apuesta, siempre por separado (nunca una nota única): se está haciendo, hay primeras señales, funciona. */
 export type Answer3 = {
-  data: { state: 'bien' | 'faltan' | 'tarde'; text: string };
+  /** @deprecated Usar `ActiveStrategy.data`. Se quita cuando ninguna pantalla lo lea. */
+  data: DataAnswer;
   done: { state: 'en_marcha' | 'retraso' | 'no_se_hace' | 'terminado' | 'sin_empezar'; donePct: number; doneItems: number; items: number; text: string };
+  /** Primeras señales, a las 4-6 semanas de cada trabajo. En ficha y enlaces, su propio dato. */
+  signal: { state: 'pronto' | 'buena_senal' | 'sin_senal' | 'pocos_datos' | 'no_medible' | 'sin_juzgar'; text: string; checkOn: string | null; meanwhile: string | null };
+  /** Resultado medido a los 28, 56 o 90 días. Ya no lleva señales: `buena_senal` y `sin_senal` no salen aquí. */
   result: { state: 'pronto' | 'buena_senal' | 'sin_senal' | 'funciona' | 'no_funciona' | 'no_concluyente' | 'no_medible' | 'sin_juzgar'; text: string; checkOn: string | null; meanwhile: string | null };
 };
 export type BetProgress = { lineId: string; key: string; title: string; status: 'activa' | 'cancelada'; hoursPlanned: number; hoursDone: number; hoursReal: number | null; answers: Answer3; signals: { what: string; value: string; ok: boolean | null; byWeek: number }[]; items: { id: string; title: string; week: string; status: string; hours: number; keyword: string | null }[]; expect: StrategyForecast };
 
-export type ActiveStrategy = { cycleId: string; name: string; startsOn: string; endsOn: string; extendedUntil: string | null; week: number; weeks: number; versionN: number; doc: StrategyDoc; bets: BetProgress[]; reserve: { hours: number; done: number }; now: StrategyFigure[] };
+export type ActiveStrategy = { /** ¿Hay datos fiables? De todo el proyecto. */ data: DataAnswer; cycleId: string; name: string; startsOn: string; endsOn: string; extendedUntil: string | null; week: number; weeks: number; versionN: number; doc: StrategyDoc; bets: BetProgress[]; reserve: { hours: number; done: number }; now: StrategyFigure[]; /** Trabajos de una estrategia antigua que nadie ha aprobado: no se encargan hasta que se aprueben. */ pendingApproval: number };
 
-export type AlertView = Pick<SeoStrategyAlert, 'id' | 'kind' | 'severity' | 'title' | 'detail'> & { createdAt: string };
+export type AlertView = Pick<SeoStrategyAlert, 'id' | 'kind' | 'severity' | 'title' | 'detail'> & { createdAt: string; /** Dónde se resuelve. */ action: { label: string; href: string } | null };
 export type NoteView = Pick<SeoStrategyNote, 'id' | 'bet' | 'body' | 'byName' | 'answer' | 'answeredBy'> & { createdAt: string; answeredAt: string | null };
 export type NeedView = Pick<SeoClientNeed, 'id' | 'bet' | 'title' | 'detail' | 'required' | 'dueOn' | 'status' | 'note'>;
 
