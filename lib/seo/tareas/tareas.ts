@@ -56,7 +56,7 @@ async function articleSources(tenantId: string, projectId: string): Promise<Sour
   const s = settings.get(projectId);
   const imagesOff = !s || s.imageProvider === 'ninguno' || !(Number(s.imageBudgetUsd) > 0 || s.imageProvider === 'simulado');
   return rows.flatMap(({ a, briefStatus, hasArticle, wpPostId, total, ready }) => {
-    const step = articleStep({ decision: a.decision, briefStatus, hasArticle, hasFinalHtml: Boolean(a.finalHtml), images: { total: Number(total), ready: Number(ready) }, imagesOff, wpPostId });
+    const step = articleStep({ decision: a.decision, briefStatus, hasArticle, hasFinalHtml: Boolean(a.finalHtml), images: { total: Number(total), ready: Number(ready) }, imagesOff, wpPostId, checked: Boolean(a.checkedAt) });
     const draft = articleTask({ id: a.id, title: a.title, keyword: a.keyword, kind: a.kind, step, why: a.why, assigneeId: a.assigneeId, plannedOn: a.plannedOn }, projectId);
     return draft ? [{ draft }] : [];
   });

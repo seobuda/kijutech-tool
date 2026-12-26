@@ -5,6 +5,7 @@ import 'server-only';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { projects, seoProjectSettings, type SeoProjectSettings } from '@/lib/db/schema';
+import { isDemoTenant } from '@/lib/core/demo';
 import { teamDirectory, workSource, type TeamPerson } from '@/lib/core/capabilities';
 
 export type Person = { id: string; name: string; userId: number | null };
@@ -44,6 +45,7 @@ export async function saveProjectSettings(tenantId: string, projectId: string, i
   const ids = new Set((await teamPeople(tenantId)).map((x) => x.id));
   for (const a of [input.seoAssigneeId, input.articlesAssigneeId]) if (a && !ids.has(a)) return { ok: false, error: 'Esa persona no está en el equipo' };
   if (!['ninguno', 'gemini', 'simulado'].includes(input.imageProvider)) return { ok: false, error: 'Proveedor de imágenes no válido' };
+  if (input.imageProvider === 'simulado' && !(await isDemoTenant(tenantId))) return { ok: false, error: 'Las imágenes simuladas solo existen en la cuenta DEMO' };
   if (!(input.imageBudgetUsd >= 0 && input.imageBudgetUsd <= 200)) return { ok: false, error: 'El tope va de 0 a 200 $ al mes' };
   const values = { ...input, imageBudgetUsd: input.imageBudgetUsd.toFixed(2), updatedBy: by.slice(0, 120), updatedAt: new Date() };
   await db.insert(seoProjectSettings).values({ projectId, tenantId, ...values }).onConflictDoUpdate({ target: seoProjectSettings.projectId, set: values });

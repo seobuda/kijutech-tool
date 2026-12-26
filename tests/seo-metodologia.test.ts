@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Facts } from '@/lib/seo/arranque/rules';
-import { monthsWithData } from '@/lib/seo/vivo/month-rules';
+import { countableProperties, monthsWithData } from '@/lib/seo/vivo/month-rules';
 import { evaluatePhases, nowLines, PHASE_KEYS, phaseProgress, type PhaseExtras } from '@/lib/seo/metodologia/rules';
 
 const facts: Facts = {
@@ -110,6 +110,8 @@ describe('metodología: «Ahora»', () => {
   it('un mes con 0 impresiones es «sin datos», no cero visitas (SEO v2)', () => {
     const m = monthsWithData([{ month: '2026-10', clicks: 0, impressions: 0 }, { month: '2026-11', clicks: 0, impressions: 40 }, { month: '2026-12', clicks: 230, impressions: 900 }]);
     expect(m.map((x) => x.month)).toEqual(['2026-11', '2026-12']);
+    expect(countableProperties([{ kind: 'prefijo' }, { kind: 'dominio' }])).toEqual([{ kind: 'dominio' }]);
+    expect(countableProperties([{ kind: 'prefijo' }, { kind: 'prefijo' }])).toHaveLength(2);
   });
 
   it('orden: conexiones que bloquean → fases que te tocan → graves → propuestas del mes; como mucho 3', () => {
@@ -162,9 +164,9 @@ const P = join('app', '(dashboard)', 'dashboard', 'projects', '[projectId]');
 describe('proyecto SEO: navegación y Resumen', () => {
   const nav = readFileSync(join(P, 'seo-nav.tsx'), 'utf8');
 
-  it('6 pestañas; toda sección con página figura en la navegación; ningún grupo con más de 4 secciones', () => {
+  it('9 pestañas; toda sección con página figura en la navegación; ningún grupo con más de 4 secciones', () => {
     const groups = [...nav.matchAll(/\{ key: '([a-z]+)', label: '[^']+', icon: /g)].map((m) => m[1]);
-    expect(groups).toEqual(['resumen', 'analisis', 'plan', 'contenido', 'local', 'resultados']);
+    expect(groups).toEqual(['resumen', 'tareas', 'plan', 'contenidos', 'articulos', 'posiciones', 'salud', 'local', 'autoridad']);
     const sections = [...nav.matchAll(/^\s+([a-z]+): \{ group: '([a-z]+)'/gm)].map((m) => ({ key: m[1], group: m[2] }));
     const folders = readdirSync(P, { withFileTypes: true })
       .filter((d) => d.isDirectory() && existsSync(join(P, d.name, 'page.tsx')) && !['seo', 'edit'].includes(d.name))

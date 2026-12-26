@@ -1,0 +1,61 @@
+// SEO v2 · «Qué hacer» de un cliente: la tarea abierta y la lista numerada a su derecha (docs/seo/SEO-V2-ESPECIFICACION.md §4).
+import { notFound } from 'next/navigation';
+import { and, eq } from 'drizzle-orm';
+import { Pantalla, Titulo, Vacio, Vistas, boton } from '@/components/ui/piezas';
+import { db } from '@/lib/db/drizzle';
+import { projects } from '@/lib/db/schema';
+import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { teamPeople } from '@/lib/seo/equipo/equipo';
+import { listTasks, taskEvents } from '@/lib/seo/tareas/tareas';
+import { TareaFila, TareaPanel } from '../../../seo/_ui/tarea';
+import { ActualizarTareas } from './actualizar';
+import { ProjectSeoNav } from '../seo-nav';
+
+export const metadata = { title: 'Qué hacer' };
+const PARTES = { hacer: ['pendiente'], esperando: ['esperando'], hecho: ['hecha', 'verificada', 'no_problema', 'cerrada'] } as const;
+type Parte = keyof typeof PARTES;
+
+export default async function TareasPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ tarea?: string; parte?: string }> }) {
+  const user = await requirePagePermission('view');
+  const [{ projectId }, q] = await Promise.all([params, searchParams]);
+  if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
+  const [p] = await db.select({ name: projects.name }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, user.tenantId))).limit(1);
+  if (!p) notFound();
+  const [all, people, canEdit] = await Promise.all([listTasks(user.tenantId, { projectId }), teamPeople(user.tenantId), checkPermission('edit').then((r) => r.ok)]);
+  const pedida = all.find((t) => t.id === q.tarea);
+  const parteDe = (status: string) => (Object.keys(PARTES) as Parte[]).find((k) => (PARTES[k] as readonly string[]).includes(status)) ?? 'hacer';
+  const parte: Parte = pedida ? parteDe(pedida.status) : q.parte && Object.hasOwn(PARTES, q.parte) ? (q.parte as Parte) : 'hacer';
+  const lista = all.filter((t) => parteDe(t.status) === parte);
+  if (parte === 'hecho') lista.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const activa = pedida ?? lista[0] ?? null;
+  const eventos = activa ? await taskEvents(user.tenantId, activa.id) : [];
+  const base = `/dashboard/projects/${projectId}/tareas`;
+  const n = (k: Parte) => all.filter((t) => parteDe(t.status) === k).length;
+  return (
+    <Pantalla>
+      <ProjectSeoNav projectId={projectId} active="tareas" />
+      <Titulo contexto={p.name} acciones={canEdit ? <ActualizarTareas projectId={projectId} /> : undefined}>Qué hacer</Titulo>
+      <Vistas
+        etiqueta="Partes de Qué hacer"
+        activa={parte}
+        items={[
+          { key: 'hacer', label: 'Por hacer', href: base, n: n('hacer') },
+          { key: 'esperando', label: 'Esperando', href: `${base}?parte=esperando`, n: n('esperando') },
+          { key: 'hecho', label: 'Hecho y su resultado', href: `${base}?parte=hecho`, n: n('hecho') }
+        ]}
+      />
+      {!activa ? (
+        parte === 'hacer' ? (
+          <Vacio titulo="Nada por hacer en este cliente" accion={<a href={`/dashboard/projects/${projectId}/rumbo`} className={boton()}>Ver el plan</a>}>Las tareas nacen del plan aprobado, del mapa de contenidos y de los artículos.</Vacio>
+        ) : (
+          <Vacio titulo={parte === 'esperando' ? 'No hay nada esperando' : 'Todavía no hay tareas terminadas'} />
+        )
+      ) : (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+          <div className="min-w-0"><TareaPanel key={`${activa.id}:${activa.status}`} t={activa} eventos={eventos} personas={people} canEdit={canEdit} /></div>
+          <nav aria-label="Tareas" className="min-w-0 space-y-2.5">{lista.slice(0, 60).map((t, i) => <TareaFila key={t.id} t={t} n={i + 1} activa={t.id === activa.id} sinCliente />)}{lista.length > 60 && <p className="text-sm text-muted-foreground">y {lista.length - 60} más</p>}</nav>
+        </div>
+      )}
+    </Pantalla>
+  );
+}

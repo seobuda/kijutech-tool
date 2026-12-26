@@ -14,7 +14,7 @@ import { createClientMessage } from '@/lib/core/comms';
 import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getAiPanelView } from '@/lib/seo/panel-ia/panel';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
-import { monthsWithData } from '@/lib/seo/vivo/month-rules';
+import { countableProperties, monthsWithData } from '@/lib/seo/vivo/month-rules';
 
 export type LiveView = {
   clientId: string | null;
@@ -34,7 +34,8 @@ export async function getLiveView(tenantId: string, projectId: string): Promise<
   const [p] = await db.select({ clientId: projects.clientId, clientName: clients.name, name: projects.name }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) return null;
   const props = await gscPropertiesForProject(tenantId, projectId).catch(() => []);
-  const ids = props.map((x) => x.id);
+  // La propiedad de dominio ya incluye las de prefijo: sumarlas contaba dos veces los mismos clics (SEO v2, 26 dic 2026).
+  const ids = countableProperties(props).map((x) => x.id);
   const [leads, monthly, pages, work, pos, ai] = await Promise.all([
     p.clientId ? leadsSummary(tenantId, p.clientId, 12).catch(() => null) : Promise.resolve(null),
     ids.length

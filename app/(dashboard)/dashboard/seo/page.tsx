@@ -1,0 +1,87 @@
+// SEO v2 · Mi día: la lista de quien ha entrado, por orden de lo que más frena a cada cliente.
+import Link from 'next/link';
+import { Aviso, Chip, EtiquetaDemo, Pantalla, Titulo, TituloSeccion, Vacio, boton } from '@/components/ui/piezas';
+import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { isDemoTenant } from '@/lib/core/demo';
+import { personOfUser, teamPeople } from '@/lib/seo/equipo/equipo';
+import { dayList, WAIT_LABEL } from '@/lib/seo/tareas/rules';
+import { listTasks, madridToday, type TaskView } from '@/lib/seo/tareas/tareas';
+import { cn } from '@/lib/utils';
+import { TareaFila, TareaFoco, dia, hrefTarea, minutos } from './_ui/tarea';
+
+export const metadata = { title: 'Mi día · SEO' };
+
+export default async function MiDiaSeoPage({ searchParams }: { searchParams: Promise<{ de?: string }> }) {
+  const user = await requirePagePermission('view');
+  const { de } = await searchParams;
+  const [people, me, canEdit, demo] = await Promise.all([teamPeople(user.tenantId), personOfUser(user.tenantId, user.id), checkPermission('edit').then((r) => r.ok), isDemoTenant(user.tenantId)]);
+  const elegida = de === 'todos' ? null : (people.find((p) => p.id === de) ?? me);
+  const today = madridToday();
+  const all = await listTasks(user.tenantId, elegida ? { assigneeId: elegida.id } : {});
+  const abiertas = all.filter((t) => t.status === 'pendiente');
+  const espera = all.filter((t) => t.status === 'esperando');
+  const hechasHoy = all.filter((t) => t.doneAt && madridToday(new Date(t.doneAt)) === today);
+  const { today: hoy, later } = dayList(abiertas);
+  const total = hoy.length + hechasHoy.length;
+  const quedan = hoy.reduce((a, t) => a + t.minutes, 0);
+  const vuelto = abiertas.filter((t) => t.returns > 0).length;
+  // Quien tiene tareas, y siempre yo: el selector no enseña a toda la agencia.
+  const conTareas = new Set((elegida ? await listTasks(user.tenantId, { status: ['pendiente', 'esperando'] }) : all).map((t) => t.assigneeId));
+  const opciones = people.filter((p) => conTareas.has(p.id) || p.id === me?.id);
+  return (
+    <Pantalla>
+      <Titulo
+        contexto={<span className="flex flex-wrap items-center gap-2 font-semibold">{new Date(`${today}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}{demo && <EtiquetaDemo />}</span>}
+        bajada={hoy.length ? `${hoy.length === 1 ? '1 tarea' : `${hoy.length} tareas`}, por orden de lo que más frena a cada cliente.` : 'No queda nada por hacer hoy.'}
+        acciones={
+          total > 0 ? (
+            <div className="w-64 max-w-full">
+              <p className="flex justify-between text-sm"><span className="text-muted-foreground">Progreso de hoy</span><strong className="tabular-nums">{hechasHoy.length} de {total}{quedan ? ` · quedan ${minutos(quedan)}` : ''}</strong></p>
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary" aria-hidden><div className="h-full rounded-full bg-brand" style={{ width: `${(hechasHoy.length / total) * 100}%` }} /></div>
+            </div>
+          ) : undefined
+        }
+      >
+        {elegida && elegida.id !== me?.id ? `El día de ${elegida.name}` : elegida ? 'Mi día' : 'El día de todo el equipo'}
+      </Titulo>
+      {opciones.length > 0 && (
+        <nav aria-label="De quién" className="flex flex-wrap gap-1.5">
+          {[...opciones.map((p) => ({ id: p.id, name: p.id === me?.id ? 'Lo mío' : p.name })), { id: 'todos', name: 'Todo el equipo' }].map((o) => {
+            const on = o.id === (elegida?.id ?? 'todos');
+            return <Link key={o.id} href={`/dashboard/seo?de=${o.id}`} aria-current={on ? 'true' : undefined} className={cn('inline-flex min-h-11 items-center rounded-full border px-4 text-sm', on ? 'border-brand bg-brand-soft font-semibold text-brand' : 'text-muted-foreground hover:bg-secondary')}>{o.name}</Link>;
+          })}
+        </nav>
+      )}
+      {vuelto > 0 && <Aviso titulo={vuelto === 1 ? 'Una tarea ha vuelto.' : `${vuelto} tareas han vuelto.`}>Brain lo comprobó y sigue mal.</Aviso>}
+      {hoy.length === 0 ? (
+        <Vacio titulo={hechasHoy.length ? 'Has terminado lo de hoy' : 'No tienes tareas de SEO'} accion={<Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
+          {hechasHoy.length ? 'Brain lo comprueba y te avisa si algo sigue mal.' : 'Aparecen al aprobar el plan de un cliente que tengas asignado.'}
+        </Vacio>
+      ) : (
+        <>
+          <TituloSeccion>Empieza por aquí</TituloSeccion>
+          <TareaFoco key={hoy[0].id} t={hoy[0]} canEdit={canEdit} />
+          {hoy.length > 1 && <><TituloSeccion>Después</TituloSeccion><div className="grid gap-2.5">{hoy.slice(1).map((t, i) => <TareaFila key={t.id} t={t} n={i + 2} />)}</div></>}
+        </>
+      )}
+      <Lista titulo="Otro día" tareas={later} />
+      <Lista titulo="Esperando" tareas={espera} extra={(t) => `${WAIT_LABEL[t.waitReason ?? ''] ?? 'Esperando'}${t.waitUntil ? ` hasta el ${dia(t.waitUntil)}` : ''}`} />
+      <Lista titulo="Hecho hoy" tareas={hechasHoy} />
+    </Pantalla>
+  );
+}
+
+function Lista({ titulo, tareas, extra }: { titulo: string; tareas: TaskView[]; extra?: (t: TaskView) => string }) {
+  if (!tareas.length) return null;
+  return (
+    <details className="rounded-xl border bg-card px-4">
+      <summary className="flex min-h-12 cursor-pointer items-center gap-2 font-semibold">{titulo} <Chip>{tareas.length}</Chip></summary>
+      <ul className="divide-y pb-2">
+        {tareas.slice(0, 40).map((t) => (
+          <li key={t.id}><Link href={hrefTarea(t)} className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 py-2 text-sm hover:underline"><span className="min-w-0 [overflow-wrap:anywhere]">{t.title}</span><span className="text-muted-foreground">{t.projectName} · {extra ? extra(t) : minutos(t.minutes)}</span></Link></li>
+        ))}
+        {tareas.length > 40 && <li className="py-2 text-sm text-muted-foreground">y {tareas.length - 40} más</li>}
+      </ul>
+    </details>
+  );
+}
