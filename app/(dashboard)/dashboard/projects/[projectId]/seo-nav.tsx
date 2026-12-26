@@ -14,6 +14,7 @@ import { db } from '@/lib/db/drizzle';
 import { clients, projects } from '@/lib/db/schema';
 import { checkPermission, getUserIfAllowed } from '@/lib/auth/permissions';
 import { logPageView } from '@/lib/core/usage';
+import { CrumbLabel } from '@/components/app-shell/crumb-label';
 import { cn } from '@/lib/utils';
 import { ProjectSwitcher } from './project-switcher';
 
@@ -81,6 +82,7 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
 
   return (
     <div className="flex flex-col gap-2">
+      {current && <CrumbLabel label={SECTIONS[active].label} account={current.clientName ?? current.name} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ProjectSwitcher current={current ? { id: current.id, name: current.clientName ?? current.name } : null} projects={list.map((p) => ({ id: p.id, name: p.clientName ?? p.name, detail: p.clientName ? p.name : null }))} section={active} />
         {canEdit && (

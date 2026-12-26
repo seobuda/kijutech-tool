@@ -380,6 +380,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   webs: 'Webs gestionadas',
   estrategia: 'Estrategia',
   projects: 'Proyectos SEO',
+  resumen: 'Resumen',
   ads: 'Google Ads',
   cartera: 'Cartera',
   // Google Ads: sub-pantallas de la cuenta y del módulo (solo existen en ads; ninguna clave choca con otro módulo).
@@ -469,6 +470,19 @@ export function breadcrumbs(pathname: string, named?: {label: string; account?: 
   for (const p of parts) {
     acc += `/${p}`;
     if (p === 'dashboard') continue;
+    // El proyecto de SEO va dentro de su espacio y con el nombre del cliente.
+    if (acc === '/dashboard/projects' && /^\/dashboard\/projects\/[0-9a-f-]{36}/.test(pathname)) {
+      out.push({ href: '/dashboard/seo/clientes', label: 'SEO' });
+      continue;
+    }
+    if (/^\/dashboard\/projects\/[0-9a-f-]{36}$/.test(acc)) {
+      out.push({ href: `${acc}/resumen`, label: named?.account || 'Cliente' });
+      continue;
+    }
+    if (/^\/dashboard\/projects\/[^/]+\/articulos\/[^/]+$/.test(acc)) {
+      out.push({ href: acc, label: 'Artículo' });
+      continue;
+    }
     // El tramo «operaciones» muestra la sección (Operaciones, Equipo o Sistema) y lleva a su primera pestaña.
     if (acc === '/dashboard/operaciones') {
       const s = sectionOf(pathname);

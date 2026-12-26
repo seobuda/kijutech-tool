@@ -47,7 +47,8 @@ import {
   type PageQuery,
   type PageType,
   type RawPage,
-  type Role
+  type Role,
+  ownBrand
 } from '@/lib/seo/inventario/rules';
 
 export const INVENTARIO_JOB = 'seo.inventario';
@@ -213,7 +214,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     db.select({ topicKey: seoTopics.topicKey, name: seoTopics.name, url: seoTopics.url, metrics: seoTopics.metrics }).from(seoTopics).where(and(eq(seoTopics.projectId, projectId), eq(seoTopics.tenantId, tenantId), eq(seoTopics.status, 'activo'))).orderBy(desc(sql`coalesce((${seoTopics.metrics}->>'impresiones')::float, 0)`)).limit(500),
     db.select().from(seoDemand).where(and(eq(seoDemand.projectId, projectId), eq(seoDemand.tenantId, tenantId), ne(seoDemand.status, 'descartada')))
   ]);
-  const brand = brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]);
+  const brand = ownBrand(brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]), [...value.services, ...topics.map((t) => t.name)]);
   const zones = zoneTowns(typeof facts.zona === 'string' ? facts.zona : null);
   const intents = new Map(demand.filter((d) => d.intent).map((d) => [d.keywordKey, d.intent]));
   const topicOf = new Map(topics.filter((t) => t.url).map((t) => [urlKey(t.url!), t]));

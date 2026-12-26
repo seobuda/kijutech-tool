@@ -10,7 +10,7 @@ import { sha1, simhash } from '@/lib/core/crawl-extract';
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { buildInventory, correctPage, decideOverlap, decideProposal, getAnchorConflicts, getContentMap, setLinkStatus } from '@/lib/seo/inventario/inventario';
-import { anchorConflicts, assignRoles, candidatePairs, classifyPage, contentLinks, coveredBy, findOverlaps, missingLinks, pickProperty, proposeArticles, publishedOn, queryIntent, urlKey, type Page, type ProposalInput, type RawPage } from '@/lib/seo/inventario/rules';
+import { anchorConflicts, assignRoles, candidatePairs, classifyPage, contentLinks, coveredBy, findOverlaps, missingLinks, ownBrand, pickProperty, proposeArticles, publishedOn, queryIntent, urlKey, type Page, type ProposalInput, type RawPage } from '@/lib/seo/inventario/rules';
 import { clusters } from '@/lib/seo/inventario/vista';
 import { CalendarioVista } from '@/app/(dashboard)/dashboard/projects/[projectId]/contenidos/calendario-vista';
 import { EnlacesVista } from '@/app/(dashboard)/dashboard/projects/[projectId]/contenidos/enlaces-vista';
@@ -115,6 +115,10 @@ describe('Mapa de contenidos: páginas que se pisan', () => {
     expect(of(pages, '/implantes-dentales').pageType).toBe('transaccional');
     expect(find('/blog/precio-implantes', '/implantes-dentales').suggestion).toBe('diferenciar');
     for (const o of r) expect(o.score).toBeLessThanOrEqual(100);
+  });
+  it('las palabras del oficio que van en el nombre del cliente no son su marca', () => {
+    expect(ownBrand(['clinicadentalarrayan', 'clinica', 'dental', 'arrayan'], ['Implantes dentales'])).toEqual(['clinicadentalarrayan', 'arrayan']);
+    expect(ownBrand(['pilates', 'nube'], ['Clases de pilates'])).toEqual(['nube']);
   });
   it('no compara lo que no comparte nada, ni las páginas de apoyo u ocultas', () => {
     const pages = build([raw('/blog/caries', 'Caries infantil'), raw('/blog/encias', 'Encías inflamadas'), raw('/contacto', 'Contacto caries'), raw('/blog/caries-2', 'Caries infantil', { indexable: false })]);

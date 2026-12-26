@@ -2,19 +2,19 @@ import 'server-only';
 
 // SEO v2 · tareas explicadas contra la base (26 dic 2026; docs/seo/SEO-V2-ESPECIFICACION.md §4). Lee solo tablas propias y
 // del núcleo: ni IA ni llamadas externas. No crea encargos: si el trabajo ya tiene uno, guarda su referencia.
-import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { articleStep } from '@/lib/seo/articulos/rules';
 import { projectSettings, responsibles, teamPeople } from '@/lib/seo/equipo/equipo';
-import { addDays, articleTask, linkTasks, nextMove, overlapTask, planTask, sortTasks, type TaskDraft, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
+import { addDays, articleTask, linkTasks, nextMove, overlapTask, planTask, sortTasks, verifyDaysOf, type TaskDraft, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
 
 export const madridToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(now);
 const SYSTEM = 'Brain';
 
-type Source = { draft: TaskDraft; requestDone?: boolean };
+type Source = { draft: TaskDraft; requestDone?: boolean; /** Sigue vivo, pero todavía no se abre tarea nueva. */ later?: boolean };
 
 async function planSources(tenantId: string, projectId: string): Promise<Source[]> {
   const rows = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'hecha']))).limit(400);
@@ -84,8 +84,16 @@ async function linkSources(tenantId: string, projectId: string): Promise<Source[
     .innerJoin(pageA, eq(pageA.id, seoLinkSuggestions.fromPage))
     .innerJoin(pageB, eq(pageB.id, seoLinkSuggestions.toPage))
     .where(and(eq(seoLinkSuggestions.tenantId, tenantId), eq(seoLinkSuggestions.projectId, projectId), eq(seoLinkSuggestions.status, 'propuesto')))
-    .limit(400);
-  return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId).map((draft) => ({ draft }));
+    .orderBy(asc(seoLinkSuggestions.priority), asc(seoLinkSuggestions.createdAt))
+    .limit(5000);
+  // Todos cuentan como vivos (si no, el sexto se daría por resuelto); solo se abren tareas nuevas de los cinco primeros.
+  return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId).map((draft, n) => ({ draft, later: n >= 5 }));
+}
+
+async function verifyDays(tenantId: string, t: Pick<SeoTask, 'origin' | 'originRef' | 'dedupeKey'>): Promise<number> {
+  if (t.origin !== 'plan' || !t.originRef) return verifyDaysOf(t);
+  const [p] = await db.select({ h: seoPlanItems.hypothesis }).from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, tenantId))).limit(1);
+  return verifyDaysOf(t, (p?.h as { verify?: { checkAfterDays?: number } } | null)?.verify?.checkAfterDays);
 }
 
 /** ¿Quedó bien? Solo con pruebas posteriores a «hecha»; sin rastreo nuevo no se da por buena ni por mala. */
@@ -129,10 +137,10 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
   const alive = new Map(sources.map((s) => [s.draft.dedupeKey, s]));
   let created = 0;
   let moved = 0;
-  for (const { draft: d, requestDone } of sources) {
+  for (const { draft: d, requestDone, later } of sources) {
     const cur = known.get(d.dedupeKey);
     if (!cur) {
-      if (requestDone) continue; // terminado antes de existir la tarea: no se crea para cerrarla
+      if (requestDone || later) continue; // terminado antes de existir la tarea: no se crea para cerrarla
       const [row] = await db
         .insert(seoTasks)
         .values({ tenantId, projectId, dedupeKey: d.dedupeKey, origin: d.origin, originRef: d.originRef, ...content(d), assigneeId: d.assigneeId ?? (d.origin === 'articulo' ? who.articles : who.seo), dueOn: d.dueOn ?? null })
@@ -143,8 +151,11 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
         await db.insert(seoTaskEvents).values(event(row, 'creada', SYSTEM));
       }
     } else if (cur.status === 'pendiente' || cur.status === 'esperando') {
-      // El responsable y la fecha que puso una persona no se pisan.
-      await db.update(seoTasks).set({ ...content(d), dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId: cur.assigneeId ?? d.assigneeId ?? (d.origin === 'articulo' ? who.articles : who.seo), updatedAt: now }).where(eq(seoTasks.id, cur.id));
+      // Lo que decidió una persona no se pisa, tampoco «sin asignar». Si nadie la tocó, sigue al responsable del artículo.
+      const assigneeId = cur.assignedBy ? cur.assigneeId : (d.assigneeId ?? cur.assigneeId ?? (d.origin === 'articulo' ? who.articles : who.seo));
+      await db.update(seoTasks).set({ ...content(d), dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
+        // Solo si nadie la cambió desde que se leyó; si no, se pone al día en la próxima pasada.
+        .where(and(eq(seoTasks.id, cur.id), eq(seoTasks.status, cur.status), sql`${seoTasks.assigneeId} IS NOT DISTINCT FROM ${cur.assigneeId}::uuid`, sql`${seoTasks.assignedBy} IS NOT DISTINCT FROM ${cur.assignedBy}::varchar`));
     }
   }
   for (const t of existing) {
@@ -162,7 +173,7 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
         status: m.status,
         updatedAt: now,
         ...(m.status === 'pendiente' ? { waitUntil: null, waitReason: null, verifyOn: null, doneAt: null } : {}),
-        ...(m.status === 'hecha' ? { verifyOn: m.verifyOn ?? addDays(today, 14), doneAt: t.doneAt ?? now } : {}),
+        ...(m.status === 'hecha' ? { verifyOn: m.verifyOn ?? addDays(today, await verifyDays(tenantId, t)), doneAt: t.doneAt ?? now } : {}),
         ...(m.returned ? { returns: sql`${seoTasks.returns} + 1` } : {})
       })
       .where(and(eq(seoTasks.id, t.id), eq(seoTasks.status, t.status)))
@@ -207,7 +218,8 @@ export async function listTasks(tenantId: string, f: TaskFilter = {}): Promise<T
       .where(
         and(
           eq(seoTasks.tenantId, tenantId),
-          f.projectId ? eq(seoTasks.projectId, f.projectId) : undefined,
+          // Fuera de su ficha, un cliente en pausa o archivado no pide trabajo.
+          f.projectId ? eq(seoTasks.projectId, f.projectId) : eq(projects.status, 'active'),
           f.assigneeId === undefined ? undefined : f.assigneeId === null ? sql`${seoTasks.assigneeId} IS NULL` : eq(seoTasks.assigneeId, f.assigneeId),
           f.status?.length ? inArray(seoTasks.status, f.status) : undefined
         )
@@ -239,8 +251,8 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
   let kind: string;
   let note: string | null = null;
   if (a.kind === 'hecha') {
-    const [t] = await db.select({ origin: seoTasks.origin }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
-    const days = t?.origin === 'articulo' ? 2 : t?.origin === 'solape' ? 14 : 7;
+    const [t] = await db.select({ origin: seoTasks.origin, originRef: seoTasks.originRef, dedupeKey: seoTasks.dedupeKey }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
+    const days = t ? await verifyDays(tenantId, t) : 7;
     set = { status: 'hecha', doneAt: now, verifyOn: addDays(today, days), waitUntil: null, waitReason: null };
     kind = 'hecha';
   } else if (a.kind === 'no_problema') {
@@ -304,6 +316,7 @@ export async function teamLoad(tenantId: string): Promise<Load[]> {
         stuck: sql<number>`(count(*) filter (where ${seoTasks.status} = 'esperando' and ${seoTasks.waitReason} = 'atascado'))::int`
       })
       .from(seoTasks)
+      .innerJoin(projects, and(eq(projects.id, seoTasks.projectId), eq(projects.status, 'active')))
       .where(and(eq(seoTasks.tenantId, tenantId), or(eq(seoTasks.status, 'pendiente'), and(eq(seoTasks.status, 'esperando'), isNotNull(seoTasks.waitUntil)))))
       .groupBy(seoTasks.assigneeId),
     teamPeople(tenantId)

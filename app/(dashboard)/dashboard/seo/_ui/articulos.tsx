@@ -19,7 +19,7 @@ export function TablaArticulos({ items, parte, conCliente }: { items: ArticleIte
   const pub = parte === 'publicados';
   const columnas = [{ texto: 'Artículo', ancho: 'w-[38%]' }, ...(conCliente ? [{ texto: 'Cliente' }] : []), { texto: 'Lo lleva' }, ...(pub ? [{ texto: 'Clics, 28 días', derecha: true }, { texto: 'Posición', derecha: true }] : [{ texto: 'Fecha' }, { texto: 'Paso' }])];
   return (
-    <Tabla etiqueta={`Artículos: ${PARTES[parte].label}`} columnas={columnas} minimo="min-w-[720px]">
+    <Tabla etiqueta={`Artículos: ${PARTES[parte].label}`} columnas={columnas} minimo="min-w-[720px] [&_td]:align-middle [&_tbody_th]:align-middle">
       {items.map((a) => (
         <tr key={a.id}>
           <th scope="row" className="font-normal">

@@ -413,11 +413,14 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
 /** Guarda un texto nuevo e invalida lo que dependía del anterior: enlaces, control y borrador. */
 async function storeArticle(id: string, article: Article, model: string): Promise<Record<string, unknown>> {
   const now = new Date().toISOString();
-  await db.update(seoArticles).set({ finalHtml: null, links: [], checks: [], checkedAt: null, updatedAt: new Date() }).where(eq(seoArticles.briefId, id));
-  await db
-    .update(seoBriefs)
-    .set({ data: sql`${seoBriefs.data} || ${JSON.stringify({ article: { ...article, model, at: now }, articleStatus: { state: 'hecho', at: now } })}::jsonb`, updatedAt: new Date() })
-    .where(eq(seoBriefs.id, id));
+  // Juntos: si otra pasada compusiera entre medias, dejaría el texto viejo como definitivo.
+  await db.transaction(async (tx) => {
+    await tx
+      .update(seoBriefs)
+      .set({ data: sql`${seoBriefs.data} || ${JSON.stringify({ article: { ...article, model, at: now }, articleStatus: { state: 'hecho', at: now } })}::jsonb`, updatedAt: new Date() })
+      .where(eq(seoBriefs.id, id));
+    await tx.update(seoArticles).set({ finalHtml: null, links: [], checks: [], checkedAt: null, updatedAt: new Date() }).where(eq(seoArticles.briefId, id));
+  });
   // El borrador de WordPress que hubiera (esqueleto o artículo anterior) ya no corresponde: se suelta, leyendo el estado
   // de AHORA (revisor: la IA tarda y alguien pudo crear uno mientras), y se avisa de su enlace para borrarlo a mano.
   const [released] = (await db.execute(sql`

@@ -35,8 +35,8 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
         bajada={hoy.length ? `${hoy.length === 1 ? '1 tarea' : `${hoy.length} tareas`}, por orden de lo que más frena a cada cliente.` : 'No queda nada por hacer hoy.'}
         acciones={
           total > 0 ? (
-            <div className="w-64 max-w-full">
-              <p className="flex justify-between text-sm"><span className="text-muted-foreground">Progreso de hoy</span><strong className="tabular-nums">{hechasHoy.length} de {total}{quedan ? ` · quedan ${minutos(quedan)}` : ''}</strong></p>
+            <div className="w-80 max-w-full">
+              <p className="flex flex-wrap justify-between gap-x-3 text-sm"><span className="text-muted-foreground">Progreso de hoy</span><strong className="tabular-nums">{hechasHoy.length} de {total}{quedan ? ` · quedan ${minutos(quedan)}` : ''}</strong></p>
               <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary" aria-hidden><div className="h-full rounded-full bg-brand" style={{ width: `${(hechasHoy.length / total) * 100}%` }} /></div>
             </div>
           ) : undefined

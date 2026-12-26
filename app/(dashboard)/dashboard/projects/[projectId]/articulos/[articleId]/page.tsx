@@ -9,7 +9,7 @@ import { getArticle, type ArticleDetail } from '@/lib/seo/articulos/articulos';
 import { ARTICLE_STEPS, blockers, KIND_LABEL, STEP_LABEL, type ArticleStep } from '@/lib/seo/articulos/rules';
 import { cn } from '@/lib/utils';
 import { ProjectSeoNav } from '../../seo-nav';
-import { BotonAccion, Editor, FormPublicar, Imagen, Reparto } from './piezas-articulo';
+import { BotonAccion, Editor, FormPublicar, Imagen, Reparto, Retirar } from './piezas-articulo';
 
 export const metadata = { title: 'Artículo' };
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -97,6 +97,7 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
             <TituloSeccion>Para qué</TituloSeccion>
             <p className="text-sm break-words">{a.why}</p>
             {a.evidence.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{a.evidence.slice(0, 5).map((e, i) => <li key={i}>{e.text}{e.confirmed ? '' : ' (probable)'}</li>)}</ul>}
+            {canEdit && a.decision === 'aprobada' && !['propuesta', 'borrador', 'medicion'].includes(a.step) && <Retirar articleId={a.id} vuelta={`/dashboard/projects/${projectId}/contenidos?vista=propuestas`} />}
           </Caja>
         </div>
       </div>

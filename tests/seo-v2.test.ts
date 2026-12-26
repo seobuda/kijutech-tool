@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { db } from '@/lib/db/drizzle';
-import { findings, kbFeedItems, projects, seoCycleSlots, seoNewsImpacts, seoPlanItems, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
+import { findings, kbFeedItems, projects, seoArticles, seoCycleSlots, seoLinkSuggestions, seoNewsImpacts, seoPlanItems, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
 import { registerDemoSerp, registerSerpSource, serpSource, type SerpSource } from '@/lib/core/capabilities';
 import { DEMO_SLUG, demoMode } from '@/lib/core/demo';
 import { clientState, isStale, type ClientFacts } from '@/lib/seo/cartera/rules';
@@ -11,10 +11,15 @@ import { listClients, listPending } from '@/lib/seo/cartera/cartera';
 import { failureOf, ideasFor, organicFor, volumeFor } from '@/lib/seo/demo/reglas';
 import { demoSerpSource, registerDemo } from '@/lib/seo/demo/simulador';
 import { deleteDemo, demoContents, demoTenantId, seedDemo } from '@/lib/seo/demo/sembrar';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { compareExperiment, impactsOf, newsTopics } from '@/lib/seo/novedades/rules';
 import { createExperiment, finishExperiment, listExperiments, listNews, matchNews, newsToTasks, reviewNews, startExperiment } from '@/lib/seo/novedades/novedades';
 import { approveQuarter, getRumbo } from '@/lib/seo/rumbo/rumbo';
-import { addDays, dayList, nextMove, sortTasks, stepsOf } from '@/lib/seo/tareas/rules';
+import { withdrawArticle } from '@/lib/seo/articulos/articulos';
+import { pickContent } from '@/lib/seo/estrategia/ciclos';
+import { canSpend, dataSpentThisMonth, recordDataSpend } from '@/lib/seo/gasto';
+import { decideProposal } from '@/lib/seo/inventario/inventario';
+import { addDays, dayList, linkTasks, nextMove, sortTasks, stepsOf, verifyDaysOf } from '@/lib/seo/tareas/rules';
 import { answerTask, assignTask, listTasks, madridToday, syncTasks, taskEvents } from '@/lib/seo/tareas/tareas';
 
 const calm: ClientFacts = { open: 2, late: 0, minutes: 60, critical: 0, toApprove: 0, plan: 'aprobado', trendPct: 2, noData: false };
@@ -116,6 +121,15 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect(await demoMode(otherTenant)).toBe('real');
     await expect(serpSource()!.search(tenantId, { keyword: 'x', location: 'Spain', language: 'es' })).rejects.toThrow(/apagado/);
     await expect(deleteDemo(DEMO_SLUG)).rejects.toThrow(/SEO_DEMO/);
+    // Igual que producción: sin simulador registrado tampoco llega.
+    registerDemoSerp(null);
+    const antes = real.search.mock.calls.length;
+    await expect(serpSource()!.search(tenantId, { keyword: 'x', location: 'Spain', language: 'es' })).rejects.toThrow(/apagado/);
+    expect(await serpSource()!.isConnected(tenantId)).toBe(false);
+    expect(real.search.mock.calls.length).toBe(antes);
+    await serpSource()!.search(otherTenant, { keyword: 'x', location: 'Spain', language: 'es' });
+    expect(real.search.mock.calls.length).toBe(antes + 1);
+    registerDemo();
     vi.stubEnv('SEO_DEMO', '1');
     await expect(deleteDemo('otra')).rejects.toThrow(/confirma/);
   });
@@ -148,6 +162,47 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect((await taskEvents(tenantId, t.id)).length).toBeGreaterThanOrEqual(3);
     expect(await taskEvents(otherTenant, t.id)).toEqual([]);
     expect((await assignTask(tenantId, t.id, randomUUID(), by)).ok).toBe(false);
+  });
+  it('lo que decide una persona se respeta: responsable, «sin asignar» y cliente en pausa', async () => {
+    const [t] = await listTasks(tenantId, { projectId: pid(2), status: ['pendiente'] });
+    const by = { name: 'Prueba', userId: (await db.select({ id: users.id }).from(users).where(eq(users.tenantId, tenantId)).limit(1))[0].id };
+    const leer = async () => (await listTasks(tenantId, { projectId: pid(2) })).find((x) => x.id === t.id)!;
+    await assignTask(tenantId, t.id, null, by);
+    await syncTasks(tenantId, pid(2));
+    expect((await leer()).assigneeId).toBeNull();
+    await assignTask(tenantId, t.id, t.assigneeId, by);
+    await db.update(projects).set({ status: 'paused' }).where(eq(projects.id, pid(2)));
+    expect((await listTasks(tenantId)).some((x) => x.projectId === pid(2))).toBe(false);
+    await db.update(projects).set({ status: 'active' }).where(eq(projects.id, pid(2)));
+    expect((await listTasks(tenantId)).some((x) => x.projectId === pid(2))).toBe(true);
+  });
+  it('una tarea de enlaces que baja del quinto puesto no se da por resuelta', async () => {
+    const [t] = (await listTasks(tenantId, { projectId: pid() })).filter((x) => x.origin === 'enlaces');
+    expect(t).toBeTruthy();
+    const all = linkTasks([1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: String(n), from: `https://a.example/${n}`, to: `https://a.example/d${n}`, anchor: 'x', reason: 'r', priority: 1 })), pid());
+    expect(all).toHaveLength(7);
+    expect(all.every((x) => x.priority >= 2)).toBe(true);
+    expect((await db.select().from(seoLinkSuggestions).where(eq(seoLinkSuggestions.projectId, pid()))).length).toBeGreaterThan(0);
+  });
+  it('una propuesta sin decidir no deja al ciclo sin temas; un artículo aprobado sí reserva el suyo', async () => {
+    const pick = () => pickContent(tenantId, pid(1), 'contenido' as never);
+    const primero = await pick();
+    expect(primero).toBeTruthy();
+    const [a] = await db.insert(seoArticles).values({ tenantId, projectId: pid(1), title: 'x', keyword: primero!.keyword, dedupeKey: keywordKey(primero!.keyword), why: 'x' }).onConflictDoUpdate({ target: [seoArticles.projectId, seoArticles.dedupeKey], set: { decision: 'propuesta', briefId: null } }).returning();
+    expect((await pick())?.keyword).toBe(primero!.keyword);
+    expect(await decideProposal(tenantId, pid(1), a.id, 'aprobada', 'Prueba')).toMatchObject({ ok: true });
+    expect((await pick())?.keyword).not.toBe(primero!.keyword);
+    // Aprobado por error: se retira y se puede recuperar. Otra cuenta no puede.
+    await expect(withdrawArticle(otherTenant, a.id, 'x')).rejects.toThrow();
+    await withdrawArticle(tenantId, a.id, 'Prueba');
+    expect((await pick())?.keyword).toBe(primero!.keyword);
+    expect(await decideProposal(tenantId, pid(1), a.id, 'propuesta', 'Prueba')).toMatchObject({ ok: true });
+  });
+  it('las imágenes no se comen el tope de los datos', async () => {
+    const antes = await dataSpentThisMonth(pid(3));
+    await recordDataSpend(tenantId, pid(3), 'gemini', 'seo.imagen', 50);
+    expect(await dataSpentThisMonth(pid(3))).toBe(antes);
+    expect((await canSpend(pid(3), 0.01)).ok).toBe(true);
   });
   it('una mejora descartada cierra su tarea', async () => {
     const [i] = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, pid(2)), eq(seoPlanItems.planKey, 'demo:titulos')));
@@ -252,6 +307,11 @@ describe('SEO v2 · tareas (reglas)', () => {
     expect(nextMove(hecha, { alive: true, verdict: 'mal' }, hoy)).toMatchObject({ status: 'pendiente', returned: true });
     expect(nextMove(hecha, { alive: true }, hoy)).toMatchObject({ status: 'hecha', verifyOn: '2027-01-02' });
     expect(nextMove({ ...hecha, verifyOn: '2026-12-30' }, { alive: true, verdict: 'mal' }, hoy)).toBeNull();
+  });
+  it('un artículo que cambia vuelve a pedir su revisión, y cada tarea espera lo suyo', () => {
+    expect(nextMove({ origin: 'articulo', status: 'cerrada', verifyOn: null, waitUntil: null }, { alive: true }, hoy)).toEqual({ status: 'pendiente', event: 'toca_otra_vez' });
+    expect(nextMove({ origin: 'plan', status: 'cerrada', verifyOn: null, waitUntil: null }, { alive: true }, hoy)).toBeNull();
+    expect([verifyDaysOf({ origin: 'solape', dedupeKey: 'solape:1:diferenciar' }), verifyDaysOf({ origin: 'solape', dedupeKey: 'solape:1:unir' }), verifyDaysOf({ origin: 'plan', dedupeKey: 'p' }, 45), verifyDaysOf({ origin: 'articulo', dedupeKey: 'a' })]).toEqual([28, 7, 45, 2]);
   });
   it('la espera termina en su fecha y «no es un problema» se respeta', () => {
     expect(nextMove({ origin: 'plan', status: 'esperando', verifyOn: null, waitUntil: hoy }, { alive: true }, hoy)?.status).toBe('pendiente');

@@ -37,7 +37,7 @@ export default async function ClientesSeoPage() {
       {rows.length === 0 ? (
         <Vacio titulo="Todavía no hay clientes de SEO" accion={canEdit ? <Link href="/dashboard/projects/new" className={boton('principal')}>Crear el primero</Link> : undefined}>Un proyecto de SEO necesita su web y sus horas al mes.</Vacio>
       ) : (
-        <Tabla etiqueta="Clientes por prioridad" columnas={[{ texto: 'Cliente' }, { texto: 'Qué pasa' }, { texto: 'Clics, 28 días', derecha: true }, { texto: 'Trabajo' }, { texto: 'Posiciones' }, { texto: 'Responsables' }]}>
+        <Tabla etiqueta="Clientes por prioridad" minimo="min-w-[720px] [&_td]:align-middle [&_tbody_th]:align-middle" columnas={[{ texto: 'Cliente' }, { texto: 'Qué pasa' }, { texto: 'Clics, 28 días', derecha: true }, { texto: 'Trabajo' }, { texto: 'Posiciones' }, { texto: 'Responsables' }]}>
           {rows.map((r) => (
             <tr key={r.projectId}>
               <th scope="row"><Link href={`/dashboard/projects/${r.projectId}/resumen`} className="inline-flex min-h-11 items-center font-semibold underline-offset-2 hover:underline">{r.name}</Link>{r.project !== r.name && <span className="block text-xs font-normal text-muted-foreground">{r.project}</span>}</th>

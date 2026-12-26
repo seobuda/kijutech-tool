@@ -17,7 +17,7 @@ export function PropuestasVista({ projectId, propuestas, aprobadas, descartadas,
   return (
     <div className="space-y-4">
       {ultima && <Aviso titulo="Aprobada."><Link href={ficha(ultima.id)} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Abrir «{ultima.title}»</Link></Aviso>}
-      <p className="text-sm text-muted-foreground">Al aprobar, lo lleva {responsable ? <strong className="text-foreground">{responsable}</strong> : <strong className="text-foreground">nadie todavía</strong>}.</p>
+      <p className="text-sm text-muted-foreground">Al aprobar, lo lleva {responsable ? <strong className="text-foreground">{responsable}</strong> : <strong className="text-foreground">nadie todavía</strong>}. Brain lo escribe y gasta IA y datos de pago.</p>
       {!propuestas.length && <Vacio titulo="No hay propuestas por decidir">Salen al actualizar el mapa, cuando hay demanda sin cubrir o artículos que caen.</Vacio>}
       <ul className="space-y-3">{propuestas.map((a) => <li key={a.id}><Propuesta a={a} projectId={projectId} nombres={nombres} canEdit={canEdit} aprobada={() => setUltima({ id: a.id, title: a.title })} /></li>)}</ul>
       {aprobadas.length > 0 && (
@@ -61,7 +61,7 @@ function Propuesta({ a, projectId, nombres, canEdit, aprobada }: { a: ArticleVie
       <div className="flex flex-wrap items-center gap-2">
         {canEdit && (
           <>
-            <button type="button" disabled={pendiente} onClick={() => lanzar(() => decideProposalAction(projectId, a.id, 'aprobada'), aprobada)} className={boton('principal')}>Aprobar</button>
+            <button type="button" disabled={pendiente} onClick={() => lanzar(() => decideProposalAction(projectId, a.id, 'aprobada'), aprobada)} className={boton('principal')}>Aprobar y redactar</button>
             <button type="button" disabled={pendiente} onClick={() => lanzar(() => decideProposalAction(projectId, a.id, 'descartada'))} className={boton()}>Descartar</button>
           </>
         )}

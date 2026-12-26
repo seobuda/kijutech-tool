@@ -904,6 +904,7 @@ export function registerDemoSerp(d: DemoSerp | null): void {
   GDEMO.__kijuDemoSerp = d;
 }
 const NO_REAL = 'DataForSEO no está conectado';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 function perTenant(real: SerpSource | null, demo: DemoSerp): SerpSource {
   const pick = async (tenantId: string): Promise<SerpSource> => {
     const mode = await demo.modeOf(tenantId);
@@ -946,8 +947,9 @@ function perTenant(real: SerpSource | null, demo: DemoSerp): SerpSource {
 export function serpSource(): SerpSource | null {
   const real = GSERP.__kijuSerpSource ?? null;
   const demo = GDEMO.__kijuDemoSerp;
-  // Sin simulador registrado (producción), la fuente real sin envolver, como siempre.
-  return demo ? perTenant(real, demo) : real;
+  if (demo) return perTenant(real, demo);
+  // Sin simulador (producción): la fuente real para todas las cuentas menos la DEMO, que nunca puede gastar.
+  return real ? perTenant(real, { modeOf: async (t) => (UUID.test(t) && (await (await import('@/lib/core/demo')).isDemoTenant(t)) ? 'bloqueada' : 'real'), source: real }) : null;
 }
 
 // --- Velocidad real de una web (SEO parte 0, 26 nov 2026) ------------------------------------------------------------

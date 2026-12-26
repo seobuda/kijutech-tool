@@ -280,6 +280,17 @@ export async function saveArticleHtml(tenantId: string, articleId: string, input
   return { projectId: r.a.projectId, checks: await recheck(tenantId, articleId) };
 }
 
+/** Retira un artículo aprobado que aún no está en la web: deja de gastar y vuelve a «Descartadas», de donde se recupera. */
+export async function withdrawArticle(tenantId: string, articleId: string, by: string): Promise<string> {
+  const r = await load(tenantId, articleId);
+  if (r.b?.wpPostId != null || r.b?.status === 'usado') throw fail('Ya está en WordPress: bórralo allí primero.');
+  const now = new Date();
+  const [row] = await db.update(seoArticles).set({ decision: 'descartada', briefId: null, finalHtml: null, links: [], checks: [], checkedAt: null, decidedBy: by.slice(0, 120), decidedAt: now, updatedAt: now }).where(and(eq(seoArticles.id, articleId), eq(seoArticles.tenantId, tenantId), eq(seoArticles.decision, 'aprobada'))).returning({ id: seoArticles.id });
+  if (!row) throw fail(NOT_FOUND);
+  if (r.b) await setBriefStatus(tenantId, r.a.projectId, r.b.id, 'archivado');
+  return r.a.projectId;
+}
+
 /** Volver a redactar con IA (cuesta dinero): lo pide una persona. */
 export async function rewriteArticle(tenantId: string, articleId: string, by: string): Promise<string> {
   const r = await load(tenantId, articleId);

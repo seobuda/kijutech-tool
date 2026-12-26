@@ -271,6 +271,13 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[]): Page[] {
   return pages;
 }
 
+/** Marca sin las palabras del oficio: en «Clínica Dental X», «dental» es el servicio, no la marca, y no puede tapar búsquedas. */
+export function ownBrand(brand: string[], services: string[]): string[] {
+  const trade = new Set([...services.flatMap((s) => [...tokens(s)]), ...TRADE]);
+  return brand.filter((b) => ![...tokens(b)].some((t) => trade.has(t)));
+}
+const TRADE = [...tokens('clinica centro academia reformas fisioterapia dental abogados asesoria gestoria hotel restaurante taller tienda inmobiliaria instituto estudio despacho servicios soluciones consultoria veterinaria peluqueria estetica farmacia optica')];
+
 // --- Páginas que se pisan ---------------------------------------------------------------------------------------------------
 
 const MIN_QUERY_IMPRESSIONS = 10;

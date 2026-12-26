@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { boton } from '@/components/ui/piezas';
 import type { ArticleImageView } from '@/lib/seo/articulos/articulos';
 import { ALT_MAX } from '@/lib/seo/articulos/rules';
-import { advanceArticleAction, assignArticleAction, createArticleDraftAction, markArticlePublishedAction, planArticleAction, prepareImagesAction, recheckArticleAction, regenerateImageAction, rewriteArticleAction, saveArticleHtmlAction, setImageAltAction } from '@/lib/seo/articulos-actions';
+import { advanceArticleAction, assignArticleAction, createArticleDraftAction, markArticlePublishedAction, planArticleAction, prepareImagesAction, recheckArticleAction, regenerateImageAction, rewriteArticleAction, saveArticleHtmlAction, withdrawArticleAction, setImageAltAction } from '@/lib/seo/articulos-actions';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
 const campo = 'min-h-11 rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60';
@@ -40,6 +40,27 @@ export function BotonAccion({ accion, id, principal, apagado, children }: { acci
   return (
     <div className="space-y-2">
       <button type="button" disabled={pendiente || apagado} aria-busy={pendiente} onClick={() => lanzar(() => ACCION[accion](id))} className={boton(principal ? 'principal' : 'secundario')}>{pendiente ? 'Un momento…' : children}</button>
+      <Mensaje aviso={aviso} />
+    </div>
+  );
+}
+
+/** Deshacer la aprobación mientras no haya nada en WordPress. */
+export function Retirar({ articleId, vuelta }: { articleId: string; vuelta: string }) {
+  const { pendiente, lanzar, aviso } = useAccion();
+  const router = useRouter();
+  const [confirmar, setConfirmar] = useState(false);
+  return (
+    <div className="space-y-2">
+      {confirmar ? (
+        <>
+          <p className="text-sm">Se pierde el texto y vuelve a «Descartadas».</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={pendiente} onClick={() => lanzar(() => withdrawArticleAction(articleId), () => router.push(vuelta))} className={boton('secundario')}>Sí, retirarlo</button>
+            <button type="button" disabled={pendiente} onClick={() => setConfirmar(false)} className={boton('borde')}>Dejarlo</button>
+          </div>
+        </>
+      ) : <button type="button" onClick={() => setConfirmar(true)} className={boton('borde')}>Retirar el artículo</button>}
       <Mensaje aviso={aviso} />
     </div>
   );

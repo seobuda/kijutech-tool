@@ -17,11 +17,14 @@ export async function dataBudgetUsd(): Promise<number> {
   return Number.isFinite(n) && n >= 0 ? n : DEFAULT_DATA_BUDGET_USD;
 }
 
+/** Las imágenes de los artículos tienen su propio tope (seo_project_settings): no se comen el de los datos. */
+const notImages = sql`${seoDataSpend.operation} NOT LIKE 'seo.imagen%'`;
+
 export async function dataSpentThisMonth(projectId: string, now = new Date()): Promise<number> {
   const [r] = await db
     .select({ usd: sql<string>`coalesce(sum(${seoDataSpend.costUsd}), 0)` })
     .from(seoDataSpend)
-    .where(and(eq(seoDataSpend.projectId, projectId), gte(seoDataSpend.createdAt, monthStart(now))));
+    .where(and(eq(seoDataSpend.projectId, projectId), gte(seoDataSpend.createdAt, monthStart(now)), notImages));
   return Number(r?.usd ?? 0);
 }
 
@@ -42,7 +45,7 @@ export async function dataSpendSummary(projectId: string): Promise<{ spent: numb
     db
       .select({ operation: seoDataSpend.operation, usd: sql<string>`sum(${seoDataSpend.costUsd})` })
       .from(seoDataSpend)
-      .where(and(eq(seoDataSpend.projectId, projectId), gte(seoDataSpend.createdAt, monthStart())))
+      .where(and(eq(seoDataSpend.projectId, projectId), gte(seoDataSpend.createdAt, monthStart()), notImages))
       .groupBy(seoDataSpend.operation)
   ]);
   const byOperation = rows.map((r) => ({ operation: r.operation, usd: Number(r.usd) }));

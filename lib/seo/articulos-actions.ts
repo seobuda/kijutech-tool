@@ -5,7 +5,7 @@
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
-import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, recheck, regenerateImage, rewriteArticle, saveArticleHtml, setAlt, startArticle } from '@/lib/seo/articulos/articulos';
+import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, recheck, regenerateImage, rewriteArticle, saveArticleHtml, setAlt, startArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { blockers } from '@/lib/seo/articulos/rules';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
@@ -32,6 +32,18 @@ export async function advanceArticleAction(articleId: string): Promise<Res> {
     return { ok: true, message: r.note ?? 'En marcha.' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo avanzar el artículo') };
+  }
+}
+
+export async function withdrawArticleAction(articleId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    await withdrawArticle(user.tenantId, articleId, user.name || user.email);
+    refresh();
+    return { ok: true, message: 'Retirado. Está en Propuestas, en «Descartadas».' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo retirar') };
   }
 }
 

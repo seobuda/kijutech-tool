@@ -174,12 +174,13 @@ export async function cancelCycle(tenantId: string, projectId: string, cycleId: 
 }
 
 /** Tema para un hueco de contenido: el de más valor sin brief del ciclo ni propuesta reactiva abierta. */
-async function pickContent(tenantId: string, projectId: string, playbook: PlaybookKey): Promise<{ keyword: string; topicKey: string | null; targetUrl: string | null; findingIds: string[] } | null> {
+export async function pickContent(tenantId: string, projectId: string, playbook: PlaybookKey): Promise<{ keyword: string; topicKey: string | null; targetUrl: string | null; findingIds: string[] } | null> {
   const taken = new Set(
     (await db.select({ k: seoBriefs.keyword }).from(seoBriefs).where(and(eq(seoBriefs.projectId, projectId), ne(seoBriefs.status, 'archivado')))).map((r) => r.k.toLowerCase())
   );
-  // SEO v2 (D3): lo que ya es un artículo o una propuesta sin descartar no se vuelve a pedir como brief.
-  const articles = new Set((await db.select({ k: seoArticles.dedupeKey }).from(seoArticles).where(and(eq(seoArticles.projectId, projectId), ne(seoArticles.decision, 'descartada')))).map((r) => r.k));
+  // SEO v2 (D3): un artículo aprobado ya tiene su camino. Una propuesta sin decidir NO reserva el tema: si lo hiciera, el
+  // ciclo se quedaría sin temas en cuanto el mapa propusiera; al crear el brief, la propuesta se retira sola.
+  const articles = new Set((await db.select({ k: seoArticles.dedupeKey }).from(seoArticles).where(and(eq(seoArticles.projectId, projectId), eq(seoArticles.decision, 'aprobada')))).map((r) => r.k));
   const reactive = new Set((await db.select({ f: seoPlanItems.findingIds }).from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['pendiente', 'aprobada'])))).flatMap((r) => r.f));
   if (playbook === 'paginas_servicio_zona' || playbook === 'recuperacion_contenido') {
     const kind = playbook === 'paginas_servicio_zona' ? 'seo.zone_page_missing' : 'seo.content_decay';

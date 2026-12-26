@@ -188,12 +188,12 @@ export function overlapTask(o: OverlapSource, projectId: string): TaskDraft | nu
 
 export type LinkSource = { id: string; from: string; to: string; anchor: string; reason: string; priority: number };
 /** Los enlaces se agrupan por página de destino: una tarea, varios enlaces. */
-export function linkTasks(links: LinkSource[], projectId: string, max = 5): TaskDraft[] {
+/** Todos los destinos con enlaces por poner, por orden. Cuántos se abren a la vez lo decide quien llama. */
+export function linkTasks(links: LinkSource[], projectId: string): TaskDraft[] {
   const by = new Map<string, LinkSource[]>();
   for (const l of links) by.set(l.to, [...(by.get(l.to) ?? []), l]);
   return [...by.entries()]
     .sort((a, b) => Math.min(...a[1].map((l) => l.priority)) - Math.min(...b[1].map((l) => l.priority)) || b[1].length - a[1].length || a[0].localeCompare(b[0]))
-    .slice(0, max)
     .map(([to, ls]) => ({
       dedupeKey: `enlaces:${to}`.slice(0, 200),
       origin: 'enlaces' as const,
@@ -207,7 +207,8 @@ export function linkTasks(links: LinkSource[], projectId: string, max = 5): Task
       prepared: [{ label: 'Textos y direcciones para copiar', href: `/dashboard/projects/${projectId}/contenidos?vista=enlaces` }],
       confidence: 'confirmado' as const,
       level: 'tu' as const,
-      priority: Math.min(...ls.map((l) => l.priority)),
+      // Un enlace nunca es urgente: detrás de los errores graves de la web.
+      priority: Math.max(2, Math.min(...ls.map((l) => l.priority))),
       minutes: Math.max(10, ls.length * 5),
       verifyDays: 14
     }));
@@ -242,6 +243,14 @@ export function dayList<T extends { minutes: number }>(tasks: T[], minutes = 360
   return { today: tasks.slice(0, i), later: tasks.slice(i) };
 }
 
+/** Días hasta comprobar una tarea hecha. Los del plan los dice su técnica (`planDays`). */
+export function verifyDaysOf(t: { origin: string; dedupeKey: string }, planDays?: number | null): number {
+  if (t.origin === 'articulo') return 2;
+  if (t.origin === 'solape') return t.dedupeKey.endsWith(':unir') ? 7 : 28;
+  if (t.origin === 'plan') return planDays && planDays > 0 ? Math.min(120, Math.round(planDays)) : 14;
+  return t.origin === 'enlaces' ? 14 : 7;
+}
+
 /** Resultado de comprobar una tarea hecha: `sin_dato` = no hay rastreo posterior; `no_comprobable` = Brain no puede saberlo. */
 export type Verdict = 'bien' | 'mal' | 'sin_dato' | 'no_comprobable';
 export type Move = { status: TaskStatus; returned?: boolean; verifyOn?: string; event: string };
@@ -269,8 +278,10 @@ export function nextMove(t: { origin: string; status: string; verifyOn: string |
   }
   // «No es un problema» lo decidió una persona: se respeta hasta su fecha.
   if (t.status === 'no_problema') return i.alive && t.waitUntil && t.waitUntil <= today ? { status: 'pendiente', returned: true, event: 'reaparece' } : null;
-  // Lo cerrado o verificado que reaparece. El plan y los artículos crean otra propuesta: su tarea vieja no se reabre.
-  if ((t.status === 'cerrada' || t.status === 'verificada') && i.alive && t.origin !== 'plan' && t.origin !== 'articulo') return { status: 'pendiente', returned: true, event: 'reaparece' };
+  // Un artículo que se vuelve a redactar vuelve a pedir su revisión: no es un problema que haya vuelto.
+  if ((t.status === 'cerrada' || t.status === 'verificada') && i.alive && t.origin === 'articulo') return { status: 'pendiente', event: 'toca_otra_vez' };
+  // Lo cerrado o verificado que reaparece. El plan crea otra propuesta: su tarea vieja no se reabre.
+  if ((t.status === 'cerrada' || t.status === 'verificada') && i.alive && t.origin !== 'plan') return { status: 'pendiente', returned: true, event: 'reaparece' };
   return null;
 }
 
@@ -290,5 +301,6 @@ export const EVENT_LABEL: Record<string, string> = {
   sigue_mal: 'Brain comprobó que sigue mal',
   sin_comprobacion: 'Cerrada: Brain no puede comprobarla',
   sin_dato_nuevo: 'Sin rastreo nuevo: se comprueba más tarde',
+  toca_otra_vez: 'El artículo cambió: vuelve a tocar',
   reaparece: 'El problema ha vuelto'
 };
