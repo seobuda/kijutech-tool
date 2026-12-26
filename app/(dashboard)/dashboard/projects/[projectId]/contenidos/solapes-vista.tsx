@@ -1,21 +1,27 @@
 'use client';
 
 // Mapa de contenidos · vista «Se pisan»: las dos páginas, las señales y la decisión.
+import { useState } from 'react';
 import { Caja, Chip, Vacio, boton } from '@/components/ui/piezas';
 import type { OverlapView, PageView } from '@/lib/seo/inventario/inventario';
 import { count, pageName, pageStats, ROLE_LABEL, shortUrl } from '@/lib/seo/inventario/vista';
 import { decideOverlapAction } from '@/lib/seo/inventario-actions';
 import { useAccion } from './usar-accion';
 
+const TOPE = 5;
 const DECIDIDO: Record<string, string> = { unir: 'Unir y redirigir', diferenciar: 'Diferenciarlas', dejar: 'Dejarlas así' };
 
 export function SolapesVista({ projectId, solapes, canEdit, sinBusquedas }: { projectId: string; solapes: OverlapView[]; canEdit: boolean; sinBusquedas: boolean }) {
   const abiertos = solapes.filter((o) => o.status === 'abierto');
+  const [todos, setTodos] = useState(false);
+  const vistos = todos ? abiertos : abiertos.slice(0, TOPE);
   const decididos = solapes.filter((o) => o.status === 'decidido');
   return (
     <div className="space-y-4">
       {!abiertos.length && <Vacio titulo={sinBusquedas ? 'Sin Search Console solo se compara el texto' : 'Ninguna página se pisa con otra'}>{sinBusquedas ? 'No hay páginas con un texto demasiado parecido.' : undefined}</Vacio>}
-      {abiertos.map((o, i) => <Solape key={o.id} projectId={projectId} o={o} canEdit={canEdit} primero={i === 0} />)}
+      {abiertos.length > 0 && canEdit && <p className="text-sm text-muted-foreground">El botón naranja es lo que propone Brain.</p>}
+      {vistos.map((o, i) => <Solape key={o.id} projectId={projectId} o={o} canEdit={canEdit} primero={i === 0} />)}
+      {abiertos.length > vistos.length && <button type="button" onClick={() => setTodos(true)} className={boton()}>Ver {abiertos.length - vistos.length} más</button>}
       {decididos.length > 0 && (
         <details className="rounded-xl border bg-card px-5">
           <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Ya decididas · {decididos.length}</summary>
@@ -64,7 +70,7 @@ function Solape({ projectId, o, canEdit, primero }: { projectId: string; o: Over
       <div className="grid gap-3 md:grid-cols-2"><Pagina p={o.keep} titulo={unir ? 'Se queda' : null} /><Pagina p={o.drop} titulo={unir ? 'Se redirige' : null} /></div>
       {n > 1 && <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center font-medium">Ver las búsquedas</summary><ul className="list-disc pl-5 text-muted-foreground">{s.queries!.map((q) => <li key={q}>{q}</li>)}</ul></details>}
       <div className="flex flex-wrap items-center gap-2">
-        <p className="basis-full text-sm"><strong>Propuesta:</strong> {unir ? 'pasar lo útil a la primera y redirigir la segunda.' : o.suggestion === 'dejar' ? 'dejarlas, se parecen poco.' : 'que cada una responda a algo distinto.'}</p>
+        {!canEdit && <p className="basis-full text-sm">Brain propone: {(DECIDIDO[o.suggestion] ?? 'Diferenciarlas').toLowerCase()}.</p>}
         {canEdit && (
           <>
             {o.mergeable && <button type="button" disabled={pendiente} onClick={decidir('unir')} className={boton(unir ? 'principal' : 'secundario')}>Unir y redirigir</button>}

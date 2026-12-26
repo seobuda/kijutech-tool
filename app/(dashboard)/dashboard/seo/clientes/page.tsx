@@ -13,31 +13,16 @@ const nf = (v: number) => v.toLocaleString('es-ES');
 
 export default async function ClientesSeoPage() {
   const user = await requirePagePermission('view');
-  const [rows, load, canEdit, demo] = await Promise.all([listClients(user.tenantId), teamLoad(user.tenantId), checkPermission('edit').then((r) => r.ok), isDemoTenant(user.tenantId)]);
+  const [rows, load, canEdit, isAdmin, demo] = await Promise.all([listClients(user.tenantId), teamLoad(user.tenantId), checkPermission('edit').then((r) => r.ok), checkPermission('admin').then((r) => r.ok), isDemoTenant(user.tenantId)]);
   const today = madridToday();
   const max = Math.max(1, ...load.map((l) => l.minutes));
   return (
     <Pantalla>
       <Titulo contexto={demo ? <EtiquetaDemo /> : 'SEO'} bajada="Arriba, el que más necesita que alguien lo mire." acciones={<><Link href="/dashboard/projects" className={boton('borde')}>Gestionar proyectos</Link>{canEdit && <Link href="/dashboard/projects/new" className={boton('principal')}>Nuevo proyecto</Link>}</>}>Clientes</Titulo>
-      {load.length > 0 && (
-        <Caja className="space-y-3">
-          <TituloSeccion>Carga del equipo</TituloSeccion>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {load.map((l) => (
-              <li key={l.id ?? 'nadie'}>
-                <Link href={l.id ? `/dashboard/seo?de=${l.id}` : '/dashboard/seo/supervision'} className="block rounded-lg p-2 hover:bg-secondary">
-                  <span className="flex flex-wrap justify-between gap-2 text-sm"><strong className={l.id ? undefined : 'text-warning-strong'}>{l.name}</strong><span className="text-muted-foreground tabular-nums">{l.open} {l.open === 1 ? 'tarea' : 'tareas'} · {minutos(l.minutes)}{l.stuck ? ` · ${l.stuck} con ayuda pedida` : ''}</span></span>
-                  <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-secondary" aria-hidden><span className="block h-full rounded-full bg-brand" style={{ width: `${(l.minutes / max) * 100}%` }} /></span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Caja>
-      )}
       {rows.length === 0 ? (
         <Vacio titulo="Todavía no hay clientes de SEO" accion={canEdit ? <Link href="/dashboard/projects/new" className={boton('principal')}>Crear el primero</Link> : undefined}>Un proyecto de SEO necesita su web y sus horas al mes.</Vacio>
       ) : (
-        <Tabla etiqueta="Clientes por prioridad" minimo="min-w-[720px] [&_td]:align-middle [&_tbody_th]:align-middle" columnas={[{ texto: 'Cliente' }, { texto: 'Qué pasa' }, { texto: 'Clics, 28 días', derecha: true }, { texto: 'Trabajo' }, { texto: 'Posiciones' }, { texto: 'Responsables' }]}>
+        <Tabla etiqueta="Clientes por prioridad" minimo="min-w-[720px] [&_td]:align-middle [&_tbody_th]:align-middle" columnas={[{ texto: 'Cliente' }, { texto: 'Qué pasa' }, { texto: 'Clics, 28 días', derecha: true }, { texto: 'Tareas abiertas' }, { texto: 'Posiciones medidas' }, { texto: 'Responsables' }]}>
           {rows.map((r) => (
             <tr key={r.projectId}>
               <th scope="row"><Link href={`/dashboard/projects/${r.projectId}/resumen`} className="inline-flex min-h-11 items-center font-semibold underline-offset-2 hover:underline">{r.name}</Link>{r.project !== r.name && <span className="block text-xs font-normal text-muted-foreground">{r.project}</span>}</th>
@@ -52,6 +37,21 @@ export default async function ClientesSeoPage() {
             </tr>
           ))}
         </Tabla>
+      )}
+      {load.length > 0 && (
+        <Caja className="space-y-3">
+          <TituloSeccion>Carga del equipo</TituloSeccion>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {load.map((l) => (
+              <li key={l.id ?? 'nadie'}>
+                <Link href={l.id ? `/dashboard/seo?de=${l.id}` : isAdmin ? '/dashboard/seo/supervision' : '/dashboard/seo?de=todos'} className="block rounded-lg p-2 hover:bg-secondary">
+                  <span className="flex flex-wrap justify-between gap-2 text-sm"><strong className={l.id ? undefined : 'text-warning-strong'}>{l.name}</strong><span className="text-muted-foreground tabular-nums">{l.open} {l.open === 1 ? 'tarea' : 'tareas'} · {minutos(l.minutes)}{l.stuck ? ` · ${l.stuck} con ayuda pedida` : ''}</span></span>
+                  <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-secondary" aria-hidden><span className="block h-full rounded-full bg-brand" style={{ width: `${(l.minutes / max) * 100}%` }} /></span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Caja>
       )}
     </Pantalla>
   );

@@ -70,7 +70,7 @@ export default async function ContenidosPage({ params, searchParams }: { params:
             etiqueta="Vistas del mapa de contenidos"
             activa={vista}
             items={[
-              { key: 'mapa', label: 'Mapa', href: base },
+              { key: 'mapa', label: 'Pilares y satélites', href: base },
               { key: 'paginas', label: 'Páginas', href: `${base}?vista=paginas` },
               { key: 'solapes', label: 'Se pisan', href: `${base}?vista=solapes`, n: mapa.overlaps.filter((o) => o.status === 'abierto').length },
               { key: 'enlaces', label: 'Enlaces', href: `${base}?vista=enlaces`, n: mapa.links.filter((l) => l.status === 'propuesto').length },

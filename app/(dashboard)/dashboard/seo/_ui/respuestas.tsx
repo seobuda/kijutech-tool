@@ -48,7 +48,7 @@ export function Respuestas({ taskId, status, conEncargo }: { taskId: string; sta
             <button type="button" disabled={pendiente} aria-expanded={abierto === 'no_problema'} onClick={() => setAbierto(abierto === 'no_problema' ? null : 'no_problema')} className={boton('borde')}>No es un problema</button>
           </>
         ) : null}
-        {status !== 'pendiente' && <button type="button" disabled={pendiente} onClick={() => enviar({ kind: 'reabrir' })} className={boton('borde')}>Volver a la lista</button>}
+        {status !== 'pendiente' && <button type="button" disabled={pendiente} onClick={() => enviar({ kind: 'reabrir' })} className={boton('borde')}>Reabrir la tarea</button>}
       </div>
       {abierto && (
         <form onSubmit={onSubmit} className="space-y-3 rounded-xl border bg-muted/40 p-4">
@@ -68,6 +68,32 @@ export function Respuestas({ taskId, status, conEncargo }: { taskId: string; sta
       {conEncargo && abierta && <p className="text-sm text-muted-foreground">Tiene encargo: ciérralo también en ClickUp.</p>}
       {aviso && <p role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'text-sm text-success' : 'text-sm text-destructive'}>{aviso.text}</p>}
     </div>
+  );
+}
+
+/** Quien puede ayudar contesta aquí: la respuesta sale arriba de la tarea y esta vuelve a «Por hacer». */
+export function Contestar({ taskId }: { taskId: string }) {
+  const router = useRouter();
+  const [nota, setNota] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pendiente, start] = useTransition();
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    start(async () => {
+      const r = await answerTaskAction(taskId, { kind: 'responder', note: nota }).catch(() => ({ ok: false as const, error: 'No se pudo conectar. Prueba otra vez.' }));
+      setError(r.ok ? null : r.error);
+      if (r.ok) router.refresh();
+    });
+  };
+  return (
+    <form onSubmit={onSubmit} className="space-y-3">
+      <label className="block text-sm font-medium">
+        Tu respuesta
+        <textarea required minLength={3} maxLength={1000} rows={3} value={nota} onChange={(e) => setNota(e.target.value)} className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-base font-normal focus-visible:outline-2 focus-visible:outline-ring" />
+      </label>
+      <button type="submit" disabled={pendiente} className={boton('principal')}>{pendiente ? 'Enviando…' : 'Responder'}</button>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </form>
   );
 }
 

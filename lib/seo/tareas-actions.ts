@@ -13,7 +13,7 @@ const refresh = (projectId?: string) => {
   revalidatePath('/dashboard/seo', 'layout');
   if (projectId) revalidatePath(`/dashboard/projects/${projectId}`, 'layout');
 };
-const DONE: Record<Answer['kind'], string> = { hecha: 'Hecho. Brain lo comprobará.', no_problema: 'Apuntado. No vuelve en 90 días.', esperar: 'Pasa a «Esperando».', reabrir: 'Vuelve a la lista.' };
+const DONE: Record<Answer['kind'], string> = { hecha: 'Hecho. Brain lo comprobará.', no_problema: 'Apuntado. No vuelve en 90 días.', esperar: 'Pasa a «Esperando».', reabrir: 'Reabierta: vuelve a «Por hacer».', responder: 'Contestado. La tarea vuelve a «Por hacer».' };
 
 export async function answerTaskAction(taskId: string, answer: Answer): Promise<Res> {
   try {

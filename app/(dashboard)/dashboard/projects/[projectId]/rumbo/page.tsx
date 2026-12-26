@@ -37,12 +37,12 @@ export default async function RumboPage({ params }: { params: Promise<{ projectI
       <Cifras>
         <Cifra etiqueta="Horas al mes" valor={r.monthlyHours == null ? '—' : h(r.monthlyHours)} nota={r.monthlyHours == null ? 'Añádelas en Editar proyecto' : 'contratadas'} sinDato={r.monthlyHours == null} href={r.monthlyHours == null ? `${base}/edit` : undefined} />
         <Cifra etiqueta={actual ? `Trabajo de ${mes(actual.month)}` : 'Trabajo del mes'} valor={actual ? h(horasMes) : '—'} sinDato={!actual} nota={actual && r.monthlyHours != null ? (horasMes > r.monthlyHours ? `${h(horasMes - r.monthlyHours)} de más` : `quedan ${h(r.monthlyHours - horasMes)}`) : undefined} tono={actual && r.monthlyHours != null && horasMes > r.monthlyHours ? 'mal' : 'neutro'} />
-        <Cifra etiqueta="Por aprobar" valor={r.cycle?.pending ?? 0} nota="del trimestre" />
+        <Cifra etiqueta="Por aprobar" valor={r.cycle ? r.cycle.pending : '—'} nota={r.cycle ? 'del trimestre' : 'sin trimestre'} sinDato={!r.cycle} />
         <Cifra etiqueta="Mejoras propuestas" valor={r.improvements.pending} nota={r.improvements.pending ? `${h(r.improvements.hours)} caben este mes` : 'ninguna'} href={`${base}/plan`} />
       </Cifras>
 
       <section className="space-y-3">
-        <TituloSeccion accion={<Link href={`${base}/servicio`} className={boton('borde')}>{r.plan ? 'Ver el detalle' : 'Pedir el plan'}</Link>}>Rumbo del año</TituloSeccion>
+        <TituloSeccion accion={<Link href={`${base}/servicio`} className={boton('borde')}>{r.plan ? 'Ver el plan de servicio' : 'Pedir el plan'}</Link>}>Rumbo del año</TituloSeccion>
         {!r.plan ? <Vacio titulo="Este cliente aún no tiene rumbo">Brain lo propone con la web, el negocio, la competencia y las búsquedas.</Vacio> : (
           <>
             {r.plan.status !== 'aprobado' && <p><Chip tono="aviso">{r.plan.status === 'propuesto' ? 'Por aprobar' : 'Borrador interno'}</Chip></p>}
@@ -61,7 +61,7 @@ export default async function RumboPage({ params }: { params: Promise<{ projectI
       </section>
 
       <section className="space-y-3">
-        <TituloSeccion nota={r.cycle ? `${r.cycle.name} · ${dia(r.cycle.startsOn)} a ${dia(r.cycle.endsOn)} · ${h(r.cycle.hours)}` : undefined} accion={<Link href={`${base}/estrategia`} className={boton('borde')}>{r.cycle ? 'Ver el detalle' : 'Crear el trimestre'}</Link>}>Este trimestre</TituloSeccion>
+        <TituloSeccion nota={r.cycle ? `${r.cycle.name} · ${dia(r.cycle.startsOn)} a ${dia(r.cycle.endsOn)} · ${h(r.cycle.hours)}` : undefined} accion={<Link href={`${base}/estrategia`} className={boton('borde')}>{r.cycle ? 'Ver el trimestre' : 'Crear el trimestre'}</Link>}>Este trimestre</TituloSeccion>
         {!r.cycle ? <Vacio titulo="No hay trimestre en marcha">{r.plan ? 'Se crea a partir del rumbo aprobado.' : 'Primero hace falta el rumbo del año.'}</Vacio> : (
           <>
             {r.cycle.pending > 0 && (isAdmin ? <AprobarTrimestre projectId={projectId} n={r.cycle.pending} /> : <p className="text-sm text-muted-foreground">Queda por aprobar: lo hace el responsable.</p>)}
@@ -78,7 +78,6 @@ export default async function RumboPage({ params }: { params: Promise<{ projectI
           </>
         )}
       </section>
-      <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm">Lo aprobado aparece explicado en «Qué hacer».</p><Link href={`${base}/tareas`} className={boton()}>Ir a Qué hacer</Link></Caja>
     </Pantalla>
   );
 }

@@ -1,13 +1,11 @@
 // Proyecto → Palabras (Hito 2 SEO, 24 nov 2026). El mapa de palabras sobre Search Console: cada tema con su página (o
 // «página nueva»), sus cifras de 90 días y su tendencia; la parte de clics anónimos y la canibalización.
-import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm';
-import { ArrowLeft, KeyRound } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, clients, findings, jobs, projects, seoPlanItems, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { PageContainer, PageHeader } from '@/components/ui/page';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { ProjectSeoNav } from '../seo-nav';
 import { competitorComparison } from '@/lib/seo/competencia/competencia';
@@ -111,17 +109,9 @@ export default async function PalabrasPage({ params, searchParams }: { params: P
   const job = lastJobs[0];
   const demand = await getDemandView(user.tenantId, projectId);
   return (
-    <PageContainer>
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />
-        Proyectos
-      </Link>
-      <PageHeader
-        icon={KeyRound}
-        title={`Palabras · ${p.name}`}
-        description={p.clientName ? `Cliente: ${p.clientName}` : undefined}
-      />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="palabras" />
+      <Titulo contexto={p.name}>Palabras y temas</Titulo>
       <SubNav
         base={`/dashboard/projects/${projectId}/palabras`}
         active={vista}
@@ -148,6 +138,6 @@ export default async function PalabrasPage({ params, searchParams }: { params: P
       />
       )}
       {vista === 'demanda' && <DemandaPanel projectId={projectId} view={demand} canEdit={canEdit} />}
-    </PageContainer>
+    </Pantalla>
   );
 }

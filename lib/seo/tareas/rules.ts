@@ -42,7 +42,7 @@ const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 }
 const pl = (t: string) => t.replace(/\b1 (página|servicio|tema)\(s\)/g, '1 $1').replace(/(\d+) (página|servicio|tema)\(s\)/g, '$1 $2s');
 
 /** Parte una receta en pasos: una frase, un paso. No corta en abreviaturas, decimales ni paréntesis. */
-export function stepsOf(text: string | null | undefined, max = 6): string[] {
+export function stepsOf(text: string | null | undefined, max = 9): string[] {
   if (!text) return [];
   const out: string[] = [];
   let depth = 0;
@@ -96,12 +96,15 @@ export function planTask(p: PlanSource, projectId: string): TaskDraft {
   if (p.urls.length > 5) evidence.push({ text: `y ${p.urls.length - 5} páginas más`, confirmed: true });
   if (!ev.impressions && !ev.gainPerMonth) evidence.push({ text: 'Sin datos de Search Console de estas páginas', confirmed: false });
   const sev = ev.severity === 'critico' ? 'Es grave: afecta a que Google vea o use la web.' : ev.severity === 'importante' ? 'Es importante para que Google entienda la web.' : 'Sale de la revisión de la web.';
+  // El porqué lleva el dato del caso: cuántas páginas y cuánta gente las ve.
+  const nPag = p.urls.length;
+  const caso = nPag || ev.impressions ? ` ${nPag ? `Afecta a ${nPag === 1 ? 'una página' : `${nf(nPag)} páginas`}` : 'Son páginas'}${ev.impressions ? `${nPag ? ',' : ''} con ${nf(ev.impressions)} impresiones en 90 días` : ''}.` : '';
   return {
     dedupeKey: `plan:${p.id}`,
     origin: 'plan',
     originRef: p.id,
     title: pl(p.title),
-    why: `${sev}${ev.valor ? ' Toca un servicio que el cliente quiere vender.' : ''}`,
+    why: `${sev}${caso}${ev.valor ? ' Toca un servicio que el cliente quiere vender.' : ''}`,
     gain: ev.gainPerMonth ? `Unos ${nf(ev.gainPerMonth)} clics más al mes, si sale bien.` : h.metric ? `Deberían mejorar ${METRIC[h.metric] ?? h.metric}${h.windowDays ? ` en ${h.windowDays} días` : ''}.` : 'Quita un freno. No se puede estimar en clics.',
     steps: stepsOf(p.recipe ?? p.description),
     doneWhen: h.verify?.how ?? 'Brain vuelve a rastrear la web y el problema ya no sale.',
@@ -291,6 +294,7 @@ export const EVENT_LABEL: Record<string, string> = {
   hoy_no: 'Aplazada',
   cliente: 'Espera al cliente',
   atascado: 'Pidió ayuda',
+  respondida: 'Contestó a la duda',
   no_problema: 'Marcada como «no es un problema»',
   reabierta: 'Reabierta',
   asignada: 'Cambió de responsable',

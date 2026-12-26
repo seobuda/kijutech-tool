@@ -99,6 +99,6 @@ export async function listPending(tenantId: string): Promise<Pending[]> {
     ...mk('solapes', overlaps, 'contenidos?vista=solapes'),
     ...mk('articulos', arts, 'contenidos?vista=propuestas'),
     ...mk('mejoras', items, 'plan'),
-    ...mk('sin_responsable', tasks.map((t) => ({ id: t.id, n: t.free })), 'tareas')
+    ...mk('sin_responsable', tasks.map((t) => ({ id: t.id, n: t.free })), 'tareas?repartir=1')
   ];
 }

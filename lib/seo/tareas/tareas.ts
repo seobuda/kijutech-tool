@@ -241,7 +241,7 @@ export async function taskEvents(tenantId: string, taskId: string): Promise<Task
   return rows.map((e) => ({ kind: e.kind, byName: e.byName, note: e.note, at: e.createdAt.toISOString() }));
 }
 
-export type Answer = { kind: 'hecha' } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' };
+export type Answer = { kind: 'hecha' } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' } | { kind: 'responder'; note: string };
 /** Respuesta de una persona. Con encargo, «hecha» no lo cierra: se dice en la pantalla y se cierra donde está. */
 export async function answerTask(tenantId: string, taskId: string, a: Answer, by: { name: string; userId: number }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string }> {
   const today = madridToday(now);
@@ -267,13 +267,20 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
     if (until <= today || until > addDays(today, 120)) return { ok: false, error: 'Elige una fecha entre mañana y cuatro meses' };
     set = { status: 'esperando', waitReason: a.reason, waitUntil: until };
     kind = a.reason;
+  } else if (a.kind === 'responder') {
+    // Quien ayuda contesta aquí: la respuesta queda en el historial y la tarea vuelve a «Por hacer».
+    note = a.note.trim();
+    if (note.length < 3) return { ok: false, error: 'Escribe la respuesta' };
+    from = ['esperando'];
+    set = { status: 'pendiente', waitUntil: null, waitReason: null };
+    kind = 'respondida';
   } else {
     from = ['esperando', 'hecha', 'no_problema', 'cerrada', 'verificada'];
     set = { status: 'pendiente', waitUntil: null, waitReason: null, verifyOn: null, doneAt: null };
     kind = 'reabierta';
   }
   return db.transaction(async (tx) => {
-    const [row] = await tx.update(seoTasks).set({ ...set, updatedAt: now }).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, from))).returning();
+    const [row] = await tx.update(seoTasks).set({ ...set, updatedAt: now }).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, from), a.kind === 'responder' ? eq(seoTasks.waitReason, 'atascado') : undefined)).returning();
     if (!row) return { ok: false, error: 'La tarea ya no está en ese estado. Recarga la página.' };
     await tx.insert(seoTaskEvents).values(event(row, kind, by.name, by.userId, note));
     return { ok: true, projectId: row.projectId };

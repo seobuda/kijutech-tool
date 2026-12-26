@@ -92,6 +92,28 @@ export function Reparto({ articleId, actual, fecha, personas, canEdit }: { artic
 const PROSA = 'max-w-[70ch] text-base leading-7 break-words [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 [&_h2]:mt-7 [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:mb-1 [&_h3]:text-lg [&_h3]:font-semibold [&_li]:my-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:my-3 [&_table]:my-3 [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:p-2 [&_th]:border [&_th]:p-2 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-6';
 
 /** `html` y `final` llegan saneados del servidor; lo editado se vuelve a sanear allí. */
+type Copia = { version: string; title: string; html: string; at: number };
+const claveCopia = (id: string) => `brain:seo:articulo:${id}`;
+function leerCopia(id: string): Copia | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(claveCopia(id)) ?? 'null') as Copia | null;
+    return c && typeof c.html === 'string' && typeof c.title === 'string' && typeof c.version === 'string' && Number.isFinite(c.at) ? c : null;
+  } catch {
+    return null;
+  }
+}
+// Sin sitio o en modo privado no hay copia: queda el aviso del navegador al cerrar.
+function guardarCopia(id: string, c: Copia) {
+  try {
+    localStorage.setItem(claveCopia(id), JSON.stringify(c));
+  } catch {}
+}
+function borrarCopia(id: string) {
+  try {
+    localStorage.removeItem(claveCopia(id));
+  } catch {}
+}
+
 export function Editor({ articleId, titulo, html, final, version, editable }: { articleId: string; titulo: string; html: string; final: string; version: string; editable: boolean }) {
   const { pendiente, lanzar, aviso } = useAccion();
   const [editando, setEditando] = useState(false);
@@ -99,10 +121,38 @@ export function Editor({ articleId, titulo, html, final, version, editable }: { 
   const [entero, setEntero] = useState(false);
   const [nuevo, setNuevo] = useState(titulo);
   const [abierta, setAbierta] = useState(version);
+  const [sucio, setSucio] = useState(false);
+  const [salir, setSalir] = useState(false);
+  // Lo corregido se guarda en este navegador mientras se escribe: ni cerrar la pestaña ni cambiar de pantalla lo pierde.
+  const [copia, setCopia] = useState<Copia | null>(null);
+  useEffect(() => setCopia(leerCopia(articleId)), [articleId, editando]);
+  const apunta = (titulo: string) => {
+    setSucio(true);
+    guardarCopia(articleId, { version: abierta, title: titulo, html: caja.current?.innerHTML ?? '', at: Date.now() });
+  };
+  useEffect(() => {
+    if (!editando || !sucio) return;
+    const avisa = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', avisa);
+    return () => window.removeEventListener('beforeunload', avisa);
+  }, [editando, sucio]);
+  const abrir = (c: Copia | null) => {
+    inicial.current = c?.html ?? html;
+    setNuevo(c?.title ?? titulo);
+    setAbierta(version);
+    setSucio(Boolean(c));
+    setSalir(false);
+    setEditando(true);
+  };
+  const cerrar = () => {
+    borrarCopia(articleId);
+    setSucio(false);
+    setSalir(false);
+    setEditando(false);
+  };
   const caja = useRef<HTMLDivElement | null>(null);
   // El texto se pone una sola vez al abrir: si se repintara al escribir el título o al refrescar, se perdería lo corregido.
   const inicial = useRef(html);
-  inicial.current = html;
   useEffect(() => {
     if (!editando || !caja.current) return;
     caja.current.innerHTML = inicial.current;
@@ -112,31 +162,45 @@ export function Editor({ articleId, titulo, html, final, version, editable }: { 
     e.preventDefault();
     // Algunos navegadores separan los párrafos con <div>: el servidor los quitaría y se pegarían.
     const texto = (caja.current?.innerHTML ?? '').replace(/<div\b[^>]*>/gi, '<p>').replace(/<\/div>/gi, '</p>');
-    lanzar(() => saveArticleHtmlAction(articleId, { title: nuevo, html: texto, version: abierta }), () => setEditando(false));
+    lanzar(() => saveArticleHtmlAction(articleId, { title: nuevo, html: texto, version: abierta }), cerrar);
   };
   if (editando) {
     return (
-      <form onSubmit={guardar} className="space-y-3">
-        <label className="flex flex-col gap-1 text-sm font-medium">Título<input value={nuevo} onChange={(e) => setNuevo(e.target.value)} required minLength={5} maxLength={120} className={campo} /></label>
-        <div ref={caja} role="textbox" aria-multiline aria-label="Texto del artículo" contentEditable suppressContentEditableWarning className={`${PROSA} max-h-[70vh] min-h-60 overflow-y-auto rounded-lg border border-input bg-background px-4 py-2 focus-visible:outline-2 focus-visible:outline-ring`} />
+      <form onSubmit={guardar} data-sin-guardar={sucio ? '' : undefined} className="space-y-3">
+        <label className="flex flex-col gap-1 text-sm font-medium">Título<input value={nuevo} onChange={(e) => { setNuevo(e.target.value); apunta(e.target.value); }} required minLength={5} maxLength={120} className={campo} /></label>
+        <div ref={caja} role="textbox" aria-multiline aria-label="Texto del artículo" contentEditable suppressContentEditableWarning onInput={() => apunta(nuevo)} className={`${PROSA} max-h-[70vh] min-h-60 overflow-y-auto rounded-lg border border-input bg-background px-4 py-2 focus-visible:outline-2 focus-visible:outline-ring`} />
         <p className="text-sm text-muted-foreground">Los enlaces se vuelven a poner al guardar.</p>
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={pendiente} className={boton('principal')}>{pendiente ? 'Guardando…' : 'Guardar y comprobar'}</button>
-          <button type="button" disabled={pendiente} onClick={() => setEditando(false)} className={boton('borde')}>Descartar cambios</button>
+          <button type="button" disabled={pendiente} onClick={() => (sucio ? setSalir(true) : cerrar())} className={boton('borde')}>{sucio ? 'Descartar cambios' : 'Cerrar'}</button>
         </div>
+        {salir && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-input p-4 text-sm">
+            <p className="basis-full">Se pierde lo que has corregido. No se puede recuperar.</p>
+            <button type="button" onClick={cerrar} className={boton()}>Sí, descartar</button>
+            <button type="button" onClick={() => setSalir(false)} className={boton('borde')}>Seguir editando</button>
+          </div>
+        )}
         <Mensaje aviso={aviso} />
       </form>
     );
   }
   return (
     <div className="space-y-4">
+      {copia && editable && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-info/40 bg-info-soft p-4 text-sm">
+          <p className="basis-full"><strong>Tienes cambios sin guardar</strong> del {new Date(copia.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}.{copia.version !== version && ' El artículo ha cambiado después: al guardarlos lo sustituyes.'}</p>
+          <button type="button" onClick={() => abrir(copia)} className={boton('principal')}>Recuperarlos</button>
+          <button type="button" onClick={() => { borrarCopia(articleId); setCopia(null); }} className={boton('borde')}>Descartarlos</button>
+        </div>
+      )}
       <div className={entero ? undefined : 'relative max-h-96 overflow-hidden'}>
         <div className={PROSA} dangerouslySetInnerHTML={{ __html: final }} />
         {!entero && <div aria-hidden className="absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-card to-transparent" />}
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" aria-expanded={entero} onClick={() => setEntero(!entero)} className={boton()}>{entero ? 'Plegar el texto' : 'Leer entero'}</button>
-        {editable && <button type="button" onClick={() => { setNuevo(titulo); setAbierta(version); setEditando(true); }} className={boton()}>Editar</button>}
+        {editable && <button type="button" onClick={() => abrir(null)} className={boton()}>Editar</button>}
         {editable && !confirmar && <button type="button" onClick={() => setConfirmar(true)} className={boton('borde')}>Volver a redactar</button>}
       </div>
       {confirmar && editable && (

@@ -5,14 +5,17 @@ import { Caja, Chip, ChipBorde, boton, type Tono } from '@/components/ui/piezas'
 import { cn } from '@/lib/utils';
 import { CONFIDENCE_LABEL, EVENT_LABEL, LEVEL_LABEL, WAIT_LABEL, type Confidence, type Level } from '@/lib/seo/tareas/rules';
 import type { TaskEventView, TaskView } from '@/lib/seo/tareas/tareas';
-import { Responsable, Respuestas } from './respuestas';
+import { Contestar, Responsable, Respuestas } from './respuestas';
 
 const TONO: Record<Confidence, Tono> = { confirmado: 'bien', probable: 'aviso', por_comprobar: 'info' };
 export const minutos = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
 export const dia = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const hrefTarea = (t: Pick<TaskView, 'id' | 'projectId'>) => `/dashboard/projects/${t.projectId}/tareas?tarea=${t.id}`;
 
-export function Meta({ t, sinCliente }: { t: TaskView; sinCliente?: boolean }) {
+const RESULTADO: Record<string, { l: string; t: Tono }> = { hecha: { l: 'Por comprobar', t: 'info' }, verificada: { l: 'Comprobada', t: 'bien' }, no_problema: { l: 'No era un problema', t: 'neutro' }, cerrada: { l: 'Cerrada', t: 'neutro' } };
+export const espera = (t: TaskView) => `${WAIT_LABEL[t.waitReason ?? ''] ?? 'Esperando'}${t.waitUntil ? ` hasta el ${dia(t.waitUntil)}` : ''}`;
+
+export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinCliente?: boolean; conResponsable?: boolean }) {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
       <Chip tono={TONO[t.confidence as Confidence] ?? 'neutro'}>{CONFIDENCE_LABEL[t.confidence as Confidence] ?? t.confidence}</Chip>
@@ -21,17 +24,20 @@ export function Meta({ t, sinCliente }: { t: TaskView; sinCliente?: boolean }) {
       <span>{minutos(t.minutes)}</span>
       {t.returns > 0 && <Chip tono="mal">Ha vuelto{t.returns > 1 ? ` ${t.returns} veces` : ''}</Chip>}
       {t.dueOn && <span>Para el {dia(t.dueOn)}</span>}
+      {!t.assigneeId ? <Chip tono="aviso">Sin asignar</Chip> : conResponsable && t.assigneeName ? <span>{t.assigneeName}</span> : null}
+      {t.status === 'esperando' && <Chip tono={t.waitReason === 'atascado' ? 'mal' : 'info'}>{espera(t)}</Chip>}
+      {RESULTADO[t.status] && <Chip tono={RESULTADO[t.status].t}>{RESULTADO[t.status].l}</Chip>}
     </p>
   );
 }
 
-export function TareaFila({ t, n, activa, sinCliente }: { t: TaskView; n?: number; activa?: boolean; sinCliente?: boolean }) {
+export function TareaFila({ t, n, activa, sinCliente, conResponsable }: { t: TaskView; n?: number; activa?: boolean; sinCliente?: boolean; conResponsable?: boolean }) {
   return (
     <Link href={hrefTarea(t)} aria-current={activa ? 'true' : undefined} className={cn('flex gap-3 rounded-xl border bg-card p-4 hover:border-input focus-visible:outline-2 focus-visible:outline-ring', activa && 'border-brand')}>
       {n !== undefined && <span className="text-sm font-semibold text-muted-foreground tabular-nums">{n}</span>}
       <span className="min-w-0 space-y-1.5">
         <span className="block font-semibold text-pretty [overflow-wrap:anywhere]">{t.title}</span>
-        <Meta t={t} sinCliente={sinCliente} />
+        <Meta t={t} sinCliente={sinCliente} conResponsable={conResponsable} />
       </span>
     </Link>
   );
@@ -66,7 +72,7 @@ export function TareaFoco({ t, canEdit }: { t: TaskView; canEdit: boolean }) {
         <Meta t={t} />
         <h2 className="text-xl leading-snug font-bold text-pretty [overflow-wrap:anywhere]">{t.title}</h2>
         <p className="text-base">{t.why}</p>
-        <p className="text-sm font-medium text-success">{t.gain}</p>
+        <p className="text-sm font-medium">{t.gain}</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5"><h3 className="text-sm font-semibold">Cómo lo sabe Brain</h3>{t.evidence.length ? <Pruebas t={{ ...t, evidence: t.evidence.slice(0, 3) }} /> : <p className="text-sm text-muted-foreground">Sale del trabajo aprobado.</p>}</div>
@@ -89,17 +95,26 @@ function Preparado({ t }: { t: TaskView }) {
 const CIERRE: Record<string, string> = { hecha: 'Hecha. Brain la comprobará', verificada: 'Comprobada: está bien', no_problema: 'Marcada como «no es un problema»', cerrada: 'Cerrada' };
 export function TareaPanel({ t, eventos, personas, canEdit }: { t: TaskView; eventos: TaskEventView[]; personas: { id: string; name: string }[]; canEdit: boolean }) {
   const abierta = t.status === 'pendiente' || t.status === 'esperando';
+  // La duda abierta, o la respuesta mientras la tarea siga por hacer (el historial viene de lo último a lo primero).
+  const duda = eventos.find((e) => e.kind === 'atascado' || e.kind === 'respondida');
+  const atascada = t.status === 'esperando' && t.waitReason === 'atascado';
   return (
     <Caja aria-label={`Tarea: ${t.title}`} className="space-y-4">
       <div className="space-y-2">
         <Meta t={t} sinCliente />
         <h2 className="text-xl leading-snug font-bold text-pretty [overflow-wrap:anywhere]">{t.title}</h2>
-        {t.status === 'esperando' && <p className="text-sm text-info">{WAIT_LABEL[t.waitReason ?? ''] ?? 'Esperando'}{t.waitUntil ? ` hasta el ${dia(t.waitUntil)}` : ''}</p>}
         {!abierta && <p className="text-sm text-muted-foreground">{CIERRE[t.status]}{t.status === 'hecha' && t.verifyOn ? ` el ${dia(t.verifyOn)}` : ''}</p>}
       </div>
+      {atascada && (
+        <Bloque foco titulo={duda?.kind === 'atascado' ? `${duda.byName} pide ayuda` : 'Piden ayuda'}>
+          {duda?.note && <p className="text-base [overflow-wrap:anywhere]">«{duda.note}»</p>}
+          {canEdit && <Contestar taskId={t.id} />}
+        </Bloque>
+      )}
+      {t.status === 'pendiente' && duda?.kind === 'respondida' && <Bloque foco titulo={`Respuesta de ${duda.byName}`}><p className="text-base [overflow-wrap:anywhere]">{duda.note}</p></Bloque>}
       <Bloque titulo="1 · Qué pasa y por qué importa"><p className="text-sm">{t.why}</p><Pruebas t={t} /></Bloque>
       <Bloque titulo="2 · Qué ganamos"><p className="text-sm">{t.gain}</p></Bloque>
-      <Bloque foco={abierta} titulo="3 · Hazlo así">
+      <Bloque foco={abierta && !atascada} titulo="3 · Hazlo así">
         <ol className="list-decimal space-y-1.5 pl-5 text-sm [overflow-wrap:anywhere]">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
         <Preparado t={t} />
       </Bloque>
@@ -112,6 +127,13 @@ export function TareaPanel({ t, eventos, personas, canEdit }: { t: TaskView; eve
       ) : (
         <p className="text-sm text-muted-foreground">Responsable: {t.assigneeName ?? 'sin asignar'}. Responder necesita permiso de edición.</p>
       )}
+      <details className="text-sm">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold">Qué significan las etiquetas</summary>
+        <dl className="grid gap-2 text-muted-foreground">
+          <div><dt className="font-semibold text-foreground">Confirmado, probable o por comprobar</dt><dd>Cuánto se fía Brain: dato medido, indicio o sospecha.</dd></div>
+          <div><dt className="font-semibold text-foreground">Quién decide</dt><dd>Hazlo tú, pide que alguien lo revise o espera al responsable.</dd></div>
+        </dl>
+      </details>
       {eventos.length > 0 && (
         <details className="text-sm">
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold">Historial · {eventos.length}</summary>

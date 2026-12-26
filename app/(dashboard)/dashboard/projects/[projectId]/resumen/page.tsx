@@ -5,11 +5,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, eq, inArray } from 'drizzle-orm';
-import { ArrowLeft, ArrowRight, LayoutDashboard } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, interventions, projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { PageContainer, PageHeader } from '@/components/ui/page';
 import { ProjectSeoNav } from '../seo-nav';
 import { MetodologiaPanel } from '../metodologia-panel';
 import { FigureStrip, type Figure } from '../_ui/cifras';
@@ -113,13 +113,9 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
   const lastGrid = grid?.runs[0];
 
   return (
-    <PageContainer className="space-y-6">
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" aria-hidden />
-        Proyectos
-      </Link>
-      <PageHeader icon={LayoutDashboard} title={`Resumen · ${p.clientName ?? p.name}`} />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="resumen" />
+      <Titulo contexto={p.clientName ?? p.name}>Resumen</Titulo>
 
       {g && (
         <p className="text-xs text-muted-foreground">
@@ -200,6 +196,6 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
           </div>
         </>
       )}
-    </PageContainer>
+    </Pantalla>
   );
 }

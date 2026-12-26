@@ -1,13 +1,11 @@
 // Proyecto → Trabajo → Briefs y artículos (plan de UX del SEO v2, fase 1, 27 nov 2026): antes era una sub-vista escondida
 // en Palabras. Brief con la SERP real → artículo completo con IA → borrador en WordPress → publicado y medido.
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { ArrowLeft, FileText } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { PageContainer, PageHeader } from '@/components/ui/page';
 import { listBriefs } from '@/lib/seo/contenido/briefs';
 import { ProjectSeoNav } from '../seo-nav';
 import { BriefsPanel } from '../palabras/briefs-panel';
@@ -44,14 +42,10 @@ export default async function BriefsPage({ params }: { params: Promise<{ project
   const queryOf = new Map(top.map((t) => [t.topicId, t.query]));
   const briefTopics = topics.filter((t) => queryOf.has(t.id)).map((t) => ({ topicKey: t.topicKey, name: t.name, url: t.url, query: queryOf.get(t.id)! }));
   return (
-    <PageContainer>
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />
-        Proyectos
-      </Link>
-      <PageHeader icon={FileText} title={`Briefs y artículos · ${p.clientName ?? p.name}`} />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="briefs" />
+      <Titulo contexto={p.clientName ?? p.name}>Briefs</Titulo>
       <BriefsPanel projectId={projectId} briefs={briefs} canEdit={canEdit} topics={briefTopics} />
-    </PageContainer>
+    </Pantalla>
   );
 }

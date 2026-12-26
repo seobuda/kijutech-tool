@@ -1,9 +1,9 @@
 // SEO v2 · ficha de un artículo: ocho pasos, texto, enlaces, imágenes, control, borrador y publicación.
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Check, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Check, OctagonX, TriangleAlert } from 'lucide-react';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
-import { Aviso, Caja, ChipBorde, EtiquetaDemo, Fallo, Pantalla, Titulo, TituloSeccion, Vacio, boton } from '@/components/ui/piezas';
+import { Aviso, Caja, ChipBorde, Fallo, Pantalla, Titulo, TituloSeccion, Vacio, boton } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { getArticle, type ArticleDetail } from '@/lib/seo/articulos/articulos';
 import { ARTICLE_STEPS, blockers, KIND_LABEL, STEP_LABEL, type ArticleStep } from '@/lib/seo/articulos/rules';
@@ -53,7 +53,7 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
       <Link href={base} className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="size-4" aria-hidden />Artículos de {a.projectName}</Link>
       <Titulo
         contexto={<span className="flex flex-wrap items-center gap-2"><ChipBorde>{KIND_LABEL[a.kind] ?? a.kind}</ChipBorde>«{a.keyword}»{a.volume ? ` · ${a.volume} búsquedas al mes` : ''}{apoya ? ` · apoya a ${ruta(apoya)}` : ''}</span>}
-        acciones={<>{a.demo && <EtiquetaDemo />}<Reparto articleId={a.id} actual={a.assigneeId} fecha={a.plannedOn} personas={a.people.map((p) => ({ id: p.id, name: p.name }))} canEdit={canEdit} /></>}
+        acciones={<><Reparto articleId={a.id} actual={a.assigneeId} fecha={a.plannedOn} personas={a.people.map((p) => ({ id: p.id, name: p.name }))} canEdit={canEdit} /></>}
       >
         {a.title}
       </Titulo>
@@ -74,7 +74,7 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
               <ul className="space-y-3">
                 {[...a.checks].sort((x, y) => Number(x.ok) - Number(y.ok) || Number(y.blocking) - Number(x.blocking)).map((c) => (
                   <li key={c.key} className="flex gap-2.5 text-sm">
-                    {c.ok ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-label="Bien" /> : <TriangleAlert className={cn('mt-0.5 size-4 shrink-0', c.blocking ? 'text-destructive' : 'text-warning-strong')} aria-label={c.blocking ? 'Impide el borrador' : 'Aviso'} />}
+                    {c.ok ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-label="Bien" /> : c.blocking ? <OctagonX className="mt-0.5 size-4 shrink-0 text-destructive" aria-label="Impide el borrador" /> : <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning-strong" aria-label="Aviso" />}
                     <span className="min-w-0"><span className="font-medium">{c.label}</span><span className="block break-words text-muted-foreground">{c.detail}</span></span>
                   </li>
                 ))}
@@ -122,7 +122,7 @@ function Pasos({ actual }: { actual: ArticleStep }) {
 /** Una sola cosa que hacer, según el paso. */
 function Siguiente({ a, canEdit, faltan }: { a: ArticleDetail; canEdit: boolean; faltan: { label: string }[] }) {
   if (a.working) return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm"><strong>{a.step === 'brief' ? 'Preparando el brief.' : 'Escribiendo el texto.'}</strong> Tarda unos minutos y sigue solo.</p><AutoRefresh everyMs={15_000} /></Caja>;
-  if (a.step === 'propuesta') return <Caja tono="duda" className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm">Es una propuesta: falta aprobarla.</p><Link href={`/dashboard/projects/${a.projectId}/contenidos`} className={boton('principal')}>Decidir en el mapa</Link></Caja>;
+  if (a.step === 'propuesta') return <Caja tono="duda" className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm">Es una propuesta: falta aprobarla.</p><Link href={`/dashboard/projects/${a.projectId}/contenidos?vista=propuestas`} className={boton('principal')}>Decidir en el mapa</Link></Caja>;
   if (a.step === 'medicion') {
     const url = segura(a.publishedUrl);
     return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm"><strong>Publicado.</strong> Brain compara clics y posición con los de antes.</p>{url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir la página</a>}</Caja>;

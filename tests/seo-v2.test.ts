@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { db } from '@/lib/db/drizzle';
 import { findings, kbFeedItems, projects, seoArticles, seoCycleSlots, seoLinkSuggestions, seoNewsImpacts, seoPlanItems, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
 import { registerDemoSerp, registerSerpSource, serpSource, type SerpSource } from '@/lib/core/capabilities';
@@ -14,6 +15,7 @@ import { deleteDemo, demoContents, demoTenantId, seedDemo } from '@/lib/seo/demo
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { compareExperiment, impactsOf, newsTopics } from '@/lib/seo/novedades/rules';
 import { createExperiment, finishExperiment, listExperiments, listNews, matchNews, newsToTasks, reviewNews, startExperiment } from '@/lib/seo/novedades/novedades';
+import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { approveQuarter, getRumbo } from '@/lib/seo/rumbo/rumbo';
 import { withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { pickContent } from '@/lib/seo/estrategia/ciclos';
@@ -158,6 +160,14 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect(w.status).toBe('esperando');
     expect(w.waitUntil).toBe(addDays(madridToday(), 1));
     expect((await answerTask(tenantId, t.id, { kind: 'reabrir' }, by)).ok).toBe(true);
+    // Quien pide ayuda recibe la respuesta en la misma tarea, que vuelve a «Por hacer». Solo si la ha pedido.
+    expect((await answerTask(tenantId, t.id, { kind: 'responder', note: 'Usa la portada' }, by)).ok).toBe(false);
+    expect((await answerTask(tenantId, t.id, { kind: 'esperar', reason: 'atascado', note: '¿Qué página?' }, by)).ok).toBe(true);
+    expect((await answerTask(tenantId, t.id, { kind: 'responder', note: ' ' }, by)).ok).toBe(false);
+    expect((await answerTask(otherTenant, t.id, { kind: 'responder', note: 'Usa la portada' }, by)).ok).toBe(false);
+    expect((await answerTask(tenantId, t.id, { kind: 'responder', note: 'Usa la portada' }, by)).ok).toBe(true);
+    expect((await listTasks(tenantId)).find((x) => x.id === t.id)?.status).toBe('pendiente');
+    expect((await taskEvents(tenantId, t.id))[0]).toMatchObject({ kind: 'respondida', note: 'Usa la portada' });
     expect((await answerTask(tenantId, t.id, { kind: 'hecha' }, by)).ok).toBe(true);
     expect((await taskEvents(tenantId, t.id)).length).toBeGreaterThanOrEqual(3);
     expect(await taskEvents(otherTenant, t.id)).toEqual([]);
@@ -320,5 +330,10 @@ describe('SEO v2 · tareas (reglas)', () => {
   });
   it('la receta se parte en pasos sin cortar abreviaturas', () => {
     expect(stepsOf('Abre la página (p. ej. la portada). Cambia el título; guarda.')).toEqual(['Abre la página (p. ej. la portada)', 'Cambia el título', 'Guarda']);
+    // Ningún paso de las recetas pasa de 24 palabras (contenido-interfaz).
+    const fuente = readFileSync('lib/seo/plan/rules.ts', 'utf8');
+    const recetas = [...fuente.matchAll(/technique: '(\w+)'/g)].map((m) => techniqueRecipe(m[1])).filter(Boolean);
+    expect(recetas.length).toBeGreaterThan(30);
+    expect(recetas.flatMap((r) => stepsOf(r)).filter((p) => p.split(/\s+/).length > 24)).toEqual([]);
   });
 });

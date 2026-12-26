@@ -23,6 +23,8 @@ export default async function SupervisionSeoPage() {
   const user = await requirePagePermission('admin');
   const [pending, clientsList, load, tasks, demo] = await Promise.all([listPending(user.tenantId), listClients(user.tenantId), teamLoad(user.tenantId), listTasks(user.tenantId, { status: ['pendiente', 'esperando'] }), isDemoTenant(user.tenantId)]);
   const today = madridToday();
+  // Las peticiones de ayuda ya salen arriba, con su tarea: no se repiten como decisión.
+  const decisiones = pending.filter((p) => p.kind !== 'atascos');
   const stuck = tasks.filter((t) => t.waitReason === 'atascado' && t.status === 'esperando');
   const back = tasks.filter((t) => t.returns > 1 && t.status === 'pendiente');
   const ciegos = clientsList.flatMap((c) => {
@@ -33,17 +35,17 @@ export default async function SupervisionSeoPage() {
     <Pantalla>
       <Titulo contexto={demo ? <EtiquetaDemo /> : 'SEO'} bajada="Solo lo que te necesita. Lo demás sigue su curso.">Supervisión</Titulo>
       <Cifras>
-        <Cifra etiqueta="Decisiones" valor={pending.length} nota={pending.length ? 'por cliente y tipo' : 'al día'} tono={pending.length ? 'neutro' : 'bien'} />
+        <Cifra etiqueta="Decisiones" valor={decisiones.length} nota={decisiones.length ? 'por cliente y tipo' : 'al día'} tono={decisiones.length ? 'neutro' : 'bien'} />
         <Cifra etiqueta="Piden ayuda" valor={stuck.length} tono={stuck.length ? 'mal' : 'bien'} nota={stuck.length ? 'contesta primero' : 'nadie'} />
         <Cifra etiqueta="Trabajo abierto" valor={minutos(load.reduce((a, l) => a + l.minutes, 0))} nota={load.length === 1 ? '1 persona' : `${load.length} personas`} />
         <Cifra etiqueta="Clientes a ciegas" valor={ciegos.length} tono={ciegos.length ? 'mal' : 'bien'} nota={`de ${clientsList.length}`} />
       </Cifras>
-      {stuck.length > 0 && <section className="space-y-3"><TituloSeccion>Piden ayuda</TituloSeccion><div className="grid gap-2.5">{stuck.map((t) => <TareaFila key={t.id} t={t} />)}</div></section>}
+      {stuck.length > 0 && <section className="space-y-3"><TituloSeccion>Piden ayuda</TituloSeccion><div className="grid gap-2.5">{stuck.map((t) => <TareaFila key={t.id} t={t} conResponsable />)}</div></section>}
       <section className="space-y-3">
         <TituloSeccion>Decisiones</TituloSeccion>
-        {pending.length === 0 ? <Vacio titulo="No hay nada que decidir">Brain avisa aquí cuando un plan, un trimestre o un artículo te necesite.</Vacio> : (
+        {decisiones.length === 0 ? <Vacio titulo="No hay nada que decidir">Brain avisa aquí cuando un plan, un trimestre o un artículo te necesite.</Vacio> : (
           <ul className="divide-y rounded-xl border bg-card">
-            {pending.map((p) => (
+            {decisiones.map((p) => (
               <li key={`${p.kind}:${p.projectId}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <span className="min-w-0"><Chip tono={TIPO[p.kind].tono}>{p.name}</Chip> <span className="ml-1 text-sm">{TIPO[p.kind].t(p.n)}</span></span>
                 <Link href={p.href} aria-label={`${TIPO[p.kind].accion}: ${p.name}`} className={boton()}>{TIPO[p.kind].accion}</Link>
@@ -52,7 +54,7 @@ export default async function SupervisionSeoPage() {
           </ul>
         )}
       </section>
-      {back.length > 0 && <section className="space-y-3"><TituloSeccion nota="Se dieron por hechas y siguen mal.">Vuelven una y otra vez</TituloSeccion><div className="grid gap-2.5">{back.map((t) => <TareaFila key={t.id} t={t} />)}</div></section>}
+      {back.length > 0 && <section className="space-y-3"><TituloSeccion nota="Se dieron por hechas y siguen mal.">Vuelven una y otra vez</TituloSeccion><div className="grid gap-2.5">{back.map((t) => <TareaFila key={t.id} t={t} conResponsable />)}</div></section>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Caja className="space-y-3">
           <TituloSeccion>Quién lleva qué</TituloSeccion>

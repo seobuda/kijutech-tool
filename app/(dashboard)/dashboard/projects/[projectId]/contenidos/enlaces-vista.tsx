@@ -95,5 +95,5 @@ function Estado({ projectId, l }: { projectId: string; l: LinkView }) {
 }
 function Volver({ projectId, id }: { projectId: string; id: string }) {
   const { lanzar, pendiente, mensaje } = useAccion();
-  return <span className="flex items-center gap-2">{mensaje}<button type="button" disabled={pendiente} onClick={() => lanzar(() => setLinkStatusAction(projectId, id, 'propuesto'))} className={boton('borde')}>Volver a la lista</button></span>;
+  return <span className="flex items-center gap-2">{mensaje}<button type="button" disabled={pendiente} onClick={() => lanzar(() => setLinkStatusAction(projectId, id, 'propuesto'))} className={boton('borde')}>Volver a proponerlo</button></span>;
 }

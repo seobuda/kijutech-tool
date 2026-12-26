@@ -67,7 +67,6 @@ export default async function NovedadesSeoPage({ searchParams }: { searchParams:
           ))}
         </>
       )}
-      <p><Link href="/dashboard/seo/clientes" className={boton('borde')}>Volver a los clientes</Link></p>
     </Pantalla>
   );
 }

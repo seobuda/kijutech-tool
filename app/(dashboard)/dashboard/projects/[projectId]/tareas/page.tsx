@@ -15,7 +15,7 @@ export const metadata = { title: 'Qué hacer' };
 const PARTES = { hacer: ['pendiente'], esperando: ['esperando'], hecho: ['hecha', 'verificada', 'no_problema', 'cerrada'] } as const;
 type Parte = keyof typeof PARTES;
 
-export default async function TareasPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ tarea?: string; parte?: string }> }) {
+export default async function TareasPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ tarea?: string; parte?: string; repartir?: string }> }) {
   const user = await requirePagePermission('view');
   const [{ projectId }, q] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
@@ -24,8 +24,12 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
   const [all, people, canEdit] = await Promise.all([listTasks(user.tenantId, { projectId }), teamPeople(user.tenantId), checkPermission('edit').then((r) => r.ok)]);
   const pedida = all.find((t) => t.id === q.tarea);
   const parteDe = (status: string) => (Object.keys(PARTES) as Parte[]).find((k) => (PARTES[k] as readonly string[]).includes(status)) ?? 'hacer';
-  const parte: Parte = pedida ? parteDe(pedida.status) : q.parte && Object.hasOwn(PARTES, q.parte) ? (q.parte as Parte) : 'hacer';
+  // «Repartir» (Supervisión): las que no tienen responsable van primero, en la parte donde estén.
+  const repartir = q.repartir === '1';
+  const sinNadie = repartir ? all.find((t) => !t.assigneeId && parteDe(t.status) !== 'hecho') : undefined;
+  const parte: Parte = pedida ? parteDe(pedida.status) : sinNadie ? parteDe((all.find((t) => !t.assigneeId && t.status === 'pendiente') ?? sinNadie).status) : q.parte && Object.hasOwn(PARTES, q.parte) ? (q.parte as Parte) : 'hacer';
   const lista = all.filter((t) => parteDe(t.status) === parte);
+  if (repartir) lista.sort((a, b) => Number(Boolean(a.assigneeId)) - Number(Boolean(b.assigneeId)));
   if (parte === 'hecho') lista.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const activa = pedida ?? lista[0] ?? null;
   const eventos = activa ? await taskEvents(user.tenantId, activa.id) : [];
