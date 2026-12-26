@@ -9,6 +9,8 @@ import { INTENT_LABEL, KIND_CHIP, ROLE_LABEL, valueLabel } from '@/lib/seo/inven
 import { decideProposalAction } from '@/lib/seo/inventario-actions';
 import { useAccion } from './usar-accion';
 
+/** Se decide de cinco en cinco, de más a menos valor. */
+const A_LA_VEZ = 5;
 type Props = { projectId: string; propuestas: ArticleView[]; aprobadas: ArticleView[]; descartadas: ArticleView[]; nombres: Record<string, string>; responsable: string | null; canEdit: boolean };
 export function PropuestasVista({ projectId, propuestas, aprobadas, descartadas, nombres, responsable, canEdit }: Props) {
   // Al aprobar, la tarjeta desaparece de la lista: el enlace al artículo se queda aquí.
@@ -19,7 +21,13 @@ export function PropuestasVista({ projectId, propuestas, aprobadas, descartadas,
       {ultima && <Aviso titulo="Aprobada."><Link href={ficha(ultima.id)} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">Abrir «{ultima.title}»</Link></Aviso>}
       <p className="text-sm text-muted-foreground">Al aprobar, lo lleva {responsable ? <strong className="text-foreground">{responsable}</strong> : <strong className="text-foreground">nadie todavía</strong>}. Brain lo escribe y gasta IA y datos de pago.</p>
       {!propuestas.length && <Vacio titulo="No hay propuestas por decidir">Salen al actualizar el mapa, cuando hay demanda sin cubrir o artículos que caen.</Vacio>}
-      <ul className="space-y-3">{propuestas.map((a) => <li key={a.id}><Propuesta a={a} projectId={projectId} nombres={nombres} canEdit={canEdit} aprobada={() => setUltima({ id: a.id, title: a.title })} /></li>)}</ul>
+      <ul className="space-y-3">{propuestas.slice(0, A_LA_VEZ).map((a) => <li key={a.id}><Propuesta a={a} projectId={projectId} nombres={nombres} canEdit={canEdit} aprobada={() => setUltima({ id: a.id, title: a.title })} /></li>)}</ul>
+      {propuestas.length > A_LA_VEZ && (
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">Ver las otras {propuestas.length - A_LA_VEZ}, de menos valor</summary>
+          <ul className="mt-2 space-y-3">{propuestas.slice(A_LA_VEZ).map((a) => <li key={a.id}><Propuesta a={a} projectId={projectId} nombres={nombres} canEdit={canEdit} aprobada={() => setUltima({ id: a.id, title: a.title })} /></li>)}</ul>
+        </details>
+      )}
       {aprobadas.length > 0 && (
         <section className="space-y-2">
           <TituloSeccion>Aprobadas · {aprobadas.length}</TituloSeccion>

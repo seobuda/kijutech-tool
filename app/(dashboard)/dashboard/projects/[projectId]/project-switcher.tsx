@@ -39,7 +39,7 @@ export function ProjectSwitcher({ current, projects, section }: { current: { id:
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-controls="selector-proyectos"
-        className="inline-flex max-w-[80vw] items-center gap-2 rounded-md border bg-card px-3 py-1.5 text-sm font-medium hover:bg-accent"
+        className="inline-flex min-h-11 max-w-[80vw] items-center gap-2 rounded-md border bg-card px-3 text-sm font-medium hover:bg-accent"
       >
         <span className="truncate">{current?.name ?? 'Elige un proyecto'}</span>
         <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />

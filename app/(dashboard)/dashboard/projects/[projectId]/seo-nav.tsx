@@ -86,7 +86,7 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ProjectSwitcher current={current ? { id: current.id, name: current.clientName ?? current.name } : null} projects={list.map((p) => ({ id: p.id, name: p.clientName ?? p.name, detail: p.clientName ? p.name : null }))} section={active} />
         {canEdit && (
-        <Link href={`${base}/edit`} className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
+        <Link href={`${base}/edit`} className="inline-flex items-center min-h-11 gap-1.5 rounded-md border px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">
           <Pencil className="size-4" aria-hidden />
           Editar proyecto
         </Link>
@@ -98,7 +98,7 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
             key={g.key}
             href={`${base}/${firstOf(g.key)}`}
             aria-current={group === g.key ? 'page' : undefined}
-            className={cn('-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm', group === g.key ? 'border-brand font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+            className={cn('-mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm', group === g.key ? 'border-brand font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
           >
             <g.icon className="size-4" aria-hidden />
             {g.label}
@@ -113,7 +113,7 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
               key={k}
               href={`${base}/${k}`}
               aria-current={k === active ? 'true' : undefined}
-              className={cn('border-b-2 pb-1 text-sm', k === active ? 'border-foreground font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+              className={cn('inline-flex min-h-11 items-center border-b-2 text-sm', k === active ? 'border-foreground font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
             >
               {SECTIONS[k].label}
             </Link>
