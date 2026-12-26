@@ -14,6 +14,7 @@ import { gatherFacts } from '@/lib/seo/arranque/arranque';
 import { connections, GSC_CLASS_LABEL } from '@/lib/seo/arranque/rules';
 import { eligibilityContext } from '@/lib/seo/estrategia/ciclos';
 import { availableHours, eligibility, PLAYBOOKS } from '@/lib/seo/estrategia/playbooks';
+import { inPlan } from '@/lib/seo/jefe/plan-rules';
 import { confirmedFacts } from '@/lib/seo/posiciones/posiciones';
 import { evidenceId, evidenceLine, type Evidence } from '@/lib/seo/jefe/evidence';
 import { forecastNewContent, forecastStriking, forecastText, projectCurve, type CtrPoint } from '@/lib/seo/jefe/forecast';
@@ -80,7 +81,9 @@ export async function buildStrategicDossier(tenantId: string, projectId: string)
   const gscLabel = setupFacts ? GSC_CLASS_LABEL[setupFacts.gsc] : 'desconocido';
   const conns = setupFacts ? connections(setupFacts).filter((c) => c.status === 'falta' || c.status === 'error').map((c) => c.key) : [];
   const dataGaps = [...(setupFacts && setupFacts.gsc !== 'con_datos' ? [`Search Console: ${gscLabel}`] : []), ...conns.map((c) => `Falta: ${c}`), ...(topics.length ? [] : ['Sin mapa de palabras']), ...(comps.length ? [] : ['Sin competencia confirmada'])];
-  const el = eligibility(elig);
+  // El expediente del plan solo ofrece las líneas que el plan admite; las demás las decide la propuesta de estrategia.
+  const all = eligibility(elig);
+  const el = { eligible: all.eligible.filter(inPlan), blocked: all.blocked.filter((b) => inPlan(b.key)) };
   sections.push(
     `## Proyecto\nCliente: ${client?.name ?? p.name}${client?.businessType ? ` · tipo de negocio: ${client.businessType}` : ''}\nServicios confirmados: ${facts.services.join(', ') || '(sin confirmar)'}\nZona: ${facts.zona ?? '(sin confirmar)'} · idiomas: ${facts.langs.join(', ')}\nHoras al mes: ${p.monthlyHours ?? '(sin poner)'} · horas para estrategia en un trimestre (30 % de reserva): ${availableHours(p.monthlyHours != null ? Number(p.monthlyHours) : null, 3) ?? '—'}\nSearch Console: ${gscLabel}\nLo que falta o no se sabe: ${dataGaps.join('; ') || 'nada relevante'}\nLíneas del catálogo que se pueden hacer: ${el.eligible.map((k) => `${k} (${PLAYBOOKS[k].label})`).join(', ') || 'ninguna'}\nNo se pueden hacer: ${el.blocked.map((b) => `${b.key}: ${b.why}`).join('; ') || '—'}`
   );

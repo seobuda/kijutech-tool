@@ -12,15 +12,12 @@ import { wireApp } from '@/lib/app-wiring';
 import { agentChat, type AgentChatMessage } from '@/lib/core/capabilities';
 import { approvePlan, approvedPlan, jefeBudget, jefeSpentThisMonth, PLAN_COST_ESTIMATE_USD, PlanError, rejectPlan, requestMasterPlan, scorePlanShadow } from '@/lib/seo/jefe/plan';
 import { decidePlanChange } from '@/lib/seo/jefe/cambios';
-import { decideCycleProposal } from '@/lib/seo/jefe/ciclos';
 import { decideRevision } from '@/lib/seo/jefe/revision';
-import { StrategyError } from '@/lib/seo/estrategia/contrato';
-import { proposeStrategy } from '@/lib/seo/estrategia/propuesta';
 import { JEFE_AGENT_KEY, JEFE_CHAT_MAX_TOKENS, jefeThread } from '@/lib/seo/jefe/chat';
 
 type Ok = { ok: true; message?: string } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const fail = (e: unknown): Ok => ({ ok: false, error: e instanceof PlanError || e instanceof StrategyError ? e.userMessage : publicError(e, 'No se pudo completar la acción') });
+const fail = (e: unknown): Ok => ({ ok: false, error: e instanceof PlanError ? e.userMessage : publicError(e, 'No se pudo completar la acción') });
 const paths = (id: string) => revalidatePath(`/dashboard/projects/${id}/servicio`);
 
 async function ownProject(tenantId: string, projectId: string): Promise<boolean> {
@@ -135,39 +132,6 @@ export async function decidePlanChangeAction(projectId: string, changeId: string
     await decidePlanChange(user.tenantId, projectId, changeId, accept ? 'aprobada' : 'rechazada', user.name || user.email, String(reason ?? '').slice(0, 2000) || null);
     paths(projectId);
     return { ok: true, message: accept ? 'Aceptado: el Jefe lo incorporará en la próxima versión del plan (genérala cuando quieras).' : 'Rechazado. El Jefe tendrá en cuenta el motivo.' };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-// --- D4: estrategia trimestral desde el plan aprobado (la calcula el código; la aprueba un admin) -----------------------
-
-export async function proposeCycleAction(projectId: string): Promise<Ok> {
-  try {
-    const user = await requirePermission('admin');
-    if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
-    // Desde el 26 dic 2026 hay un solo camino: la propuesta nueva, que ya cuenta con el plan de servicio aprobado.
-    wireApp();
-    await proposeStrategy(user.tenantId, projectId, user.name || user.email);
-    paths(projectId);
-    revalidatePath(`/dashboard/projects/${projectId}/estrategia`);
-    return { ok: true, message: 'Propuesta lista en Estrategia. Revísala y decide.' };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-export async function decideCycleAction(projectId: string, proposalId: string, accept: boolean, reason: string): Promise<Ok> {
-  try {
-    // Decisión de Enric (26 dic 2026): las estrategias las decide siempre un administrador.
-    if (!(await checkPermission('admin')).ok) return { ok: false, error: 'Las estrategias las decide un administrador.' };
-    const user = await requirePermission('admin');
-    if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(proposalId)) return { ok: false, error: 'Propuesta no encontrada' };
-    const r = await decideCycleProposal(user.tenantId, projectId, proposalId, Boolean(accept), user.name || user.email, String(reason ?? '').slice(0, 2000) || null);
-    paths(projectId);
-    revalidatePath(`/dashboard/projects/${projectId}/estrategia`);
-    if (!accept) return { ok: true, message: 'Descartada. El motivo queda apuntado.' };
-    return { ok: true, message: r.cycleId ? 'Estrategia creada y activa. Cada trabajo aprobado se encarga solo, dos semanas antes.' : 'Aprobada. Se creará sola en cuanto se cierre la estrategia activa.' };
   } catch (e) {
     return fail(e);
   }

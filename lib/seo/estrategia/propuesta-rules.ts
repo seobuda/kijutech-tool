@@ -2,7 +2,7 @@
 // trabajo por tema, nunca un número de trabajos sin saber cuáles. Se reparten las horas entre las apuestas que caben y lo que
 // no cabe queda dicho.
 import type { StrategyBet, StrategyDoc, StrategyNeed, StrategyTopic } from '@/lib/db/schema';
-import { normText } from '@/lib/seo/expediente/rules';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { MAX_LINES, maxUnits, mondayOf, PLAYBOOKS, spreadWeeks, weeksOf, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 
 export type PoolTopic = StrategyTopic & { impressions90?: number | null; position?: number | null; volume?: number | null; /** Horas propias (arreglos ya calculados). */ hours?: number };
@@ -17,13 +17,36 @@ const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 }
 
 const hoursOf = (p: PlaybookKey, t: PoolTopic) => t.hours ?? PLAYBOOKS[p].hoursPerUnit;
 
+export const REPEATED = 'Sus búsquedas ya van en otra apuesta.';
+const searchOf = (t: { keyword: string | null }) => (t.keyword ? keywordKey(t.keyword) : null);
+
+/** Los temas puestos a mano van los primeros de su apuesta, y Brain no propone esa misma búsqueda en otro sitio. */
+export function withManual(pools: Pools, manual: { playbook: string; topic: StrategyTopic }[]): Pools {
+  if (!manual.length) return pools;
+  const mine = new Set(manual.flatMap((m) => searchOf(m.topic) ?? []));
+  const out: Pools = {};
+  for (const k of Object.keys(PLAYBOOKS) as PlaybookKey[]) {
+    const own = manual.filter((m) => m.playbook === k).map((m) => m.topic);
+    const auto = (pools[k] ?? []).filter((t) => !(t.keyword && mine.has(searchOf(t)!)));
+    if (pools[k] || own.length) out[k] = [...own, ...auto];
+  }
+  return out;
+}
+
 /**
  * Reparto de horas: por orden, entran las que caben con al menos un trabajo; después se añaden trabajos de uno en uno a la
- * apuesta más corta de horas para su peso (la primera pesa más). Una apuesta que continúa va delante.
+ * apuesta más corta de horas para su peso (la primera pesa más). Una apuesta que continúa va delante. Cada búsqueda va una sola vez,
+ * aunque salga en varias apuestas.
  */
 export function allocate(cands: Candidate[], i: { hours: number; max: number; months: number }): { bets: Allocated[]; out: { playbook: PlaybookKey; reason: string }[] } {
   const out: { playbook: PlaybookKey; reason: string }[] = [];
-  const chosen: { c: Candidate; n: number; cap: number; used: number }[] = [];
+  const chosen: { c: Candidate; topics: PoolTopic[]; cap: number; used: number }[] = [];
+  const searches = new Set<string>();
+  const nextOf = (c: Candidate, have: PoolTopic[] = []) => c.topics.find((t) => !have.includes(t) && !(t.keyword && searches.has(searchOf(t)!)));
+  const take = (t: PoolTopic) => {
+    if (t.keyword) searches.add(searchOf(t)!);
+    return t;
+  };
   let left = i.hours;
   const sorted = [...cands].sort((a, b) => Number(Boolean(b.carriedFrom)) - Number(Boolean(a.carriedFrom)));
   for (const c of sorted) {
@@ -32,26 +55,31 @@ export function allocate(cands: Candidate[], i: { hours: number; max: number; mo
       out.push({ playbook: c.playbook, reason: 'No quedan temas sin trabajar.' });
       continue;
     }
-    const first = hoursOf(c.playbook, c.topics[0]);
+    const lead = nextOf(c);
+    const first = lead ? hoursOf(c.playbook, lead) : 0;
     if (chosen.length >= Math.min(MAX_LINES, i.max)) out.push({ playbook: c.playbook, reason: i.max === 1 ? 'Con estas horas cabe una apuesta.' : `Con estas horas caben ${i.max} apuestas.` });
+    else if (!lead) out.push({ playbook: c.playbook, reason: REPEATED });
     else if (first > left + 0.001) out.push({ playbook: c.playbook, reason: `Un trabajo pide ${nf(first)} h y quedan ${nf(r1(left))} h.` });
     else {
-      chosen.push({ c, n: 1, used: first, cap: Math.min(c.topics.length, c.units ?? 99, Math.max(1, maxUnits(c.playbook, i.months))) });
+      chosen.push({ c, topics: [take(lead)], used: first, cap: Math.min(c.topics.length, c.units ?? 99, Math.max(1, maxUnits(c.playbook, i.months))) });
       left -= first;
     }
   }
   const weight = (k: number) => (k === 0 ? 3 : 2);
   for (;;) {
     const next = chosen
-      .map((x, k) => ({ x, need: x.n < x.cap ? hoursOf(x.c.playbook, x.c.topics[x.n]) : Infinity, share: x.used / weight(k) }))
+      .flatMap((x, k) => {
+        const t = x.topics.length < x.cap ? nextOf(x.c, x.topics) : undefined;
+        return t ? [{ x, t, need: hoursOf(x.c.playbook, t), share: x.used / weight(k) }] : [];
+      })
       .filter((o) => o.need <= left + 0.001)
       .sort((a, b) => a.share - b.share)[0];
     if (!next) break;
-    next.x.n++;
+    next.x.topics.push(take(next.t));
     next.x.used += next.need;
     left -= next.need;
   }
-  return { bets: chosen.map(({ c, n, used }) => ({ ...c, topics: c.topics.slice(0, n), hours: r1(used) })), out };
+  return { bets: chosen.map(({ c, topics, used }) => ({ ...c, topics, hours: r1(used) })), out };
 }
 
 /** Pone semana a cada tema, repartidos por igual. */
@@ -125,40 +153,4 @@ export function weekWithin(day: string, startsOn: string, endsOn: string): strin
   const first = mondayOf(new Date(`${startsOn}T00:00:00Z`)).toISOString().slice(0, 10);
   const last = mondayOf(new Date(`${endsOn}T00:00:00Z`)).toISOString().slice(0, 10);
   return w < first ? first : w > last ? last : w;
-}
-
-// --- Pedir cambios -----------------------------------------------------------------------------------------------------------
-
-const REMOVE = /\b(quit\w*|elimin\w*|borr\w*|sac\w* fuera|fuera|no quier\w*|no quer\w*|no hag\w*|no hac\w*|descart\w*|retir\w*|olvid\w*|sin)\b/;
-const NICK: Partial<Record<PlaybookKey, string[]>> = {
-  local_ficha_resenas: ['ficha'],
-  contenido_cadencia: ['articulos', 'blog'],
-  paginas_servicio_zona: ['zonas', 'paginas de zona'],
-  paginas_servicio: ['paginas de servicio'],
-  autoridad_enlaces: ['enlaces externos', 'autoridad', 'enlaces de otras webs'],
-  enlazado_interno: ['enlaces internos'],
-  conversion: ['conversion', 'contacten'],
-  refuerzo_al_alcance: ['refuerzo'],
-  recuperacion_contenido: ['recuperacion', 'recuperar'],
-  cimientos: ['cimientos']
-};
-export type ChangeRequest = { bets: string[]; topics: string[]; /** Lo que no se ha sabido atender por reglas. */ pending: string | null };
-/** Entiende «quita X» cuando X es una apuesta o un tema de la propuesta. Lo demás se devuelve tal cual, para una persona. */
-export function parseRequest(reason: string, doc: Pick<StrategyDoc, 'bets'>): ChangeRequest {
-  const bets = new Set<string>();
-  const topics = new Set<string>();
-  const pending: string[] = [];
-  const has = (text: string, name: string) => name.length >= 4 && ` ${text} `.includes(` ${name} `);
-  for (const part of reason.split(/[.;\n]+|,\s+(?=(?:y\s+)?(?:quita|elimina|cambia|añade|pon|sube|baja|haz|más|menos)\b)/i).map((s) => s.trim()).filter(Boolean)) {
-    const t = normText(part).replace(/[^a-z0-9ñ]+/g, ' ').trim();
-    let hit = false;
-    // «Cambia X por Y» o «quita X y pon Y» pide algo más que quitar: se atiende lo primero y lo otro queda dicho.
-    const extra = /\b(cambi\w*|pon|poner|anad\w*|en su lugar|mejor)\b/.test(t);
-    if (REMOVE.test(t)) {
-      for (const b of doc.bets) for (const x of b.topics) if (has(t, normText(x.title).replace(/[^a-z0-9ñ]+/g, ' ').trim()) || (x.keyword && has(t, normText(x.keyword).replace(/[^a-z0-9ñ]+/g, ' ').trim()))) { topics.add(x.key); hit = true; }
-      if (!hit) for (const b of doc.bets) if ([b.title, PLAYBOOKS[b.playbook as PlaybookKey]?.label ?? '', ...(NICK[b.playbook as PlaybookKey] ?? [])].some((n) => has(t, normText(n).replace(/[^a-z0-9ñ]+/g, ' ').trim()))) { bets.add(b.key); hit = true; }
-    }
-    if (!hit || extra) pending.push(part);
-  }
-  return { bets: [...bets], topics: [...topics], pending: pending.join('. ') || null };
 }

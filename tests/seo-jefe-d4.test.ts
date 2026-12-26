@@ -1,35 +1,16 @@
-// SEO · Jefe SEO D4: estrategia trimestral desde el plan de servicio aprobado (por código, 0 $) y su aprobación.
-// Reglas puras y flujo con la base de datos real (cuenta de prueba propia, se borra al terminar). El contexto de
-// elegibilidad y la creación del ciclo se simulan (tienen su propia batería en las pruebas de ciclos).
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { and, eq } from 'drizzle-orm';
-
-const h = vi.hoisted(() => ({ created: [] as { input: Record<string, unknown> }[], eligible: ['refuerzo_al_alcance', 'paginas_servicio_zona', 'local_ficha_resenas', 'datos_estructurados'] }));
-vi.mock('@/lib/seo/estrategia/ciclos', async (orig) => {
-  const m = await orig<typeof import('@/lib/seo/estrategia/ciclos')>();
-  return {
-    ...m,
-    eligibilityContext: async () => ({ hasWeb: true, hasSearchConsole: true, servicesConfirmed: 2, zoneConfirmed: true, hasGoogleProfile: true, competitorsConfirmed: 3, topicsWithDemand: 5, strikingDistance: 4, decliningPages: 0, linkGapDomains: 0, schemaMissing: true, zonesWithoutPage: 2, services: ['reparación'], monthlyHours: 10 }),
-    createCycle: async (_t: string, _p: string, input: Record<string, unknown>) => {
-      h.created.push({ input });
-      return '00000000-0000-4000-8000-000000000001';
-    }
-  };
-});
-vi.mock('@/lib/seo/estrategia/playbooks', async (orig) => {
-  const m = await orig<typeof import('@/lib/seo/estrategia/playbooks')>();
-  return { ...m, eligibility: () => ({ eligible: h.eligible, blocked: [] }) };
-});
-
+// SEO · Jefe SEO D4: fechas del plan de servicio, y qué pasa con las propuestas de estrategia del formato antiguo. Desde el 26 dic
+// 2026 las estrategias se proponen y deciden en lib/seo/estrategia (pruebas en seo-estrategia-a.test.ts).
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { wireApp } from '@/lib/app-wiring';
 import { db } from '@/lib/db/drizzle';
-import { clients, projects, seoCycles, seoJefeProposals, seoMasterPlanItems, seoMasterPlans, tenants, users } from '@/lib/db/schema';
-import { deriveCycle, nextCycleStart, quarterAt, shouldProposeNext, type PlanItemLite } from '@/lib/seo/jefe/ciclo-rules';
-import { decideCycleProposal, jefeCyclePass, listCycleProposals, proposeCycleFromPlan } from '@/lib/seo/jefe/ciclos';
+import { clients, projects, seoCycles, seoJefeProposals, seoMasterPlans, tenants, users } from '@/lib/db/schema';
+import { listPending } from '@/lib/seo/cartera/cartera';
+import { strategyPass } from '@/lib/seo/estrategia/pasada';
+import { proposeStrategy } from '@/lib/seo/estrategia/propuesta';
 import { expireStaleChanges } from '@/lib/seo/jefe/cambios';
-import { PlanError } from '@/lib/seo/jefe/errors';
-import type { PlaybookKey } from '@/lib/seo/estrategia/playbooks';
-
-const item = (o: Partial<PlanItemLite> & { id: string }): PlanItemLite => ({ frenteKey: o.id, kind: 'existente', playbook: null, params: {}, title: o.id, fromQuarter: 1, toQuarter: 1, priority: 2, sort: 0, ...o });
+import { nextCycleStart, quarterAt } from '@/lib/seo/jefe/ciclo-rules';
+import { listCycleProposals } from '@/lib/seo/jefe/ciclos';
 
 describe('Jefe SEO D4: reglas puras', () => {
   it('trimestre del plan y lunes de inicio', () => {
@@ -42,40 +23,12 @@ describe('Jefe SEO D4: reglas puras', () => {
     expect(nextCycleStart(new Date('2026-11-27T10:00:00Z'), null).toISOString().slice(0, 10)).toBe('2026-11-30');
     expect(nextCycleStart(new Date('2026-11-27T10:00:00Z'), '2027-02-28').toISOString().slice(0, 10)).toBe('2027-03-01');
   });
-  it('se propone el siguiente 21 días antes del final', () => {
-    expect(shouldProposeNext(new Date('2027-02-01T00:00:00Z'), '2027-02-28')).toBe(false);
-    expect(shouldProposeNext(new Date('2027-02-08T00:00:00Z'), '2027-02-28')).toBe(true);
-    expect(shouldProposeNext(new Date(), null)).toBe(true);
-  });
-  it('del trimestre: por prioridad, sin repetir línea, solo elegibles, que quepan en las horas; lo demás con motivo', () => {
-    const items = [
-      item({ id: 'puntual', kind: 'local', playbook: null, priority: 1, title: 'Reclamar la ficha' }),
-      item({ id: 'refuerzo', playbook: 'refuerzo_al_alcance', params: { porMes: 3, condicionado: 'x' }, priority: 1, sort: 1 }),
-      item({ id: 'zona', kind: 'servicio_zona', playbook: 'paginas_servicio_zona', params: { porMes: 2 }, priority: 2 }),
-      item({ id: 'refuerzo2', playbook: 'refuerzo_al_alcance', priority: 2, sort: 2 }),
-      item({ id: 'contenido', kind: 'contenido', playbook: 'contenido_cadencia', priority: 3 }),
-      item({ id: 'futuro', playbook: 'datos_estructurados', fromQuarter: 2, toQuarter: 3 })
-    ];
-    const d = deriveCycle(items, 1, { eligible: ['refuerzo_al_alcance', 'paginas_servicio_zona'] as PlaybookKey[], monthlyHours: 10, reservePct: 30, services: [] });
-    expect(d.lines.map((l) => l.masterItemId)).toEqual(['refuerzo']);
-    expect(d.lines[0].params).not.toHaveProperty('condicionado');
-    const why = Object.fromEntries(d.skipped.map((s) => [s.frente, s.reason]));
-    expect(why.puntual).toMatch(/puntual/);
-    expect(why.zona).toMatch(/horas/);
-    expect(why.refuerzo2).toMatch(/Misma línea/);
-    expect(why.contenido).toMatch(/no se puede hacer/);
-    expect(why.futuro).toBeUndefined();
-    expect(d.hours).toBeLessThanOrEqual(d.available ?? 0);
-    // Con más horas, entra también la de zona.
-    expect(deriveCycle(items, 1, { eligible: ['refuerzo_al_alcance', 'paginas_servicio_zona'] as PlaybookKey[], monthlyHours: 30, reservePct: 30, services: [] }).lines).toHaveLength(2);
-  });
 });
 
 const SLUG = 'prueba-seo-jefe-d4';
 const EMAIL = 'prueba-seo-jefe-d4@kijutech.invalid';
 let T = '';
 let P = '';
-let PLAN = '';
 
 async function cleanup() {
   const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, SLUG));
@@ -90,8 +43,9 @@ async function cleanup() {
   }
 }
 
-describe('Jefe SEO D4: propuesta, aprobación y pasada diaria', () => {
+describe('Jefe SEO D4: propuestas del formato antiguo', () => {
   beforeAll(async () => {
+    wireApp();
     await cleanup();
     const [t] = await db.insert(tenants).values({ name: 'Prueba Jefe SEO D4', slug: SLUG }).returning();
     T = t.id;
@@ -102,69 +56,31 @@ describe('Jefe SEO D4: propuesta, aprobación y pasada diaria', () => {
   });
   afterAll(cleanup);
 
-  it('sin plan aprobado no se propone nada', async () => {
-    await expect(proposeCycleFromPlan(T, P)).rejects.toBeInstanceOf(PlanError);
-    expect(await jefeCyclePass(T)).toEqual({ propuestas: 0, creadas: 0 });
+  const old = (status: string, name: string, extra: object = {}) =>
+    db.insert(seoJefeProposals).values({ tenantId: T, projectId: P, kind: 'ciclo', baseVersion: 1, status, payload: { quarter: 1, lines: [{ playbook: 'refuerzo_al_alcance', params: {}, masterItemId: P, frente: 'x', title: name }], skipped: [], hours: 4, available: 21, startsOn: '2026-12-07', months: 3, name, thesis: name, planVersion: 1, ...extra } });
+  const states = async () => Object.fromEntries((await listCycleProposals(T, P)).map((p) => [p.payload.name, p.status]));
+
+  it('se pueden leer, no salen por decidir y la pasada diaria no crea nada con ellas', async () => {
+    await old('pendiente', 'sin decidir');
+    await old('aprobada', 'en espera', { pendingCreate: true });
+    await old('rechazada', 'descartada');
+    expect(await states()).toEqual({ 'sin decidir': 'pendiente', 'en espera': 'aprobada', descartada: 'rechazada' });
+    expect((await listPending(T)).filter((p) => ['estrategia', 'cambio', 'plan'].includes(p.kind))).toEqual([]);
+    expect(await strategyPass(T)).toEqual({ projects: 1, failed: 0 });
+    expect(await db.select().from(seoCycles).where(eq(seoCycles.projectId, P))).toEqual([]);
   });
 
-  it('con plan aprobado, la pasada propone el trimestre una sola vez; aprobar crea la estrategia enlazada al plan', async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const [plan] = await db.insert(seoMasterPlans).values({ tenantId: T, projectId: P, version: 1, startsOn: today, thesis: 'Plan de prueba', status: 'aprobado', horizonMonths: 12 }).returning();
-    PLAN = plan.id;
-    await db.insert(seoMasterPlanItems).values([
-      { tenantId: T, planId: plan.id, projectId: P, frenteKey: 'existente:empujar', kind: 'existente', playbook: 'refuerzo_al_alcance', params: { porMes: 3 }, title: 'Empujar lo que está cerca', rationale: 'x', fromQuarter: 1, toQuarter: 2, priority: 1 },
-      { tenantId: T, planId: plan.id, projectId: P, frenteKey: 'local:ficha', kind: 'local', playbook: null, params: {}, title: 'Reclamar la ficha', rationale: 'x', fromQuarter: 1, toQuarter: 1, priority: 1 }
-    ]);
-    expect(await jefeCyclePass(T)).toEqual({ propuestas: 1, creadas: 0 });
-    expect(await jefeCyclePass(T)).toEqual({ propuestas: 0, creadas: 0 });
-    const [prop] = await listCycleProposals(T, P);
-    expect(prop.status).toBe('pendiente');
-    expect(prop.payload.lines.map((l) => l.frente)).toEqual(['existente:empujar']);
-    expect(prop.payload.skipped.map((s) => s.frente)).toEqual(['local:ficha']);
-    expect(prop.payload.auto).toBe(true);
-    await expect(decideCycleProposal(T, P, prop.id, false, 'Prueba', 'no')).rejects.toBeInstanceOf(PlanError);
-    const r = await decideCycleProposal(T, P, prop.id, true, 'Prueba', null);
-    expect(r.cycleId).toBe('00000000-0000-4000-8000-000000000001');
-    expect(h.created.at(-1)?.input).toMatchObject({ masterPlanId: PLAN, lines: [{ playbook: 'refuerzo_al_alcance' }] });
-    expect((h.created.at(-1)?.input.masterItemIds as string[]).length).toBe(1);
-    const [after] = await listCycleProposals(T, P);
-    expect(after).toMatchObject({ status: 'aprobada', payload: { pendingCreate: false, cycleId: '00000000-0000-4000-8000-000000000001' } });
+  it('la propuesta nueva las deja caducadas, sin tocar lo ya decidido, y solo ella espera decisión', async () => {
+    await proposeStrategy(T, P, 'Prueba');
+    expect(await states()).toEqual({ 'sin decidir': 'caducada', 'en espera': 'caducada', descartada: 'rechazada' });
+    expect((await listCycleProposals(T, P)).find((p) => p.payload.name === 'en espera')?.payload.pendingCreate).toBe(false);
+    expect((await listPending(T)).filter((p) => p.kind === 'estrategia')).toMatchObject([{ projectId: P, n: 1 }]);
   });
 
-  it('con una estrategia activa: queda aprobada y la pasada la crea cuando esa se cierra', async () => {
-    const [cyc] = await db
-      .insert(seoCycles)
-      .values({ tenantId: T, projectId: P, seq: 1, name: 'Activa', startsOn: '2026-11-02', endsOn: new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10), status: 'activo' })
-      .returning();
-    const { id } = await proposeCycleFromPlan(T, P);
-    await expect(proposeCycleFromPlan(T, P)).rejects.toThrow(/esperando/);
-    const n = h.created.length;
-    expect((await decideCycleProposal(T, P, id, true, 'Prueba', null)).cycleId).toBeNull();
-    expect(h.created.length).toBe(n);
-    expect(await jefeCyclePass(T)).toEqual({ propuestas: 0, creadas: 0 });
-    await db.update(seoCycles).set({ status: 'cerrado' }).where(eq(seoCycles.id, cyc.id));
-    expect(await jefeCyclePass(T)).toEqual({ propuestas: 0, creadas: 1 });
-    expect(h.created.length).toBe(n + 1);
-  });
-
-  it('una propuesta pendiente caduca al aprobarse otra versión del plan, y no se aprueba con otro plan vigente', async () => {
-    const { id } = await proposeCycleFromPlan(T, P);
+  it('también caducan al aprobarse otra versión del plan de servicio', async () => {
+    await old('pendiente', 'otra');
+    await old('aprobada', 'otra en espera', { pendingCreate: true });
     await expireStaleChanges(db, P, 2);
-    const [row] = await db.select({ status: seoJefeProposals.status }).from(seoJefeProposals).where(and(eq(seoJefeProposals.id, id)));
-    expect(row.status).toBe('caducada');
-    const { id: id2 } = await proposeCycleFromPlan(T, P);
-    await db.update(seoMasterPlans).set({ status: 'sustituido' }).where(eq(seoMasterPlans.id, PLAN));
-    await expect(decideCycleProposal(T, P, id2, true, 'Prueba', null)).rejects.toThrow(/ha cambiado/);
-  });
-
-  it('revisor: una aprobada en espera no se crea si mientras tanto se aprobó otro plan (caduca)', async () => {
-    const [v2] = await db.insert(seoMasterPlans).values({ tenantId: T, projectId: P, version: 2, startsOn: new Date().toISOString().slice(0, 10), thesis: 'v2', status: 'aprobado', horizonMonths: 12 }).returning();
-    await db.insert(seoJefeProposals).values({ tenantId: T, projectId: P, kind: 'ciclo', basePlanId: PLAN, baseVersion: 1, status: 'aprobada', payload: { quarter: 1, lines: [{ playbook: 'refuerzo_al_alcance', params: {}, masterItemId: PLAN, frente: 'x', title: 'x' }], skipped: [], hours: 1, available: 1, startsOn: '2026-11-30', months: 3, name: 'vieja', thesis: 'x', planVersion: 1, pendingCreate: true } });
-    const n = h.created.length;
-    await jefeCyclePass(T);
-    expect(h.created.length).toBe(n);
-    const rows = await db.select({ status: seoJefeProposals.status, payload: seoJefeProposals.payload }).from(seoJefeProposals).where(eq(seoJefeProposals.projectId, P));
-    expect(rows.find((r) => (r.payload as { name?: string }).name === 'vieja')?.status).toBe('caducada');
-    await db.delete(seoMasterPlans).where(eq(seoMasterPlans.id, v2.id));
+    expect(await states()).toMatchObject({ otra: 'caducada', 'otra en espera': 'caducada', descartada: 'rechazada' });
   });
 });

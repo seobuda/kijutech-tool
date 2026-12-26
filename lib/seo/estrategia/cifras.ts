@@ -25,6 +25,8 @@ export type Traffic = {
   propertyId: number;
   clicks: number;
   prevClicks: number | null;
+  /** Los mismos 28 días de hace un año y los 28 anteriores (364 días, para que cuadren los días de la semana). */
+  lastYear: { clicks: number; prev: number } | null;
   impressions: number;
   position: number | null;
   /** ¿Se han podido quitar las búsquedas de marca? Si no, `clicks` lleva la marca dentro. */
@@ -40,34 +42,43 @@ export async function searchTraffic(tenantId: string, projectId: string, now = n
   const to = prop.lastDate! < today ? prop.lastDate! : today;
   // Con la descarga parada más de 10 días, la cifra no es de ahora: mejor «sin dato» que una vieja.
   if (to < back(today, 10)) return null;
-  const mid = back(to, 28);
-  const start = back(to, 56);
-  const [t] = (await db.execute(sql`
-    SELECT coalesce(sum(clicks) FILTER (WHERE date > ${mid}), 0)::int AS cur, coalesce(sum(clicks) FILTER (WHERE date <= ${mid}), 0)::int AS prev,
-      coalesce(sum(impressions) FILTER (WHERE date > ${mid}), 0)::int AS imp, sum(pos_sum) FILTER (WHERE date > ${mid}) AS pos, count(*)::int AS days
-    FROM gsc_daily_totals WHERE property_id = ${prop.id} AND search_type = 1 AND date > ${start} AND date <= ${to}`)) as unknown as { cur: number; prev: number; imp: number; pos: number | null; days: number }[];
-  if (!Number(t?.days)) return null;
   const [p] = await db.select({ name: clients.name, aliases: clients.aliases }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   const [facts, web] = await Promise.all([confirmedFacts(projectId), projectWebUrl(tenantId, projectId)]);
   const domain = (host(web) ?? '').replace(/^www\./, '').split('.')[0];
   const tokens = ownBrand(brandTokens([p?.name ?? '', ...((p?.aliases as string[] | null) ?? []), domain]), facts.services);
-  const rows = (await db.execute(sql`
-    SELECT q.query, bool_or(coalesce(q.branded, false)) AS branded, coalesce(sum(d.clicks) FILTER (WHERE d.date > ${mid}), 0)::int AS cur, coalesce(sum(d.clicks) FILTER (WHERE d.date <= ${mid}), 0)::int AS prev
-    FROM gsc_daily d JOIN gsc_queries q ON q.id = d.query_id
-    WHERE d.property_id = ${prop.id} AND d.search_type = 1 AND d.date > ${start} AND d.date <= ${to} AND d.clicks > 0
-    GROUP BY q.query`)) as unknown as { query: string; branded: boolean; cur: number; prev: number }[];
-  const brand = [...rows].filter((r) => r.branded || isBrandQuery(r.query, tokens));
-  const sum = (k: 'cur' | 'prev') => brand.reduce((a, r) => a + Number(r[k]), 0);
+  /** Los 28 días que acaban en `end` y los 28 anteriores, sin la marca. */
+  const windows = async (end: string) => {
+    const mid = back(end, 28);
+    const start = back(end, 56);
+    const [t] = (await db.execute(sql`
+      SELECT coalesce(sum(clicks) FILTER (WHERE date > ${mid}), 0)::int AS cur, coalesce(sum(clicks) FILTER (WHERE date <= ${mid}), 0)::int AS prev,
+        coalesce(sum(impressions) FILTER (WHERE date > ${mid}), 0)::int AS imp, sum(pos_sum) FILTER (WHERE date > ${mid}) AS pos, count(*)::int AS days
+      FROM gsc_daily_totals WHERE property_id = ${prop.id} AND search_type = 1 AND date > ${start} AND date <= ${end}`)) as unknown as { cur: number; prev: number; imp: number; pos: number | null; days: number }[];
+    if (!Number(t?.days)) return null;
+    const rows = (await db.execute(sql`
+      SELECT q.query, bool_or(coalesce(q.branded, false)) AS branded, coalesce(sum(d.clicks) FILTER (WHERE d.date > ${mid}), 0)::int AS cur, coalesce(sum(d.clicks) FILTER (WHERE d.date <= ${mid}), 0)::int AS prev
+      FROM gsc_daily d JOIN gsc_queries q ON q.id = d.query_id
+      WHERE d.property_id = ${prop.id} AND d.search_type = 1 AND d.date > ${start} AND d.date <= ${end} AND d.clicks > 0
+      GROUP BY q.query`)) as unknown as { query: string; branded: boolean; cur: number; prev: number }[];
+    const brand = [...rows].filter((r) => r.branded || isBrandQuery(r.query, tokens));
+    const sum = (k: 'cur' | 'prev') => Math.max(0, Number(t[k]) - brand.reduce((a, r) => a + Number(r[k]), 0));
+    return { t, clicks: sum('cur'), prev: sum('prev'), branded: brand.length > 0 };
+  };
+  const now28 = await windows(to);
+  if (!now28) return null;
+  const { t } = now28;
+  const year = prop.firstDate && prop.firstDate <= back(to, 364 + 55) ? await windows(back(to, 364)) : null;
   const imp = Number(t.imp);
   return {
     to,
     from: prop.firstDate,
     propertyId: prop.id,
-    clicks: Math.max(0, Number(t.cur) - sum('cur')),
-    prevClicks: prop.firstDate && prop.firstDate <= back(to, 55) ? Math.max(0, Number(t.prev) - sum('prev')) : null,
+    clicks: now28.clicks,
+    prevClicks: prop.firstDate && prop.firstDate <= back(to, 55) ? now28.prev : null,
+    lastYear: year && { clicks: year.clicks, prev: year.prev },
     impressions: imp,
     position: imp > 0 && t.pos != null ? Math.round((Number(t.pos) / imp) * 10) / 10 : null,
-    brandSplit: tokens.length > 0 || brand.length > 0
+    brandSplit: tokens.length > 0 || now28.branded
   };
 }
 

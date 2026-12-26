@@ -329,10 +329,9 @@ export function cleanParams(key: PlaybookKey, raw: Record<string, unknown> | nul
 export const weeksOf = (months: number) => Math.round(months * 4.33);
 
 /** Horas de una línea con sus parámetros en un ciclo de `months` meses. */
-export function lineHours(key: PlaybookKey, params: Record<string, unknown>, months: number, hoursPerUnit?: number | null): number {
+export function lineHours(key: PlaybookKey, params: Record<string, unknown>, months: number): number {
   const pb = PLAYBOOKS[key];
-  const h = hoursPerUnit && hoursPerUnit > 0 ? hoursPerUnit : pb.hoursPerUnit;
-  return Math.round(pb.units(params, weeksOf(months)) * h * 10) / 10;
+  return Math.round(pb.units(params, weeksOf(months)) * pb.hoursPerUnit * 10) / 10;
 }
 
 /** Horas disponibles para las apuestas: las del contrato menos la reserva para arreglos. */
@@ -365,45 +364,6 @@ export function spreadWeeks(n: number, startsOn: Date, months: number): string[]
   const start = mondayOf(startsOn).getTime();
   const weeks = weeksOf(months);
   return Array.from({ length: n }, (_, i) => new Date(start + Math.floor((i * weeks) / Math.max(1, n)) * 7 * 86_400_000).toISOString().slice(0, 10));
-}
-
-export type LineInput = { playbook: string; params?: Record<string, unknown> | null };
-
-/** Valida una estrategia (de una persona o del agente): líneas del catálogo, elegibles, sin repetir, como mucho 3, y que
- * quepan en las horas. Devuelve las líneas saneadas o los motivos del rechazo. */
-export function validateStrategy(
-  lines: LineInput[],
-  ctx: { eligible: PlaybookKey[]; months: number; monthlyHours: number | null; reservePct?: number; hoursPerUnit?: Partial<Record<PlaybookKey, number>>; services?: string[] }
-): { ok: true; lines: { playbook: PlaybookKey; params: Record<string, unknown>; hours: number }[]; hours: number; available: number | null } | { ok: false; errors: string[] } {
-  const errors: string[] = [];
-  const seen = new Set<string>();
-  const out: { playbook: PlaybookKey; params: Record<string, unknown>; hours: number }[] = [];
-  if (!lines.length) errors.push('La estrategia no tiene ninguna línea de trabajo.');
-  const max = maxBets(ctx.monthlyHours);
-  if (lines.length > max) errors.push(max === MAX_LINES ? `Como mucho ${max} líneas por estrategia.` : `Con ${ctx.monthlyHours} h al mes, como mucho ${max} ${max === 1 ? 'línea' : 'líneas'} por estrategia.`);
-  for (const l of lines.slice(0, MAX_LINES)) {
-    const key = l.playbook as PlaybookKey;
-    if (!(key in PLAYBOOKS) || key === 'cimientos') {
-      errors.push(`«${l.playbook}» no está en el catálogo.`);
-      continue;
-    }
-    if (seen.has(key)) {
-      errors.push(`«${PLAYBOOKS[key].label}» está repetida.`);
-      continue;
-    }
-    seen.add(key);
-    if (!ctx.eligible.includes(key)) {
-      errors.push(`«${PLAYBOOKS[key].label}» no se puede hacer ahora en este proyecto.`);
-      continue;
-    }
-    if (ctx.months < PLAYBOOKS[key].minMonths) errors.push(`«${PLAYBOOKS[key].label}» necesita un ciclo de ${PLAYBOOKS[key].minMonths} meses o más.`);
-    const params = cleanParams(key, l.params, ctx.services ?? []);
-    out.push({ playbook: key, params, hours: lineHours(key, params, ctx.months, ctx.hoursPerUnit?.[key]) });
-  }
-  const hours = Math.round(out.reduce((a, l) => a + l.hours, 0) * 10) / 10;
-  const available = availableHours(ctx.monthlyHours, ctx.months, ctx.reservePct);
-  if (available != null && hours > available) errors.push(`Necesita ${hours} h y solo hay ${available} h para estrategia en el ciclo (el resto se reserva para arreglos).`);
-  return errors.length ? { ok: false, errors } : { ok: true, lines: out, hours, available };
 }
 
 /** Lunes (UTC) de la semana de una fecha. */

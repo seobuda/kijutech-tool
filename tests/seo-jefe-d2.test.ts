@@ -1,7 +1,8 @@
 // SEO · Jefe SEO, D2 (docs/PLAN-SEO-JEFE.md §4): el código valida el plan de Opus (evidencias, líneas, trimestres, horas) y
 // lo puntúa por reglas; el examen del prompt se corrige sin IA.
 import { describe, expect, it } from 'vitest';
-import { extractJson, scorePlan, validatePlan } from '@/lib/seo/jefe/plan-rules';
+import { PLAYBOOK_KEYS } from '@/lib/seo/estrategia/playbooks';
+import { extractJson, inPlan, KIND_PLAYBOOKS, scorePlan, validatePlan } from '@/lib/seo/jefe/plan-rules';
 import { gradePlan, planEvalCases } from '@/lib/seo/jefe/plan-eval-cases';
 
 const cases = planEvalCases();
@@ -22,6 +23,18 @@ const good = {
 };
 
 describe('Jefe SEO D2: validación del plan', () => {
+  it('conoce todas las apuestas del catálogo, pero no admite ni ofrece las que solo decide la propuesta de estrategia', () => {
+    const known = Object.values(KIND_PLAYBOOKS).flat();
+    expect(PLAYBOOK_KEYS.filter((k) => k !== 'cimientos' && !known.includes(k))).toEqual([]);
+    expect(PLAYBOOK_KEYS.filter((k) => !inPlan(k)).sort()).toEqual(['cimientos', 'conversion', 'enlazado_interno', 'paginas_servicio']);
+    for (const [tipo, linea] of [['servicio_zona', 'paginas_servicio'], ['existente', 'enlazado_interno'], ['existente', 'conversion']]) {
+      const v = validatePlan({ ...good, frentes: [...good.frentes, { clave: `${tipo}:nuevo`, tipo, linea, titulo: 'Nuevo', por_que: 'x', evidencias: ['Q:reformas integrales terrassa'], desde_trimestre: 1, hasta_trimestre: 1 }] }, { ...ctx, eligible: [...ctx.eligible, linea] });
+      expect(v.ok).toBe(true);
+      if (!v.ok) continue;
+      expect(v.plan.frentes.map((f) => f.playbook)).not.toContain(linea);
+      expect(v.warnings.join(' ')).toMatch(/se decide en la propuesta de estrategia/);
+    }
+  });
   it('extrae el JSON aunque venga entre ```', () => {
     expect(extractJson('```json\n{"a":1}\n```')).toEqual({ a: 1 });
     expect(extractJson('nada')).toBeNull();

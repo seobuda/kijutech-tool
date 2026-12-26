@@ -23,14 +23,18 @@ export const KIND_LABEL: Record<FrenteKind, string> = {
 /** Líneas del catálogo que puede usar cada tipo de frente (null = frente sin línea: se trabaja con los arreglos o el seguimiento). */
 export const KIND_PLAYBOOKS: Record<FrenteKind, (PlaybookKey | null)[]> = {
   rendimiento: [null, 'datos_estructurados'],
-  existente: ['refuerzo_al_alcance', 'recuperacion_contenido'],
-  servicio_zona: ['paginas_servicio_zona'],
+  existente: ['refuerzo_al_alcance', 'recuperacion_contenido', 'enlazado_interno', 'conversion'],
+  servicio_zona: ['paginas_servicio_zona', 'paginas_servicio'],
   contenido: ['contenido_cadencia'],
   // null = lo básico de la ficha (identificarla, reclamarla, categoría, horario): una vez y sin línea continua.
   local: [null, 'local_ficha_resenas'],
   autoridad: ['autoridad_enlaces'],
   visibilidad_ia: [null]
 };
+/** Apuestas que solo decide la propuesta de estrategia: el prompt del plan no las ofrece y el plan no las admite. */
+const STRATEGY_ONLY: PlaybookKey[] = ['paginas_servicio', 'enlazado_interno', 'conversion'];
+/** ¿Es una línea que el plan de servicio puede usar? */
+export const inPlan = (key: PlaybookKey) => key !== 'cimientos' && !STRATEGY_ONLY.includes(key);
 export const MAX_FRENTES = 10;
 /** Tipos de evidencia que pueden sostener cada tipo de frente (al menos una de ellas; auditoría Opus). */
 export const KIND_EVIDENCE: Record<FrenteKind, string[]> = {
@@ -145,6 +149,10 @@ export function validatePlan(
       continue;
     }
     const pbRaw = r.linea == null || r.linea === '' ? null : str(r.linea, 40);
+    if (pbRaw && STRATEGY_ONLY.includes(pbRaw as PlaybookKey)) {
+      warnings.push(`«${title}»: «${PLAYBOOKS[pbRaw as PlaybookKey].label}» se decide en la propuesta de estrategia, no en el plan; frente descartado.`);
+      continue;
+    }
     if (!KIND_PLAYBOOKS[kind].includes(pbRaw as PlaybookKey | null)) {
       warnings.push(`«${title}»: la línea «${pbRaw ?? 'ninguna'}» no corresponde a ${KIND_LABEL[kind]}; frente descartado.`);
       continue;

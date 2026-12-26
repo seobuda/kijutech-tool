@@ -1,4 +1,4 @@
-// SEO · Jefe SEO D6 (revisor): permiso de decidir las estrategias del Jefe. Lector y editor, nunca; administrador, siempre
+// SEO · permiso de decidir las estrategias. Lector y editor, nunca; administrador, siempre
 // (Enric, 26 dic 2026: se retira la autonomía ganada). Permisos simulados; la acción es la de verdad.
 import { describe, expect, it, vi } from 'vitest';
 
@@ -17,37 +17,46 @@ vi.mock('@/lib/auth/permissions', async (orig) => {
 });
 vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
 
-import { approveStrategyAction, editProposalAction, moveTopicAction, proposeStrategyAction, rejectStrategyAction, requestChangesAction, saveGoalAction, setTopicAction } from '@/lib/seo/estrategia-actions';
-import { decideCycleAction } from '@/lib/seo/jefe-actions';
+import { approvePendingAction, approveStrategyAction, cancelCycleAction, editProposalAction, moveTopicAction, proposeStrategyAction, rejectStrategyAction, requestChangesAction, saveGoalAction, setTopicAction } from '@/lib/seo/estrategia-actions';
 
 const P = '00000000-0000-4000-8000-0000000000bb';
 const X = '00000000-0000-4000-8000-0000000000cc';
 
-describe('Jefe SEO D6: quién decide las estrategias del Jefe', () => {
-  it('un lector no puede', async () => {
+const goal = { title: 'Más contactos', kpiKey: null, baseline: null, low: null, target: null, high: null, dueOn: '2027-06-30', provisional: true };
+const SEEN = '2027-01-01T00:00:00.000Z';
+/** Las que deciden: solo administrador. */
+const decide = () => [
+  proposeStrategyAction(P),
+  saveGoalAction(P, goal),
+  approveStrategyAction(P, X, SEEN),
+  approvePendingAction(P, X),
+  requestChangesAction(P, X, { bets: ['local_ficha_resenas'], topics: [], note: null }, SEEN),
+  rejectStrategyAction(P, X, 'no toca'),
+  editProposalAction(P, X, { type: 'quitar_apuesta', bet: 'x' }, SEEN),
+  cancelCycleAction(P, X, 'no toca')
+];
+const NOT_FOUND = /no encontrad/;
+
+describe('Estrategia SEO: quién decide', () => {
+  it('un lector no puede nada', async () => {
     h.perms = ['view'];
-    const r = await decideCycleAction(P, X, true, '');
-    expect(r.ok).toBe(false);
-  });
-  it('un editor no puede, por muchas que se hayan acertado', async () => {
-    h.perms = ['view', 'edit'];
-    const r = await decideCycleAction(P, X, true, '');
-    expect(r).toEqual({ ok: false, error: expect.stringMatching(/administrador/) });
-  });
-  it('la propuesta nueva: un editor cambia temas y semanas, pero no propone ni decide', async () => {
-    h.perms = ['view', 'edit'];
-    const goal = { title: 'Más contactos', kpiKey: null, baseline: null, low: null, target: null, high: null, dueOn: '2027-06-30', provisional: true };
-    for (const r of [await proposeStrategyAction(P), await saveGoalAction(P, goal), await approveStrategyAction(P, X), await requestChangesAction(P, X, 'quita la ficha'), await rejectStrategyAction(P, X, 'no toca'), await editProposalAction(P, X, { type: 'quitar_apuesta', bet: 'x' })]) {
+    for (const r of await Promise.all([...decide(), setTopicAction(P, X, { title: 'Tema', keyword: 'tema' }, ''), moveTopicAction(P, X, '2027-01-04')])) {
       expect(r.ok).toBe(false);
-      expect(r).not.toMatchObject({ error: expect.stringMatching(/no encontrad/) });
+      expect(r).not.toMatchObject({ error: expect.stringMatching(NOT_FOUND) });
+    }
+  });
+  it('un editor cambia temas y semanas, pero no propone ni decide', async () => {
+    h.perms = ['view', 'edit'];
+    for (const r of await Promise.all(decide())) {
+      expect(r.ok).toBe(false);
+      expect(r).not.toMatchObject({ error: expect.stringMatching(NOT_FOUND) });
     }
     // Aquí sí pasa el permiso y se para en el proyecto, que no es suyo.
     expect(await setTopicAction(P, X, { title: 'Tema', keyword: 'tema' }, '')).toEqual({ ok: false, error: 'Trabajo no encontrado' });
     expect(await moveTopicAction(P, X, '2027-01-04')).toEqual({ ok: false, error: 'Trabajo no encontrado' });
   });
-  it('un administrador pasa siempre', async () => {
+  it('un administrador pasa siempre el permiso y se para en el proyecto, que no es suyo', async () => {
     h.perms = ['view', 'edit', 'admin'];
-    const r = await decideCycleAction(P, X, true, '');
-    expect(r).toEqual({ ok: false, error: 'Propuesta no encontrada' });
+    for (const r of await Promise.all(decide())) expect(r).toEqual({ ok: false, error: expect.stringMatching(NOT_FOUND) });
   });
 });

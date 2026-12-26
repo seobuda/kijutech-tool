@@ -2,7 +2,7 @@
 // Los encargos y los briefs (con coste o efecto fuera) se simulan; lo demás va contra la base de datos de pruebas.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 
 const h = vi.hoisted(() => ({ briefs: [] as { keyword: string; newPage?: boolean; targetUrl?: string | null }[], tasks: [] as string[], during: null as null | ((id: string) => Promise<unknown>), fail: false, duringBrief: null as null | (() => Promise<unknown>) }));
 vi.mock('@/lib/seo/contenido/briefs', async (orig) => {
@@ -42,15 +42,20 @@ import { wireApp } from '@/lib/app-wiring';
 import { clientAssets, clients, estObjectives, findings, gscDaily, gscDailyTotals, gscPages, gscProperties, gscQueries, projectAssets, projects, seoBriefs, seoClientNeeds, seoContentPages, seoCycleLines, seoCycles, seoCycleSlots, seoDossierFacts, seoJefeProposals, seoPlanItems, seoStrategyProposals, seoStrategyVersions, tenants, users, type StrategyDoc } from '@/lib/db/schema';
 import { reviewAreas, type AreaInput } from '@/lib/seo/estrategia/areas-rules';
 import { approveStrategy, editProposal, rejectStrategy, requestChanges, startWaiting } from '@/lib/seo/estrategia/aprobar';
+import { BRAIN_OUT, handoverOf, withHandover } from '@/lib/seo/estrategia/cambio-rules';
 import { recognizeCase, type CaseInput } from '@/lib/seo/estrategia/caso-rules';
-import { cancelCycle, materialize, moveTopic, setTopic } from '@/lib/seo/estrategia/ciclos';
+import { approvePending, cancelCycle, cycleAlerts, materialize, moveTopic, setTopic } from '@/lib/seo/estrategia/ciclos';
 import { searchTraffic, strategyFigures } from '@/lib/seo/estrategia/cifras';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
+import { followUp } from '@/lib/seo/estrategia/pasada';
+import { relayPass } from '@/lib/seo/estrategia/relevo';
+import { getActive } from '@/lib/seo/estrategia/seguimiento';
+import { listAlerts } from '@/lib/seo/estrategia/avisos';
 import { getGoal, saveGoal } from '@/lib/seo/estrategia/objetivo';
-import { availableHours, eligibility, expandSlots, lineHours, maxBets, PLAYBOOKS, PLAYBOOK_KEYS, reserveHours, rhythmFor, validateStrategy, weeksOf, type EligibilityContext, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
+import { availableHours, eligibility, expandSlots, lineHours, maxBets, PLAYBOOKS, PLAYBOOK_KEYS, reserveHours, rhythmFor, weeksOf, type EligibilityContext, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { forecastBet } from '@/lib/seo/estrategia/prevision-rules';
 import { buildStrategy, listOpenProposals, openProposal, proposeStrategy } from '@/lib/seo/estrategia/propuesta';
-import { allocate, COPY, needsOf, parseRequest, shiftDoc, strategyName, weekWithin, withWeeks, type Candidate, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
+import { allocate, COPY, needsOf, shiftDoc, strategyName, weekWithin, withManual, withWeeks, type Candidate, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
 
 const topic = (key: string, over: Partial<PoolTopic> = {}): PoolTopic => ({ key, title: `Tema ${key}`, keyword: key, topicKey: null, targetUrl: null, findingIds: [], why: 'Motivo.', week: null, ...over });
 const topics = (n: number, over: Partial<PoolTopic> = {}) => Array.from({ length: n }, (_, k) => topic(`t${k}`, over));
@@ -75,11 +80,6 @@ describe('catálogo: horas y ritmos', () => {
         expect(slots.every((s) => s.week >= '2026-12-28' && s.week <= '2027-03-28')).toBe(true);
       }
   });
-  it('dos líneas con 6 h al mes no pasan la validación', () => {
-    const r = validateStrategy([{ playbook: 'refuerzo_al_alcance', params: { cadaSemanas: 6 } }, { playbook: 'local_ficha_resenas', params: { cadaSemanas: 6 } }], { eligible: ['refuerzo_al_alcance', 'local_ficha_resenas'], months: 3, monthlyHours: 6 });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join(' ')).toMatch(/como mucho 1/);
-  });
   it('las reseñas no son trabajo de la ficha, y la conversión exige medir contactos', () => {
     expect(PLAYBOOKS.local_ficha_resenas).toMatchObject({ version: 2, label: 'Ficha de Google' });
     expect(JSON.stringify([PLAYBOOKS.local_ficha_resenas, COPY.local_ficha_resenas.how])).not.toMatch(/pedir reseñas/i);
@@ -97,13 +97,25 @@ describe('caso', () => {
     for (const x of [{ hasWeb: false }, { hasSearchConsole: false, clicks: null }, { clicks: null }]) expect(recognizeCase({ ...calm, ...x })).toMatchObject({ key: 'sin_datos', months: 1 });
   });
   it('en caída, primero la causa y nada de contenido nuevo', () => {
-    const c = recognizeCase({ ...calm, clicks: 200, prevClicks: 300 });
+    const c = recognizeCase({ ...calm, clicks: 200, prevClicks: 300, lastYear: { clicks: 310, prev: 300 } });
     expect(c.key).toBe('en_caida');
     expect(c.order[0]).toBe('cimientos');
     expect(c.order).not.toContain('contenido_cadencia');
     expect(recognizeCase({ ...calm, dropFinding: true }).key).toBe('en_caida');
     // De 12 a 8 clics no es una caída.
     expect(recognizeCase({ ...calm, clicks: 8, prevClicks: 12 }).key).not.toBe('en_caida');
+  });
+  it('una bajada de temporada no es una caída; sin datos del año pasado hace falta una bajada mayor y se dice', () => {
+    const dip = { ...calm, clicks: 200, prevClicks: 300 };
+    const season = recognizeCase({ ...dip, lastYear: { clicks: 180, prev: 280 } });
+    expect(season.key).toBe('crecer');
+    expect(season.why).toMatch(/de 300 a 200.*El año pasado también bajaron/);
+    // Baja mucho más que el año pasado: es una caída.
+    expect(recognizeCase({ ...dip, clicks: 120, lastYear: { clicks: 250, prev: 300 } }).key).toBe('en_caida');
+    expect(recognizeCase({ ...dip, lastYear: null })).toMatchObject({ key: 'crecer', why: expect.stringMatching(/no se sabe si es temporada/) });
+    expect(recognizeCase({ ...dip, clicks: 150 })).toMatchObject({ key: 'en_caida', why: expect.stringMatching(/no se sabe si es temporada/) });
+    // Un año pasado casi sin visitas no sirve para comparar.
+    expect(recognizeCase({ ...dip, lastYear: { clicks: 2, prev: 9 } }).why).toMatch(/no se sabe/);
   });
   it('los demás casos', () => {
     expect(recognizeCase({ ...calm, clicks: 5, prevClicks: 2, historyDays: 60 })).toMatchObject({ key: 'web_nueva' });
@@ -151,7 +163,7 @@ describe('previsión', () => {
   });
 });
 
-const cand = (playbook: PlaybookKey, n: number, over: Partial<Candidate> = {}): Candidate => ({ playbook, topics: topics(n), masterItemId: null, masterTitle: null, carriedFrom: null, params: {}, units: null, ...over });
+const cand = (playbook: PlaybookKey, n: number, over: Partial<Candidate> = {}): Candidate => ({ playbook, topics: topics(n).map((t) => ({ ...t, key: `${playbook}:${t.key}`, keyword: `${playbook} ${t.keyword}` })), masterItemId: null, masterTitle: null, carriedFrom: null, params: {}, units: null, ...over });
 describe('reparto', () => {
   it('un trabajo por tema, sin pasarse de horas ni de apuestas', () => {
     const r = allocate([cand('paginas_servicio', 9), cand('refuerzo_al_alcance', 9), cand('enlazado_interno', 9)], { hours: 19, max: 2, months: 3 });
@@ -171,6 +183,26 @@ describe('reparto', () => {
     const r = allocate([cand('paginas_servicio', 2), cand('refuerzo_al_alcance', 2, { carriedFrom: 'x' }), cand('conversion', 0)], { hours: 4, max: 1, months: 3 });
     expect(r.bets.map((b) => b.playbook)).toEqual(['refuerzo_al_alcance']);
   });
+  it('una búsqueda va una sola vez aunque salga en varias apuestas', () => {
+    const own = (playbook: PlaybookKey, words: string[]) => cand(playbook, 0, { topics: words.map((w) => topic(`${playbook}:${w}`, { keyword: w })) });
+    const r = allocate([own('paginas_servicio', ['implantes dentales', 'ortodoncia']), own('refuerzo_al_alcance', ['Implantes dentales', 'ortodoncia', 'carillas']), own('contenido_cadencia', ['ortodoncia'])], { hours: 60, max: 3, months: 3 });
+    const words = r.bets.flatMap((b) => b.topics.map((t) => t.keyword!.toLowerCase()));
+    expect(words.sort()).toEqual(['carillas', 'implantes dentales', 'ortodoncia']);
+  });
+  it('lo puesto a mano va primero en su apuesta y no se repite en otra', () => {
+    const mine = topic('manual:x', { keyword: 'carillas' });
+    const out = withManual({ paginas_servicio: topics(2), refuerzo_al_alcance: [topic('a', { keyword: 'Carillas' }), topic('b')] }, [{ playbook: 'paginas_servicio', topic: mine }]);
+    expect(out.paginas_servicio!.map((t) => t.key)).toEqual(['manual:x', 't0', 't1']);
+    expect(out.refuerzo_al_alcance!.map((t) => t.key)).toEqual(['b']);
+  });
+  it('los motivos del trimestre anterior se conservan al rehacer', () => {
+    const notes = [{ playbook: 'conversion', title: 'Conversión', text: 'Motivo para continuarla: x.' }, { playbook: 'autoridad_enlaces', title: 'Enlaces', text: 'Motivo para cambiarla: y.' }];
+    const base = { bets: [{ playbook: 'conversion', title: 'Conversión', why: 'Nuevo.' }], not: [] as { title: string; reason: string }[] };
+    const first = withHandover(base, notes);
+    expect(withHandover(base, handoverOf(first, () => 'autoridad_enlaces'))).toEqual(first);
+    // Si la retira Brain, su motivo ya está dicho: no sale dos veces.
+    expect(withHandover({ bets: [], not: [{ title: 'Enlaces', reason: `${BRAIN_OUT}y` }] }, [notes[1]]).not).toHaveLength(1);
+  });
   it('semanas dentro del periodo, nombre y traslado', () => {
     const w = withWeeks(topics(5), '2026-12-28', 3).map((t) => t.week!);
     expect(w[0]).toBe('2026-12-28');
@@ -185,18 +217,6 @@ describe('reparto', () => {
     const n = needsOf([{ playbook: 'paginas_servicio', topics: [] }, { playbook: 'local_ficha_resenas', topics: [] }, { playbook: 'cimientos', topics: [{ key: 'cimientos:gsc' }] }]);
     expect(new Set(n.map((x) => x.key)).size).toBe(n.length);
     expect(n[0].key).toBe('gsc_acceso');
-  });
-});
-
-describe('pedir cambios (reglas)', () => {
-  const doc = { bets: [{ key: 'paginas_servicio', playbook: 'paginas_servicio', title: 'Páginas de servicio', topics: [topic('a', { title: 'Página de ortodoncia', keyword: 'ortodoncia' })] }, { key: 'local_ficha_resenas', playbook: 'local_ficha_resenas', title: 'Ficha de Google', topics: [] }] } as unknown as StrategyDoc;
-  it('entiende quitar una apuesta o un tema', () => {
-    expect(parseRequest('Quita la ficha de Google', doc)).toEqual({ bets: ['local_ficha_resenas'], topics: [], pending: null });
-    expect(parseRequest('No queremos ortodoncia.', doc)).toEqual({ bets: [], topics: ['a'], pending: null });
-  });
-  it('lo que no sabe hacer lo devuelve, y no quita por nombrar', () => {
-    expect(parseRequest('Más peso a la ficha de Google', doc)).toEqual({ bets: [], topics: [], pending: 'Más peso a la ficha de Google' });
-    expect(parseRequest('Quita la ficha y pon más artículos', doc)).toMatchObject({ bets: ['local_ficha_resenas'], pending: expect.stringContaining('artículos') });
   });
 });
 
@@ -255,7 +275,14 @@ describe('propuesta y aprobación', () => {
     expect(p.doc.baseline.find((f) => f.key === 'clics')?.value).toBeNull();
     // Proponer no crea nada.
     expect(await db.select().from(seoCycles).where(eq(seoCycles.projectId, P))).toHaveLength(0);
-    await expect(approveStrategy(T, P, id, 'Prueba')).rejects.toThrow(/objetivo/);
+    expect(p.falta).toEqual(['objetivo']);
+    await expect(approveStrategy(T, P, id, 'Prueba')).rejects.toMatchObject({ falta: 'objetivo' });
+    await db.update(seoStrategyProposals).set({ doc: { ...p.doc, goal: { title: 'x' } as StrategyDoc['goal'] } }).where(eq(seoStrategyProposals.id, id));
+    await db.update(projects).set({ clientId: null, legacy: true }).where(eq(projects.id, P));
+    expect((await openProposal(T, P))!.falta).toEqual(['cliente']);
+    await expect(approveStrategy(T, P, id, 'Prueba')).rejects.toMatchObject({ falta: 'cliente' });
+    await db.update(projects).set({ clientId: C, legacy: false }).where(eq(projects.id, P));
+    await db.update(seoStrategyProposals).set({ doc: p.doc }).where(eq(seoStrategyProposals.id, id));
   });
 
   it('objetivo provisional: se guarda en el cliente y entra en la propuesta', async () => {
@@ -274,6 +301,20 @@ describe('propuesta y aprobación', () => {
     await saveGoal(T, P, { ...base, objectiveId: g.objectiveId, title: 'Más primeras visitas de ortodoncia', provisional: false }, 'Prueba', U);
     expect(await db.select().from(estObjectives).where(eq(estObjectives.clientId, C))).toHaveLength(1);
     expect((await getGoal(T, P))!.provisional).toBe(false);
+  });
+
+  it('un objetivo de otro equipo no se enseña ni se reescribe, aunque llegue su id', async () => {
+    const [foreign] = await db.insert(estObjectives).values({ tenantId: T, clientId: C, title: 'Bajar el coste por contacto en Ads', kind: 'hito', startDate: day(-5), dueDate: day(90), priority: 1 }).returning();
+    const mine = (await getGoal(T, P))!;
+    expect(mine.objectiveId).not.toBe(foreign.id);
+    const { provisional: _p, ...rest } = mine;
+    await expect(saveGoal(T, P, { ...rest, dueOn: rest.dueOn!, provisional: false, objectiveId: foreign.id }, 'Prueba', U)).rejects.toThrow(/no es de SEO/);
+    // Sin el de SEO, no se ofrece el ajeno.
+    await db.update(estObjectives).set({ notes: null }).where(eq(estObjectives.id, mine.objectiveId!));
+    expect(await getGoal(T, P)).toBeNull();
+    await db.update(estObjectives).set({ notes: '[Estrategia SEO]' }).where(eq(estObjectives.id, mine.objectiveId!));
+    expect((await db.select().from(estObjectives).where(eq(estObjectives.id, foreign.id)))[0]).toMatchObject({ title: foreign.title, notes: foreign.notes });
+    await db.delete(estObjectives).where(eq(estObjectives.id, foreign.id));
   });
 
   it('aprobar dos veces a la vez crea una sola estrategia, con sus huecos ya aprobados', async () => {
@@ -356,12 +397,20 @@ describe('propuesta y aprobación', () => {
     expect(await listOpenProposals(otherT)).toEqual([]);
   });
 
-  it('pedir cambios y retocar: quita lo pedido, lo recuerda y dice lo que no sabe hacer', async () => {
+  it('pedir cambios y retocar: quita lo elegido y queda lista para decidir; solo con una nota no cambia nada', async () => {
     const first = (await openProposal(T, P))!;
-    const r = await requestChanges(T, P, first.id, 'Enric', 'Quita la página de endodoncia. Sube el ritmo en verano');
-    expect(r).toMatchObject({ applied: ['Página de endodoncia'], pending: 'Sube el ritmo en verano' });
+    const endo = first.doc.bets.flatMap((b) => b.topics).find((t) => t.keyword === 'endodoncia')!;
+    await expect(requestChanges(T, P, first.id, 'Enric', { bets: [], topics: [], note: ' ' })).rejects.toThrow(/Elige qué quitar/);
+    await expect(requestChanges(T, P, first.id, 'Enric', { bets: ['no_existe'], topics: [], note: 'quita esto' })).rejects.toThrow(/ya no está/);
+    await expect(requestChanges(otherT, otherP, first.id, 'X', { bets: [], topics: [endo.key], note: null })).rejects.toBeInstanceOf(StrategyError);
+    expect(await requestChanges(T, P, first.id, 'Enric', { bets: [], topics: [], note: 'Más ritmo en verano' })).toEqual({ id: first.id, removed: [] });
+    expect(await openProposal(T, P)).toMatchObject({ id: first.id, status: 'pendiente', doc: first.doc, decisionReason: 'Nota de Enric: Más ritmo en verano' });
+    const r = await requestChanges(T, P, first.id, 'Enric', { bets: [], topics: [endo.key], note: 'Ya no la ofrecen' });
+    expect(r.removed).toEqual([endo.title]);
     const second = (await openProposal(T, P))!;
-    expect(second).toMatchObject({ id: r.id, status: 'cambios', decisionReason: expect.stringContaining('endodoncia') });
+    // Nunca se queda «en cambios»: ya está rehecha y espera decisión.
+    expect(second).toMatchObject({ id: r.id, status: 'pendiente', falta: [], decisionReason: expect.stringContaining('Ya no la ofrecen') });
+    expect(second.id).not.toBe(first.id);
     expect(second.doc.bets.flatMap((b) => b.topics.map((t) => t.keyword))).not.toContain('endodoncia');
     await expect(approveStrategy(T, P, first.id, 'Enric')).rejects.toThrow(/más reciente/);
     const id = await editProposal(T, P, second.id, { type: 'quitar_apuesta', bet: 'refuerzo_al_alcance' }, 'Enric');
@@ -375,10 +424,52 @@ describe('propuesta y aprobación', () => {
     expect((await openProposal(T, P))!.doc.bets[0].topics[0]).toMatchObject({ title: 'Página de blanqueamiento', keyword: 'blanqueamiento dental', week: t.week });
   });
 
+  it('se decide lo que se está viendo, y lo puesto a mano y los motivos sobreviven al rehacer', async () => {
+    const p = (await openProposal(T, P))!;
+    // Una búsqueda que ya está en otro sitio no entra a mano.
+    const bet = p.doc.bets[0];
+    const auto = bet.topics.find((x) => !x.key.startsWith('manual:'));
+    if (auto) await expect(editProposal(T, P, p.id, { type: 'cambiar_tema', bet: bet.key, topic: auto.key, title: 'Repetido', keyword: 'Blanqueamiento dental' }, 'Enric')).rejects.toThrow(/ya está en esta propuesta/);
+    await db.insert(seoBriefs).values({ tenantId: T, projectId: P, keyword: 'sedación consciente', data: {}, createdBy: 'x' });
+    await expect(editProposal(T, P, p.id, { type: 'cambiar_tema', bet: bet.key, topic: bet.topics[0].key, title: 'Sedación', keyword: 'sedación consciente' }, 'Enric')).rejects.toThrow(/ya se está trabajando/);
+
+    // Alguien guarda el objetivo con la propuesta delante de otra persona.
+    const { provisional: _p, ...goal } = (await getGoal(T, P))!;
+    await new Promise((ok) => setTimeout(ok, 5));
+    await saveGoal(T, P, { ...goal, dueOn: goal.dueOn!, provisional: false, title: 'Más primeras visitas de estética' }, 'Mayi', U);
+    const CHANGED = 'La propuesta ha cambiado: revísala antes de aprobar.';
+    const first = bet.topics[0].key;
+    await expect(approveStrategy(T, P, p.id, 'Enric', new Date(), p.updatedAt)).rejects.toThrow(CHANGED);
+    await expect(editProposal(T, P, p.id, { type: 'cambiar_tema', bet: bet.key, topic: first, title: 'X nuevo', keyword: 'otra cosa' }, 'Enric', p.updatedAt)).rejects.toThrow(CHANGED);
+    await expect(requestChanges(T, P, p.id, 'Enric', { bets: [], topics: [first], note: null }, p.updatedAt)).rejects.toThrow(CHANGED);
+    expect(await db.select().from(seoCycles).where(and(eq(seoCycles.projectId, P), eq(seoCycles.status, 'activo')))).toEqual([]);
+
+    // Se rehace con la versión buena: siguen el tema a mano, el objetivo nuevo, los motivos y lo que Brain dejó fuera.
+    const now = (await openProposal(T, P))!;
+    const noted = withHandover(now.doc, [{ playbook: bet.playbook, title: bet.title, text: 'Motivo para continuarla: va bien.' }]);
+    await db.update(seoStrategyProposals).set({ doc: { ...noted, not: [...noted.not, { title: PLAYBOOKS.enlazado_interno.label, reason: `${BRAIN_OUT}Motivo para retirarla: no sirvió.` }] } }).where(eq(seoStrategyProposals.id, p.id));
+    // Un servicio nuevo da más temas: lo puesto a mano sigue yendo el primero.
+    await db.update(seoDossierFacts).set({ value: ['ortodoncia', 'implantes', 'endodoncia', 'periodoncia', 'prótesis'] }).where(eq(seoDossierFacts.projectId, P));
+    const retirable = { ...topic('servicio:sobra'), week: bet.topics[0].week };
+    await db.update(seoStrategyProposals).set({ doc: sql`jsonb_set(${seoStrategyProposals.doc}, '{bets,0,topics,1}', ${JSON.stringify(retirable)}::text::jsonb)` }).where(eq(seoStrategyProposals.id, p.id));
+    expect((await requestChanges(T, P, p.id, 'Enric', { bets: [], topics: ['servicio:sobra'], note: null }, now.updatedAt)).removed).toEqual([retirable.title]);
+    const after = (await openProposal(T, P))!;
+    expect(after.doc.bets[0].topics[0]).toMatchObject({ title: 'Página de blanqueamiento', keyword: 'blanqueamiento dental' });
+    // El tema al que sustituyó no vuelve, y lo demás se rellena.
+    expect(after.doc.bets[0].topics.map((x) => x.keyword)).toEqual(['blanqueamiento dental', 'periodoncia', 'prótesis']);
+    expect(after.doc.goal?.title).toBe('Más primeras visitas de estética');
+    expect(after.doc.bets[0].why).toContain('Motivo para continuarla: va bien.');
+    expect(after.doc.not.filter((n) => n.title === PLAYBOOKS.enlazado_interno.label)).toEqual([{ title: PLAYBOOKS.enlazado_interno.label, reason: 'Brain no la incluye. Motivo para retirarla: no sirvió.' }]);
+  });
+
   it('al aprobar se encarga el tema aprobado, no otro; el tema se puede cambiar antes de empezar', async () => {
     const p = (await openProposal(T, P))!;
     await db.update(projects).set({ monthlyHours: null }).where(eq(projects.id, P));
-    await expect(approveStrategy(T, P, p.id, 'Enric')).rejects.toThrow(/horas/);
+    expect((await openProposal(T, P))!.falta).toEqual(['horas']);
+    await expect(approveStrategy(T, P, p.id, 'Enric')).rejects.toMatchObject({ falta: 'horas', userMessage: expect.stringMatching(/^Faltan las horas/) });
+    // Con menos horas de contrato que al proponer, no se aprueba lo que ya no cabe.
+    await db.update(projects).set({ monthlyHours: '3' }).where(eq(projects.id, P));
+    await expect(approveStrategy(T, P, p.id, 'Enric')).rejects.toThrow(/h al mes/);
     await db.update(projects).set({ monthlyHours: '10' }).where(eq(projects.id, P));
     const { cycleId } = await approveStrategy(T, P, p.id, 'Enric');
     expect(cycleId).toBeTruthy();
@@ -392,6 +483,29 @@ describe('propuesta y aprobación', () => {
     expect(h.briefs).toContainEqual(expect.objectContaining({ keyword: 'carillas dentales', newPage: true }));
     expect(h.briefs.map((b) => b.keyword)).not.toContain('blanqueamiento dental');
     await expect(setTopic(T, P, slot.id, { title: 'Tarde', keyword: 'tarde' }, 'Jesús')).rejects.toThrow(/encargado/);
+  });
+
+  it('el objetivo se confirma con la estrategia en marcha: versión nueva, sin tocar las cifras de partida ni lo cerrado', async () => {
+    const [c] = await db.select().from(seoCycles).where(and(eq(seoCycles.projectId, P), eq(seoCycles.status, 'activo')));
+    const closed = await db.select().from(seoStrategyVersions).where(and(eq(seoStrategyVersions.projectId, P), ne(seoStrategyVersions.cycleId, c.id)));
+    expect(closed.length).toBeGreaterThan(0);
+    const g = (await getGoal(T, P))!;
+    // Se aprobó con uno provisional medido desde 12.
+    const v0 = (await versionsOf(c.id)).at(-1)!;
+    const provisional = { ...g, provisional: true, kpiKey: null, baseline: 12 };
+    await db.update(seoStrategyVersions).set({ doc: { ...v0.doc, goal: provisional } }).where(eq(seoStrategyVersions.id, v0.id));
+    const input = { ...g, dueOn: g.dueOn!, title: 'Más primeras visitas de implantes', kpiKey: null, baseline: 40, provisional: false };
+    expect(await saveGoal(T, P, input, 'Enric', U)).toMatchObject({ inCourse: true, provisional: false, baseline: 12 });
+    const all = await versionsOf(c.id);
+    const v = all.at(-1)!;
+    expect(v).toMatchObject({ n: v0.n + 1, kind: 'cambio', byName: 'Enric', summary: 'Objetivo confirmado: Más primeras visitas de implantes.' });
+    expect(v.doc).toEqual({ ...v0.doc, goal: { objectiveId: g.objectiveId, provisional: false, title: input.title, kpiKey: null, baseline: 12, low: g.low, target: g.target, high: g.high, dueOn: g.dueOn } });
+    const [after] = await db.select().from(seoCycles).where(eq(seoCycles.id, c.id));
+    expect(after).toMatchObject({ baseline: c.baseline, objectiveId: g.objectiveId, status: 'activo' });
+    expect(await db.select().from(seoStrategyVersions).where(and(eq(seoStrategyVersions.projectId, P), ne(seoStrategyVersions.cycleId, c.id)))).toEqual(closed);
+    // Guardar lo mismo otra vez no crea otra versión.
+    await saveGoal(T, P, input, 'Enric', U);
+    expect(await versionsOf(c.id)).toHaveLength(all.length);
   });
 
   it('un trabajo retirado mientras se encargan los demás no resucita ni crea encargo', async () => {
@@ -449,6 +563,54 @@ describe('propuesta y aprobación', () => {
     expect(await get(f)).toMatchObject({ status: 'encargado', interventionSource: 'seo.plan' });
   });
 
+  it('estrategia antigua por lotes: lo que nadie aprobó no se salta, avisa y se aprueba de una vez', async () => {
+    const [p] = await db.insert(projects).values({ tenantId: T, name: 'Antigua', clientId: C, createdBy: U, service: 'seo', monthlyHours: '10' }).returning();
+    const at = { tenantId: T, projectId: p.id };
+    const [c] = await db.insert(seoCycles).values({ ...at, seq: 1, name: 'Antigua', startsOn: day(-40), endsOn: day(50), status: 'activo', approvalMode: 'lote_admin' }).returning();
+    const [l] = await db.insert(seoCycleLines).values({ ...at, cycleId: c.id, playbook: 'cimientos', technique: 'otro' }).returning();
+    await db.insert(seoCycleSlots).values([1, 2].map((n) => ({ ...at, cycleId: c.id, lineId: l.id, dueWeek: day(-30 + n), n, title: `Viejo ${n}`, role: 'tecnico', topicKey: n === 1 ? 'cimientos:web' : 'cimientos:expediente' })));
+    h.tasks.length = 0;
+    expect(await materialize(T, p.id)).toMatchObject({ encargados: 0, saltados: 0 });
+    expect((await slotsOf(c.id)).map((s) => s.status)).toEqual(['previsto', 'previsto']);
+    expect((await getActive(T, p.id))!.pendingApproval).toBe(2);
+    await followUp(T, p.id);
+    const alerts = async () => (await listAlerts(T, p.id)).filter((a) => a.title.includes('esperan aprobación'));
+    expect(await alerts()).toMatchObject([{ kind: 'ejecucion', severity: 'grave' }]);
+    await expect(approvePending(otherT, p.id, c.id, 'X')).rejects.toBeInstanceOf(StrategyError);
+    expect(await approvePending(T, p.id, c.id, 'Enric')).toBe(2);
+    await expect(approvePending(T, p.id, c.id, 'Enric')).rejects.toThrow(/nada por aprobar/);
+    expect((await slotsOf(c.id)).every((s) => s.status === 'aprobado' && s.approvedBy === 'Enric')).toBe(true);
+    expect((await materialize(T, p.id)).encargados).toBe(2);
+    await followUp(T, p.id);
+    expect(await alerts()).toEqual([]);
+    expect((await getActive(T, p.id))!.pendingApproval).toBe(0);
+  });
+
+  it('un encargo cortado sin referencia no se repite: avisa para revisarlo en ClickUp', async () => {
+    const [p] = await db.insert(projects).values({ tenantId: T, name: 'Cortado', clientId: C, createdBy: U, service: 'seo', monthlyHours: '10' }).returning();
+    const at = { tenantId: T, projectId: p.id };
+    const [c] = await db.insert(seoCycles).values({ ...at, seq: 1, name: 'Cortado', startsOn: day(-7), endsOn: day(80), status: 'activo', approvalMode: 'automatico' }).returning();
+    const [l, k] = await db.insert(seoCycleLines).values([{ ...at, cycleId: c.id, playbook: 'cimientos', technique: 'otro' }, { ...at, cycleId: c.id, playbook: 'contenido_cadencia', technique: 'contenido_nuevo', sort: 1 }]).returning();
+    const [s] = await db.insert(seoCycleSlots).values({ ...at, cycleId: c.id, lineId: l.id, dueWeek: day(1), n: 1, title: 'A medias', role: 'tecnico', topicKey: 'cimientos:web', status: 'aprobado' }).returning();
+    await db.insert(seoPlanItems).values({ ...at, planKey: `ciclo:${s.id}`, title: 'A medias', description: 'x', technique: 'otra', estHours: '2', status: 'aprobada', decidedAt: new Date(), cycleId: c.id, cycleLineId: l.id });
+    const old = new Date(Date.now() - 3_600_000);
+    const [b] = await db.insert(seoBriefs).values({ ...at, keyword: 'brief cortado', status: 'listo', data: { request: { ref: null, pending: true } } as never, createdBy: 'x', updatedAt: old }).returning();
+    await db.insert(seoCycleSlots).values({ ...at, cycleId: c.id, lineId: k.id, dueWeek: day(1), n: 1, title: 'Artículo a medias', role: 'redactor', keyword: 'brief cortado', briefId: b.id, status: 'aprobado' });
+    h.tasks.length = 0;
+    // Recién aprobado: otra pasada puede estar en ello.
+    expect(await materialize(T, p.id)).toMatchObject({ encargados: 0, errores: [] });
+    expect((await slotsOf(c.id)).find((x) => x.id === s.id)!.status).toBe('aprobado');
+    await db.update(seoPlanItems).set({ decidedAt: old }).where(eq(seoPlanItems.projectId, p.id));
+    expect(await materialize(T, p.id)).toMatchObject({ encargados: 0, errores: [] });
+    expect(await materialize(T, p.id)).toMatchObject({ encargados: 0, errores: [] });
+    expect((await slotsOf(c.id)).map((x) => x.status)).toEqual(['encargado', 'encargado']);
+    expect(h.tasks).toEqual([]);
+    expect((await cycleAlerts(c)).map((a) => a.title).sort()).toEqual(['Revisa en ClickUp: A medias', 'Revisa en ClickUp: Artículo a medias']);
+    // Al darlo por hecho, deja de avisar.
+    await db.update(seoPlanItems).set({ status: 'hecha' }).where(eq(seoPlanItems.projectId, p.id));
+    expect(await cycleAlerts(c)).toHaveLength(1);
+  });
+
   it('la siguiente espera a que acabe la actual, se puede rechazar y arranca sola', async () => {
     const [active] = await db.select().from(seoCycles).where(and(eq(seoCycles.projectId, P), eq(seoCycles.status, 'activo')));
     await db.update(seoCycles).set({ endsOn: day(10) }).where(eq(seoCycles.id, active.id));
@@ -465,6 +627,13 @@ describe('propuesta y aprobación', () => {
     expect(typeof next).toBe('string');
     await approveStrategy(T, P, next as string, 'Enric');
     await db.update(seoCycles).set({ startsOn: day(-95), endsOn: day(-3) }).where(eq(seoCycles.id, active.id));
+    // Si ya no cabe, la anterior no se cierra: se avisa y dice cómo salir.
+    await db.update(projects).set({ monthlyHours: '2.5' }).where(eq(projects.id, P));
+    await expect(startWaiting(T, P)).rejects.toThrow(/La anterior sigue abierta.*rechaza la aprobada/);
+    expect(await relayPass(T, P)).toMatchObject({ started: false, closed: false });
+    expect((await db.select().from(seoCycles).where(eq(seoCycles.id, active.id)))[0].status).toBe('activo');
+    expect((await listAlerts(T, P)).find((a) => a.kind === 'relevo')).toMatchObject({ severity: 'grave', title: 'La estrategia aprobada no ha podido empezar' });
+    await db.update(projects).set({ monthlyHours: '10' }).where(eq(projects.id, P));
     const started = await startWaiting(T, P);
     expect(started).toBeTruthy();
     expect(await startWaiting(T, P)).toBeNull();

@@ -4,23 +4,24 @@ import 'server-only';
 // las 11 áreas, reconoce el caso, elige temas reales y reparte las horas del contrato. Proponer no encarga nada.
 import { and, avg, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { aiJobs, findings, projects, seoCycles, seoJefeProposals, seoMasterPlanItems, seoMasterPlans, seoStrategyProposals, type SeoStrategyProposal, type StrategyBet, type StrategyDoc } from '@/lib/db/schema';
+import { aiJobs, findings, projects, seoCycles, seoJefeProposals, seoMasterPlanItems, seoMasterPlans, seoStrategyProposals, type SeoStrategyProposal, type StrategyBet, type StrategyDoc, type StrategyTopic } from '@/lib/db/schema';
 import { latestProjectCrawl } from '@/lib/seo/salud/audit';
 import { nextCycleStart, quarterAt } from '@/lib/seo/jefe/ciclo-rules';
 import { StrategyError, type ProposalView } from '@/lib/seo/estrategia/contrato';
-import { eligibilityContext } from '@/lib/seo/estrategia/ciclos';
+import { contractOf, eligibilityContext } from '@/lib/seo/estrategia/ciclos';
 import { contacts28, searchTraffic, strategyFigures } from '@/lib/seo/estrategia/cifras';
 import { getGoal } from '@/lib/seo/estrategia/objetivo';
 import { lessonsFor } from '@/lib/seo/estrategia/aprendizaje';
+import { BRAIN_OUT } from '@/lib/seo/estrategia/cambio-rules';
 import { recognizeCase } from '@/lib/seo/estrategia/caso-rules';
 import { reviewAreas } from '@/lib/seo/estrategia/areas-rules';
 import { forecastBet } from '@/lib/seo/estrategia/prevision-rules';
 import { loadPools, profileOf } from '@/lib/seo/estrategia/temas';
-import { addDaysTo, allocate, betEvidence, COPY, needsOf, strategyName, withWeeks, type Allocated, type Candidate } from '@/lib/seo/estrategia/propuesta-rules';
+import { addDaysTo, allocate, betEvidence, COPY, needsOf, REPEATED, strategyName, withManual, withWeeks, type Allocated, type Candidate } from '@/lib/seo/estrategia/propuesta-rules';
 import { availableHours, CONTENT_PLAYBOOKS, eligibility, maxBets, PLAYBOOKS, reserveHours, rhythmFor, weeksOf, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 
 export type Carry = { lineId: string; bet: StrategyBet }[];
-export type BuildOpts = { now?: Date; startsOn?: string; carry?: Carry; /** Apuestas que quien aprueba no quiere. */ exclude?: string[]; excludeTopics?: string[] };
+export type BuildOpts = { now?: Date; startsOn?: string; carry?: Carry; /** Apuestas que quien aprueba no quiere. */ exclude?: string[]; /** Las que Brain no incluye por cómo fue el trimestre anterior, con su motivo. */ retire?: { playbook: string; text: string }[]; excludeTopics?: string[]; /** Temas puestos a mano: van los primeros de su apuesta. */ manual?: { playbook: string; topic: StrategyTopic }[] };
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -34,10 +35,12 @@ const ASK_DAYS = 28;
 const SERP_USD = 0.002;
 
 const DROPPED_BET = 'Quitada al revisar la propuesta.';
-const DROPPED_TOPIC = 'Tema quitado al revisar la propuesta.';
-/** Lo que quien aprueba ya quitó: se respeta al rehacerla. */
+export const DROPPED_TOPIC = 'Tema quitado al revisar la propuesta.';
+export const playbookOf = (label: string): string | undefined => Object.values(PLAYBOOKS).find((p) => p.label === label)?.key;
+/** Lo que quien aprueba ya quitó, y lo que Brain dejó fuera: se respeta al rehacerla. */
 export const droppedOf = (doc: StrategyDoc) => ({
-  bets: doc.not.filter((n) => n.reason === DROPPED_BET).flatMap((n) => Object.values(PLAYBOOKS).filter((p) => p.label === n.title).map((p) => p.key as string)),
+  bets: doc.not.filter((n) => n.reason === DROPPED_BET).flatMap((n) => playbookOf(n.title) ?? []),
+  retired: doc.not.filter((n) => n.reason.startsWith(BRAIN_OUT)).flatMap((n) => (playbookOf(n.title) ? [{ playbook: playbookOf(n.title)!, text: n.reason.slice(BRAIN_OUT.length) }] : [])),
   topics: doc.not.filter((n) => n.reason === DROPPED_TOPIC).map((n) => n.title)
 });
 
@@ -93,7 +96,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
   const startsOn = opts.startsOn ?? ymd(nextCycleStart(now, active && active.endsOn >= ymd(now) ? active.endsOn : null));
   const ctx = await eligibilityContext(tenantId, projectId, now);
   const monthly = ctx.monthlyHours;
-  if (monthly != null && (availableHours(monthly, 1) ?? 0) <= 0) throw new StrategyError(`Con ${nf(monthly)} h al mes solo hay para arreglos: hacen falta más de 2 h al mes para una estrategia.`);
+  if (monthly != null && (availableHours(monthly, 1) ?? 0) <= 0) throw new StrategyError(`Con ${nf(monthly)} h al mes solo hay para arreglos: hacen falta más de 2 h al mes para una estrategia.`, 'horas');
 
   const [traffic, contacts, figures, goal, profile, crawl, open, lessons, fronts] = await Promise.all([
     searchTraffic(tenantId, projectId, now),
@@ -119,6 +122,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     hasSearchConsole: ctx.hasSearchConsole,
     clicks: traffic?.clicks ?? null,
     prevClicks: traffic?.prevClicks ?? null,
+    lastYear: traffic?.lastYear ?? null,
     impressions: traffic?.impressions ?? null,
     historyDays: traffic?.from ? Math.round((Date.parse(traffic.to) - Date.parse(traffic.from)) / 86_400_000) : null,
     contacts: contacts?.value ?? null,
@@ -135,7 +139,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     : kase.key === 'en_caida'
       ? ['cimientos:caida']
       : [];
-  const pools = await loadPools(tenantId, projectId, { services: ctx.services, zone: ctx.zone, profile, foundations, withPlanItems: starter || kase.key === 'en_caida', carryLines: opts.carry?.map((c) => c.lineId), excludeTopics: opts.excludeTopics });
+  const pools = withManual(await loadPools(tenantId, projectId, { services: ctx.services, zone: ctx.zone, profile, foundations, withPlanItems: starter || kase.key === 'en_caida', carryLines: opts.carry?.map((c) => c.lineId), excludeTopics: opts.excludeTopics }), opts.manual ?? []);
   if (starter && pools.cimientos) pools.cimientos.sort((a, b) => Number(a.key === 'cimientos:plan') - Number(b.key === 'cimientos:plan'));
 
   const reserve = monthly == null ? r1(reserveHours(ASSUMED_HOURS, months)) : reserveHours(monthly, months);
@@ -145,7 +149,8 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
 
   const el = eligibility(ctx);
   const bag = new Map<PlaybookKey, string>(el.blocked.map((b) => [b.key, b.why]));
-  const excluded = new Set(opts.exclude ?? []);
+  const retired = (opts.retire ?? []).filter((r) => r.playbook in PLAYBOOKS && !opts.exclude?.includes(r.playbook));
+  const excluded = new Set([...(opts.exclude ?? []), ...retired.map((r) => r.playbook)]);
   const fromPlan = new Map(fronts.map((f) => [f.playbook as PlaybookKey, f] as const).reverse());
   // El rumbo aprobado adelanta lo suyo, pero no se salta el caso: en una caída no se crea contenido aunque el plan lo diga.
   const order = starter ? (['cimientos'] as PlaybookKey[]) : [...kase.order.filter((k) => k === 'cimientos'), ...fronts.map((f) => f.playbook as PlaybookKey).filter((k) => k !== 'cimientos' && kase.order.includes(k)), ...kase.order];
@@ -162,7 +167,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
   const { bets: chosen, out } = allocate(cands, { hours: r1(forWork - reviewHours), max: starter ? 1 : max, months });
   if (!chosen.length) {
     const why = [...kase.order.flatMap((k) => (bag.has(k) ? [`${PLAYBOOKS[k].label}: ${bag.get(k)}`] : [])), ...out.map((o) => `${PLAYBOOKS[o.playbook].label}: ${o.reason}`)].slice(0, 3);
-    throw new StrategyError(`${excluded.size || opts.excludeTopics?.length ? 'Sin lo que has quitado, no queda ninguna apuesta posible.' : 'Hoy no hay ninguna apuesta con temas reales.'}${why.length ? ` ${why.join(' ')}` : ''}`);
+    throw new StrategyError(`${opts.exclude?.length || opts.excludeTopics?.length ? 'Sin lo que has quitado, no queda ninguna apuesta posible.' : 'Hoy no hay ninguna apuesta con temas reales.'}${why.length ? ` ${why.join(' ')}` : ''}`);
   }
   const bets = chosen.map((a) => betOf(a, { startsOn, months, clicks: traffic?.clicks ?? null, brandSplit: traffic?.brandSplit ?? false }));
   const keys = bets.map((b) => b.playbook as PlaybookKey);
@@ -186,13 +191,14 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     months,
     caseKey: kase.key,
     caseWhy: kase.why,
-    summary: starter ? 'Un mes de cimientos: conectar los datos, dejar la base sana y decidir después dónde apostar.' : `${bets.length === 1 ? 'Una apuesta' : `${bets.length} apuestas`}: ${bets.map((b) => b.title.toLowerCase()).join(', ')}. Lo que no entra queda dicho.`,
+    summary: starter ? 'Un mes de cimientos: conectar los datos, dejar la base sana y decidir después dónde apostar.' : `${bets.length === 1 ? 'Una apuesta' : `${bets.length} apuestas`}: ${bets.map((b) => b.title.toLowerCase()).join(', ')}.`,
     goal,
     baseline: figures,
     bets,
-    spare: rest.slice(0, 2).map((o) => ({ title: PLAYBOOKS[o.playbook].label, hours: r1(PLAYBOOKS[o.playbook].hoursPerUnit * Math.min(3, pools[o.playbook]!.length)) })),
+    spare: rest.filter((o) => o.reason !== REPEATED).slice(0, 2).map((o) => ({ title: PLAYBOOKS[o.playbook].label, hours: r1(PLAYBOOKS[o.playbook].hoursPerUnit * Math.min(3, pools[o.playbook]!.length)) })),
     not: [
-      ...[...excluded].filter((k) => k in PLAYBOOKS).map((k) => ({ title: PLAYBOOKS[k as PlaybookKey].label, reason: DROPPED_BET })),
+      ...retired.map((r) => ({ title: PLAYBOOKS[r.playbook as PlaybookKey].label, reason: `${BRAIN_OUT}${r.text}` })),
+      ...(opts.exclude ?? []).filter((k) => k in PLAYBOOKS).map((k) => ({ title: PLAYBOOKS[k as PlaybookKey].label, reason: DROPPED_BET })),
       ...kase.not,
       ...rest.map((o) => ({ title: PLAYBOOKS[o.playbook].label, reason: o.reason }))
     ].filter((x, k, all) => all.findIndex((y) => y.title === x.title) === k).slice(0, 8),
@@ -218,6 +224,8 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     generatedAt: now.toISOString()
   };
   for (const title of opts.excludeTopics ?? []) doc.not.push({ title, reason: DROPPED_TOPIC });
+  const kept = new Set(bets.flatMap((b) => b.topics.map((t) => t.key)));
+  for (const { topic } of opts.manual ?? []) if (!kept.has(topic.key)) doc.not.push({ title: topic.title, reason: 'Lo pusiste a mano, pero con este reparto no cabe.' });
   return doc;
 }
 
@@ -225,13 +233,13 @@ const OPEN = ['pendiente', 'cambios'];
 const notChange = ne(seoStrategyProposals.kind, 'cambio');
 export const viewOf = (r: SeoStrategyProposal): ProposalView => ({
   id: r.id, kind: r.kind as ProposalView['kind'], status: r.status as ProposalView['status'], doc: r.doc, change: r.change ?? null, decidedBy: r.decidedBy, decisionReason: r.decisionReason,
-  decidedAt: r.decidedAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString(), waitingStart: r.kind !== 'cambio' && r.status === 'aprobada' && !r.cycleId
+  decidedAt: r.decidedAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), waitingStart: r.kind !== 'cambio' && r.status === 'aprobada' && !r.cycleId
 });
 /** Un solo escritor por proyecto: proponer, aprobar y arrancar se esperan entre sí. */
 export const lockProject = (tx: Tx, projectId: string) => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`seo_estrategia:${projectId}`}))`);
 
 /** Guarda la propuesta; la que estuviera por decidir caduca. */
-export async function saveProposal(tx: Tx, i: { tenantId: string; projectId: string; kind: 'inicial' | 'siguiente'; status?: 'pendiente' | 'cambios'; doc: StrategyDoc; by: string; decisionReason?: string | null; expired: string; carry?: Carry }): Promise<string> {
+export async function saveProposal(tx: Tx, i: { tenantId: string; projectId: string; kind: 'inicial' | 'siguiente'; doc: StrategyDoc; by: string; decisionReason?: string | null; expired: string; carry?: Carry }): Promise<string> {
   const mine = and(eq(seoStrategyProposals.tenantId, i.tenantId), eq(seoStrategyProposals.projectId, i.projectId), notChange);
   await tx.update(seoStrategyProposals).set({ status: 'caducada', decisionReason: i.expired, decidedAt: new Date(), updatedAt: new Date() }).where(and(mine, inArray(seoStrategyProposals.status, OPEN)));
   // Las estrategias que proponía el Jefe por su lado quedan sustituidas por esta.
@@ -241,7 +249,7 @@ export async function saveProposal(tx: Tx, i: { tenantId: string; projectId: str
     .where(and(eq(seoJefeProposals.tenantId, i.tenantId), eq(seoJefeProposals.projectId, i.projectId), eq(seoJefeProposals.kind, 'ciclo'), sql`(${seoJefeProposals.status} = 'pendiente' OR (${seoJefeProposals.status} = 'aprobada' AND ${seoJefeProposals.payload}->>'pendingCreate' = 'true'))`));
   const [row] = await tx
     .insert(seoStrategyProposals)
-    .values({ tenantId: i.tenantId, projectId: i.projectId, kind: i.kind, status: i.status ?? 'pendiente', startsOn: i.doc.startsOn, doc: i.doc, objectiveId: i.doc.goal?.objectiveId ?? null, decisionReason: i.decisionReason ?? null, createdBy: i.by.slice(0, 120) })
+    .values({ tenantId: i.tenantId, projectId: i.projectId, kind: i.kind, status: 'pendiente', startsOn: i.doc.startsOn, doc: i.doc, objectiveId: i.doc.goal?.objectiveId ?? null, decisionReason: i.decisionReason ?? null, createdBy: i.by.slice(0, 120) })
     .returning({ id: seoStrategyProposals.id });
   return row.id;
 }
@@ -269,7 +277,9 @@ export async function openProposal(tenantId: string, projectId: string): Promise
     .where(and(eq(seoStrategyProposals.tenantId, tenantId), eq(seoStrategyProposals.projectId, projectId), notChange, sql`(${seoStrategyProposals.status} IN ('pendiente', 'cambios') OR (${seoStrategyProposals.status} = 'aprobada' AND ${seoStrategyProposals.cycleId} IS NULL))`))
     .orderBy(sql`(${seoStrategyProposals.status} = 'aprobada')`, desc(seoStrategyProposals.createdAt))
     .limit(1);
-  return r ? viewOf(r) : null;
+  if (!r) return null;
+  const { clientId, monthlyHours } = await contractOf(tenantId, projectId);
+  return { ...viewOf(r), falta: [...(!r.doc.goal ? (['objetivo'] as const) : []), ...(monthlyHours == null ? (['horas'] as const) : []), ...(!clientId ? (['cliente'] as const) : [])] };
 }
 
 export async function lastProposals(tenantId: string, projectId: string, n = 5): Promise<ProposalView[]> {

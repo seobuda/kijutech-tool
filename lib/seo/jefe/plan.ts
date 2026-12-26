@@ -17,7 +17,7 @@ import { eligibility, PLAYBOOKS } from '@/lib/seo/estrategia/playbooks';
 import { eligibilityContext } from '@/lib/seo/estrategia/ciclos';
 import { buildStrategicDossier } from '@/lib/seo/jefe/expediente';
 import { untrusted } from '@/lib/seo/jefe/evidence';
-import { extractJson, scorePlan, validatePlan } from '@/lib/seo/jefe/plan-rules';
+import { inPlan, extractJson, scorePlan, validatePlan } from '@/lib/seo/jefe/plan-rules';
 import { PlanError } from '@/lib/seo/jefe/errors';
 import { acceptedChangesForNextPlan, expireStaleChanges } from '@/lib/seo/jefe/cambios';
 
@@ -159,7 +159,7 @@ export async function generateMasterPlan(tenantId: string, planId: string): Prom
     trimestres: String(Math.round(plan.horizonMonths / 3)),
     expediente: dossier.text,
     lineas: Object.values(PLAYBOOKS)
-      .filter((p) => p.key !== 'cimientos')
+      .filter((p) => inPlan(p.key))
       .map((p) => `- ${p.key}: ${p.label} — ${p.description} (${p.unitLabel}, ~${p.hoursPerUnit} h cada una)`)
       .join('\n'),
     anterior: [directivesText(ectx.directives, 'seo'), prevText].join('\n\n')

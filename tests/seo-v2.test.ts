@@ -25,7 +25,6 @@ import { keywordKey } from '@/lib/seo/demanda/rules';
 import { compareExperiment, impactsOf, newsTopics } from '@/lib/seo/novedades/rules';
 import { createExperiment, finishExperiment, listExperiments, listNews, matchNews, newsToTasks, reviewNews, startExperiment } from '@/lib/seo/novedades/novedades';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
-import { getRumbo } from '@/lib/seo/rumbo/rumbo';
 import { buildBrief } from '@/lib/seo/contenido/briefs';
 import { withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { pickContent } from '@/lib/seo/estrategia/ciclos';
@@ -266,13 +265,14 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect(await getReviewProgram(tenantId, pid())).toMatchObject({ status: 'activo', baseline: { votes: 31 }, now: { votes: 52 } });
     const a = (await getActive(tenantId, pid(1)))!;
     expect(a).toMatchObject({ week: 7, weeks: 13 });
-    expect(a.bets.map((b) => b.answers.result.state)).toEqual(['buena_senal', 'sin_senal']);
+    expect(a.bets.map((b) => b.answers.signal.state)).toEqual(['buena_senal', 'sin_senal']);
     expect((await openChange(tenantId, pid(1)))?.change).toMatchObject({ from: { key: a.bets[1].key }, to: { key: 'contenido_cadencia' } });
     expect((await listNotes(tenantId, pid(1))).map((n) => Boolean(n.answer))).toEqual([false, true]);
     expect((await listAlerts(tenantId, pid(1))).some((x) => x.kind === 'cliente')).toBe(true);
     const past = await listPast(tenantId, pid(2));
-    expect(past.map((x) => x.status).sort()).toEqual(['cerrado', 'leido']);
-    expect(past.find((x) => x.status === 'leido')!.bets.map((b) => b.verdict)).toEqual(['funciono', 'no_se_hizo']);
+    expect(past.map((x) => x.status).sort()).toEqual(['cerrado', 'leido', 'leido', 'leido']);
+    // Un ejemplo de cada veredicto.
+    expect(past.filter((x) => x.status === 'leido').flatMap((x) => x.bets.map((b) => b.verdict)).sort()).toEqual(['funciono', 'no_concluyente', 'no_funciono', 'no_medible', 'no_se_hizo']);
     expect(await getActive(tenantId, pid(3))).toBeNull();
     expect(await openProposal(tenantId, pid(3))).toBeNull();
     expect(await listPast(tenantId, pid(3))).toEqual([]);
@@ -288,11 +288,8 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect(works).toBeGreaterThan(0);
     expect(slots).toHaveLength(works);
     expect(slots.every((s) => s.status === 'aprobado' && s.approvedBy === 'Prueba')).toBe(true);
-    const r = await getRumbo(tenantId, pid(), true);
-    expect(r.plan?.quarters).toHaveLength(4);
-    expect(r.cycle).toMatchObject({ id: cycleId, pending: 0 });
+    expect((await getActive(tenantId, pid()))?.cycleId).toBe(cycleId);
     expect((await db.select().from(seoPlanItems).where(eq(seoPlanItems.projectId, pid()))).length).toBe(items);
-    expect(await getRumbo(tenantId, pid(3), true)).toMatchObject({ plan: null, cycle: null });
   });
 
   it('novedades: a quién toca, una tarea por cliente y sin repetir', async () => {

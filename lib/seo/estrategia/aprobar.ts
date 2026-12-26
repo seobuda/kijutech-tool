@@ -5,13 +5,15 @@ import 'server-only';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { projects, seoCycleLines, seoCycles, seoCycleSlots, seoMasterPlanItems, seoPlanItems, seoStrategyProposals, type SeoStrategyProposal, type StrategyBet, type StrategyDoc } from '@/lib/db/schema';
+import { handoverOf, withHandover } from '@/lib/seo/estrategia/cambio-rules';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
-import { eligibilityContext } from '@/lib/seo/estrategia/ciclos';
+import { contractOf, searchTaken } from '@/lib/seo/estrategia/ciclos';
 import { searchTraffic } from '@/lib/seo/estrategia/cifras';
 import { closeCycle } from '@/lib/seo/estrategia/cierre';
 import { seedNeeds } from '@/lib/seo/estrategia/necesidades';
-import { activeCycleOf, betOf, buildStrategy, droppedOf, lockProject, saveProposal, type Carry } from '@/lib/seo/estrategia/propuesta';
-import { addDaysTo, needsOf, parseRequest, shiftDoc, weekWithin, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
+import { activeCycleOf, betOf, buildStrategy, DROPPED_TOPIC, droppedOf, lockProject, playbookOf, saveProposal, type Carry } from '@/lib/seo/estrategia/propuesta';
+import { addDaysTo, needsOf, shiftDoc, weekWithin, type PoolTopic } from '@/lib/seo/estrategia/propuesta-rules';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { availableHours, CONTENT_PLAYBOOKS, expandSlots, maxBets, mondayOf, PLAYBOOKS, spreadWeeks, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { addVersion } from '@/lib/seo/estrategia/versiones';
 
@@ -21,12 +23,25 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const GONE = 'Esta propuesta ya se ha decidido o hay otra más reciente. Recarga la página.';
+export const CHANGED = 'La propuesta ha cambiado: revísala antes de aprobar.';
 const mine = (t: string, p: string, id: string) => and(eq(seoStrategyProposals.id, id), eq(seoStrategyProposals.tenantId, t), eq(seoStrategyProposals.projectId, p), ne(seoStrategyProposals.kind, 'cambio'));
+
+/**
+ * La propuesta por decidir. `seen` es la versión que tiene delante quien decide (`ProposalView.updatedAt`): si ya no es esa, se para.
+ * Se compara en milisegundos, que es lo que llega a la pantalla; PostgreSQL guarda más decimales.
+ */
+async function openOne(q: Pick<Tx, 'select'>, tenantId: string, projectId: string, id: string, seen?: string, lock = false): Promise<SeoStrategyProposal> {
+  const rows = q.select().from(seoStrategyProposals).where(mine(tenantId, projectId, id));
+  const [p] = await (lock ? rows.for('update') : rows);
+  if (!p || !OPEN.includes(p.status)) throw new StrategyError(GONE);
+  if (seen !== undefined && seen !== p.updatedAt.toISOString()) throw new StrategyError(CHANGED);
+  return p;
+}
 
 /** Las horas mandan al decidir, no al proponer: pueden haber cambiado entre medias. */
 function checkFits(doc: StrategyDoc, monthly: number | null): void {
   if (!doc.bets.length) throw new StrategyError('La propuesta se ha quedado sin apuestas: pide otra.');
-  if (monthly == null) throw new StrategyError('Faltan las horas al mes del proyecto. Ponlas en Editar proyecto y vuelve a aprobar.');
+  if (monthly == null) throw new StrategyError('Faltan las horas al mes del proyecto. Ponlas en Editar proyecto y vuelve a aprobar.', 'horas');
   const max = maxBets(monthly);
   if (doc.bets.length > max) throw new StrategyError(`Con ${nf(monthly)} h al mes ${max === 1 ? 'cabe una apuesta' : `caben ${max} apuestas`} y hay ${doc.bets.length}. Quita alguna o prepara la propuesta otra vez.`);
   const have = availableHours(monthly, doc.months)!;
@@ -101,15 +116,14 @@ function sixMonthsFrom(day: string): string {
 }
 
 /** Aprobar. Devuelve la estrategia creada, o nulo si empezará cuando acabe la que está en marcha. */
-export async function approveStrategy(tenantId: string, projectId: string, proposalId: string, by: string, now = new Date()): Promise<{ cycleId: string | null }> {
-  const { monthlyHours } = await eligibilityContext(tenantId, projectId, now);
+export async function approveStrategy(tenantId: string, projectId: string, proposalId: string, by: string, now = new Date(), seen?: string): Promise<{ cycleId: string | null }> {
+  const { monthlyHours } = await contractOf(tenantId, projectId);
   const done = await db.transaction(async (tx) => {
     await lockProject(tx, projectId);
-    const [p] = await tx.select().from(seoStrategyProposals).where(mine(tenantId, projectId, proposalId)).for('update');
-    if (!p || !OPEN.includes(p.status)) throw new StrategyError(GONE);
-    if (!p.doc.goal) throw new StrategyError('Falta el objetivo del cliente. Vale uno provisional.');
+    const p = await openOne(tx, tenantId, projectId, proposalId, seen, true);
+    if (!p.doc.goal) throw new StrategyError('Falta el objetivo del cliente. Vale uno provisional.', 'objetivo');
     const [pr] = await tx.select({ clientId: projects.clientId }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
-    if (!pr?.clientId) throw new StrategyError('El proyecto no tiene cliente: asígnaselo en Editar proyecto para poder encargar el trabajo.');
+    if (!pr?.clientId) throw new StrategyError('El proyecto no tiene cliente: asígnaselo en Editar proyecto para poder encargar el trabajo.', 'cliente');
     checkFits(p.doc, monthlyHours);
     const [ok] = await tx.update(seoStrategyProposals).set({ status: 'aprobada', decidedBy: by.slice(0, 120), decidedAt: now, updatedAt: now }).where(eq(seoStrategyProposals.id, p.id)).returning();
     const active = await activeCycleOf(tenantId, projectId, tx);
@@ -122,22 +136,28 @@ export async function approveStrategy(tenantId: string, projectId: string, propo
 /** Arranca la aprobada que esperaba, si la anterior ya acabó. Nulo si no hay ninguna o aún no toca. */
 export async function startWaiting(tenantId: string, projectId: string, now = new Date()): Promise<string | null> {
   const waiting = and(eq(seoStrategyProposals.tenantId, tenantId), eq(seoStrategyProposals.projectId, projectId), ne(seoStrategyProposals.kind, 'cambio'), eq(seoStrategyProposals.status, 'aprobada'), isNull(seoStrategyProposals.cycleId));
-  const [w] = await db.select({ id: seoStrategyProposals.id }).from(seoStrategyProposals).where(waiting).limit(1);
+  const [w] = await db.select({ doc: seoStrategyProposals.doc }).from(seoStrategyProposals).where(waiting).limit(1);
   if (!w) return null;
   const today = ymd(now);
   const active = await activeCycleOf(tenantId, projectId);
+  if (active && active.endsOn >= today) return null;
+  const { monthlyHours } = await contractOf(tenantId, projectId);
+  // Antes de cerrar la anterior: si la nueva no puede empezar, no se queda el cliente sin ninguna.
+  try {
+    checkFits(w.doc, monthlyHours);
+  } catch (e) {
+    if (!(e instanceof StrategyError)) throw e;
+    throw new StrategyError(`${e.userMessage} ${active ? 'La anterior sigue abierta mientras tanto. ' : ''}Corrige las horas del proyecto o rechaza la aprobada y pide otra.`, e.falta);
+  }
   if (active) {
-    if (active.endsOn >= today) return null;
     if (active.extendedUntil && active.extendedUntil >= today) await db.update(seoCycles).set({ extendedUntil: addDaysTo(today, -1), updatedAt: now }).where(and(eq(seoCycles.id, active.id), eq(seoCycles.tenantId, tenantId), eq(seoCycles.status, 'activo')));
     await closeCycle(tenantId, active.id, now);
   }
-  const { monthlyHours } = await eligibilityContext(tenantId, projectId, now);
   return db.transaction(async (tx) => {
     await lockProject(tx, projectId);
     const [p] = await tx.select().from(seoStrategyProposals).where(waiting).for('update');
     if (!p || (await activeCycleOf(tenantId, projectId, tx))) return null;
-    if (monthlyHours == null) throw new StrategyError('La estrategia aprobada no puede empezar: faltan las horas al mes del proyecto.');
-    return createFrom(tx, p, p.decidedBy ?? 'Brain', monthlyHours, now);
+    return createFrom(tx, p, p.decidedBy ?? 'Brain', monthlyHours!, now);
   });
 }
 
@@ -153,41 +173,59 @@ export async function rejectStrategy(tenantId: string, projectId: string, id: st
   if (!r.length) throw new StrategyError(GONE);
 }
 
-async function openOne(tenantId: string, projectId: string, id: string): Promise<SeoStrategyProposal> {
-  const [p] = await db.select().from(seoStrategyProposals).where(mine(tenantId, projectId, id)).limit(1);
-  if (!p || !OPEN.includes(p.status)) throw new StrategyError(GONE);
-  return p;
-}
 const carryOf = (doc: StrategyDoc): Carry => doc.bets.flatMap((bet) => (bet.carriedFrom ? [{ lineId: bet.carriedFrom, bet }] : []));
+
+/** Escribe en la propuesta que se leyó. Si alguien la ha tocado desde entonces, no se pisa. */
+const save = (tenantId: string, projectId: string, p: SeoStrategyProposal, patch: { doc?: StrategyDoc; decisionReason?: string }) =>
+  db.transaction(async (tx) => {
+    await lockProject(tx, projectId);
+    await openOne(tx, tenantId, projectId, p.id, p.updatedAt.toISOString(), true);
+    await tx.update(seoStrategyProposals).set({ ...patch, updatedAt: new Date() }).where(eq(seoStrategyProposals.id, p.id));
+  });
 
 /** Rehace la propuesta sin lo que se quita. La anterior queda en el historial. */
 async function redo(tenantId: string, projectId: string, p: SeoStrategyProposal, drop: { bets: string[]; topics: string[] }, by: string, note: string): Promise<string> {
   const old = droppedOf(p.doc);
   const titles = p.doc.bets.flatMap((b) => b.topics).filter((t) => drop.topics.includes(t.key)).map((t) => t.title);
-  const doc = drop.bets.length || drop.topics.length ? await buildStrategy(tenantId, projectId, { startsOn: p.startsOn, carry: carryOf(p.doc), exclude: [...new Set([...old.bets, ...drop.bets])], excludeTopics: [...new Set([...old.topics, ...titles])] }) : p.doc;
+  // Los temas que alguien puso a mano no se pierden al repartir otra vez las horas.
+  const manual = p.doc.bets.filter((b) => !drop.bets.includes(b.key)).flatMap((b) => b.topics.filter((t) => t.key.startsWith('manual:') && !drop.topics.includes(t.key)).map((topic) => ({ playbook: b.playbook, topic })));
+  const built = await buildStrategy(tenantId, projectId, { startsOn: p.startsOn, manual, retire: old.retired, carry: carryOf(p.doc), exclude: [...new Set([...old.bets, ...drop.bets])], excludeTopics: [...new Set([...old.topics, ...titles])] });
+  // Los motivos que vienen del trimestre anterior siguen escritos.
+  const doc = withHandover(built, handoverOf(p.doc, playbookOf));
   return db.transaction(async (tx) => {
     await lockProject(tx, projectId);
-    const [still] = await tx.select({ status: seoStrategyProposals.status }).from(seoStrategyProposals).where(eq(seoStrategyProposals.id, p.id)).for('update');
-    if (!still || !OPEN.includes(still.status)) throw new StrategyError(GONE);
-    return saveProposal(tx, { tenantId, projectId, kind: p.kind as 'inicial' | 'siguiente', status: 'cambios', doc, by, decisionReason: note, expired: `${by} pidió cambios: ${note}`.slice(0, 2000) });
+    // Si alguien la ha tocado mientras se rehacía (un tema, el objetivo), no se pisa.
+    await openOne(tx, tenantId, projectId, p.id, p.updatedAt.toISOString(), true);
+    return saveProposal(tx, { tenantId, projectId, kind: p.kind as 'inicial' | 'siguiente', doc, by, decisionReason: note, expired: `${by} pidió cambios: ${note}`.slice(0, 2000) });
   });
 }
 
-/** Pedir cambios: lo que se entiende por reglas (quitar una apuesta o un tema) se hace; lo demás queda escrito y se dice. */
-export async function requestChanges(tenantId: string, projectId: string, id: string, by: string, reason: string): Promise<{ id: string; applied: string[]; pending: string | null }> {
-  const why = reason.trim().slice(0, 1500);
-  if (why.length < 5) throw new StrategyError('Escribe qué quieres cambiar.');
-  const p = await openOne(tenantId, projectId, id);
-  const req = parseRequest(why, p.doc);
-  const applied = [...p.doc.bets.filter((b) => req.bets.includes(b.key)).map((b) => b.title), ...p.doc.bets.flatMap((b) => b.topics).filter((t) => req.topics.includes(t.key)).map((t) => t.title)];
-  const note = [why, applied.length ? `Hecho: se ha quitado ${applied.join(', ')}.` : null, req.pending ? 'Lo que no es quitar una apuesta o un tema no se ha aplicado solo.' : null].filter(Boolean).join('\n');
-  return { id: await redo(tenantId, projectId, p, req, by, note), applied, pending: req.pending };
+/** Lo que se quita, por su clave (`bet.key`, `topic.key`), y una nota para quien venga después. */
+export type ChangeRequest = { bets: string[]; topics: string[]; note: string | null };
+/**
+ * Pedir cambios: quita lo elegido y rehace el reparto en el momento, así que siempre vuelve lista para decidir. Solo con la nota
+ * no cambia nada: queda escrita en la misma propuesta y se dice.
+ */
+export async function requestChanges(tenantId: string, projectId: string, id: string, by: string, req: ChangeRequest, seen?: string): Promise<{ id: string; removed: string[] }> {
+  const note = req.note?.trim().slice(0, 1500) || null;
+  const p = await openOne(db, tenantId, projectId, id, seen);
+  const bets = p.doc.bets.filter((b) => req.bets.includes(b.key));
+  // El tema de una apuesta que se quita entera ya va con ella.
+  const topics = p.doc.bets.filter((b) => !bets.includes(b)).flatMap((b) => b.topics).filter((t) => req.topics.includes(t.key));
+  if (!bets.length && !topics.length) {
+    if (req.bets.length || req.topics.length) throw new StrategyError('Lo que has elegido ya no está en la propuesta. Recarga la página.');
+    if ((note?.length ?? 0) < 5) throw new StrategyError('Elige qué quitar o escribe una nota.');
+    await save(tenantId, projectId, p, { decisionReason: `Nota de ${by}: ${note}` });
+    return { id: p.id, removed: [] };
+  }
+  const removed = [...bets, ...topics].map((x) => x.title);
+  return { id: await redo(tenantId, projectId, p, { bets: bets.map((b) => b.key), topics: topics.map((t) => t.key) }, by, [`Se ha quitado: ${removed.join(', ')}.`, note].filter(Boolean).join('\n')), removed };
 }
 
 export type ProposalEdit = { type: 'quitar_apuesta'; bet: string } | { type: 'quitar_tema'; bet: string; topic: string } | { type: 'cambiar_tema'; bet: string; topic: string; title: string; keyword: string | null };
 /** Retoque de quien aprueba, antes de aprobar. Quitar rehace el reparto de horas; cambiar un tema deja lo demás igual. */
-export async function editProposal(tenantId: string, projectId: string, id: string, edit: ProposalEdit, by: string): Promise<string> {
-  const p = await openOne(tenantId, projectId, id);
+export async function editProposal(tenantId: string, projectId: string, id: string, edit: ProposalEdit, by: string, seen?: string): Promise<string> {
+  const p = await openOne(db, tenantId, projectId, id, seen);
   const bet = p.doc.bets.find((b) => b.key === edit.bet);
   if (!bet) throw new StrategyError('Esa apuesta ya no está en la propuesta.');
   if (edit.type === 'quitar_apuesta') return redo(tenantId, projectId, p, { bets: [bet.key], topics: [] }, by, `Se ha quitado «${bet.title}».`);
@@ -198,12 +236,18 @@ export async function editProposal(tenantId: string, projectId: string, id: stri
   const keyword = edit.keyword?.trim().slice(0, 200) || null;
   if (title.length < 3) throw new StrategyError('Escribe el tema nuevo.');
   if (CONTENT_PLAYBOOKS.includes(bet.playbook as PlaybookKey) && (keyword?.length ?? 0) < 3) throw new StrategyError('Escribe la búsqueda principal del tema.');
+  const same = keyword != null && topic.keyword != null && keywordKey(keyword) === keywordKey(topic.keyword);
+  if (keyword && !same) {
+    if (p.doc.bets.some((b) => b.topics.some((t) => t !== topic && t.keyword && keywordKey(t.keyword) === keywordKey(keyword)))) throw new StrategyError(`«${keyword}» ya está en esta propuesta. Elige otro tema.`);
+    if (await searchTaken(db, tenantId, projectId, keyword)) throw new StrategyError(`«${keyword}» ya se está trabajando. Elige otro tema.`);
+  }
   const traffic = await searchTraffic(tenantId, projectId);
-  const topics: PoolTopic[] = bet.topics.map((t) => (t.key === topic.key ? { ...t, key: `manual:${title}`.slice(0, 80), title, keyword, topicKey: null, findingIds: [], targetUrl: bet.playbook === 'recuperacion_contenido' ? t.targetUrl : null, why: `Puesto por ${by}.` } : t));
+  const topics: PoolTopic[] = bet.topics.map((t) => (t.key === topic.key ? { ...t, key: `manual:${title}`.slice(0, 80), title, keyword, topicKey: same ? t.topicKey : null, findingIds: same ? t.findingIds : [], targetUrl: same || bet.playbook === 'recuperacion_contenido' ? t.targetUrl : null, why: `Puesto por ${by}.` } : t));
   const next = betOf({ playbook: bet.playbook as PlaybookKey, topics, hours: bet.hours, masterItemId: bet.masterItemId, masterTitle: null, carriedFrom: bet.carriedFrom, params: bet.params, units: null }, { startsOn: p.doc.startsOn, months: p.doc.months, clicks: traffic?.clicks ?? null, brandSplit: traffic?.brandSplit ?? false });
   const doc: StrategyDoc = { ...p.doc, bets: p.doc.bets.map((b) => (b.key === bet.key ? { ...b, topics: b.topics.map((t, k) => ({ ...next.topics[k], week: t.week })), expect: next.expect } : b)) };
   doc.needs = needsOf(doc.bets);
-  const r = await db.update(seoStrategyProposals).set({ doc, updatedAt: new Date() }).where(and(mine(tenantId, projectId, id), inArray(seoStrategyProposals.status, OPEN))).returning({ id: seoStrategyProposals.id });
-  if (!r.length) throw new StrategyError(GONE);
+  // El tema cambiado cuenta como quitado: si luego se rehace el reparto, no vuelve.
+  doc.not = [...doc.not.filter((n) => n.title !== title), ...(topic.key.startsWith('manual:') || topic.title === title ? [] : [{ title: topic.title, reason: DROPPED_TOPIC }])];
+  await save(tenantId, projectId, p, { doc });
   return p.id;
 }

@@ -2,7 +2,7 @@
 // calendario. Y que el plan por reglas no toca el trabajo de una estrategia.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { availableHours, cleanParams, eligibility, expandSlots, lineHours, mondayOf, PLAYBOOKS, validateStrategy, type EligibilityContext } from '@/lib/seo/estrategia/playbooks';
+import { availableHours, cleanParams, eligibility, expandSlots, lineHours, mondayOf, PLAYBOOKS, type EligibilityContext } from '@/lib/seo/estrategia/playbooks';
 import { TECHNIQUE_BY_KEY } from '@/lib/core/techniques';
 
 const full: EligibilityContext = { hasWeb: true, hasSearchConsole: true, servicesConfirmed: 3, zoneConfirmed: true, hasGoogleProfile: true, competitorsConfirmed: 3, topicsWithDemand: 10, strikingDistance: 5, decliningPages: 2, linkGapDomains: 8, schemaMissing: true, zonesWithoutPage: 2 };
@@ -29,24 +29,8 @@ describe('ciclos: horas', () => {
     expect(availableHours(10, 3)).toBe(21);
     expect(availableHours(null, 3)).toBeNull();
   });
-  it('2 artículos/semana en un trimestre no caben en 10 h/mes; 1 cabe con poco más', () => {
-    const r = validateStrategy([{ playbook: 'contenido_cadencia', params: { porSemana: 2, tipos: ['comparativo', 'autoridad'] } }], { eligible: eligibility(full).eligible, months: 3, monthlyHours: 10 });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join(' ')).toMatch(/solo hay 21 h/);
+  it('un artículo por semana en un trimestre son 26 h: no cabe en 10 h al mes', () => {
     expect(lineHours('contenido_cadencia', { porSemana: 1 }, 3)).toBe(26);
-    const ok = validateStrategy([{ playbook: 'contenido_cadencia', params: { porSemana: 1 } }], { eligible: eligibility(full).eligible, months: 3, monthlyHours: 10, hoursPerUnit: { contenido_cadencia: 1.5 } });
-    expect(ok.ok).toBe(true);
-  });
-  it('rechaza líneas inventadas, repetidas, no elegibles, más de 3 o ciclo demasiado corto', () => {
-    const elig = eligibility({ ...full, hasGoogleProfile: false }).eligible;
-    const r = validateStrategy(
-      [{ playbook: 'inventada' }, { playbook: 'refuerzo_al_alcance' }, { playbook: 'refuerzo_al_alcance' }, { playbook: 'local_ficha_resenas' }],
-      { eligible: elig, months: 3, monthlyHours: null }
-    );
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join(' | ')).toMatch(/Como mucho 3.*no está en el catálogo.*repetida/s);
-    const short = validateStrategy([{ playbook: 'contenido_cadencia' }], { eligible: elig, months: 1, monthlyHours: null });
-    expect(short.ok).toBe(false);
   });
 });
 

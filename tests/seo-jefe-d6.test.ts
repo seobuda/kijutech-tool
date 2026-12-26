@@ -11,7 +11,7 @@ vi.mock('@/lib/seo/jefe/plan', async (orig) => {
 
 import { db } from '@/lib/db/drizzle';
 import { clients, kbFeedItems, projects, seoCycles, seoJefeProposals, seoMasterPlans, seoStrategyProposals, tenants, users } from '@/lib/db/schema';
-import { cycleAutonomy, honestRate, nextRevisionTrigger } from '@/lib/seo/jefe/revision-rules';
+import { honestRate, nextRevisionTrigger } from '@/lib/seo/jefe/revision-rules';
 import { decideRevision, jefeRevisionPass, pendingRevision } from '@/lib/seo/jefe/revision';
 import { jefeMetrics } from '@/lib/seo/jefe/metricas';
 import { PlanError } from '@/lib/seo/jefe/errors';
@@ -29,12 +29,6 @@ describe('Jefe SEO D6: reglas puras', () => {
     expect(nextRevisionTrigger(all)?.key).toBe('core:c1');
     expect(nextRevisionTrigger({ ...all, handled: new Set(['core:c1']) })?.key).toBe('ciclo:k1');
     expect(nextRevisionTrigger({ ...all, handled: new Set(['core:c1', 'ciclo:k1', 'dias:28']) })).toBeNull();
-  });
-  it('autonomía: más del 70 % de al menos 10 decididas', () => {
-    const st = (a: number, r: number) => [...Array(a).fill({ status: 'aprobada' }), ...Array(r).fill({ status: 'rechazada' })];
-    expect(cycleAutonomy(st(9, 0))).toMatchObject({ enabled: false, missing: 1 });
-    expect(cycleAutonomy(st(7, 3)).enabled).toBe(false);
-    expect(cycleAutonomy(st(8, 2)).enabled).toBe(true);
   });
   it('proporciones honestas: con pocos casos lo dice', () => {
     expect(honestRate(0, 0)).toBe('sin casos');

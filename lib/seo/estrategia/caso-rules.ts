@@ -9,6 +9,8 @@ export type CaseInput = {
   /** Clics de 28 días sin la marca y los 28 anteriores. Nulo = sin datos. */
   clicks: number | null;
   prevClicks: number | null;
+  /** Los mismos 28 días de hace un año y los 28 anteriores. Nulo = sin ese histórico. */
+  lastYear?: { clicks: number; prev: number } | null;
   impressions: number | null;
   /** Días de histórico en Search Console. */
   historyDays: number | null;
@@ -36,18 +38,24 @@ export function recognizeCase(i: CaseInput): CaseResult {
   if (!i.hasSearchConsole || i.clicks == null) return make('sin_datos', i.hasSearchConsole ? 'Search Console no tiene datos recientes: no se puede saber qué funciona.' : 'Sin Search Console no se puede saber qué funciona.', 1, [], [{ title: 'Contenido y enlaces', reason: 'Sin datos sería trabajar a ciegas. Un mes de cimientos y se decide.' }]);
 
   const trend = i.prevClicks != null && i.prevClicks >= 50 ? (i.clicks - i.prevClicks) / i.prevClicks : null;
-  if (i.dropFinding || (trend != null && trend <= -0.25)) {
-    const why = trend != null && trend < 0 ? `Las visitas han pasado de ${nf(i.prevClicks!)} a ${nf(i.clicks)} en un mes.` : 'Hay una caída de visitas abierta sin resolver.';
+  // Una bajada de temporada no es una caída: se descuenta lo que se movió el año pasado por estas fechas. Sin ese dato hace falta una bajada mayor.
+  const season = i.lastYear && i.lastYear.prev >= 50 ? i.lastYear.clicks / i.lastYear.prev : null;
+  const real = trend != null && season != null ? i.clicks / (i.prevClicks! * season) - 1 : null;
+  const falling = trend != null && (real != null ? trend <= -0.25 && real <= -0.25 : trend <= -0.4);
+  const unsure = ' Sin datos del año pasado no se sabe si es temporada.';
+  if (i.dropFinding || falling) {
+    const why = trend != null && trend < 0 ? `Las visitas han pasado de ${nf(i.prevClicks!)} a ${nf(i.clicks)} en un mes.${real == null ? unsure : ''}` : 'Hay una caída de visitas abierta sin resolver.';
     return make('en_caida', `${why} Antes de crear nada hay que saber la causa.`, 3, without(first('cimientos', 'recuperacion_contenido', 'refuerzo_al_alcance'), 'contenido_cadencia', 'paginas_servicio_zona', 'autoridad_enlaces'), [
       { title: 'Artículos y páginas nuevas de zona', reason: 'Primero, la causa de la caída.' },
       { title: 'Enlaces externos', reason: 'No arreglan una caída sin causa conocida.' }
     ]);
   }
+  const dip = trend != null && trend <= -0.25 ? ` Han bajado de ${nf(i.prevClicks!)} a ${nf(i.clicks)} en un mes.${real != null ? ' El año pasado también bajaron por estas fechas.' : unsure}` : '';
   if (i.clicks < 30 && ((i.historyDays ?? 0) < 180 || (i.impressions ?? 0) < 1000)) return make('web_nueva', `Google trae ${nf(i.clicks)} visitas al mes sin contar la marca: apenas la conoce.`, 3, without(first('paginas_servicio', 'enlazado_interno', 'local_ficha_resenas'), 'autoridad_enlaces'), [{ title: 'Enlaces externos', reason: 'Antes hacen falta páginas que merezcan el enlace.' }]);
-  if (i.isLocal && (i.profileGaps ?? 0) >= 2) return make('ficha_floja', `A la ficha de Google le faltan ${i.profileGaps} cosas, y ahí eligen los clientes de la zona.`, 3, first('local_ficha_resenas', 'paginas_servicio'));
-  if (i.contacts != null && i.clicks >= 200 && i.contacts / i.clicks < 0.005) return make('visitas_sin_contactos', `De ${nf(i.clicks)} visitas al mes salen ${nf(i.contacts)} contactos.`, 3, first('conversion', 'refuerzo_al_alcance'), [{ title: 'Traer más visitas con artículos', reason: 'Antes, que las que ya llegan contacten.' }]);
+  if (i.isLocal && (i.profileGaps ?? 0) >= 2) return make('ficha_floja', `A la ficha de Google le faltan ${i.profileGaps} cosas, y ahí eligen los clientes de la zona.${dip}`, 3, first('local_ficha_resenas', 'paginas_servicio'));
+  if (i.contacts != null && i.clicks >= 200 && i.contacts / i.clicks < 0.005) return make('visitas_sin_contactos', `De ${nf(i.clicks)} visitas al mes salen ${nf(i.contacts)} contactos.${dip}`, 3, first('conversion', 'refuerzo_al_alcance'), [{ title: 'Traer más visitas con artículos', reason: 'Antes, que las que ya llegan contacten.' }]);
   if (trend != null && Math.abs(trend) <= 0.1) return make('estancada', `Las visitas no se mueven: ${nf(i.prevClicks!)} y ${nf(i.clicks)} en los dos últimos meses.`, 3, BASE);
-  return make('crecer', trend != null && trend > 0 ? `Las visitas suben: de ${nf(i.prevClicks!)} a ${nf(i.clicks)} al mes.` : `Google trae ${nf(i.clicks)} visitas al mes sin contar la marca.`, 3, BASE);
+  return make('crecer', trend != null && trend > 0 ? `Las visitas suben: de ${nf(i.prevClicks!)} a ${nf(i.clicks)} al mes.` : `Google trae ${nf(i.clicks)} visitas al mes sin contar la marca.${dip}`, 3, BASE);
 }
 
 /** Trabajos de «cimientos»: se convierten en tareas reales con estas instrucciones (ciclos.ts). La clave va en `topic_key`. */

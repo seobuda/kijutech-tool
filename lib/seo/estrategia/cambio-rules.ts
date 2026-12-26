@@ -107,15 +107,29 @@ export function handover(i: Pick<ChangeInput, 'today' | 'trigger' | 'donePct' | 
 
 const FROM_BEFORE = ' (estrategia anterior)';
 const MARK = ' De la estrategia anterior: ';
+/** Así empieza el motivo de lo que Brain deja fuera por cómo fue el trimestre anterior. */
+export const BRAIN_OUT = 'Brain no la incluye. ';
+type HandoverText = { playbook: string; title: string; text: string };
 type NextDoc = { bets: { playbook: string; why: string }[]; not: { title: string; reason: string }[] };
 /** Escribe esos motivos en la propuesta: en la apuesta, si sigue; si no, en lo que no se hace. Repetirlo no los duplica. */
-export function withHandover<T extends NextDoc>(doc: T, notes: { playbook: string; title: string; text: string }[]): T {
+export function withHandover<T extends NextDoc>(doc: T, notes: HandoverText[]): T {
   const by = new Map(notes.map((n) => [n.playbook, n.text]));
   return {
     ...doc,
     bets: doc.bets.map((b) => ({ ...b, why: b.why.split(MARK)[0] + (by.has(b.playbook) ? `${MARK}${by.get(b.playbook)}` : '') })),
-    not: [...(doc.not ?? []).filter((n) => !n.title.endsWith(FROM_BEFORE)), ...notes.filter((n) => !doc.bets.some((b) => b.playbook === n.playbook)).map((n) => ({ title: `${n.title}${FROM_BEFORE}`, reason: n.text }))]
+    not: [...(doc.not ?? []).filter((n) => !n.title.endsWith(FROM_BEFORE)), ...notes.filter((n) => !doc.bets.some((b) => b.playbook === n.playbook) && !(doc.not ?? []).some((x) => x.title === n.title && x.reason.startsWith(BRAIN_OUT))).map((n) => ({ title: `${n.title}${FROM_BEFORE}`, reason: n.text }))]
   };
+}
+
+/** Los motivos que ya lleva escritos una propuesta, para no perderlos al rehacerla. `keyOf`: de título a apuesta del catálogo. */
+export function handoverOf(doc: { bets: { playbook: string; title: string; why: string }[]; not: NextDoc['not'] }, keyOf: (title: string) => string | undefined): HandoverText[] {
+  return [
+    ...doc.bets.flatMap((b) => (b.why.includes(MARK) ? [{ playbook: b.playbook, title: b.title, text: b.why.split(MARK)[1] }] : [])),
+    ...(doc.not ?? []).filter((n) => n.title.endsWith(FROM_BEFORE)).map((n) => {
+      const title = n.title.slice(0, -FROM_BEFORE.length);
+      return { playbook: keyOf(title) ?? '', title, text: n.reason };
+    })
+  ];
 }
 
 /** De lo ya encargado: se termina lo empezado o lo que toca esta semana; se cancela lo que nadie ha tocado. */
