@@ -211,6 +211,8 @@ export function registerSaludAudit(): void {
       await enqueueJob({ ...base, kind: 'seo.expediente.collect', priority: 6, dedupeKey: `seo.expediente:${projectId}` });
       // Hito 2: el mapa de palabras se rehace con cada auditoría (usa Search Console, no el rastreo).
       await enqueueJob({ ...base, kind: 'seo.mapa.build', priority: 6, dedupeKey: `seo.mapa:${projectId}` });
+      // SEO v2: el mapa de contenidos, unos minutos después para que el de palabras ya esté hecho.
+      await enqueueJob({ ...base, kind: 'seo.inventario', priority: 7, runAt: new Date(Date.now() + 5 * 60_000), dedupeKey: `seo.inventario:${projectId}` });
       // Parte 1 (técnico 2a): enlaces a otras webs, en un trabajo aparte (peticiones a terceros, con su tiempo).
       await enqueueJob({ ...base, payload: { projectId, runId: run.id }, kind: 'seo.salud.externos', priority: 8, dedupeKey: `seo.salud.externos:${projectId}` });
       // Parte 5c: páginas puerta (vuelve a leer como mucho 20 candidatas y compara su texto propio).
