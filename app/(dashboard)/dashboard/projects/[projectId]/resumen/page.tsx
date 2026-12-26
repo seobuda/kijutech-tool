@@ -14,6 +14,7 @@ import { ProjectSeoNav } from '../seo-nav';
 import { MetodologiaPanel } from '../metodologia-panel';
 import { FigureStrip, type Figure } from '../_ui/cifras';
 import { Ahora } from './ahora';
+import { EstrategiaResumen } from './estrategia';
 import { WebDemo } from './web-demo';
 import { listPlanItems, planSchedule } from '@/lib/seo/plan/plan';
 import { getPositionsView } from '@/lib/seo/posiciones/view';
@@ -21,12 +22,14 @@ import { getLocalView } from '@/lib/seo/local/view';
 import { getGeogridView } from '@/lib/seo/local/geogrid-view';
 import { getDemoBrief, getHeadlineFigures, getMethodologyView } from '@/lib/seo/metodologia/view';
 import { GSC_CLASS_LABEL } from '@/lib/seo/arranque/rules';
-import { nowLines, PHASE_LABEL, PHASE_SECTION, type PhaseKey } from '@/lib/seo/metodologia/rules';
+import { strategyStates } from '@/lib/seo/cartera/cartera';
+import { strategyNow, strategyPhase, type StrategyState } from '@/lib/seo/cartera/rules';
+import { getActive } from '@/lib/seo/estrategia/seguimiento';
+import { nowLines, PHASE_LABEL, PHASE_SECTION, phaseProgress, type PhaseKey } from '@/lib/seo/metodologia/rules';
 
 const num = (n: number) => n.toLocaleString('es-ES');
 const day = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
-const PLAN_TEXT = { ninguno: 'Sin plan de servicio', sombra: 'Plan en sombra, por revisar', propuesto: 'Plan propuesto, por revisar', aprobado: 'Plan de servicio aprobado' } as const;
-const CYCLE_TEXT = { ninguno: 'Sin estrategia del trimestre', propuesto: 'Estrategia propuesta, por aprobar', activo: 'Estrategia del trimestre activa' } as const;
+const PLAN_TEXT = { ninguno: 'Sin rumbo del año', sombra: 'Rumbo del año, por revisar', propuesto: 'Rumbo del año, por aprobar', aprobado: 'Rumbo del año aprobado' } as const;
 const GSC_STATE: Record<string, string> = { sin_asignar: 'sin Search Console', error: 'Search Console sin permiso', sin_descargar: 'descargando', propiedad_nueva: 'poco historial', poco_trafico: 'poco tráfico', con_datos: 'sin datos' };
 
 function PhaseCard({ n, title, lines, href, cta }: { n?: number; title: string; lines: React.ReactNode[]; href: string; cta: string }) {
@@ -64,7 +67,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
       failed.add(name);
       return fallback;
     });
-  const [pos, figures, sched, planItems, open, ints, canEdit, isAdmin] = await Promise.all([
+  const [pos, figures, sched, planItems, open, ints, canEdit, isAdmin, estados, activa] = await Promise.all([
     safe(getPositionsView(user.tenantId, projectId), null, 'posiciones'),
     safe(getHeadlineFigures(user.tenantId, projectId), { gsc: null, leads: null }, 'cifras'),
     safe(planSchedule(user.tenantId, projectId), null, 'plan'),
@@ -72,8 +75,11 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
     safe(db.select({ severity: findings.severity }).from(findings).where(and(eq(findings.projectId, projectId), eq(findings.tenantId, user.tenantId), eq(findings.status, 'abierto'), inArray(findings.severity, ['critico', 'importante']))), [], 'hallazgos'),
     safe(db.select({ outcome: interventions.outcome }).from(interventions).where(and(eq(interventions.projectId, projectId), eq(interventions.tenantId, user.tenantId), eq(interventions.domain, 'seo'), eq(interventions.status, 'hecha'))), [], 'resultados'),
     checkPermission('edit').then((r) => r.ok),
-    checkPermission('admin').then((r) => r.ok)
+    checkPermission('admin').then((r) => r.ok),
+    safe(strategyStates(user.tenantId, [projectId]), new Map<string, StrategyState>(), 'estrategia'),
+    safe(getActive(user.tenantId, projectId), null, 'estrategia')
   ]);
+  const estrategia = estados.get(projectId) ?? null;
   const meth = await safe(getMethodologyView(user.tenantId, projectId, Boolean(pos?.lastCheck)), null, 'metodologia');
   const isLocal = meth?.facts.isLocal ?? false;
   const demoBrief = meth && !meth.facts.web.url ? await safe(getDemoBrief(user.tenantId, projectId), null, 'demo') : null;
@@ -106,7 +112,9 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
           : { label: 'Salud web', value: `${crit} grave${crit === 1 ? '' : 's'}`, sub: `${imp} importante${imp === 1 ? '' : 's'}`, tone: crit > 0 ? 'grave' : null, href: `${base}/salud` }
   ];
 
-  const lines = meth ? nowLines({ facts: meth.facts, phases: meth.phases, started: meth.started, criticos: crit, mesPropuestas: thisMonth.length, mesHoras: monthHours, base, clientBase: p.clientId ? `/dashboard/clientes/${p.clientId}` : null }) : [];
+  // Una sola voz sobre la estrategia: la fase 7 y «Ahora» salen de su estado real, no del trimestre antiguo.
+  const phases = meth ? (estrategia ? meth.phases.map((x) => (x.key === 'contenido' ? strategyPhase(x, estrategia) : x)) : meth.phases) : [];
+  const lines = meth ? strategyNow(estrategia, isAdmin, base, nowLines({ facts: meth.facts, phases, started: meth.started, criticos: crit, mesPropuestas: thisMonth.length, mesHoras: monthHours, base, clientBase: p.clientId ? `/dashboard/clientes/${p.clientId}` : null })) : [];
   const phase = (k: PhaseKey) => meth?.phases.find((x) => x.key === k);
   const share = pos?.share.find((s) => s.isClient)?.share;
   const snap = local?.client?.snap;
@@ -123,12 +131,13 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
         </p>
       )}
       <FigureStrip figures={strip} />
+      <EstrategiaResumen base={base} estado={estrategia} activa={activa} fallo={failed.has('estrategia')} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {meth ? (
           <>
             <Ahora projectId={projectId} lines={lines} canEdit={canEdit} />
-            <MetodologiaPanel projectId={projectId} phases={meth.phases} index={meth.progress.index} setup={JSON.parse(JSON.stringify(meth.setup))} canEdit={canEdit} isAdmin={isAdmin} clientId={p.clientId} />
+            <MetodologiaPanel projectId={projectId} phases={phases} index={phaseProgress(phases).index} setup={JSON.parse(JSON.stringify(meth.setup))} canEdit={canEdit} isAdmin={isAdmin} clientId={p.clientId} />
           </>
         ) : (
           <p className="rounded-xl border bg-card p-4 text-sm text-muted-foreground lg:col-span-2">No se pudo cargar la metodología. Recarga la página.</p>
@@ -173,9 +182,9 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
              
               lines={[PLAN_TEXT[meth.extras.plan], failed.has('plan') ? 'Propuestas: no se pudo cargar' : `${thisMonth.length} propuesta${thisMonth.length === 1 ? '' : 's'} este mes · ${String(monthHours).replace('.', ',')} h`]}
               href={`${base}/${PHASE_SECTION.plan}`}
-              cta="Plan de servicio"
+              cta="Rumbo del año"
             />
-            <PhaseCard n={7} title={PHASE_LABEL.contenido} lines={[CYCLE_TEXT[meth.extras.cycle], `${meth.extras.briefs} brief${meth.extras.briefs === 1 ? '' : 's'} preparado${meth.extras.briefs === 1 ? '' : 's'}`]} href={`${base}/${PHASE_SECTION.contenido}`} cta="Estrategia" />
+            <PhaseCard n={7} title={PHASE_LABEL.contenido} lines={[`${meth.extras.briefs} brief${meth.extras.briefs === 1 ? '' : 's'} preparado${meth.extras.briefs === 1 ? '' : 's'}`]} href={`${base}/${PHASE_SECTION.contenido}`} cta="Estrategia" />
             <PhaseCard
               title="Seguimiento"
               lines={[failed.has('resultados') ? 'No se pudo cargar' : ints.length ? `${ints.length} encargos hechos · ${measured} medidos · ${worked} funcionaron` : 'Aún no hay encargos hechos; se miden a las 4 semanas']}

@@ -1,6 +1,6 @@
 'use client';
 
-// Proyecto → Trabajo → Plan de servicio: versión elegida (por defecto la aprobada), sus frentes por trimestre con evidencias
+// Proyecto → Estrategia → Rumbo del año: versión elegida (por defecto la aprobada), sus frentes por trimestre con evidencias
 // y pronósticos, y lo que avisa el puntuador del código. Admin: generar versión nueva, aprobar, rechazar con motivo y
 // poner nota (modo sombra: «¿lo habría hecho yo así?»).
 import { useState, useTransition } from 'react';
@@ -15,8 +15,6 @@ import { PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { approvePlanAction, rejectPlanAction, requestMasterPlanAction, scorePlanAction } from '@/lib/seo/jefe-actions';
 import type { ChangeView } from '@/lib/seo/jefe/cambios';
 import { JefeChat, PlanChanges } from './jefe-chat';
-import type { CycleProposalView } from '@/lib/seo/jefe/ciclos';
-import { CycleProposal } from './ciclo-propuesta';
 import type { RevisionView } from '@/lib/seo/jefe/revision';
 import { RevisionProposal } from './revision-propuesta';
 
@@ -110,7 +108,7 @@ function Decide({ projectId, planId, status, score }: { projectId: string; planI
   );
 }
 
-export function ServicioPanel({ projectId, view, isAdmin, changes, cycles, revision, canDecideCycles }: { projectId: string; view: PlanView; isAdmin: boolean; changes: ChangeView[]; cycles: CycleProposalView[]; revision: RevisionView | null; canDecideCycles: boolean }) {
+export function ServicioPanel({ projectId, view, isAdmin, changes, revision }: { projectId: string; view: PlanView; isAdmin: boolean; changes: ChangeView[]; revision: RevisionView | null }) {
   const plan = view.current;
   const base = `/dashboard/projects/${projectId}/servicio`;
   if (!plan)
@@ -119,13 +117,13 @@ export function ServicioPanel({ projectId, view, isAdmin, changes, cycles, revis
         {isAdmin && <Generate projectId={projectId} view={view} />}
         <EmptyState
           icon={Compass}
-          title={view.generating ? 'El Jefe SEO está preparando el plan' : 'Este proyecto aún no tiene plan de servicio'}
+          title={view.generating ? 'El Jefe SEO está preparando el plan' : 'Aún no hay rumbo del año'}
           description={
             view.generating
               ? 'Tarda unos minutos: lee todo el expediente del proyecto. Recarga la página en un rato.'
               : isAdmin
                 ? 'Genera el plan: el Jefe SEO lee el expediente (Search Console, problemas, temas, competencia…) y propone qué trabajar cada trimestre. Quedará en sombra hasta que lo apruebes.'
-                : 'Cuando un administrador apruebe el plan, aparecerá aquí. Mientras tanto, el trabajo sigue en Trimestre y en Mejoras.'
+                : 'Cuando un administrador apruebe el plan, aparecerá aquí. Mientras tanto, el trabajo sigue en Estrategia y en Arreglos.'
           }
           action={
             <Link href={`/dashboard/projects/${projectId}/expediente`} className="text-sm text-brand underline-offset-4 hover:underline">
@@ -276,7 +274,6 @@ export function ServicioPanel({ projectId, view, isAdmin, changes, cycles, revis
       </div>
 
       {isAdmin && plan.status !== 'borrador' && <Decide projectId={projectId} planId={plan.id} status={plan.status} score={plan.shadowScore} />}
-      {canDecideCycles && <CycleProposal projectId={projectId} proposals={cycles} hasApprovedPlan={view.versions.some((v) => v.status === 'aprobado')} canPropose={isAdmin} />}
       {isAdmin && <PlanChanges projectId={projectId} changes={changes} />}
       {isAdmin && <JefeChat projectId={projectId} />}
     </div>

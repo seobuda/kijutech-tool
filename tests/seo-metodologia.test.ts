@@ -164,15 +164,17 @@ const P = join('app', '(dashboard)', 'dashboard', 'projects', '[projectId]');
 describe('proyecto SEO: navegación y Resumen', () => {
   const nav = readFileSync(join(P, 'seo-nav.tsx'), 'utf8');
 
-  it('9 pestañas; toda sección con página figura en la navegación; ningún grupo con más de 4 secciones', () => {
+  it('9 pestañas; toda sección con página figura en la navegación; ningún grupo enseña más de 5 apartados', () => {
     const groups = [...nav.matchAll(/\{ key: '([a-z]+)', label: '[^']+', icon: /g)].map((m) => m[1]);
-    expect(groups).toEqual(['resumen', 'tareas', 'plan', 'contenidos', 'articulos', 'posiciones', 'salud', 'local', 'autoridad']);
-    const sections = [...nav.matchAll(/^\s+([a-z]+): \{ group: '([a-z]+)'/gm)].map((m) => ({ key: m[1], group: m[2] }));
+    expect(groups).toEqual(['resumen', 'estrategia', 'tareas', 'contenidos', 'articulos', 'posiciones', 'salud', 'local', 'autoridad']);
+    const sections = [...nav.matchAll(/^\s+([a-z]+): \{ group: '([a-z]+)'(.*)$/gm)].map((m) => ({ key: m[1], group: m[2], oculta: m[3].includes('oculta: true') }));
     const folders = readdirSync(P, { withFileTypes: true })
       .filter((d) => d.isDirectory() && existsSync(join(P, d.name, 'page.tsx')) && !['seo', 'edit'].includes(d.name))
       .map((d) => d.name);
     for (const f of folders) expect(sections.map((s) => s.key), f).toContain(f);
-    for (const g of groups) expect(sections.filter((s) => s.group === g).length, g).toBeLessThanOrEqual(4);
+    // «Estrategia» lleva cinco por diseño (docs/seo/ESTRATEGIA-ESPECIFICACION.md §4); las demás, cuatro como mucho.
+    for (const g of groups) expect(sections.filter((s) => s.group === g && !s.oculta).length, g).toBeLessThanOrEqual(g === 'estrategia' ? 5 : 4);
+    expect(sections.filter((s) => s.oculta).map((s) => s.key)).toEqual(['rumbo']);
     expect(nav).toContain('/edit');
   });
 

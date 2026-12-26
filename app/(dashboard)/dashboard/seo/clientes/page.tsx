@@ -22,11 +22,12 @@ export default async function ClientesSeoPage() {
       {rows.length === 0 ? (
         <Vacio titulo="Todavía no hay clientes de SEO" accion={canEdit ? <Link href="/dashboard/projects/new" className={boton('principal')}>Crear el primero</Link> : undefined}>Un proyecto de SEO necesita su web y sus horas al mes.</Vacio>
       ) : (
-        <Tabla etiqueta="Clientes por prioridad" minimo="min-w-[720px] [&_td]:align-middle [&_tbody_th]:align-middle" columnas={[{ texto: 'Cliente' }, { texto: 'Qué pasa' }, { texto: 'Clics, 28 días', derecha: true }, { texto: 'Tareas abiertas' }, { texto: 'Posiciones medidas' }, { texto: 'Responsables' }]}>
+        <Tabla etiqueta="Clientes por prioridad" minimo="min-w-[840px] [&_td]:align-middle [&_tbody_th]:align-middle" columnas={[{ texto: 'Cliente' }, { texto: 'Qué pasa' }, { texto: 'Estrategia' }, { texto: 'Clics, 28 días', derecha: true }, { texto: 'Tareas abiertas' }, { texto: 'Posiciones medidas' }, { texto: 'Responsables' }]}>
           {rows.map((r) => (
             <tr key={r.projectId}>
               <th scope="row"><Link href={`/dashboard/projects/${r.projectId}/resumen`} className="inline-flex min-h-11 items-center font-semibold underline-offset-2 hover:underline">{r.name}</Link>{r.project !== r.name && <span className="block text-xs font-normal text-muted-foreground">{r.project}</span>}</th>
               <td><Chip tono={r.state.tone}>{r.state.label}</Chip></td>
+              <td><Link href={`/dashboard/projects/${r.projectId}/estrategia`} aria-label={`Estrategia de ${r.name}: ${r.strategy.label}`} className="inline-flex min-h-11 flex-col justify-center underline-offset-2 hover:underline"><span className={r.strategy.tone === 'aviso' || r.strategy.tone === 'mal' ? 'font-medium text-warning-strong' : undefined}>{r.strategy.label}</span>{r.strategy.note && <span className="text-xs text-muted-foreground">{r.strategy.note}</span>}</Link></td>
               <td className="text-right tabular-nums">
                 {r.clicks == null ? <span className="text-muted-foreground">Sin datos</span> : <>{nf(r.clicks)}{r.trendPct != null && <span className={r.trendPct < 0 ? 'block text-destructive' : 'block text-success'}>{r.trendPct > 0 ? '+' : ''}{r.trendPct} %</span>}</>}
                 {r.clicksTo && <span className={isStale(r.clicksTo, today, 5) ? 'block text-xs text-warning-strong' : 'block text-xs text-muted-foreground'}>hasta el {dia(r.clicksTo)}</span>}

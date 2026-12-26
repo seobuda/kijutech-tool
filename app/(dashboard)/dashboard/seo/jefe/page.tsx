@@ -1,12 +1,12 @@
 // SEO → Rendimiento del Jefe SEO (D6, solo administradores). Cómo decide la agencia sobre lo que propone el Jefe, cuánto
-// cuesta, qué se observa al medir el trabajo hecho por línea y por sector, y la autonomía graduada de las estrategias.
+// cuesta y qué se observa al medir el trabajo hecho por línea y por sector. Las estrategias las aprueba solo un administrador.
 // Todo por código. Describe lo observado; nunca afirma causas, y con pocos casos lo dice.
 import Link from 'next/link';
 import { ArrowLeft, Gauge } from 'lucide-react';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { Badge, PageContainer, PageHeader, Section } from '@/components/ui/page';
-import { accountCycleAutonomy, jefeMetrics, trendsByLine, trendsBySector } from '@/lib/seo/jefe/metricas';
-import { AUTONOMY_MIN_DECIDED, AUTONOMY_MIN_RATE, honestRate } from '@/lib/seo/jefe/revision-rules';
+import { jefeMetrics, trendsByLine, trendsBySector } from '@/lib/seo/jefe/metricas';
+import { honestRate } from '@/lib/seo/jefe/revision-rules';
 import type { Trend } from '@/lib/core/technique-trends-rules';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +39,7 @@ function TrendLine({ t }: { t: Trend }) {
 
 export default async function JefeRendimientoPage() {
   const user = await requirePagePermission('admin');
-  const [m, lines, sectors, autonomy] = await Promise.all([jefeMetrics(user.tenantId), trendsByLine(user.tenantId), trendsBySector(user.tenantId), accountCycleAutonomy(user.tenantId)]);
+  const [m, lines, sectors] = await Promise.all([jefeMetrics(user.tenantId), trendsByLine(user.tenantId), trendsBySector(user.tenantId)]);
   const measured = lines.filter((l) => l.trends.length);
   return (
     <PageContainer>
@@ -60,18 +60,9 @@ export default async function JefeRendimientoPage() {
           <Stat label="Orden según el puntuador" value={m.plans.scoreAvg != null ? `${m.plans.scoreAvg}/100` : '—'} hint="media; avisa, no veta" />
           <Stat label="Evidencias descartadas por plan" value={m.plans.rejectedEvidenceAvg != null ? String(m.plans.rejectedEvidenceAvg) : '—'} hint="descartadas por el código (media)" />
           <Stat label="Cambios del chat aceptados" value={honestRate(m.changes.accepted, m.changes.decided)} />
-          <Stat label="Estrategias del trimestre aprobadas" value={honestRate(m.cycles.approved, m.cycles.decided)} />
+          <Stat label="Estrategias aprobadas" value={honestRate(m.cycles.approved, m.cycles.decided)} />
           <Stat label="Revisiones propuestas" value={String(m.revisions.proposed)} hint={`${m.revisions.generated} generadas`} />
           <Stat label="Días hasta el primer plan aprobado" value={m.daysToApprovedPlan.median != null ? String(m.daysToApprovedPlan.median) : '—'} hint={`mediana de ${m.daysToApprovedPlan.n} proyecto(s)`} />
-        </div>
-      </Section>
-
-      <Section title="Autonomía de las estrategias" description={`Decisión de Enric: cuando más del ${Math.round(AUTONOMY_MIN_RATE * 100)} % de ${AUTONOMY_MIN_DECIDED} estrategias propuestas por el Jefe se aprueban sin editar, también las puede aprobar el responsable SEO (permiso de edición), no solo un administrador. Cuentan las 20 más recientes.`}>
-        <div className="flex flex-col gap-1 p-5 text-sm">
-          <p>
-            <Badge tone={autonomy.enabled ? 'success' : 'neutral'}>{autonomy.enabled ? 'Activada' : 'Aún no'}</Badge> {autonomy.decided} decididas, {honestRate(autonomy.approved, autonomy.decided)} aprobadas.
-          </p>
-          {!autonomy.enabled && <p className="text-muted-foreground">{autonomy.missing ? `Faltan ${autonomy.missing} decisiones para poder valorarlo.` : `Hace falta superar el ${Math.round(AUTONOMY_MIN_RATE * 100)} % de aprobadas.`}</p>}
         </div>
       </Section>
 

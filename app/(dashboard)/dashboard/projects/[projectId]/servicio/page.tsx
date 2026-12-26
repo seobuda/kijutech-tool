@@ -1,4 +1,4 @@
-// Proyecto → Trabajo → Plan de servicio (Jefe SEO, D2; docs/PLAN-SEO-JEFE.md §4). El plan a 12-24 meses que propone el Jefe
+// Proyecto → Estrategia → Rumbo del año (plan de servicio del Jefe SEO, D2; docs/PLAN-SEO-JEFE.md §4). El plan a 12-24 meses que propone el Jefe
 // SEO con Opus: tesis, diagnóstico, frentes por trimestre con sus evidencias y pronósticos, riesgos, lo que no sabe y lo que
 // descartó. Los planes en sombra solo los ven administradores; el resto del equipo ve el aprobado.
 import { notFound } from 'next/navigation';
@@ -9,9 +9,7 @@ import { clients, projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { getPlanView } from '@/lib/seo/jefe/plan';
 import { listPlanChanges } from '@/lib/seo/jefe/cambios';
-import { listCycleProposals } from '@/lib/seo/jefe/ciclos';
 import { pendingRevision } from '@/lib/seo/jefe/revision';
-import { accountCycleAutonomy } from '@/lib/seo/jefe/metricas';
 import { ProjectSeoNav } from '../seo-nav';
 import { ServicioPanel } from './servicio-panel';
 
@@ -32,18 +30,15 @@ export default async function ServicioPage({ params, searchParams }: { params: P
   const isAdmin = (await checkPermission('admin')).ok;
   const view = await getPlanView(user.tenantId, projectId, isAdmin, v && UUID.test(v) ? v : null);
   // Cambios propuestos y conversación con el Jefe: solo administradores (la página se abre con permiso de lectura).
-  // D6: con la autonomía ganada, un editor (responsable SEO) también decide las estrategias del Jefe.
-  const canDecideCycles = isAdmin || ((await checkPermission('edit')).ok && (await accountCycleAutonomy(user.tenantId)).enabled);
-  const [changes, cycles, revision] = await Promise.all([
+  const [changes, revision] = await Promise.all([
     isAdmin ? listPlanChanges(user.tenantId, projectId) : Promise.resolve([]),
-    canDecideCycles ? listCycleProposals(user.tenantId, projectId) : Promise.resolve([]),
     isAdmin ? pendingRevision(user.tenantId, projectId) : Promise.resolve(null)
   ]);
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="servicio" />
-      <Titulo bajada="Rumbo a 12-24 meses: lo propone el Jefe SEO y lo aprueba un administrador.">Plan de servicio</Titulo>
-      <ServicioPanel projectId={projectId} view={JSON.parse(JSON.stringify(view))} isAdmin={isAdmin} changes={JSON.parse(JSON.stringify(changes))} cycles={JSON.parse(JSON.stringify(cycles))} revision={JSON.parse(JSON.stringify(revision))} canDecideCycles={canDecideCycles} />
+      <Titulo bajada="Solo orienta. El trabajo sale de la estrategia de cada trimestre.">Rumbo del año</Titulo>
+      <ServicioPanel projectId={projectId} view={JSON.parse(JSON.stringify(view))} isAdmin={isAdmin} changes={JSON.parse(JSON.stringify(changes))} revision={JSON.parse(JSON.stringify(revision))} />
     </Pantalla>
   );
 }

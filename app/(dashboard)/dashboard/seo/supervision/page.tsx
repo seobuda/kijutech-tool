@@ -3,26 +3,30 @@ import Link from 'next/link';
 import { Caja, Chip, Cifra, Cifras, EtiquetaDemo, Pantalla, Titulo, TituloSeccion, Vacio, boton, type Tono } from '@/components/ui/piezas';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { isDemoTenant } from '@/lib/core/demo';
-import { listClients, listPending, type Pending } from '@/lib/seo/cartera/cartera';
+import { listClients, listPending, openQuestions, type Pending } from '@/lib/seo/cartera/cartera';
 import { isStale } from '@/lib/seo/cartera/rules';
+import { listAlerts } from '@/lib/seo/estrategia/avisos';
 import { listTasks, madridToday, teamLoad } from '@/lib/seo/tareas/tareas';
 import { TareaFila, dia, minutos } from '../_ui/tarea';
 
 export const metadata = { title: 'Supervisión · SEO' };
 const TIPO: Record<Pending['kind'], { t: (n: number) => string; accion: string; tono: Tono }> = {
   atascos: { t: (n) => (n === 1 ? 'Alguien pide ayuda' : `${n} peticiones de ayuda`), accion: 'Ayudar', tono: 'mal' },
-  plan: { t: () => 'Plan de servicio por aprobar', accion: 'Revisar el plan', tono: 'aviso' },
-  trimestre: { t: (n) => (n === 1 ? '1 trabajo de este mes sin aprobar' : `${n} trabajos de este mes sin aprobar`), accion: 'Ver el trimestre', tono: 'aviso' },
+  estrategia: { t: () => 'Estrategia por decidir', accion: 'Ver la estrategia', tono: 'aviso' },
+  cambio: { t: () => 'Cambio de una apuesta por decidir', accion: 'Ver el cambio', tono: 'aviso' },
+  plan: { t: () => 'Rumbo del año por aprobar', accion: 'Ver el rumbo', tono: 'info' },
   solapes: { t: (n) => (n === 1 ? '1 par de páginas que se pisan' : `${n} pares de páginas que se pisan`), accion: 'Decidir', tono: 'info' },
   articulos: { t: (n) => (n === 1 ? '1 artículo propuesto' : `${n} artículos propuestos`), accion: 'Elegir', tono: 'info' },
-  mejoras: { t: (n) => (n === 1 ? '1 mejora por aprobar' : `${n} mejoras por aprobar`), accion: 'Revisar', tono: 'info' },
+  mejoras: { t: (n) => (n === 1 ? '1 arreglo por aprobar' : `${n} arreglos por aprobar`), accion: 'Revisar', tono: 'info' },
   sin_responsable: { t: (n) => (n === 1 ? '1 tarea sin responsable' : `${n} tareas sin responsable`), accion: 'Repartir', tono: 'aviso' }
 };
 
 export default async function SupervisionSeoPage() {
   const user = await requirePagePermission('admin');
-  const [pending, clientsList, load, tasks, demo] = await Promise.all([listPending(user.tenantId), listClients(user.tenantId), teamLoad(user.tenantId), listTasks(user.tenantId, { status: ['pendiente', 'esperando'] }), isDemoTenant(user.tenantId)]);
+  const [pending, clientsList, load, tasks, demo, alertas, dudas] = await Promise.all([listPending(user.tenantId), listClients(user.tenantId), teamLoad(user.tenantId), listTasks(user.tenantId, { status: ['pendiente', 'esperando'] }), isDemoTenant(user.tenantId), listAlerts(user.tenantId), openQuestions(user.tenantId)]);
   const today = madridToday();
+  const cliente = new Map(clientsList.map((c) => [c.projectId, c.name]));
+  const avisos = alertas.filter((a) => a.severity !== 'info' && cliente.has(a.projectId));
   // Las peticiones de ayuda ya salen arriba, con su tarea: no se repiten como decisión.
   const decisiones = pending.filter((p) => p.kind !== 'atascos');
   const stuck = tasks.filter((t) => t.waitReason === 'atascado' && t.status === 'esperando');
@@ -41,9 +45,22 @@ export default async function SupervisionSeoPage() {
         <Cifra etiqueta="Clientes a ciegas" valor={ciegos.length} tono={ciegos.length ? 'mal' : 'bien'} nota={`de ${clientsList.length}`} />
       </Cifras>
       {stuck.length > 0 && <section className="space-y-3"><TituloSeccion>Piden ayuda</TituloSeccion><div className="grid gap-2.5">{stuck.map((t) => <TareaFila key={t.id} t={t} conResponsable />)}</div></section>}
+      {dudas.length > 0 && (
+        <section className="space-y-3">
+          <TituloSeccion>Dudas sobre estrategias</TituloSeccion>
+          <ul className="divide-y rounded-xl border bg-card">
+            {dudas.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <span className="min-w-0 flex-1 text-sm"><Chip>{d.name}</Chip> <span className="ml-1 font-medium">{d.byName}:</span> <span className="[overflow-wrap:anywhere]">{d.body.length > 160 ? `${d.body.slice(0, 157)}…` : d.body}</span></span>
+                <Link href={`/dashboard/projects/${d.projectId}/estrategia#dudas`} aria-label={`Contestar la duda de ${d.byName}: ${d.name}`} className={boton()}>Contestar</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className="space-y-3">
         <TituloSeccion>Decisiones</TituloSeccion>
-        {decisiones.length === 0 ? <Vacio titulo="No hay nada que decidir">Brain avisa aquí cuando un plan, un trimestre o un artículo te necesite.</Vacio> : (
+        {decisiones.length === 0 ? <Vacio titulo="No hay nada que decidir">Brain avisa aquí cuando una estrategia o un artículo te necesite.</Vacio> : (
           <ul className="divide-y rounded-xl border bg-card">
             {decisiones.map((p) => (
               <li key={`${p.kind}:${p.projectId}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -54,6 +71,20 @@ export default async function SupervisionSeoPage() {
           </ul>
         )}
       </section>
+      {avisos.length > 0 && (
+        <section className="space-y-3">
+          <TituloSeccion>Avisos de las estrategias</TituloSeccion>
+          <ul className="divide-y rounded-xl border bg-card">
+            {avisos.slice(0, 20).map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <span className="min-w-0 flex-1 text-sm"><Chip tono={a.severity === 'grave' ? 'mal' : 'aviso'}>{a.severity === 'grave' ? 'Grave' : 'Aviso'}</Chip> <span className="ml-1 font-semibold">{cliente.get(a.projectId)}</span> · <span className="[overflow-wrap:anywhere]">{a.title}</span></span>
+                <Link href={`/dashboard/projects/${a.projectId}/estrategia`} aria-label={`Ver el aviso de ${cliente.get(a.projectId)}: ${a.title}`} className={boton('borde')}>Ver</Link>
+              </li>
+            ))}
+            {avisos.length > 20 && <li className="px-4 py-3 text-sm text-muted-foreground">y {avisos.length - 20} más</li>}
+          </ul>
+        </section>
+      )}
       {back.length > 0 && <section className="space-y-3"><TituloSeccion nota="Se dieron por hechas y siguen mal.">Vuelven una y otra vez</TituloSeccion><div className="grid gap-2.5">{back.map((t) => <TareaFila key={t.id} t={t} conResponsable />)}</div></section>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Caja className="space-y-3">
