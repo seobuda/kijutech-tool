@@ -71,7 +71,7 @@ export async function buildStrategicDossier(tenantId: string, projectId: string)
              coalesce(sum(clicks) FILTER (WHERE date < current_date - 90 AND date >= current_date - 180), 0)::int AS cp, coalesce(sum(impressions) FILTER (WHERE date < current_date - 90 AND date >= current_date - 180), 0)::int AS ip
       FROM gsc_daily_totals WHERE property_id = ${prop.id} AND search_type = 1`)) as unknown as { c90: number; i90: number; cp: number; ip: number }[];
     const pts = (await db.execute(sql`
-      SELECT round(sum(position * impressions) / nullif(sum(impressions), 0))::int AS position, sum(impressions)::int AS impressions, sum(clicks)::int AS clicks
+      SELECT round((sum(pos_sum) / nullif(sum(impressions), 0))::numeric)::int AS position, sum(impressions)::int AS impressions, sum(clicks)::int AS clicks
       FROM gsc_daily WHERE property_id = ${prop.id} AND search_type = 1 AND date >= current_date - 90 GROUP BY query_id HAVING sum(impressions) > 20 LIMIT 2000`)) as unknown as CtrPoint[];
     curve = projectCurve(pts.map((x) => ({ position: num(x.position), impressions: num(x.impressions), clicks: num(x.clicks) })));
     add({ id: 'S:gsc', type: 'S', label: 'Search Console 90 días', data: { clics: t?.c90, impresiones: t?.i90, clicsAnteriores: t?.cp, impresionesAnteriores: t?.ip, curva: curve.source } });
