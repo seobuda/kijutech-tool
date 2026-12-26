@@ -62,7 +62,7 @@ export default async function JefeRendimientoPage() {
           <Stat label="Cambios del chat aceptados" value={honestRate(m.changes.accepted, m.changes.decided)} />
           <Stat label="Estrategias aprobadas" value={honestRate(m.cycles.approved, m.cycles.decided)} />
           <Stat label="Revisiones propuestas" value={String(m.revisions.proposed)} hint={`${m.revisions.generated} generadas`} />
-          <Stat label="Días hasta el primer plan aprobado" value={m.daysToApprovedPlan.median != null ? String(m.daysToApprovedPlan.median) : '—'} hint={`mediana de ${m.daysToApprovedPlan.n} proyecto(s)`} />
+          <Stat label="Días hasta el primer rumbo aprobado" value={m.daysToApprovedPlan.median != null ? String(m.daysToApprovedPlan.median) : '—'} hint={`mediana de ${m.daysToApprovedPlan.n} proyecto(s)`} />
         </div>
       </Section>
 

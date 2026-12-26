@@ -35,7 +35,7 @@ export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinClient
 export const ORIGEN: Record<TaskOrigin, string> = { plan: 'Arreglos', hallazgo: 'Arreglos', solape: 'Páginas que se pisan', enlaces: 'Enlaces', articulo: 'Artículo', novedad: 'Novedad de Google', ensayo: 'Ensayo' };
 /** Para qué sirve: su apuesta y el objetivo. Sin apuesta, de dónde sale. */
 export function ParaQue({ t, corto }: { t: TaskView; corto?: boolean }) {
-  if (!t.purpose) return <span className="block text-sm text-muted-foreground">{ORIGEN[t.origin as TaskOrigin] ?? 'Tarea suelta'}</span>;
+  if (!t.purpose) return <span className="block text-sm text-muted-foreground">{t.technique === 'campana_resenas' ? 'Reseñas' : (ORIGEN[t.origin as TaskOrigin] ?? 'Tarea suelta')}</span>;
   return <span className="block text-sm text-pretty text-muted-foreground [overflow-wrap:anywhere]">Para <strong className="font-semibold text-foreground">{t.purpose.bet}</strong>{!corto && t.purpose.goal && <> y llegar a: {t.purpose.goal}</>}</span>;
 }
 

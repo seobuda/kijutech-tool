@@ -5,12 +5,12 @@ import { DecidirCambio } from './decidir';
 import { Plegado } from './piezas';
 import { antesDespues, horas } from './vista';
 
-export function CambioApuesta({ projectId, p, isAdmin }: { projectId: string; p: ProposalView; isAdmin: boolean }) {
+export function CambioApuesta({ projectId, p, isAdmin, foco }: { projectId: string; p: ProposalView; isAdmin: boolean; foco?: boolean }) {
   const c = p.change;
   if (!c) return null;
   const tareas = (xs: { id: string; title: string }[]) => (xs.length ? <ul className="list-disc space-y-1 pl-5 text-sm">{xs.map((t) => <li key={t.id} className="[overflow-wrap:anywhere]">{t.title}</li>)}</ul> : <p className="text-sm text-muted-foreground">Ninguna</p>);
   return (
-    <Caja id="cambio" tono="foco" aria-label="Cambio propuesto" className="space-y-4">
+    <Caja id="cambio" tono={foco ? 'foco' : 'normal'} aria-label="Cambio propuesto" className="space-y-4">
       <div className="space-y-1.5">
         <p><Chip tono="aviso">Cambio por decidir</Chip></p>
         <h2 className="font-semibold text-pretty [overflow-wrap:anywhere]">{c.to ? 'Cambiar' : 'Retirar'}: {c.from.title}</h2>

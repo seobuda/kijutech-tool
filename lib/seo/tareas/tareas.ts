@@ -290,7 +290,7 @@ export async function syncAllTasks(tenantId: string): Promise<{ projects: number
   return out;
 }
 
-export type TaskView = Omit<SeoTask, 'createdAt' | 'updatedAt' | 'doneAt'> & { createdAt: string; updatedAt: string; doneAt: string | null; projectName: string; assigneeName: string | null; purpose: TaskPurpose; /** Su apuesta sigue activa en la estrategia vigente. */ betActive: boolean };
+export type TaskView = Omit<SeoTask, 'createdAt' | 'updatedAt' | 'doneAt'> & { createdAt: string; updatedAt: string; doneAt: string | null; projectName: string; assigneeName: string | null; /** Técnica de su propuesta del plan, si viene de una. */ technique?: string | null; purpose: TaskPurpose; /** Su apuesta sigue activa en la estrategia vigente. */ betActive: boolean };
 export type TaskFilter = { projectId?: string; assigneeId?: string | null; status?: string[]; limit?: number };
 
 /** Para qué sirve cada apuesta: una sola consulta para toda la lista. */
@@ -308,10 +308,11 @@ async function purposes(tenantId: string, lineIds: string[]): Promise<Map<string
 export async function listTasks(tenantId: string, f: TaskFilter = {}): Promise<TaskView[]> {
   const [rows, people] = await Promise.all([
     db
-      .select({ t: seoTasks, project: projects.name, client: clients.name })
+      .select({ t: seoTasks, project: projects.name, client: clients.name, technique: seoPlanItems.technique })
       .from(seoTasks)
       .innerJoin(projects, eq(projects.id, seoTasks.projectId))
       .leftJoin(clients, eq(clients.id, projects.clientId))
+      .leftJoin(seoPlanItems, and(eq(seoPlanItems.tenantId, seoTasks.tenantId), sql`${seoPlanItems.id} = CASE WHEN ${seoTasks.origin} = 'plan' AND ${seoTasks.originRef} ~ '^[0-9a-f-]{36}$' THEN ${seoTasks.originRef}::uuid END`))
       .where(
         and(
           eq(seoTasks.tenantId, tenantId),
@@ -329,7 +330,7 @@ export async function listTasks(tenantId: string, f: TaskFilter = {}): Promise<T
   const why = await purposes(tenantId, [...new Set(rows.flatMap(({ t }) => t.cycleLineId ?? []))]);
   const of = (id: string | null) => (id ? why.get(id) : undefined);
   return sortTasks(
-    rows.map(({ t, project, client }) => ({ ...t, purpose: of(t.cycleLineId)?.purpose ?? null, betActive: of(t.cycleLineId)?.active ?? false, createdAt: t.createdAt.toISOString(), updatedAt: t.updatedAt.toISOString(), doneAt: t.doneAt?.toISOString() ?? null, projectName: client ?? project, assigneeName: t.assigneeId ? (names.get(t.assigneeId) ?? null) : null })),
+    rows.map(({ t, project, client, technique }) => ({ ...t, technique, purpose: of(t.cycleLineId)?.purpose ?? null, betActive: of(t.cycleLineId)?.active ?? false, createdAt: t.createdAt.toISOString(), updatedAt: t.updatedAt.toISOString(), doneAt: t.doneAt?.toISOString() ?? null, projectName: client ?? project, assigneeName: t.assigneeId ? (names.get(t.assigneeId) ?? null) : null })),
     madridToday()
   );
 }

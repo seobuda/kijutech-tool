@@ -5,6 +5,7 @@
 import { useId, useState, useTransition } from 'react';
 import { boton } from '@/components/ui/piezas';
 import { clientSummaryAction } from '@/lib/seo/estrategia/historial-actions';
+import { CAMPO } from '../vista';
 
 export function ResumenCliente({ projectId }: { projectId: string }) {
   const id = useId();
@@ -32,7 +33,7 @@ export function ResumenCliente({ projectId }: { projectId: string }) {
       ) : (
         <>
           <label htmlFor={id} className="block text-sm font-semibold">Texto para el cliente</label>
-          <textarea id={id} value={texto} onChange={(e) => setTexto(e.target.value)} rows={14} className="w-full rounded-lg border border-input bg-background px-3 py-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring" />
+          <textarea id={id} value={texto} onChange={(e) => setTexto(e.target.value)} rows={14} className={CAMPO} />
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => void copiar()} className={boton('principal')}>Copiar texto</button>
             <button type="button" onClick={() => { setTexto(null); setMsg(null); }} className={boton('borde')}>Cerrar</button>

@@ -13,6 +13,12 @@ import { costeTotal, fecha, horas, sinRepartir, usd } from './vista';
 
 const ENLACE = 'inline-flex min-h-11 items-center font-semibold underline underline-offset-2';
 
+/** Enlace con nombre completo para quien no ve el contexto. Lo de fuera se abre en otra pestaña y se dice. */
+function Ir({ href, nombre, children }: { href: string; nombre: string; children: string }) {
+  const fuera = /^https?:/i.test(href);
+  return <Link href={href} aria-label={fuera ? `${nombre} (se abre en otra pestaña)` : nombre} {...(fuera ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className={ENLACE}>{children}</Link>;
+}
+
 function Horas({ p, isAdmin }: { p: ProposalView; isAdmin: boolean }) {
   const { hours } = p.doc;
   const coste = isAdmin ? costeTotal(p.doc) : null;
@@ -50,7 +56,7 @@ export function Propuesta({ projectId, p, vigente, kpis, isAdmin, hayActiva }: {
         <TituloSeccion>{d.bets.length === 1 ? 'La apuesta' : 'Las apuestas'}</TituloSeccion>
         {d.bets.length ? d.bets.map((b, i) => <Apuesta key={b.key} bet={b} n={i + 1}>{abierta && isAdmin && <Ajustar projectId={projectId} proposalId={p.id} version={p.updatedAt} bet={b} />}</Apuesta>) : <p className="text-sm text-muted-foreground">Esta propuesta no trae ninguna apuesta.</p>}
       </section>
-      <Caja id="decidir" tono={abierta && isAdmin ? 'foco' : 'normal'} aria-labelledby="decidir-t" className="scroll-mt-20 space-y-4">
+      <Caja id="decidir" tono={abierta && isAdmin && goal ? 'foco' : 'normal'} aria-labelledby="decidir-t" className="scroll-mt-20 space-y-4">
         <h2 id="decidir-t" className="text-lg font-semibold">{abierta ? 'Horas y decisión' : 'Horas'}</h2>
         <Horas p={p} isAdmin={isAdmin} />
         {abierta && (isAdmin ? <Decidir projectId={projectId} proposalId={p.id} version={p.updatedAt} bets={d.bets} falta={p.falta ?? (goal ? [] : ['objetivo'])} espera={hayActiva} /> : <p className="text-sm text-muted-foreground">La decide un administrador. Si algo no te cuadra, deja una duda.</p>)}
@@ -69,7 +75,7 @@ export function Avisos({ avisos, breve }: { avisos: AlertView[]; breve?: boolean
   return (
     <ul aria-label="Avisos" className="divide-y rounded-xl border bg-card">
       {avisos.slice(0, 5).map((a) => (
-        <li key={a.id} className="space-y-1 px-4 py-3 text-sm"><p className="flex flex-wrap items-center gap-2"><Chip tono={TONO_AVISO[a.severity as keyof typeof TONO_AVISO] ?? 'info'}>{a.severity === 'grave' ? 'Grave' : 'Aviso'}</Chip><strong className="min-w-0 [overflow-wrap:anywhere]">{a.title}</strong></p>{breve ? <details><summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold focus-visible:outline-2 focus-visible:outline-ring">Ver el detalle</summary><p className="max-w-prose text-muted-foreground">{a.detail}</p></details> : <p className="max-w-prose text-muted-foreground">{a.detail}</p>}{a.action && <Link href={a.action.href} className={ENLACE}>{a.action.label}</Link>}</li>
+        <li key={a.id} className="space-y-1 px-4 py-3 text-sm"><p className="flex flex-wrap items-center gap-2"><Chip tono={TONO_AVISO[a.severity as keyof typeof TONO_AVISO] ?? 'info'}>{a.severity === 'grave' ? 'Grave' : 'Aviso'}</Chip><strong className="min-w-0 [overflow-wrap:anywhere]">{a.title}</strong></p>{breve ? <details><summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold focus-visible:outline-2 focus-visible:outline-ring">Ver el detalle</summary><p className="max-w-prose text-muted-foreground">{a.detail}</p></details> : <p className="max-w-prose text-muted-foreground">{a.detail}</p>}{a.action && <Ir href={a.action.href} nombre={`${a.action.label}: ${a.title}`}>{a.action.label}</Ir>}</li>
       ))}
       {avisos.length > 5 && <li className="px-4 py-3 text-sm text-muted-foreground">y {avisos.length - 5} más</li>}
     </ul>
@@ -77,12 +83,12 @@ export function Avisos({ avisos, breve }: { avisos: AlertView[]; breve?: boolean
 }
 
 /** Lo que toca ahora y para qué sirve: «haces esto para conseguir aquello». */
-export function EstaSemana({ projectId, a, tareas, enCurso }: { projectId: string; a: ActiveStrategy; tareas: TaskView[]; enCurso: EnCurso[] | null }) {
+export function EstaSemana({ projectId, a, tareas, enCurso, foco }: { projectId: string; a: ActiveStrategy; tareas: TaskView[]; enCurso: EnCurso[] | null; foco: boolean }) {
   const base = `/dashboard/projects/${projectId}`;
   const siguiente = a.bets.filter((b) => b.status === 'activa').flatMap((b) => b.items.map((i) => ({ ...i, bet: b.title }))).filter((i) => i.status === 'previsto' || i.status === 'aprobado').sort((x, y) => x.week.localeCompare(y.week))[0];
   const esperan = (enCurso ?? []).filter((x) => x.espera);
   return (
-    <Caja tono="foco" aria-labelledby="semana-t" className="space-y-3">
+    <Caja tono={foco ? 'foco' : 'normal'} aria-labelledby="semana-t" className="space-y-3">
       <h2 id="semana-t" className="text-lg font-semibold">Esta semana</h2>
       {tareas.length ? (
         <ul className="divide-y">
@@ -102,7 +108,7 @@ export function EstaSemana({ projectId, a, tareas, enCurso }: { projectId: strin
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 text-sm font-semibold">En espera <Chip>{esperan.length}</Chip></h3>
           <ul className="text-sm">
-            {esperan.slice(0, 3).map((x, i) => <li key={x.slotId ?? i} className="flex flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">{x.href ? <Link href={x.href} className={ENLACE}>{x.title}</Link> : <span className="inline-flex min-h-11 items-center font-semibold">{x.title}</span>}<span className="text-muted-foreground">{x.espera}</span></li>)}
+            {esperan.slice(0, 3).map((x, i) => <li key={x.slotId ?? i} className="flex flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">{x.href ? <Ir href={x.href} nombre={x.title}>{x.title}</Ir> : <span className="inline-flex min-h-11 items-center font-semibold">{x.title}</span>}<span className="text-muted-foreground">{x.espera}</span></li>)}
           </ul>
           {esperan.length > 3 && <Link href={`${base}/estrategia/seguimiento`} className={`text-sm ${ENLACE}`}>Ver {esperan.length - 3} más</Link>}
         </div>

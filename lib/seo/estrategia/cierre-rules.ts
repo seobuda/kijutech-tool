@@ -84,7 +84,8 @@ export function closingSignal(i: { done: number; technique: string; pages: Signa
     out.push(!t.seen ? (fresh.length === 1 ? 'La página nueva todavía no sale en Google.' : `Ninguna de las ${nf(fresh.length)} páginas nuevas sale todavía en Google.`) : `${nf(t.seen)} de ${plural(fresh.length, 'página nueva sale', 'páginas nuevas salen')} en Google: ${amount(t)} en 28 días.`);
   }
   if (ready.length) {
-    out.push(`${ready.length === 1 ? 'En la página mejorada' : `En ${nf(ready.length)} páginas mejoradas`}, en los 28 días antes del trabajo, ${amount(totals(ready.map((r) => r.before)))}; en los últimos 28, ${amount(totals(ready.map((r) => r.after)))}. También influyen la temporada y los cambios de Google.`);
+    const now = totals(ready.map((r) => r.after));
+    out.push(`${plural(ready.length, 'página mejorada', 'páginas mejoradas')}. Antes, en 28 días: ${amount(totals(ready.map((r) => r.before)))}. Ahora: ${nf(now.impressions)} y ${nf(now.clicks)}. También influyen la temporada y los cambios de Google.`);
     if (recent) out.push(recent === 1 ? 'Otra es reciente.' : `Otras ${nf(recent)} son recientes.`);
   } else if (recent) out.push(out.length ? 'En las páginas que ya existían aún es pronto.' : SOON);
   else if (unknown && !out.length) out.push('Aún sin datos de Google para comparar estas páginas.');

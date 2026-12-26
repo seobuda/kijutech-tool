@@ -27,7 +27,7 @@ import { ConResultado, Resultado } from './accion';
 import { Activa, Avisos, EstaSemana, Propuesta, Tira } from './estrategia-panel';
 import { Objetivo } from './objetivo-form';
 import { trabajosEnCurso, type EnCurso } from './trabajo';
-import { activeFor, enumera, faltaPara, fecha, proposalFor, resumenActiva, tocaPreparar } from './vista';
+import { activeFor, enumera, faltaPara, fecha, loQueFalta, proposalFor, resumenActiva, tocaPreparar } from './vista';
 
 export const metadata = { title: 'Estrategia SEO' };
 
@@ -65,6 +65,8 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
   const preparar = Boolean(isAdmin && activa && !propuesta && !fallos.has('la estrategia') && tocaPreparar(activa.endsOn));
   const [enCurso, previas] = await Promise.all([activa && !verPropuesta ? safe<EnCurso[] | null>(trabajosEnCurso(t, projectId, activa.cycleId), null, 'el trabajo en marcha') : null, preparar ? safe(lastProposals(t, projectId, 1), [], 'la propuesta anterior') : []]);
   const siguienteRechazada = previas.find((x) => x.status === 'rechazada' && x.kind === 'siguiente');
+  // Un solo foco: primero lo que frena el trabajo, después el cambio por decidir; si no hay nada que decidir, «Esta semana».
+  const foco = isAdmin && activa && activa.pendingApproval > 0 ? 'aprobar' : isAdmin && cambio ? 'cambio' : 'semana';
   const kpis = (kpiProvider()?.list() ?? []).map((k) => ({ key: k.key, label: k.label }));
   const vacio = !activa && !propuesta && !fallos.has('la estrategia');
   const [anteriores, datos, estados] = vacio ? await Promise.all([safe(lastProposals(t, projectId, 1), [], 'la propuesta anterior'), safe(gatherFacts(t, projectId, []), null, 'lo que falta'), safe(strategyStates(t, [projectId]), new Map(), 'el estado')]) : [[], null, new Map()];
@@ -96,7 +98,7 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
           titulo={antiguo ? 'Hay un trimestre anterior en marcha' : 'Aún no hay estrategia'}
           accion={
             <div className="flex flex-col items-center gap-3">
-              {isAdmin && falta.length > 0 && <p className="max-w-md text-sm"><strong>Falta {enumera(falta.map((f) => f.text))}.</strong> <Link href={`${base}/edit`} className="font-semibold underline underline-offset-2">Editar proyecto</Link></p>}
+              {isAdmin && falta.length > 0 && <p className="max-w-md text-sm"><strong>{loQueFalta(falta.map((f) => f.text))}.</strong> <Link href={`${base}/edit`} className="font-semibold underline underline-offset-2">Editar proyecto</Link></p>}
               {rechazada?.decisionReason && <p className="max-w-md text-sm text-muted-foreground">La anterior se rechazó: {rechazada.decisionReason}</p>}
               {isAdmin ? <Proponer projectId={projectId} /> : <p className="text-sm">La propone un administrador.</p>}
               <Link href={`${base}/${antiguo ? 'tareas' : 'plan'}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2">{antiguo ? 'Ver sus tareas' : 'Seguir con Arreglos'}</Link>
@@ -108,7 +110,7 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
       )}
 
       {/* El objetivo va antes que la propuesta: se puede poner sin tenerla. */}
-      {vacio && isAdmin && !fallos.has('el objetivo') && <Objetivo key={goal ? `${goal.objectiveId}:${goal.title}:${goal.target}:${goal.dueOn}` : 'sin'} projectId={projectId} goal={goal} kpis={kpis} finPrevisto={addDays(madridToday(), 91)} canEdit />}
+      {vacio && isAdmin && !fallos.has('el objetivo') && <Objetivo key={goal ? `${goal.objectiveId}:${goal.title}:${goal.target}:${goal.dueOn}` : 'sin'} projectId={projectId} goal={goal} kpis={kpis} finPrevisto={addDays(madridToday(), 91)} canEdit cerrado />}
 
       {verPropuesta && propuesta && <Propuesta projectId={projectId} p={propuesta} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} hayActiva={Boolean(activa)} />}
 
@@ -116,13 +118,13 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
         <>
           <Tira projectId={projectId} a={activa} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} />
           {activa.pendingApproval > 0 && (
-            <Caja tono="foco" aria-label="Trabajos sin aprobar" className="space-y-3">
+            <Caja tono={foco === 'aprobar' ? 'foco' : 'normal'} aria-label="Trabajos sin aprobar" className="space-y-3">
               <div className="space-y-1"><h2 className="font-semibold">{activa.pendingApproval === 1 ? 'Queda 1 trabajo sin aprobar' : `Quedan ${activa.pendingApproval} trabajos sin aprobar`}</h2><p className="text-sm text-muted-foreground">{isAdmin ? 'Hasta entonces no se encargan.' : 'Los aprueba un administrador. Hasta entonces no se encargan.'}</p></div>
               {isAdmin && <AprobarPendiente projectId={projectId} cycleId={activa.cycleId} n={activa.pendingApproval} />}
             </Caja>
           )}
-          {cambio && isAdmin && <CambioApuesta projectId={projectId} p={cambio} isAdmin />}
-          <EstaSemana projectId={projectId} a={activa} tareas={deEstrategia} enCurso={enCurso} />
+          {cambio && isAdmin && <CambioApuesta projectId={projectId} p={cambio} isAdmin foco={foco === 'cambio'} />}
+          <EstaSemana projectId={projectId} a={activa} tareas={deEstrategia} enCurso={enCurso} foco={foco === 'semana'} />
           {cambio && !isAdmin && <CambioApuesta projectId={projectId} p={cambio} isAdmin={false} />}
           {activa.extendedUntil && <Aviso titulo={`Prorrogada hasta el ${fecha(activa.extendedUntil)}.`}>Sigue lo aprobado; no empieza nada nuevo.</Aviso>}
           {preparar && (

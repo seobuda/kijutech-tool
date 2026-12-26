@@ -10,6 +10,7 @@ import { nf, VERDICT_LABEL } from '@/lib/seo/estrategia/cierre-rules';
 import { StrategyError, type PastStrategy, type Verdict, type VersionView } from '@/lib/seo/estrategia/contrato';
 import { comparable, compareStrategies, listPast, listVersions, type Comparison } from '@/lib/seo/estrategia/historial';
 import { ProjectSeoNav } from '../../seo-nav';
+import { CAMPO } from '../vista';
 import { ResumenCliente } from './resumen-cliente';
 
 export const metadata = { title: 'Historial de la estrategia' };
@@ -19,17 +20,13 @@ const KIND: Record<string, string> = { aprobada: 'Aprobada', cambio: 'Cambio', t
 const UUID = /^[0-9a-f-]{36}$/i;
 const fecha = (d: string) => new Date(d.length > 10 ? d : `${d}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' });
 const SUMMARY = 'inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring';
-const SELECT = 'min-h-11 w-full rounded-lg border border-input bg-background px-3 text-sm focus-visible:outline-2 focus-visible:outline-ring';
 
-function Terminada({ s }: { s: PastStrategy }) {
+/** Lo que se hizo y cómo acabó. Lo usan la última, abierta, y las anteriores al desplegarse. */
+function Cuerpo({ s }: { s: PastStrategy }) {
   const figures = (s.read ?? s.close)?.figures ?? [];
   return (
-    <Caja aria-label={s.name} className="space-y-4">
-      <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold [overflow-wrap:anywhere]">{s.name}</h3><Chip>{STATUS[s.status] ?? s.status}</Chip></div>
-        <p className="text-sm text-muted-foreground">Del {fecha(s.startsOn)} al {fecha(s.endsOn)}{s.readDueOn ? ` · resultado, el ${fecha(s.readDueOn)}` : ''}</p>
-        <p className="text-sm [overflow-wrap:anywhere]">Objetivo: {s.goal?.title ?? 'sin dato'}</p>
-      </div>
+    <>
+      <p className="text-sm [overflow-wrap:anywhere]">Objetivo: {s.goal?.title ?? 'sin dato'}</p>
       <ul className="divide-y border-y">
         {s.bets.map((b, i) => (
           <li key={i} className="space-y-1 py-3">
@@ -49,7 +46,39 @@ function Terminada({ s }: { s: PastStrategy }) {
           </dl>
         </details>
       )}
+    </>
+  );
+}
+const fechas = (s: PastStrategy) => `Del ${fecha(s.startsOn)} al ${fecha(s.endsOn)}`;
+
+function Terminada({ s }: { s: PastStrategy }) {
+  return (
+    <Caja aria-label={s.name} className="space-y-4">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold [overflow-wrap:anywhere]">{s.name}</h3><Chip>{STATUS[s.status] ?? s.status}</Chip></div>
+        <p className="text-sm text-muted-foreground">{fechas(s)}{s.readDueOn ? ` · resultado, el ${fecha(s.readDueOn)}` : ''}</p>
+      </div>
+      <Cuerpo s={s} />
     </Caja>
+  );
+}
+
+/** Una anterior: nombre, fechas y el veredicto de cada apuesta. El resto, al desplegar. */
+function Anterior({ s }: { s: PastStrategy }) {
+  const juzgadas = s.bets.filter((b) => b.verdict);
+  return (
+    <details className="rounded-xl border bg-card px-5">
+      <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-sm focus-visible:outline-2 focus-visible:outline-ring">
+        <strong className="font-semibold [overflow-wrap:anywhere]">{s.name}</strong>
+        <span className="text-muted-foreground">{fechas(s)}</span>
+        {(!juzgadas.length || s.status === 'cancelado') && <Chip>{STATUS[s.status] ?? s.status}</Chip>}
+        {juzgadas.map((b, i) => <Chip key={i} tono={VERDICT_TONE[b.verdict!]}><span className="sr-only">{b.title}: </span>{VERDICT_LABEL[b.verdict!]}</Chip>)}
+      </summary>
+      <div className="space-y-4 pb-5">
+        {s.readDueOn && <p className="text-sm text-muted-foreground">Resultado, el {fecha(s.readDueOn)}</p>}
+        <Cuerpo s={s} />
+      </div>
+    </details>
   );
 }
 
@@ -98,6 +127,8 @@ export default async function HistorialPage({ params, searchParams }: { params: 
   const href = `/dashboard/projects/${projectId}/estrategia/historial`;
   const safe = <T,>(what: string, x: Promise<T>) => x.catch((e) => (console.error(`[seo] historial: ${what}`, e), null));
   const [past, versions, options, canEdit] = await Promise.all([safe('terminadas', listPast(user.tenantId, projectId)), safe('cambios', listVersions(user.tenantId, projectId)), safe('comparar', comparable(user.tenantId, projectId)), checkPermission('edit').then((r) => r.ok)]);
+  // Abierta, solo la última que llegó a terminar; si todas se cancelaron, la más reciente.
+  const ultima = (past?.find((s) => s.status !== 'cancelado') ?? past?.[0])?.cycleId;
   let comparison: Comparison | null = null;
   let problem: string | null = null;
   if (a && b)
@@ -118,7 +149,7 @@ export default async function HistorialPage({ params, searchParams }: { params: 
         <TituloSeccion>Estrategias terminadas</TituloSeccion>
         {!past ? <Fallo que="las estrategias" href={href} /> : past.length === 0 ? (
           <Vacio titulo="Aún no hay ninguna terminada" accion={<Link href={`/dashboard/projects/${projectId}/estrategia`} className={boton('borde')}>Ver la estrategia</Link>}>Aquí verás qué se hizo y qué funcionó.</Vacio>
-        ) : past.map((s) => <Terminada key={s.cycleId} s={s} />)}
+        ) : past.map((s) => (s.cycleId === ultima ? <Terminada key={s.cycleId} s={s} /> : <Anterior key={s.cycleId} s={s} />))}
       </section>
 
       {options && options.length > 1 && (
@@ -128,7 +159,7 @@ export default async function HistorialPage({ params, searchParams }: { params: 
             {(['a', 'b'] as const).map((k, i) => (
               <label key={k} className="space-y-1 text-sm font-medium">
                 <span>{i ? 'Segunda' : 'Primera'}</span>
-                <select name={k} defaultValue={(i ? b : a) ?? options[i ? 0 : 1].id} className={SELECT}>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
+                <select name={k} defaultValue={(i ? b : a) ?? options[i ? 0 : 1].id} className={CAMPO}>{options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>
               </label>
             ))}
             <button type="submit" className={boton('secundario')}>Comparar</button>

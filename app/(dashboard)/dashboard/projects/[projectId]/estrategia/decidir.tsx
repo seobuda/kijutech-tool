@@ -8,7 +8,7 @@ import { approvePendingAction, approveStrategyAction, cancelCycleAction, propose
 import { decideChangeAction } from '@/lib/seo/estrategia/seguimiento-actions';
 import type { Falta, StrategyBet } from '@/lib/seo/estrategia/contrato';
 import { CAMPO, Etiqueta, Mensaje, useAccion } from './accion';
-import { FALTA, enumera } from './vista';
+import { FALTA, loQueFalta } from './vista';
 
 export function Proponer({ projectId, texto = 'Proponer estrategia', tipo = 'principal' }: { projectId: string; texto?: string; tipo?: 'principal' | 'borde' }) {
   const { pendiente, msg, ir } = useAccion();
@@ -49,7 +49,7 @@ function PedirCambios({ projectId, proposalId, version, bets, volver, rechazar }
         <button type="button" disabled={pendiente} onClick={volver} className={boton('borde')}>Volver</button>
       </div>
       <Mensaje msg={msg} projectId={projectId} />
-      {msg?.neutro && <p className="flex flex-wrap items-center gap-2 text-sm">¿Quieres otra distinta?<button type="button" onClick={rechazar} className={boton('borde')}>Rechaza y pide otra</button></p>}
+      {msg?.neutro && <p className="flex flex-wrap items-center gap-2 text-sm">¿Quieres otra distinta?<button type="button" onClick={rechazar} className={boton('borde')}>Rechazar y pedir otra</button></p>}
     </form>
   );
 }
@@ -71,7 +71,7 @@ export function Decidir({ projectId, proposalId, version, bets, falta, espera }:
           <button type="button" disabled={pendiente} onClick={() => abre('rechazar')} className={boton('borde')}>Rechazar</button>
         </div>
       )}
-      {falta.length > 0 && !modo && <p id="falta-aprobar" className="flex flex-wrap items-center gap-x-3 text-sm"><strong>Para aprobar {falta.length > 1 || falta[0] === 'horas' ? 'faltan' : 'falta'} {enumera(falta.map((f) => FALTA[f].text))}.</strong>{donde.map(([href, texto]) => <a key={href} href={href} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2">{texto}</a>)}</p>}
+      {falta.length > 0 && !modo && <p id="falta-aprobar" className="flex flex-wrap items-center gap-x-3 text-sm"><strong>Para aprobar {loQueFalta(falta.map((f) => FALTA[f].text)).replace('Falta', 'falta')}.</strong>{donde.map(([href, texto]) => <a key={href} href={href} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-2">{texto}</a>)}</p>}
       {modo === 'aprobar' && (
         <div className={PANEL}>
           <p className="max-w-prose text-sm">{espera ? 'Empieza al acabar la estrategia actual.' : 'Se aprueban todos sus trabajos.'} Cada encargo sale solo, dos semanas antes de su fecha.</p>

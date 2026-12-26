@@ -18,7 +18,7 @@ export function EstrategiaResumen({ base, estado, activa, fallo }: { base: strin
           </>
         ) : null}
       </div>
-      <Link href={`${base}/estrategia${estado?.key === 'por_decidir' ? '?ver=propuesta' : ''}`} className={boton('borde')}>{porDecidir ? 'Ver la propuesta' : 'Ver la estrategia'}</Link>
+      <Link href={`${base}/estrategia${estado?.key === 'por_decidir' ? '?ver=propuesta' : ''}`} className={boton('borde')}>{porDecidir ? 'Ver la propuesta' : activa || (estado && estado.key !== 'sin') ? 'Ver la estrategia' : 'Ir a Estrategia'}</Link>
     </section>
   );
 }

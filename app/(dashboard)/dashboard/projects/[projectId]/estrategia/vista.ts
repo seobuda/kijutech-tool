@@ -2,6 +2,9 @@
 import type { Tono } from '@/components/ui/piezas';
 import type { ActiveStrategy, Answer3, DataAnswer, Falta, ProposalView, StrategyBet, StrategyDoc, StrategyFigure, StrategyGoal } from '@/lib/seo/estrategia/contrato';
 
+/** Campos de formulario: 16 px en el móvil para que no se amplíe solo. Aquí, y no en accion.tsx, para que valga también en el servidor. */
+export const CAMPO = 'block min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base font-normal focus-visible:outline-2 focus-visible:outline-ring sm:text-sm';
+
 /** El coste solo viaja al navegador de un administrador: para los demás se vacía aquí, en el servidor. */
 export function docFor(doc: StrategyDoc, isAdmin: boolean): StrategyDoc {
   return isAdmin ? doc : { ...doc, cost: { aiUsd: null, dataUsd: null, note: '' } };
@@ -124,6 +127,8 @@ export function faltaPara(p: { client: boolean; monthlyHours: number | null; web
   if (!p.searchConsole) out.push({ key: 'search_console', text: 'Search Console' });
   return out;
 }
+/** «Falta el cliente», «Faltan las horas al mes», «Faltan el cliente y la web». */
+export const loQueFalta = (xs: string[]) => `${xs.length > 1 || /^l[ao]s /.test(xs[0] ?? '') ? 'Faltan' : 'Falta'} ${enumera(xs)}`;
 export const enumera = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
 
 /** Horas que ni son de una apuesta ni de Arreglos ni de reseñas: sin ellas, la suma no da el total. */

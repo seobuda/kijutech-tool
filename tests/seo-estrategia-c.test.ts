@@ -30,7 +30,7 @@ import EstrategiaPage from '@/app/(dashboard)/dashboard/projects/[projectId]/est
 import SeguimientoPage from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/seguimiento/page';
 import RumboPage from '@/app/(dashboard)/dashboard/projects/[projectId]/rumbo/page';
 import { SECTIONS, SEO_GROUPS, sectionPath, type SeoSection } from '@/app/(dashboard)/dashboard/projects/[projectId]/seo-nav';
-import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaTexto, mismoObjetivo, resumeTemas, resumenActiva, sinRepartir, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
+import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaTexto, mismoObjetivo, loQueFalta, resumeTemas, resumenActiva, sinRepartir, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
 import { trabajosEnCurso } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/trabajo';
 import { Mensaje } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/accion';
 import { ParaQue } from '@/app/(dashboard)/dashboard/seo/_ui/tarea';
@@ -139,7 +139,9 @@ describe('la pantalla, según quién mira', () => {
     const html = await ver();
     expect(html).toContain('Proponer estrategia');
     expect(html).toContain('las horas al mes');
-    expect(html).toContain('Guardar objetivo');
+    expect(html).toContain('Poner el objetivo');
+    expect(html).not.toContain('Guardar objetivo');
+    expect(html).not.toContain('border-brand bg-card');
     expect(html).toContain(`/dashboard/projects/${ids[0]}/edit`);
     h.perms = EDITOR;
     expect(await ver()).not.toContain('Proponer estrategia');
@@ -259,11 +261,13 @@ describe('arreglos de las revisiones de código y de diseño', () => {
   });
   it('objetivo provisional en marcha: lo confirma un administrador; confirmado, no molesta', async () => {
     Object.assign(h, { perms: ADMIN, activa: activa() });
-    expect(await ver()).toContain('Confirmar o cambiar el objetivo');
+    expect(await ver()).toContain('Confirmar objetivo');
     h.perms = EDITOR;
-    expect(await ver()).not.toContain('Confirmar o cambiar el objetivo');
+    expect(await ver()).not.toContain('Confirmar objetivo');
     Object.assign(h, { perms: ADMIN, activa: { ...activa(), doc: doc({ goal: { ...META, provisional: false } }) } });
-    expect(await ver()).not.toContain('Confirmar o cambiar el objetivo');
+    const confirmado = await ver();
+    expect(confirmado).not.toContain('Confirmar objetivo');
+    expect(confirmado).toContain('Editar objetivo');
     h.activa = { ...activa(), doc: doc() };
     expect(await ver()).toContain('Poner el objetivo');
   });
@@ -345,6 +349,7 @@ describe('arreglos de las revisiones de código y de diseño', () => {
     expect(texto('plan')).toContain('Arreglos');
     expect(texto('articulo')).toContain('Artículo');
     expect(texto('articulo')).not.toContain('Arreglos');
+    expect(JSON.stringify(ParaQue({ t: { origin: 'plan', technique: 'campana_resenas', purpose: null } as unknown as TaskView }))).toContain('Reseñas');
   });
   it('temas resumidos, horas que cuadran y meta con su unidad', () => {
     const tema = (title: string) => ({ ...bet().topics[0], key: title, title });
@@ -391,6 +396,35 @@ describe('arreglos de las revisiones de código y de diseño', () => {
     expect(bloques.length).toBeGreaterThan(0);
     expect(bloques.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(150);
     expect(html).toContain('5 páginas de zona');
+  });
+  it('un solo foco a la vez: el de la decisión más urgente', async () => {
+    const focos = (html: string) => html.match(/border-brand bg-card/g)?.length ?? 0;
+    const c: ChangeDoc = { reason: 'r', what: 'w', discarded: [], from: bet(), to: null, costHours: 0, tasksToFinish: [], tasksToCancel: [] };
+    const deQuien = (html: string) => /<section([^>]*)border-brand bg-card/.exec(html)?.[1] ?? '';
+    Object.assign(h, { perms: ADMIN, activa: { ...activa(), pendingApproval: 2 }, cambio: propuesta({ kind: 'cambio', change: c }) });
+    let html = await ver();
+    expect(focos(html)).toBe(1);
+    expect(deQuien(html)).toContain('Trabajos sin aprobar');
+    h.activa = activa();
+    html = await ver();
+    expect(focos(html)).toBe(1);
+    expect(deQuien(html)).toContain('Cambio propuesto');
+    h.perms = EDITOR;
+    html = await ver();
+    expect(focos(html)).toBe(1);
+    expect(deQuien(html)).toContain('semana-t');
+    Object.assign(h, { perms: ADMIN, activa: null, cambio: null, abierta: propuesta({ falta: ['objetivo'] }) });
+    expect(focos(await ver())).toBe(1);
+  });
+  it('avisos: el enlace dice de qué es, y lo de fuera se abre en otra pestaña', async () => {
+    const aviso = { id: '1', kind: 'x', severity: 'aviso', title: 'Encargo parado', detail: 'd', createdAt: '2027-01-02T10:00:00Z', action: { label: 'Ver el encargo', href: 'https://app.clickup.com/t/1' } };
+    Object.assign(h, { perms: ['view'], activa: activa(), avisos: [aviso, { ...aviso, id: '2', action: { label: 'Ver', href: '/x' } }] });
+    const html = await ver();
+    expect(html).toMatch(/<a[^>]*aria-label="Ver el encargo: Encargo parado \(se abre en otra pestaña\)"[^>]*target="_blank"/);
+    expect(html).toContain('aria-label="Ver: Encargo parado"');
+  });
+  it('lo que falta, concordado', () => {
+    expect([['el cliente'], ['las horas al mes'], ['el cliente', 'la web']].map(loQueFalta)).toEqual(['Falta el cliente', 'Faltan las horas al mes', 'Faltan el cliente y la web']);
   });
   it('mismo objetivo aunque la cifra venga redondeada', () => {
     expect(mismoObjetivo(META, { ...META, target: 20.004 })).toBe(true);

@@ -5,10 +5,10 @@ import { createContext, useContext, useEffect, useRef, useState, useTransition, 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Falta } from '@/lib/seo/estrategia/contrato';
-import { FALTA } from './vista';
+import { CAMPO, FALTA } from './vista';
 
 export type Res = { ok: true; message?: string; aplicado?: boolean; /** Lo que no ha salido del todo, en tono de aviso. */ aviso?: string } | { ok: false; error: string; falta?: Falta };
-export const CAMPO = 'block min-h-11 w-full rounded-lg border border-input bg-background px-3 py-2 text-base font-normal focus-visible:outline-2 focus-visible:outline-ring sm:text-sm';
+export { CAMPO };
 
 /** `neutro`: ha ido bien, pero no ha cambiado nada. */
 type Msg = { ok: boolean; text: string; falta?: Falta; neutro?: boolean; aviso?: string };
