@@ -5,6 +5,29 @@ Detalle paso a paso de la activación en `docs/PRUEBAS-EN-VIVO.md`.
 
 **Última actualización:** 27 nov 2026, tarde (cierre del módulo SEO: partes 9b, 10, 10b, 11 y 12). En producción: `main` (Hito 2 del SEO casi completo, Google Places conectado), 64 migraciones.
 
+## SEO v2 en producción: probar y completar (26 dic 2026) — para después de «Estrategia»
+Enric pidió guardarlo y hacer antes lo de las estrategias (abajo).
+
+**Probar (Enric y Jesús), en este orden:**
+- [ ] SEO → Ajustes: en CentrosDym, elegir quién lleva el SEO y quién los artículos (Jesús o Mayi).
+- [ ] SEO → Clientes → CentrosDym: mirar Resumen, Qué hacer y Contenidos. Si Contenidos sale vacío, pedir que analice la web.
+- [ ] Mi día, con Jesús: abrir una tarea y ver si la entiende sin ayuda.
+- [ ] No pulsar «Aprobar el trimestre» solo por probar: crea encargos reales en ClickUp y puede gastar en consultas.
+
+**Falta, de Enric:**
+- [ ] Clave para las imágenes y su tope mensual. Decidir si se conecta también OpenAI (0,010 $ por imagen en gpt-image-2.5 media, frente a 0,067 $ en Gemini 3.1 Flash Image) y comparar cinco imágenes.
+- [ ] Saldo de DataForSEO (recarga mínima 50 $, no caduca).
+- [ ] Usuario de WordPress que suba imágenes sin poder publicar (hoy se suben a mano).
+
+**Falta, de Claude:**
+- [ ] Nombres de la ruta de arriba (Briefs, Asistentes de IA, Autoridad, Trimestre) y cliente visible en proyectos archivados o recién creados.
+- [ ] Bajas de la última auditoría (documento de sesión de SEO v2) y estimación de la consulta en directo de DataForSEO (0,004 $, el código usa 0,002 $).
+- [ ] Primer borrador real en WordPress: CentrosDym.
+- [ ] Borrar la DEMO local cuando Enric lo confirme (`docs/seo/SEO-V2-DEMO.md`).
+
+**Encargo que va antes · Estrategia trimestral (Enric, 26 dic):** explicación completa antes de aprobar (qué, por qué, cómo, previsión, seguimiento), consulta posterior, propuesta de cambio si pasadas unas semanas va a peor, historial de estrategias y aprendizaje entre clientes y sectores.
+Comprobado en el código: `close_report`, `read_report`, `scorecard`, `baseline`, `goal` y el estado `leido` existen en la base, pero nada los escribe; el historial solo guarda nombre, fechas y estado; la revisión salta por fechas (28 y 90 días), cierre o actualización de Google, no por malos resultados.
+
 ## Módulo SEO: cierre (27 nov, tarde) — construido y desplegado (§6.65 de ESTADO)
 Decidido por Enric: WordPress en el núcleo, panel de IA con 2 $, Autoridad tras verificar y GoHighLevel con el token de prueba. Lo que queda en tu mano:
 - [ ] **Web WordPress de Kijutech para la prueba:** crea en ella un usuario con rol **Colaborador** y una contraseña de aplicación. Después, en la ficha del cliente → Webs y cuentas → **Conexiones**, conéctala (o pega en `.env` `WP_TEST_URL`, `WP_TEST_USER` y `WP_TEST_APP_PASSWORD` y lo pruebo yo en local). Si un plugin de seguridad (Wordfence) bloquea las contraseñas de aplicación, saldrá un error claro.
