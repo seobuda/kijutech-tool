@@ -1,5 +1,6 @@
 // Estrategia SEO · Historial (26 dic 2026): cómo acabó cada estrategia, dos lado a lado, y quién cambió qué y por qué.
 import Link from 'next/link';
+import { ChevronDown } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
 import { Caja, Chip, Fallo, Pantalla, Titulo, TituloSeccion, Vacio, boton, type Tono } from '@/components/ui/piezas';
@@ -67,12 +68,13 @@ function Terminada({ s }: { s: PastStrategy }) {
 function Anterior({ s }: { s: PastStrategy }) {
   const juzgadas = s.bets.filter((b) => b.verdict);
   return (
-    <details className="rounded-xl border bg-card px-5">
+    <details className="group rounded-xl border bg-card px-5">
       <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1.5 py-3 text-sm focus-visible:outline-2 focus-visible:outline-ring">
         <strong className="font-semibold [overflow-wrap:anywhere]">{s.name}</strong>
         <span className="text-muted-foreground">{fechas(s)}</span>
         {(!juzgadas.length || s.status === 'cancelado') && <Chip>{STATUS[s.status] ?? s.status}</Chip>}
         {juzgadas.map((b, i) => <Chip key={i} tono={VERDICT_TONE[b.verdict!]}><span className="sr-only">{b.title}: </span>{VERDICT_LABEL[b.verdict!]}</Chip>)}
+        <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
       </summary>
       <div className="space-y-4 pb-5">
         {s.readDueOn && <p className="text-sm text-muted-foreground">Resultado, el {fecha(s.readDueOn)}</p>}

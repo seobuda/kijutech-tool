@@ -297,10 +297,10 @@ describe('contra la base', () => {
     // Terminado hace 60 días: antes y ahora, con la misma ventana y sin afirmar la causa.
     await db.update(seoCycleSlots).set({ updatedAt: new Date(`${addDays(today, -60)}T10:00:00Z`) }).where(and(eq(seoCycleSlots.cycleId, s.id), eq(seoCycleSlots.status, 'hecho')));
     const later = await clientSummary(tA, p.id, now);
-    expect(later).toMatch(/Antes, en 28 días: 1\.400 apariciones y 140 visitas\. Ahora: 1\.960 y 196\./);
+    expect(later).toMatch(/Antes, en 28 días: 1\.400 apariciones y 140 visitas\. Ahora: 1\.960 apariciones y 196 visitas\./);
     expect(later).not.toMatch(/gracias|ha subido por|hemos conseguido/i);
     const r = await closeCycle(tA, s.id, now);
-    expect(r.bets[0].signal).toMatch(/1\.400 apariciones.*Ahora: 1\.960 y 196/);
+    expect(r.bets[0].signal).toMatch(/1\.400 apariciones.*Ahora: 1\.960 apariciones y 196 visitas/);
   });
   it('señales al cliente: una página nueva enseña lo que tiene ahora', async () => {
     const p = await project(tA, 'Nueva');

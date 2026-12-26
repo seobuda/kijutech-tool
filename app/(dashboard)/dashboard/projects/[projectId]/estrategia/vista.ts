@@ -30,6 +30,12 @@ export function mismoObjetivo(a: StrategyGoal, b: StrategyGoal): boolean {
   return a.objectiveId === b.objectiveId && a.title === b.title && a.kpiKey === b.kpiKey && a.dueOn === b.dueOn && a.provisional === b.provisional && cifra(a.baseline, b.baseline) && cifra(a.low, b.low) && cifra(a.target, b.target) && cifra(a.high, b.high);
 }
 
+/**
+ * Con qué se rellena el formulario. En marcha, con el objetivo del cliente de hoy y no con la copia que se aprobó: guardar la copia
+ * desharía un cambio hecho en otra pantalla.
+ */
+export const objetivoAEditar = (goal: StrategyGoal | null, vigente: StrategyGoal | null | undefined, enMarcha?: boolean): StrategyGoal | null => (enMarcha ? (vigente ?? goal) : (goal ?? vigente)) ?? null;
+
 /** Lunes de la semana de una fecha «AAAA-MM-DD». */
 export function lunes(ymd: string): string {
   const d = new Date(`${ymd.slice(0, 10)}T00:00:00Z`);

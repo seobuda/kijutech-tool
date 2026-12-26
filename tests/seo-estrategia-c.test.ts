@@ -30,7 +30,7 @@ import EstrategiaPage from '@/app/(dashboard)/dashboard/projects/[projectId]/est
 import SeguimientoPage from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/seguimiento/page';
 import RumboPage from '@/app/(dashboard)/dashboard/projects/[projectId]/rumbo/page';
 import { SECTIONS, SEO_GROUPS, sectionPath, type SeoSection } from '@/app/(dashboard)/dashboard/projects/[projectId]/seo-nav';
-import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaTexto, mismoObjetivo, loQueFalta, resumeTemas, resumenActiva, sinRepartir, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
+import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaTexto, mismoObjetivo, objetivoAEditar, loQueFalta, resumeTemas, resumenActiva, sinRepartir, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
 import { trabajosEnCurso } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/trabajo';
 import { Mensaje } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/accion';
 import { ParaQue } from '@/app/(dashboard)/dashboard/seo/_ui/tarea';
@@ -270,6 +270,17 @@ describe('arreglos de las revisiones de código y de diseño', () => {
     expect(confirmado).toContain('Editar objetivo');
     h.activa = { ...activa(), doc: doc() };
     expect(await ver()).toContain('Poner el objetivo');
+  });
+  it('en marcha se edita el objetivo del cliente de hoy, no la copia aprobada, y se avisa si ha cambiado', async () => {
+    const hoyDia = { ...META, provisional: false, target: 30 };
+    const copia = { ...META, provisional: false };
+    expect(objetivoAEditar(copia, hoyDia, true)).toBe(hoyDia);
+    expect(objetivoAEditar(copia, null, true)).toBe(copia);
+    expect(objetivoAEditar(copia, hoyDia)).toBe(copia);
+    Object.assign(h, { perms: ADMIN, activa: { ...activa(), doc: doc({ goal: copia }) }, meta: hoyDia });
+    expect(await ver()).toContain('El objetivo del cliente ha cambiado');
+    h.perms = EDITOR;
+    expect(await ver()).not.toContain('El objetivo del cliente ha cambiado');
   });
   it('estrategia antigua con trabajos sin aprobar: cuántos son; solo un administrador los aprueba', async () => {
     Object.assign(h, { perms: ADMIN, activa: { ...activa(), pendingApproval: 6 } });

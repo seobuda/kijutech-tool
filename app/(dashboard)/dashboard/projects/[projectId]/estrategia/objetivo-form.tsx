@@ -6,7 +6,7 @@ import { Caja, Chip, boton } from '@/components/ui/piezas';
 import type { StrategyGoal } from '@/lib/seo/estrategia/contrato';
 import { saveGoalAction } from '@/lib/seo/estrategia-actions';
 import { CAMPO, Etiqueta, Mensaje, useAccion } from './accion';
-import { fecha, metaTexto, mismoObjetivo } from './vista';
+import { fecha, metaTexto, mismoObjetivo, objetivoAEditar } from './vista';
 
 type Kpi = { key: string; label: string };
 const aTexto = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
@@ -19,7 +19,7 @@ const aNumero = (s: string): number | null => {
 export function Objetivo({ projectId, goal, vigente, kpis, finPrevisto, canEdit, enMarcha, cerrado }: { projectId: string; goal: StrategyGoal | null; vigente?: StrategyGoal | null; kpis: Kpi[]; finPrevisto: string; canEdit: boolean; /** Ya en marcha: en una línea, dentro de la tira de arriba. */ enMarcha?: boolean; /** Sin objetivo, el formulario espera a que se pida: todavía no hay nada que aprobar. */ cerrado?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const { pendiente, msg, ir } = useAccion();
-  const de = goal ?? vigente ?? null;
+  const de = objetivoAEditar(goal, vigente, enMarcha);
   const cambiado = Boolean(canEdit && goal && vigente !== undefined && !(vigente && mismoObjetivo(goal, vigente)));
   const [f, setF] = useState({ title: de?.title ?? '', kpiKey: de?.kpiKey ?? '', baseline: aTexto(de?.baseline), low: aTexto(de?.low), target: aTexto(de?.target), high: aTexto(de?.high), dueOn: de?.dueOn ?? finPrevisto, provisional: enMarcha ? false : (de?.provisional ?? !de) });
   const pon = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -56,8 +56,9 @@ export function Objetivo({ projectId, goal, vigente, kpis, finPrevisto, canEdit,
       <div id="objetivo" className="scroll-mt-20 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p className="min-w-0 text-pretty [overflow-wrap:anywhere]"><span className="text-sm text-muted-foreground">Objetivo: </span><strong className="font-semibold">{goal?.title ?? 'sin objetivo'}</strong>{goal && metaTexto(goal) && <span className="text-sm tabular-nums"> · {metaTexto(goal)}</span>}{goal?.provisional && <> <Chip tono="aviso">Provisional</Chip></>}</p>
-          {canEdit && !abierto && <button type="button" onClick={() => setAbierto(true)} className={boton('borde')}>{!goal ? 'Poner el objetivo' : goal.provisional ? 'Confirmar objetivo' : 'Editar objetivo'}</button>}
+          {canEdit && vigente !== undefined && !abierto && <button type="button" onClick={() => setAbierto(true)} className={boton('borde')}>{!goal ? 'Poner el objetivo' : goal.provisional ? 'Confirmar objetivo' : 'Editar objetivo'}</button>}
         </div>
+        {cambiado && vigente && <p className="text-sm [overflow-wrap:anywhere]"><strong>El objetivo del cliente ha cambiado:</strong> {[vigente.title, metaTexto(vigente), vigente.dueOn ? `antes del ${fecha(vigente.dueOn)}` : null].filter(Boolean).join(' · ')}</p>}
         {formulario}
         <Mensaje msg={msg} projectId={projectId} />
       </div>
