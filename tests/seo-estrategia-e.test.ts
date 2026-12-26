@@ -8,7 +8,7 @@ import { ensureGscPartition } from '@/lib/core/gsc';
 import { textHash } from '@/lib/core/gsc-rules';
 import { lessons, MAX_PER_CLIENT, track, type Case } from '@/lib/seo/estrategia/aprendizaje-rules';
 import { lessonsFor, trackRecord } from '@/lib/seo/estrategia/aprendizaje';
-import { addMonths, againstForecast, closingSignal, judgeBet, readDate, realFor, realHours, sumForecasts, workDone, type Judge } from '@/lib/seo/estrategia/cierre-rules';
+import { addMonths, againstForecast, closingSignal, judgeBet, readDate, realFor, realHours, joinQuarters, sameTopic, sumForecasts, workDone, type Judge } from '@/lib/seo/estrategia/cierre-rules';
 import { closeCycle, readDue } from '@/lib/seo/estrategia/cierre';
 import type { Verdict } from '@/lib/seo/estrategia/contrato';
 import { compareStrategies, listPast, listVersions } from '@/lib/seo/estrategia/historial';
@@ -90,6 +90,18 @@ describe('cierre y lectura (reglas)', () => {
     const mixed = sumForecasts([expectOf(), expectOf({ metric: 'Visitas de más al mes', unit: 'clics' })]);
     expect(againstForecast(mixed, 9)).toBeNull();
   });
+  it('trimestres unidos: un tema se reconoce por búsqueda, página o clave, nunca por el título', () => {
+    const t = (over: object) => ({ keyword: null, url: null, key: null, ...over });
+    expect(sameTopic(t({ keyword: 'reforma lugo' }), t({ keyword: 'Lugo reforma' }))).toBe(true);
+    expect(sameTopic(t({ keyword: 'a uno', url: 'https://x.example/1' }), t({ keyword: 'b dos', url: 'https://x.example/1' }))).toBe(true);
+    expect(sameTopic(t({ key: 'ficha:fotos' }), t({ key: 'ficha:fotos' }))).toBe(true);
+    // Dos artículos distintos del mismo grupo comparten clave de tema: no son el mismo.
+    expect(sameTopic(t({ keyword: 'reforma lugo', key: 'reformas' }), t({ keyword: 'reforma soria', key: 'reformas' }))).toBe(false);
+    expect(sameTopic(t({}), t({}))).toBe(false);
+    // Todo lo del primer trimestre pasó al segundo: solo cuenta la previsión del segundo.
+    const slot = (done: boolean, keyword: string) => ({ ...item(done), topic: t({ keyword }) });
+    expect(joinQuarters([{ items: [slot(false, 'reforma lugo')], expect: expectOf({ unit: 'clics' }) }, { items: [slot(true, 'lugo reforma')], expect: expectOf() }])).toMatchObject({ items: [{ done: true }], expected: { low: 2, high: 4, unit: 'páginas' } });
+  });
   it('horas reales solo si casi todas están apuntadas, y señales sin valorar', () => {
     expect(realHours([{ minutes: 90 }, { minutes: 30 }])).toBe(2);
     expect(realHours([{ minutes: 90 }, { minutes: null }])).toBeNull();
@@ -168,7 +180,7 @@ describe('contra la base', () => {
   };
   const bet = (playbook: PlaybookKey, over: Partial<StrategyBet> = {}): StrategyBet => ({ key: playbook, playbook, params: {}, title: `Apuesta ${PLAYBOOKS[playbook].label}`, why: 'x', evidence: [], how: [], brainDoes: '', personDoes: '', checkedBy: '', topics: [], hours: 6, expect: expectOf(), signals: [], changeIf: '', masterItemId: null, carriedFrom: null, ...over });
   const docFor = (name: string, startsOn: string, bets: StrategyBet[], learning: StrategyDoc['learning'] = []): StrategyDoc => ({ schema: 1, name, startsOn, endsOn: addDays(startsOn, 90), months: 3, caseKey: 'crecer', caseWhy: '', summary: '', goal: { objectiveId: null, provisional: false, title: `Objetivo de ${name}`, kpiKey: null, baseline: null, low: null, target: null, high: null, dueOn: null }, baseline: [{ key: 'clics', label: 'Visitas desde Google al mes', value: 40, unit: 'clics', asOf: startsOn }], bets, spare: [], not: [], areas: [], needs: [], risks: [], changeIf: [], recommendations: [], hours: { monthly: 10, total: 30, bets: 6, reserve: 9, recommendations: 0 }, cost: { aiUsd: 1.23, dataUsd: 4.56, note: 'secreto' }, learning, generatedAt: now.toISOString() });
-  type Line = { playbook: PlaybookKey; done: number; total: number; measured?: string; carriedFrom?: string; expect?: StrategyForecast };
+  type Line = { playbook: PlaybookKey; done: number; total: number; topics?: string[]; measured?: string; carriedFrom?: string; expect?: StrategyForecast };
   async function strategy(tenantId: string, p: { id: string; clientId: string }, o: { seq: number; startsOn: string; status: string; lines: Line[]; doc?: boolean; closedAt?: Date; learning?: StrategyDoc['learning'] }) {
     const name = `Trimestre ${o.seq}`;
     const [c] = await db.insert(seoCycles).values({ tenantId, projectId: p.id, seq: o.seq, name, startsOn: o.startsOn, endsOn: addDays(o.startsOn, 90), status: o.status, monthlyHours: '10.0', closedAt: o.closedAt ?? null, readDueOn: addDays(o.startsOn, 180) }).returning();
@@ -179,8 +191,10 @@ describe('contra la base', () => {
       ids.push(line.id);
       for (let n = 1; n <= l.total; n++) {
         const done = n <= l.done;
-        const [i] = await db.insert(seoPlanItems).values({ tenantId, projectId: p.id, planKey: `e:${randomUUID()}`, title: `Trabajo ${n}`, description: 'x', technique, status: done ? 'hecha' : 'aprobada', priority: 2, estHours: '2.0', urls: [`https://e-${p.id.slice(0, 6)}.example/${n}`] }).returning();
-        await db.insert(seoCycleSlots).values({ tenantId, cycleId: c.id, lineId: line.id, projectId: p.id, dueWeek: addDays(o.startsOn, 7 * n), n, title: `Trabajo ${n}`, role: 'tecnico', estHours: '2.0', status: done ? 'hecho' : 'aprobado', planItemId: i.id });
+        const topic = l.topics?.[n - 1];
+        const path = topic ? topic.toLowerCase().split(' ').sort().join('-') : n;
+        const [i] = await db.insert(seoPlanItems).values({ tenantId, projectId: p.id, planKey: `e:${randomUUID()}`, title: `Trabajo ${n}`, description: 'x', technique, status: done ? 'hecha' : 'aprobada', priority: 2, estHours: '2.0', urls: [`https://e-${p.id.slice(0, 6)}.example/${path}`] }).returning();
+        await db.insert(seoCycleSlots).values({ tenantId, cycleId: c.id, lineId: line.id, projectId: p.id, dueWeek: addDays(o.startsOn, 7 * n), n, title: `Trabajo ${n}`, role: 'tecnico', estHours: '2.0', status: done ? 'hecho' : 'aprobado', planItemId: i.id, keyword: topic ?? null });
         if (done && l.measured) await db.insert(interventions).values({ tenantId, clientId: p.clientId, projectId: p.id, domain: 'seo', technique, source: 'seo.plan', sourceRef: i.id, status: 'hecha', doneAt: new Date(`${addDays(o.startsOn, 7 * n)}T10:00:00Z`), hypothesis: { windowDays: 56 }, outcome: { verdict: l.measured, checkpoints: [{ days: 56, verdict: l.measured, valid: true, confounders: [] }] } });
       }
     }
@@ -230,7 +244,7 @@ describe('contra la base', () => {
   });
   const addDaysDate = (n: number) => new Date(now.getTime() + n * 86_400_000);
   /** Search Console inventado: `per` da las apariciones diarias de cada página según el día. Un clic por cada diez. */
-  async function gsc(tenantId: string, p: { id: string; clientId: string }, days: number, pages: { n: number; per: (day: string) => number }[]) {
+  async function gsc(tenantId: string, p: { id: string; clientId: string }, days: number, pages: { n: number | string; per: (day: string) => number }[]) {
     const last = addDays(today, -2);
     const first = addDays(last, -(days - 1));
     const host = `e-${p.id.slice(0, 6)}.example`;
@@ -283,6 +297,34 @@ describe('contra la base', () => {
     expect(bet).toMatchObject({ real: 3, expected: { low: 5, high: 9 } });
     expect(bet.verdict).toBe('no_concluyente');
   });
+  const twoQuarters = async (name: string, first: { done: number; topics: string[] }, second: { done: number; topics: string[] }, seen: string[]) => {
+    const p = await project(tA, name);
+    const fc = (n: number) => expectOf({ metric: 'Páginas nuevas que salen en Google', low: Math.floor(n / 2), mid: Math.round((n * 2) / 3), high: n });
+    const line = (x: { done: number; topics: string[] }, carriedFrom?: string): Line => ({ playbook: 'contenido_cadencia', done: x.done, total: x.topics.length, topics: x.topics, carriedFrom, expect: fc(x.topics.length) });
+    const a = await strategy(tA, p, { seq: 1, startsOn: monday(addDays(today, -300)), status: 'cerrado', closedAt: new Date(`${addDays(today, -205)}T10:00:00Z`), lines: [line(first)] });
+    const b = await strategy(tA, p, { seq: 2, startsOn: monday(addDays(today, -200)), status: 'cerrado', closedAt: new Date(`${addDays(today, -105)}T10:00:00Z`), lines: [line(second, a.lines[0])] });
+    // Terminado hace más de 12 semanas: ya se puede juzgar.
+    await db.update(seoCycleSlots).set({ updatedAt: new Date(`${addDays(today, -110)}T10:00:00Z`) }).where(and(eq(seoCycleSlots.projectId, p.id), eq(seoCycleSlots.status, 'hecho')));
+    await gsc(tA, p, 60, seen.map((n) => ({ n, per: () => 10 })));
+    await readDue(tA, p.id, now);
+    return (await listPast(tA, p.id)).find((x) => x.cycleId === b.id)!.read!.bets[0];
+  };
+  it('lo que pasa sin terminar de un trimestre a otro cuenta una sola vez', async () => {
+    // Cuatro temas, uno hecho; los otros tres pasan (escritos de otra forma) y entra uno nuevo: cinco páginas distintas.
+    const t1 = { done: 1, topics: ['reforma lugo', 'reforma soria', 'reforma teruel', 'reforma huesca'] };
+    const t2 = { done: 4, topics: ['Soria REFORMA', 'teruel reforma', 'huesca reforma', 'reforma cuenca'] };
+    const urls = ['lugo-reforma', 'reforma-soria', 'reforma-teruel'];
+    const got = [];
+    for (const n of [1, 2, 3]) got.push(await twoQuarters(`Paso ${n}`, t1, t2, urls.slice(0, n)));
+    expect(got.map((g) => [g.real, g.verdict])).toEqual([[1, 'no_concluyente'], [2, 'funciono'], [3, 'funciono']]);
+    expect(got[0].expected).toMatchObject({ low: 2, high: 5 });
+  }, 60_000);
+  it('todo terminado entre dos trimestres no es «no se hizo»', async () => {
+    // Ocho y ocho, con siete que pasan: nueve distintos y todos hechos.
+    const word = ['lugo', 'soria', 'teruel', 'huesca', 'cuenca', 'toledo', 'burgos', 'segovia', 'zamora'].map((x) => `cocina ${x}`);
+    const all = await twoQuarters('Paso ocho', { done: 1, topics: word.slice(0, 8) }, { done: 8, topics: word.slice(1) }, []);
+    expect(all.verdict).not.toBe('no_se_hizo');
+  }, 60_000);
   it('las horas previstas no cuentan dos veces una apuesta cambiada', async () => {
     const p = await project(tA, 'Horas');
     const s = await strategy(tA, p, { seq: 1, startsOn: monday(addDays(today, -98)), status: 'activo', lines: [{ playbook: 'refuerzo_al_alcance', done: 1, total: 3 }, { playbook: 'enlazado_interno', done: 2, total: 2 }] });

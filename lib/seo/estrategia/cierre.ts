@@ -10,7 +10,7 @@ import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { urlVariants } from '@/lib/core/measure';
 import { pickCheckpoint, type CheckpointLite } from '@/lib/core/technique-trends-rules';
 import { strategyFigures } from '@/lib/seo/estrategia/cifras';
-import { closingSignal, daysBetween, isNewContent, judgeBet, pairFigures, readDate, readSummary, CLOSED_SKIP, plannedHours, realFor, realHours, SIGNAL_DAYS, sumForecasts, workDone, type Item, type Measure, type PageRow, type SignalPages } from '@/lib/seo/estrategia/cierre-rules';
+import { closingSignal, daysBetween, isNewContent, judgeBet, pairFigures, readDate, readSummary, CLOSED_SKIP, plannedHours, realFor, realHours, SIGNAL_DAYS, joinQuarters, workDone, type Item, type Measure, type PageRow, type SignalPages } from '@/lib/seo/estrategia/cierre-rules';
 import { StrategyError, type CloseReport, type ReadReport } from '@/lib/seo/estrategia/contrato';
 import { addVersion, betOfLine, docOfCycle } from '@/lib/seo/estrategia/versiones';
 import { addDays } from '@/lib/seo/tareas/rules';
@@ -38,7 +38,7 @@ async function chainOf(tenantId: string, l: SeoCycleLine): Promise<SeoCycleLine[
 
 /** Página trabajada: si es nueva y la fecha del primer y del último trabajo hecho en ella. */
 type Page = { url: string; fresh: boolean; first: string; last: string };
-type Work = { items: Item[]; urls: string[]; pages: Page[]; measures: Measure[]; halfDoneOn: string | null };
+type Work = { items: Item[]; lineOf: Map<Item, string>; urls: string[]; pages: Page[]; measures: Measure[]; halfDoneOn: string | null };
 async function workOf(tenantId: string, lineIds: string[], technique: string): Promise<Work> {
   const rows = await db
     .select({ slot: seoCycleSlots, planStatus: seoPlanItems.status, planUrls: seoPlanItems.urls, briefStatus: seoBriefs.status, briefUrl: seoBriefs.publishedUrl })
@@ -51,12 +51,14 @@ async function workOf(tenantId: string, lineIds: string[], technique: string): P
   const iv = refs.length ? await db.select().from(interventions).where(and(eq(interventions.tenantId, tenantId), inArray(interventions.source, ['seo.plan', 'seo.brief']), inArray(interventions.sourceRef, refs))) : [];
   const byRef = new Map(iv.map((i) => [i.sourceRef, i]));
   const items: Item[] = [];
+  const lineOf = new Map<Item, string>();
   const pages = new Map<string, Page>();
   for (const r of rows) {
     // Terminada la estrategia nadie repasa los huecos: cuenta también lo que se acabó después.
     const done = r.slot.status === 'hecho' || r.planStatus === 'hecha' || r.briefStatus === 'usado';
     const i = [r.slot.planItemId, r.slot.briefId, r.slot.interventionRef].map((x) => (x ? byRef.get(x) : undefined)).find(Boolean);
-    items.push({ status: r.slot.status, hours: Number(r.slot.estHours), week: r.slot.dueWeek, done, doneOn: done ? ymd(i?.doneAt ?? r.slot.updatedAt) : null, skip: r.slot.skipReason });
+    items.push({ status: r.slot.status, hours: Number(r.slot.estHours), week: r.slot.dueWeek, done, doneOn: done ? ymd(i?.doneAt ?? r.slot.updatedAt) : null, skip: r.slot.skipReason, topic: { keyword: r.slot.keyword, url: r.slot.targetUrl, key: r.slot.topicKey } });
+    lineOf.set(items[items.length - 1], r.slot.lineId);
     if (!done) continue;
     const on = items[items.length - 1].doneOn!;
     // Un brief con página de destino actualiza una que ya existía (igual que en el seguimiento).
@@ -74,7 +76,7 @@ async function workOf(tenantId: string, lineIds: string[], technique: string): P
   });
   const dates = items.flatMap((i) => (i.doneOn ? [i.doneOn] : [])).sort();
   const list = [...pages.values()].slice(0, 300);
-  return { items, urls: list.map((p) => p.url), pages: list, measures, halfDoneOn: dates.length ? dates[Math.floor((dates.length - 1) / 2)] : null };
+  return { items, lineOf, urls: list.map((p) => p.url), pages: list, measures, halfDoneOn: dates.length ? dates[Math.floor((dates.length - 1) / 2)] : null };
 }
 
 /** Search Console de cada página en 28 días, en el orden de `urls`. Nulo = sin datos de Google de esas fechas. */
@@ -228,10 +230,10 @@ async function readCycle(tenantId: string, c: SeoCycle, now: Date): Promise<bool
     // Una apuesta que continúa se lee desde su punto de partida original, con todo su trabajo y todo lo que se previó.
     const [rootCycle] = root.cycleId === c.id ? [c] : await db.select().from(seoCycles).where(and(eq(seoCycles.id, root.cycleId), eq(seoCycles.tenantId, tenantId))).limit(1);
     const bet = betOf(docs, line);
-    const expected = sumForecasts(await Promise.all([...chain].reverse().map(async (l) => betOf(l.cycleId === c.id ? docs : await docsOf(tenantId, l.cycleId), l).expect)));
     const start = rootCycle?.startsOn ?? c.startsOn;
     const w = await workOf(tenantId, chain.map((x) => x.id), line.technique);
-    const work = workDone(w.items, line.status === 'cancelada' && line.closedAt ? ymd(line.closedAt) : null);
+    const { items, expected } = joinQuarters(await Promise.all([...chain].reverse().map(async (l) => ({ items: w.items.filter((x) => w.lineOf.get(x) === l.id), expect: betOf(l.cycleId === c.id ? docs : await docsOf(tenantId, l.cycleId), l).expect }))));
+    const work = workDone(items, line.status === 'cancelada' && line.closedAt ? ymd(line.closedAt) : null);
     const [after, before, own] = await Promise.all([pagesAt(tenantId, c.projectId, w.urls, today), pagesAt(tenantId, c.projectId, w.urls, addDays(start, -1)), ownFact(tenantId, c.projectId, line.playbook, start, today)]);
     const contacts = line.playbook === 'conversion' ? figures.find((f) => f.start.key === 'contactos') : null;
     const real = realFor(expected, { fresh: isNewContent(line.technique), done: work.done, before: before?.rows ?? null, after: after?.rows ?? null });

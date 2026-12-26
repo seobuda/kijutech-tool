@@ -2,6 +2,7 @@
 // se puede decir de cada apuesta y con qué palabras. Describe lo observado; nunca afirma una causa. Con dudas, «no concluyente».
 import type { ReadReport, StrategyFigure, StrategyForecast, Verdict } from '@/lib/seo/estrategia/contrato';
 import { NOT_MEASURABLE } from '@/lib/core/measure-rules';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { doneAnswer } from '@/lib/seo/estrategia/seguimiento-rules';
 
 /** Por debajo de este trabajo hecho no se juzga el resultado. */
@@ -30,7 +31,7 @@ export const readDate = (startsOn: string, endsOn: string): string => {
 };
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
-export type Item = { status: string; hours: number; week: string; done: boolean; doneOn: string | null; /** Motivo de haberlo saltado. */ skip: string | null };
+export type Item = { status: string; hours: number; week: string; done: boolean; doneOn: string | null; /** Motivo de haberlo saltado. */ skip: string | null; topic?: { keyword: string | null; url: string | null; key: string | null } };
 /** Motivo que pone el cierre a lo que no dio tiempo: era trabajo previsto y no se hizo. */
 export const CLOSED_SKIP = 'La estrategia terminó antes de hacerlo';
 /** ¿Era trabajo que había que hacer? Lo saltado lo decide el seguimiento (doneAnswer): el mismo criterio en los dos sitios. */
@@ -89,10 +90,7 @@ export function closingSignal(i: { done: number; technique: string; pages: Signa
   return out.join(' ') || 'Aún sin datos de Google de estas páginas.';
 }
 
-/**
- * Lo previsto para una apuesta que ha durado varios trimestres: la suma, porque el trabajo que se cuenta es el de todos. Lo que
- * pasó sin terminar de uno a otro entra en los dos: puede pedir de más, nunca regalar un «funcionó». Medidas distintas no se suman.
- */
+/** Lo previsto para una apuesta que ha durado varios trimestres: la suma, porque el trabajo que se cuenta es el de todos. Medidas distintas no se suman. */
 export function sumForecasts(list: StrategyForecast[]): StrategyForecast {
   const [first] = list;
   if (list.length < 2) return first;
@@ -100,6 +98,33 @@ export function sumForecasts(list: StrategyForecast[]): StrategyForecast {
   const add = (k: 'low' | 'mid' | 'high') => (same && list.every((e) => e[k] != null) ? Math.round(list.reduce((a, e) => a + e[k]!, 0) * 10) / 10 : null);
   const [low, mid, high] = [add('low'), add('mid'), add('high')];
   return { ...first, low, mid, high, text: same ? `En ${list.length} trimestres: entre ${nf(low!)} y ${nf(high!)} ${first.unit}.` : 'Cada trimestre se previó en una medida distinta: no se pueden sumar.', assumptions: [...new Set(list.flatMap((e) => e.assumptions))] };
+}
+/** La parte de una previsión que queda cuando el resto de sus temas pasó al trimestre siguiente. */
+const shareOf = (e: StrategyForecast, part: number): StrategyForecast => (part >= 1 ? e : { ...e, low: e.low == null ? null : Math.floor(e.low * part), mid: e.mid == null ? null : Math.round(e.mid * part), high: e.high == null ? null : Math.ceil(e.high * part) });
+
+/** ¿El mismo tema? Por la búsqueda normalizada o por la página; si no hay ninguna de las dos (ficha, enlaces), por la clave del tema. Nunca por el título. */
+export function sameTopic(a: Item['topic'], b: Item['topic']): boolean {
+  if (!a || !b) return false;
+  if ((a.keyword && b.keyword && keywordKey(a.keyword) === keywordKey(b.keyword)) || (a.url && a.url === b.url)) return true;
+  return !a.keyword && !a.url && !b.keyword && !b.url && Boolean(a.key) && a.key === b.key;
+}
+/**
+ * Una apuesta de varios trimestres (del primero al último): lo que quedó sin hacer y reaparece después cuenta solo la última
+ * vez, y la previsión de su trimestre baja en la misma proporción. Un tema cambiado por otro, o sin nada con que
+ * reconocerlo, no se da por el mismo: cuenta en los dos.
+ */
+export function joinQuarters(quarters: { items: Item[]; expect: StrategyForecast }[]): { items: Item[]; expected: StrategyForecast } {
+  const used = new Set<Item>();
+  const kept = quarters.map(({ items, expect }, q) => {
+    const mine = items.filter((i) => {
+      if (i.done || !expectedWork(i)) return true;
+      const again = quarters.slice(q + 1).flatMap((x) => x.items).find((x) => !used.has(x) && sameTopic(i.topic, x.topic));
+      if (again) used.add(again);
+      return !again;
+    });
+    return { items: mine, expect: shareOf(expect, items.length ? mine.length / items.length : 1), empty: items.length > 0 && !mine.length };
+  });
+  return { items: kept.flatMap((k) => k.items), expected: sumForecasts(kept.filter((k) => !k.empty).map((k) => k.expect)) };
 }
 
 /** Lo real en la misma medida que la previsión. Nulo si no se puede comparar igual con igual. `before` y `after`, por página. */
