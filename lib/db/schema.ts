@@ -5678,6 +5678,10 @@ export const seoCycles = pgTable(
     readReport: jsonb('read_report').$type<Record<string, unknown>>(),
     // Jefe SEO D2: plan de servicio del que sale este ciclo.
     masterPlanId: uuid('master_plan_id'),
+    // Estrategia SEO (0125): objetivo del cliente, propuesta de la que sale y prórroga de lo aprobado.
+    objectiveId: uuid('objective_id'),
+    proposalId: uuid('proposal_id'),
+    extendedUntil: date('extended_until', { mode: 'string' }),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
@@ -5716,6 +5720,11 @@ export const seoCycleLines = pgTable(
     scorecard: jsonb('scorecard').$type<Record<string, unknown>>().notNull().default({}),
     // Jefe SEO D2: frente del plan de servicio que desarrolla esta línea.
     masterItemId: uuid('master_item_id'),
+    // Estrategia SEO (0125): línea del trimestre anterior que continúa, y cómo acabó.
+    carriedFrom: uuid('carried_from'),
+    closedAt: timestamp('closed_at'),
+    closeReason: text('close_reason'),
+    verdict: varchar('verdict', { length: 16 }),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow(),
   },
@@ -8893,6 +8902,9 @@ export const seoTasks = pgTable(
     verifyOn: date('verify_on', { mode: 'string' }),
     doneAt: timestamp('done_at'),
     returns: smallint('returns').notNull().default(0),
+    // Estrategia SEO (0125): apuesta a la que sirve (null = Arreglos) y tiempo real que apunta la persona.
+    cycleLineId: uuid('cycle_line_id'),
+    actualMinutes: integer('actual_minutes'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },
@@ -8990,3 +9002,238 @@ export const seoExperiments = pgTable(
   ]
 );
 export type SeoExperiment = typeof seoExperiments.$inferSelect;
+
+// =====================================================================================================================
+// Estrategia SEO (26 dic 2026, migración 0125; docs/seo/ESTRATEGIA-ESPECIFICACION.md): propuesta, versiones, seguimiento y
+// programa de reseñas. Lo aprobado vive en seo_cycles / seo_cycle_lines / seo_cycle_slots, como siempre.
+// =====================================================================================================================
+/** Cifra del punto de partida. Sin valor se dice «sin dato»; nunca se inventa. */
+export type StrategyFigure = { key: string; label: string; value: number | null; unit: 'clics' | 'impresiones' | 'posicion' | 'contactos' | 'resenas' | 'paginas' | 'numero'; asOf: string | null; note?: string | null };
+export type StrategyGoal = { objectiveId: string | null; provisional: boolean; title: string; kpiKey: string | null; baseline: number | null; low: number | null; target: number | null; high: number | null; dueOn: string | null };
+/** Previsión: el modo lo decide el tráfico sin marca de 28 días (≥200 clics, 30-199, <30). Rango siempre, nunca una cifra sola. */
+export type StrategyForecast = { mode: 'clics' | 'posiciones' | 'propio' | 'sin_base'; metric: string; low: number | null; mid: number | null; high: number | null; unit: string; byDays: number | null; text: string; assumptions: string[] };
+export type StrategyTopic = { key: string; title: string; keyword: string | null; topicKey: string | null; targetUrl: string | null; findingIds: string[]; why: string; week: string | null };
+export type StrategyBet = {
+  /** Estable dentro de la estrategia: la clave del catálogo (playbook). */
+  key: string;
+  playbook: string;
+  params: Record<string, unknown>;
+  title: string;
+  why: string;
+  evidence: { text: string; source: string }[];
+  how: string[];
+  brainDoes: string;
+  personDoes: string;
+  checkedBy: string;
+  topics: StrategyTopic[];
+  hours: number;
+  expect: StrategyForecast;
+  signals: { metric: string; what: string; byWeek: number; min: number | null }[];
+  changeIf: string;
+  masterItemId: string | null;
+  carriedFrom: string | null;
+};
+export type StrategyArea = { key: string; label: string; state: 'bien' | 'flojo' | 'mal' | 'sin_dato'; decision: 'atacar' | 'mantener' | 'aplazar'; bet: string | null; reason: string; reopen: string };
+export type StrategyNeed = { key: string; title: string; detail: string | null; bet: string | null; dueWeek: number; required: boolean };
+/** Lo que se propone y, al aprobar, lo que se guarda tal cual. */
+export type StrategyDoc = {
+  schema: 1;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  months: number;
+  caseKey: 'web_nueva' | 'estancada' | 'en_caida' | 'ficha_floja' | 'visitas_sin_contactos' | 'crecer' | 'sin_datos';
+  caseWhy: string;
+  summary: string;
+  goal: StrategyGoal | null;
+  baseline: StrategyFigure[];
+  bets: StrategyBet[];
+  /** Si sobran horas, en este orden. */
+  spare: { title: string; hours: number }[];
+  not: { title: string; reason: string }[];
+  areas: StrategyArea[];
+  needs: StrategyNeed[];
+  risks: string[];
+  changeIf: string[];
+  recommendations: { key: 'resenas'; title: string; why: string; hours: number }[];
+  hours: { monthly: number | null; total: number | null; bets: number; reserve: number; recommendations: number };
+  cost: { aiUsd: number | null; dataUsd: number | null; note: string };
+  learning: { bet: string; text: string; cases: number; clients: number }[];
+  generatedAt: string;
+};
+/** Propuesta de cambiar UNA apuesta. `to` nulo = se retira y sus horas pasan a la otra o a Arreglos. */
+export type ChangeDoc = { reason: string; what: string; discarded: { cause: string; result: string }[]; from: StrategyBet; to: StrategyBet | null; costHours: number; tasksToFinish: { id: string; title: string }[]; tasksToCancel: { id: string; title: string }[] };
+
+export const seoStrategyProposals = pgTable(
+  'seo_strategy_proposals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    startsOn: date('starts_on', { mode: 'string' }).notNull(),
+    doc: jsonb('doc').$type<StrategyDoc>().notNull(),
+    change: jsonb('change').$type<ChangeDoc>(),
+    baseCycleId: uuid('base_cycle_id').references(() => seoCycles.id, { onDelete: 'cascade' }),
+    lineId: uuid('line_id').references(() => seoCycleLines.id, { onDelete: 'cascade' }),
+    objectiveId: uuid('objective_id').references(() => estObjectives.id, { onDelete: 'set null' }),
+    cycleId: uuid('cycle_id').references(() => seoCycles.id, { onDelete: 'set null' }),
+    decidedBy: varchar('decided_by', { length: 120 }),
+    decisionReason: text('decision_reason'),
+    decidedAt: timestamp('decided_at'),
+    createdBy: varchar('created_by', { length: 120 }).notNull().default('Brain'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    // Una abierta de estrategia y, aparte, una abierta de cambio de apuesta.
+    uniqueIndex('seo_strategy_proposals_open').on(table.projectId, sql`(kind = 'cambio')`).where(sql`status IN ('pendiente','cambios')`),
+    index('seo_strategy_proposals_tenant_idx').on(table.tenantId, table.status, table.createdAt),
+    check('seo_strategy_proposals_kind_check', sql`${table.kind} IN ('inicial','siguiente','cambio')`),
+    check('seo_strategy_proposals_status_check', sql`${table.status} IN ('pendiente','cambios','aprobada','rechazada','caducada')`),
+    check('seo_strategy_proposals_change_check', sql`${table.kind} <> 'cambio' OR (${table.change} IS NOT NULL AND ${table.baseCycleId} IS NOT NULL)`)
+  ]
+);
+export type SeoStrategyProposal = typeof seoStrategyProposals.$inferSelect;
+
+export const seoStrategyVersions = pgTable(
+  'seo_strategy_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    cycleId: uuid('cycle_id').notNull().references(() => seoCycles.id, { onDelete: 'cascade' }),
+    n: smallint('n').notNull(),
+    kind: varchar('kind', { length: 12 }).notNull(),
+    doc: jsonb('doc').$type<StrategyDoc>().notNull(),
+    summary: varchar('summary', { length: 400 }).notNull(),
+    reason: text('reason'),
+    byName: varchar('by_name', { length: 120 }).notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_strategy_versions_unique').on(table.cycleId, table.n),
+    index('seo_strategy_versions_project_idx').on(table.projectId, table.createdAt),
+    check('seo_strategy_versions_kind_check', sql`${table.kind} IN ('aprobada','cambio','tema','orden','prorroga','cierre','lectura')`)
+  ]
+);
+export type SeoStrategyVersion = typeof seoStrategyVersions.$inferSelect;
+
+export const seoStrategyNotes = pgTable(
+  'seo_strategy_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    cycleId: uuid('cycle_id').references(() => seoCycles.id, { onDelete: 'cascade' }),
+    proposalId: uuid('proposal_id').references(() => seoStrategyProposals.id, { onDelete: 'cascade' }),
+    bet: varchar('bet', { length: 40 }),
+    body: text('body').notNull(),
+    byName: varchar('by_name', { length: 120 }).notNull(),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    answer: text('answer'),
+    answeredBy: varchar('answered_by', { length: 120 }),
+    answeredAt: timestamp('answered_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [index('seo_strategy_notes_project_idx').on(table.projectId, table.createdAt)]
+);
+export type SeoStrategyNote = typeof seoStrategyNotes.$inferSelect;
+
+export const seoClientNeeds = pgTable(
+  'seo_client_needs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    cycleId: uuid('cycle_id').references(() => seoCycles.id, { onDelete: 'cascade' }),
+    needKey: varchar('need_key', { length: 80 }).notNull(),
+    bet: varchar('bet', { length: 40 }),
+    title: varchar('title', { length: 200 }).notNull(),
+    detail: text('detail'),
+    required: boolean('required').notNull().default(true),
+    dueOn: date('due_on', { mode: 'string' }),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    note: text('note'),
+    byName: varchar('by_name', { length: 120 }).notNull(),
+    resolvedAt: timestamp('resolved_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    uniqueIndex('seo_client_needs_unique').on(table.projectId, sql`(coalesce(cycle_id, '00000000-0000-0000-0000-000000000000'::uuid))`, table.needKey),
+    check('seo_client_needs_status_check', sql`${table.status} IN ('pendiente','recibido','descartado')`)
+  ]
+);
+export type SeoClientNeed = typeof seoClientNeeds.$inferSelect;
+
+export const seoStrategyAlerts = pgTable(
+  'seo_strategy_alerts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    cycleId: uuid('cycle_id').references(() => seoCycles.id, { onDelete: 'cascade' }),
+    lineId: uuid('line_id').references(() => seoCycleLines.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 24 }).notNull(),
+    dedupeKey: varchar('dedupe_key', { length: 160 }).notNull(),
+    severity: varchar('severity', { length: 8 }).notNull().default('aviso'),
+    title: varchar('title', { length: 200 }).notNull(),
+    detail: text('detail').notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('abierta'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+    resolvedAt: timestamp('resolved_at')
+  },
+  (table) => [
+    unique('seo_strategy_alerts_unique').on(table.projectId, table.dedupeKey),
+    index('seo_strategy_alerts_tenant_idx').on(table.tenantId, table.status, table.createdAt),
+    check('seo_strategy_alerts_kind_check', sql`${table.kind} IN ('datos','ejecucion','resultado','caida','relevo','cliente','resenas')`),
+    check('seo_strategy_alerts_severity_check', sql`${table.severity} IN ('info','aviso','grave')`),
+    check('seo_strategy_alerts_status_check', sql`${table.status} IN ('abierta','resuelta')`)
+  ]
+);
+export type SeoStrategyAlert = typeof seoStrategyAlerts.$inferSelect;
+
+export const seoReviewPrograms = pgTable(
+  'seo_review_programs',
+  {
+    projectId: uuid('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    status: varchar('status', { length: 10 }).notNull().default('activo'),
+    startedOn: date('started_on', { mode: 'string' }).notNull(),
+    baselineVotes: integer('baseline_votes'),
+    baselineRating: real('baseline_rating'),
+    baselineMonthly: real('baseline_monthly'),
+    reviewUrl: text('review_url'),
+    kit: jsonb('kit').$type<Record<string, unknown>>().notNull().default({}),
+    deliveredOn: date('delivered_on', { mode: 'string' }),
+    lastReminderOn: date('last_reminder_on', { mode: 'string' }),
+    updatedBy: varchar('updated_by', { length: 120 }).notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [check('seo_review_programs_status_check', sql`${table.status} IN ('activo','pausado','terminado')`)]
+);
+export type SeoReviewProgram = typeof seoReviewPrograms.$inferSelect;
+
+export const seoReviewReadings = pgTable(
+  'seo_review_readings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    takenOn: date('taken_on', { mode: 'string' }).notNull(),
+    votes: integer('votes').notNull(),
+    rating: real('rating'),
+    byName: varchar('by_name', { length: 120 }).notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_review_readings_unique').on(table.projectId, table.takenOn),
+    check('seo_review_readings_votes_check', sql`${table.votes} >= 0`),
+    check('seo_review_readings_rating_check', sql`${table.rating} IS NULL OR ${table.rating} BETWEEN 1 AND 5`)
+  ]
+);
+export type SeoReviewReading = typeof seoReviewReadings.$inferSelect;
