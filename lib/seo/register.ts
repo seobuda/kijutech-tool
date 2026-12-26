@@ -22,13 +22,14 @@ import { seoProjectDossier } from '@/lib/seo/dossier-provider';
 import { registerSeoEvidence } from '@/lib/seo/medir/evidence';
 import { registerBriefJobs } from '@/lib/seo/contenido/briefs';
 import { registerAiPanelJobs } from '@/lib/seo/panel-ia/panel';
-import { materializeAll } from '@/lib/seo/estrategia/ciclos';
+import { registerStrategyAlerts } from '@/lib/seo/estrategia/avisos';
+import { strategyPass } from '@/lib/seo/estrategia/pasada';
 import { advanceAll } from '@/lib/seo/arranque/arranque';
 import { registerJefeTools } from '@/lib/seo/jefe/tools';
 import { registerJefePlanJobs } from '@/lib/seo/jefe/plan';
-import { jefeCyclePass } from '@/lib/seo/jefe/ciclos';
 import { jefeRevisionPass } from '@/lib/seo/jefe/revision';
 import { registerScheduled } from '@/lib/core/capabilities';
+import { demoMode } from '@/lib/core/demo';
 import { seoWeeklyLines } from '@/lib/seo/informe-semanal';
 import { registerSeoAgentTools } from '@/lib/seo/agente-tool';
 import { registerReportSection } from '@/lib/core/capabilities';
@@ -37,6 +38,7 @@ import { registerInventarioJobs } from '@/lib/seo/inventario/inventario';
 import { registerArticleJobs } from '@/lib/seo/articulos/articulos';
 import { registerDemo } from '@/lib/seo/demo/simulador';
 import { seoV2Pass } from '@/lib/seo/tareas/pasada';
+import { madridToday } from '@/lib/seo/tareas/tareas';
 
 export function registerSeoCapabilities(): void {
   registerSaludAudit();
@@ -56,20 +58,20 @@ export function registerSeoCapabilities(): void {
   registerAiPanelJobs(); // parte 11: panel de IA (un trabajo por pregunta)
   registerJefeTools(); // Jefe SEO D1: expediente estratégico y pronóstico para los agentes (solo lectura)
   registerJefePlanJobs(); // Jefe SEO D2: plan de servicio a 12-24 meses (Opus, en sombra hasta que un admin lo aprueba)
-  // Estrategias por ciclos (docs/PLAN-SEO-CICLOS.md): una pasada al día por cuenta encarga lo aprobado a 2 semanas vista,
-  // salta lo no aprobado a tiempo y marca hecho lo terminado.
+  // Estrategia SEO (docs/seo/ESTRATEGIA-ESPECIFICACION.md): una pasada al día por cuenta con el relevo, los encargos de lo aprobado, el
+  // seguimiento, los avisos y los cierres. Una caída fuerte o la web rota salen al momento, por los avisos de la vigilancia.
   const G = globalThis as unknown as { __kijuCyclesDay?: Map<string, string> };
   registerScheduled('seo: encargar las tareas de las estrategias', async (tenantId) => {
-    const day = new Date().toISOString().slice(0, 10);
+    const day = madridToday();
     const seen = (G.__kijuCyclesDay ??= new Map());
     if (seen.get(tenantId) === day) return;
     seen.set(tenantId, day);
-    // Jefe SEO D4: antes, crea la estrategia aprobada que esperaba y propone la siguiente desde el plan (0 $, sin aprobar nada).
-    await jefeCyclePass(tenantId).catch((e) => console.error('[seo] jefe: ciclos desde el plan:', e instanceof Error ? e.message : e));
-    // Jefe SEO D6: propone revisar el plan cuando hay motivo (0 $; la versión nueva solo si un admin la pide).
+    if ((await demoMode(tenantId)) === 'bloqueada') return;
+    // Jefe SEO D6: propone revisar el plan de servicio cuando hay motivo (0 $; la versión nueva solo si un admin la pide).
     await jefeRevisionPass(tenantId).catch((e) => console.error('[seo] jefe: revisión del plan:', e instanceof Error ? e.message : e));
-    await materializeAll(tenantId);
+    await strategyPass(tenantId);
   });
+  registerStrategyAlerts();
   // Análisis inicial (docs/PLAN-SEO-JEFE.md, D0): un solo proceso por cuenta, cada 10 min, avanza las ejecuciones abiertas.
   const G2 = globalThis as unknown as { __kijuSetupTick?: Map<string, number> };
   registerScheduled('seo: avanzar el análisis inicial de los proyectos', async (tenantId) => {
