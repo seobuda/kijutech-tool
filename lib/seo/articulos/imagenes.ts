@@ -11,7 +11,7 @@ import { db } from '@/lib/db/drizzle';
 import { seoArticleImages, seoArticles, seoDataSpend, seoProjectSettings } from '@/lib/db/schema';
 import { demoMode } from '@/lib/core/demo';
 import { resolveActiveProvider } from '@/lib/ai/gateway';
-import { checkBudget } from '@/lib/ai/budget';
+import { assertBudget, checkBudget } from '@/lib/ai/budget';
 import { refundDataSpend } from '@/lib/seo/gasto';
 
 export const IMAGE_OPERATION = 'seo.imagen';
@@ -140,6 +140,9 @@ const gemini: ImageProvider = {
     if ((await demoMode(tenantId)) !== 'real') throw new ImageError('La cuenta DEMO no usa servicios de pago.');
     const cfg = await resolveActiveProvider(tenantId, 'gemini').catch(() => null);
     if (!cfg) throw new ImageError('No hay clave de Gemini activa en IA y modelos.');
+    await assertBudget(tenantId).catch(() => {
+      throw new ImageError('La cuenta ha llegado a su tope de gasto de IA.');
+    });
     let res: Response;
     try {
       res = await fetch(`https://generativelanguage.googleapis.com/v1/models/${GEMINI_IMAGE_MODEL}:generateContent`, {
