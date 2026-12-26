@@ -93,21 +93,24 @@ async function linkSources(tenantId: string, projectId: string): Promise<Source[
     .where(and(eq(seoLinkSuggestions.tenantId, tenantId), eq(seoLinkSuggestions.projectId, projectId), eq(seoLinkSuggestions.status, 'propuesto')))
     .orderBy(asc(seoLinkSuggestions.priority), asc(seoLinkSuggestions.createdAt))
     .limit(5000);
-  // Los destinos de la apuesta de enlaces internos ya tienen su tarea en la estrategia. Una suelta ya hecha sigue hasta comprobarse.
-  const [covered, done] = await Promise.all([
+  // Los destinos de la apuesta de enlaces internos ya tienen su tarea en la estrategia: los de la activa y lo encargado que siga abierto
+  // (al cerrarla, sus huecos se quedan «encargado» aunque se terminen). Solo frena las sueltas nuevas: las abiertas siguen como están.
+  const [covered, open] = await Promise.all([
     db
       .select({ url: seoCycleSlots.targetUrl })
       .from(seoCycleSlots)
       .innerJoin(seoCycleLines, eq(seoCycleLines.id, seoCycleSlots.lineId))
       .innerJoin(seoCycles, eq(seoCycles.id, seoCycleSlots.cycleId))
-      .where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), eq(seoCycleLines.playbook, 'enlazado_interno'), or(eq(seoCycleSlots.status, 'encargado'), and(eq(seoCycleLines.status, 'activa'), eq(seoCycles.status, 'activo'), ne(seoCycleSlots.status, 'saltado'))))),
-    db.select({ key: seoTasks.dedupeKey }).from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), eq(seoTasks.origin, 'enlaces'), eq(seoTasks.status, 'hecha')))
+      .leftJoin(seoPlanItems, eq(seoPlanItems.id, seoCycleSlots.planItemId))
+      .leftJoin(seoTasks, and(eq(seoTasks.projectId, seoCycleSlots.projectId), eq(seoTasks.dedupeKey, sql`'plan:' || ${seoCycleSlots.planItemId}::text`)))
+      .where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), eq(seoCycleLines.playbook, 'enlazado_interno'), or(and(eq(seoCycleSlots.status, 'encargado'), eq(seoPlanItems.status, 'aprobada'), sql`coalesce(${seoTasks.status}, 'pendiente') IN ('pendiente', 'esperando', 'hecha')`), and(eq(seoCycleLines.status, 'activa'), eq(seoCycles.status, 'activo'), ne(seoCycleSlots.status, 'saltado'))))),
+    db.select({ key: seoTasks.dedupeKey }).from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), eq(seoTasks.origin, 'enlaces'), inArray(seoTasks.status, ['pendiente', 'esperando', 'hecha'])))
   ]);
   const coveredKeys = new Set(covered.map((c) => `enlaces:${c.url}`.slice(0, 200)));
-  const checking = new Set(done.map((t) => t.key));
+  const openKeys = new Set(open.map((t) => t.key));
   // Todos cuentan como vivos (si no, el sexto se daría por resuelto); cuántas tareas hay abiertas a la vez lo limita syncTasks.
   return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId)
-    .filter((d) => checking.has(d.dedupeKey) || !coveredKeys.has(d.dedupeKey))
+    .filter((d) => openKeys.has(d.dedupeKey) || !coveredKeys.has(d.dedupeKey))
     .map((draft) => ({ draft }));
 }
 

@@ -9,7 +9,7 @@ const h = vi.hoisted(() => ({
   tenant: '',
   userId: 0,
   builds: [] as unknown[],
-  proposals: [] as { projectId: string; opts: { kind?: string; carry?: { lineId: string }[]; startsOn?: string; exclude?: string[] } }[],
+  proposals: [] as { projectId: string; opts: { kind?: string; carry?: { lineId: string }[]; startsOn?: string; retire?: { playbook: string; text: string }[] } }[],
   materialized: [] as string[],
   waiting: null as string | null,
   failWaiting: '',
@@ -68,7 +68,7 @@ vi.mock('@/lib/seo/estrategia/aprobar', async (orig) => {
 vi.mock('@/lib/seo/estrategia/ciclos', async (orig) => ({ ...(await orig<object>()), materialize: async (_t: string, p: string) => (h.materialized.push(p), { encargados: 0, saltados: 0, hechos: 0, errores: [] }) }));
 
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, findings, gscDaily, gscPages, gscProperties, projectAssets, projects, seoClientNeeds, seoContentPages, seoCycles, seoCycleLines, seoCycleSlots, seoLinkSuggestions, seoPlanItems, seoReviewPrograms, seoReviewReadings, seoStrategyAlerts, seoStrategyProposals, seoStrategyVersions, seoTaskEvents, seoTasks, tenants, users, type StrategyBet } from '@/lib/db/schema';
+import { clientAssets, clients, findings, gscDaily, gscPages, gscProperties, projectAssets, projects, seoArticles, seoBriefs, seoClientNeeds, seoContentPages, seoCycles, seoCycleLines, seoCycleSlots, seoLinkSuggestions, seoPlanItems, seoReviewPrograms, seoReviewReadings, seoStrategyAlerts, seoStrategyProposals, seoStrategyVersions, seoTaskEvents, seoTasks, tenants, users, type StrategyBet } from '@/lib/db/schema';
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { alertAction, listAlerts, raise, syncAlerts, syncUrgent } from '@/lib/seo/estrategia/avisos';
 import { checkCauses, shouldChange, splitTasks, type CauseFacts, type ChangeInput } from '@/lib/seo/estrategia/cambio-rules';
@@ -151,6 +151,10 @@ describe('Seguimiento · las tres preguntas (reglas)', () => {
     expect(at([m('funciono'), ...Array.from({ length: 5 }, () => m('no_concluyente'))]).result.state).not.toBe('funciona');
     expect(at([m('funciono'), m('funciono'), ...rest(9)]).result.state).toBe('funciona');
     expect(at([m('funciono'), m('funciono'), m('no_funciono'), m('no_funciono')])).toMatchObject({ result: { state: 'no_concluyente' }, trigger: null });
+    // Uno solo, bueno o malo, no decide aunque haya otro medido sin efecto.
+    expect(at([m('funciono'), m('no_concluyente')])).toMatchObject({ result: { state: 'no_concluyente' }, trigger: null });
+    expect(at([m('no_funciono'), m('no_concluyente')])).toMatchObject({ result: { state: 'no_concluyente' }, trigger: null });
+    expect(at([m('no_funciono'), m('no_funciono'), m('no_concluyente')])).toMatchObject({ result: { state: 'no_funciona' }, trigger: 'resultado' });
   });
   it('una apuesta que se queda sin trabajo avisa y dice por qué', () => {
     const done = doneAnswer([1, 2].map(() => ({ dueWeek: '2026-07-06', status: 'saltado', skipReason: 'No quedan temas con demanda sin trabajar' })), '2026-08-20');
@@ -524,24 +528,64 @@ describe('Cambio de apuesta con la base real', () => {
     await materialize(T, s.projectId);
     expect(await state(now4)).toEqual(['hecha', 'hecho']);
   });
-  it('un destino de la apuesta de enlaces internos no sale además como tarea suelta; al retirarla, vuelve', async () => {
+  /** Una página de origen y varias de destino con su enlace propuesto. */
+  async function links(projectId: string, names: string[]) {
+    const page = (n: string) => ({ tenantId: T, projectId, url: `https://x.example.com/${n}`, urlHash: createHash('sha1').update(`${projectId}${n}`).digest('hex'), title: n });
+    const [from, ...to] = await db.insert(seoContentPages).values([page('origen'), ...names.map(page)] as never).returning();
+    await db.insert(seoLinkSuggestions).values(to.map((x) => ({ tenantId: T, projectId, fromPage: from.id, toPage: x.id, anchor: 'ver', kind: 'a_servicio', reason: 'x' })));
+    return to.map((x) => x.url);
+  }
+  const loose = async (projectId: string) => Object.fromEntries((await db.select().from(seoTasks).where(and(eq(seoTasks.projectId, projectId), eq(seoTasks.origin, 'enlaces')))).map((t) => [t.dedupeKey.split('/').at(-1), [t.status, t.returns]]));
+  const linkBet = async (lineId: string, slotId: string, targetUrl: string) => {
+    await db.update(seoCycleLines).set({ playbook: 'enlazado_interno' }).where(eq(seoCycleLines.id, lineId));
+    await db.update(seoCycleSlots).set({ targetUrl }).where(eq(seoCycleSlots.id, slotId));
+  };
+  it('un destino de la apuesta de enlaces internos no sale además como tarea suelta; al retirarla, sale', async () => {
     const s = await seed(T);
-    const page = (n: string) => ({ tenantId: T, projectId: s.projectId, url: `https://x.example.com/${n}`, urlHash: createHash('sha1').update(`${s.projectId}${n}`).digest('hex'), title: n });
-    const [from, inBet, free] = await db.insert(seoContentPages).values([page('origen'), page('apuesta'), page('suelta')] as never).returning();
-    await db.insert(seoLinkSuggestions).values([inBet, free].map((to) => ({ tenantId: T, projectId: s.projectId, fromPage: from.id, toPage: to.id, anchor: 'ver', kind: 'a_servicio', reason: 'x' })));
-    const open = async () => (await db.select().from(seoTasks).where(and(eq(seoTasks.projectId, s.projectId), eq(seoTasks.origin, 'enlaces'), eq(seoTasks.status, 'pendiente')))).map((t) => t.dedupeKey).sort();
-    const both = [`enlaces:${inBet.url}`, `enlaces:${free.url}`];
+    const [inBet] = await links(s.projectId, ['apuesta', 'suelta']);
+    await linkBet(s.lineId, s.slots[6].id, inBet);
     await syncTasks(T, s.projectId, NOW);
-    expect(await open()).toEqual(both);
-    // La apuesta la toma: la tarea suelta se cierra.
-    await db.update(seoCycleLines).set({ playbook: 'enlazado_interno' }).where(eq(seoCycleLines.id, s.lineId));
-    await db.update(seoCycleSlots).set({ targetUrl: inBet.url }).where(eq(seoCycleSlots.id, s.slots[6].id));
-    await syncTasks(T, s.projectId, NOW);
-    expect(await open()).toEqual([both[1]]);
+    expect(await loose(s.projectId)).toEqual({ suelta: ['pendiente', 0] });
     await db.update(seoCycleLines).set({ status: 'cancelada' }).where(eq(seoCycleLines.id, s.lineId));
     await db.update(seoCycleSlots).set({ status: 'saltado' }).where(eq(seoCycleSlots.id, s.slots[6].id));
     await syncTasks(T, s.projectId, NOW);
-    expect(await open()).toEqual(both);
+    expect(await loose(s.projectId)).toEqual({ apuesta: ['pendiente', 0], suelta: ['pendiente', 0] });
+  });
+  it('la suelta que ya estaba abierta sigue como estaba aunque la apuesta tome su destino', async () => {
+    const s = await seed(T);
+    const [a, b] = await links(s.projectId, ['una', 'otra']);
+    await syncTasks(T, s.projectId, NOW);
+    await db.update(seoTasks).set({ status: 'esperando', waitReason: 'atascado' }).where(and(eq(seoTasks.projectId, s.projectId), eq(seoTasks.dedupeKey, `enlaces:${b}`)));
+    await linkBet(s.lineId, s.slots[6].id, a);
+    await db.update(seoCycleSlots).set({ targetUrl: b }).where(eq(seoCycleSlots.id, s.slots[5].id));
+    await syncTasks(T, s.projectId, NOW);
+    await syncTasks(T, s.projectId, NOW);
+    expect(await loose(s.projectId)).toEqual({ una: ['pendiente', 0], otra: ['esperando', 0] });
+  });
+  it('terminada la estrategia, su destino solo sigue cubierto mientras su trabajo siga abierto', async () => {
+    const s = await seed(T);
+    const [url] = await links(s.projectId, ['pagina']);
+    await linkBet(s.lineId, s.slots[4].id, url);
+    await db.update(seoCycles).set({ status: 'cerrado' }).where(eq(seoCycles.id, s.cycleId));
+    await syncTasks(T, s.projectId, NOW);
+    expect(await loose(s.projectId)).toEqual({});
+    // Se termina, pero el hueco de una estrategia cerrada se queda «encargado».
+    await db.update(seoPlanItems).set({ status: 'hecha' }).where(eq(seoPlanItems.id, s.slots[4].item!));
+    await syncTasks(T, s.projectId, NOW);
+    expect(await loose(s.projectId)).toEqual({ pagina: ['pendiente', 0] });
+  });
+  it('la tarea de un artículo que se dejó para terminar no se cierra al retirar su apuesta', async () => {
+    const s = await seed(T);
+    const [b] = await db.insert(seoBriefs).values({ tenantId: T, projectId: s.projectId, keyword: 'guía', status: 'listo', data: { article: {} }, cycleLineId: s.lineId } as never).returning();
+    const [a] = await db.insert(seoArticles).values({ tenantId: T, projectId: s.projectId, briefId: b.id, title: 'Guía', keyword: 'guía', dedupeKey: 'guia', why: 'x', finalHtml: '<p>x</p>', decision: 'aprobada' } as never).returning();
+    await db.update(seoCycleSlots).set({ briefId: b.id, planItemId: null }).where(eq(seoCycleSlots.id, s.slots[4].id));
+    const tasks = async () => (await db.select().from(seoTasks).where(and(eq(seoTasks.projectId, s.projectId), eq(seoTasks.originRef, a.id)))).map((t) => [t.dedupeKey.split(':').at(-1), t.status, t.cycleLineId]);
+    await syncTasks(T, s.projectId, NOW);
+    await db.update(seoCycleLines).set({ status: 'cancelada' }).where(eq(seoCycleLines.id, s.lineId));
+    for (let i = 0; i < 2; i++) {
+      await syncTasks(T, s.projectId, NOW);
+      expect(await tasks()).toEqual([['control', 'pendiente', s.lineId]]);
+    }
   });
   it('«Seguir igual» exige motivo y calla cuatro semanas', async () => {
     const s = await seed(T, { gsc: true, endsOn: '2026-10-30' });
@@ -630,6 +674,18 @@ describe('Relevo y pasada con la base real', () => {
     expect(await parada(s.projectId)).toMatchObject([{ severity: 'grave', detail: 'Faltan las horas al mes.' }]);
     expect(h.proposals).toHaveLength(0);
   });
+  it('una estrategia cancelada a propósito no se propone otra vez sola: aviso informativo para pedir otra', async () => {
+    const s = await seed(T);
+    await db.update(seoCycles).set({ status: 'cancelado' }).where(eq(seoCycles.id, s.cycleId));
+    for (const d of ['2026-09-01', '2026-09-02', '2026-11-02']) expect(await relayPass(T, s.projectId, day(d))).toMatchObject({ proposed: false });
+    expect(h.proposals).toHaveLength(0);
+    expect(await parada(s.projectId)).toMatchObject([{ severity: 'info', action: { label: 'Pedir otra' } }]);
+    // Si una persona pide otra, el aviso pasa a pedir la decisión, sin alarma.
+    await db.insert(seoStrategyProposals).values({ tenantId: T, projectId: s.projectId, kind: 'siguiente', status: 'pendiente', startsOn: '2026-11-09', doc: { bets: [] } as never, createdBy: 'Ana' });
+    await relayPass(T, s.projectId, day('2026-11-03'));
+    expect(await parada(s.projectId)).toMatchObject([{ severity: 'info', action: { label: 'Decidir' } }]);
+    expect((await db.select().from(seoStrategyProposals).where(eq(seoStrategyProposals.projectId, s.projectId)))[0].doc).toEqual({ bets: [] });
+  });
   it('sin haber tenido nunca estrategia, no hay aviso de relevo ni propuesta', async () => {
     const s = await seed(T);
     await db.delete(seoCycles).where(eq(seoCycles.id, s.cycleId));
@@ -640,7 +696,7 @@ describe('Relevo y pasada con la base real', () => {
     const s = await seed(T, { gsc: true });
     await db.update(gscProperties).set({ lastDate: '2026-09-15' }).where(eq(gscProperties.siteUrl, await getSite(s.projectId)));
     await relayPass(T, s.projectId, day('2026-09-16'));
-    expect(h.proposals[0].opts.exclude).toEqual(['refuerzo_al_alcance']);
+    expect(h.proposals[0].opts.retire).toMatchObject([{ playbook: 'refuerzo_al_alcance', text: expect.stringContaining('Motivo para retirarla') }]);
     const doc = async () => (await db.select().from(seoStrategyProposals).where(eq(seoStrategyProposals.projectId, s.projectId)))[0].doc;
     const note = { title: 'Reforzar páginas (estrategia anterior)', reason: expect.stringContaining('Motivo para retirarla') };
     expect((await doc()).not).toEqual([note]);

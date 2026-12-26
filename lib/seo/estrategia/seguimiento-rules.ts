@@ -75,7 +75,7 @@ export type OwnFact = { label: string; unit: string; before: number; after: numb
 export const FIRST_SIGNAL_WEEKS = 6;
 export const NEW_CONTENT_WEEKS = 12;
 export const MIN_IMPRESSIONS = 10;
-/** Con un solo trabajo no se juzga una apuesta. */
+/** Con un solo trabajo no se juzga una apuesta: hacen falta dos medidos, y dos que digan lo mismo. */
 export const MIN_JUDGED = 2;
 
 /** ¿Suben las veces que sale? Mismo mínimo que `signalOf`: de 2 a 3 no es una subida, son pocos datos (nulo). */
@@ -148,8 +148,8 @@ export function resultAnswer(i: ResultInput): ResultOutput {
   const bad = judged.filter((w) => w.measured!.verdict === 'no_funciono').length;
   const res = ((): Answer3['result'] => {
     if (judged.length >= MIN_JUDGED) {
-      if (good > bad && good * 2 >= judged.length) return result('funciona', `Medido: mejora en ${good} de ${pages(judged.length)}, frente al resto de la web.`);
-      if (bad > good && bad * 2 >= judged.length) return result('no_funciona', `Medido: empeora en ${bad} de ${pages(judged.length)}, frente al resto de la web.`);
+      if (good >= MIN_JUDGED && good > bad && good * 2 >= judged.length) return result('funciona', `Medido: mejora en ${good} de ${pages(judged.length)}, frente al resto de la web.`);
+      if (bad >= MIN_JUDGED && bad > good && bad * 2 >= judged.length) return result('no_funciona', `Medido: empeora en ${bad} de ${pages(judged.length)}, frente al resto de la web.`);
       return result('no_concluyente', good || bad ? `Medido: de ${pages(judged.length)}, mejora en ${good} y empeora en ${bad}. No se puede decir si funciona.` : `Medido en ${pages(judged.length)}: sin un cambio claro.`);
     }
     // Hacen falta dos medidos: la fecha es la del segundo que cumple su plazo.
@@ -177,7 +177,7 @@ export function resultAnswer(i: ResultInput): ResultOutput {
     return signal('sin_senal', `${pages(ripe.filter((w) => signalOf(w) === false).length)} sin señales en Google.${more}`, late || !next ? null : addDays(next.doneOn, giveUp * 7));
   })();
   // Un resultado ya medido pesa más que las primeras señales.
-  const settled = res.state === 'funciona' || (good > 0 && good === bad && judged.length >= MIN_JUDGED);
+  const settled = res.state === 'funciona' || (good > 0 && good >= bad && judged.length >= MIN_JUDGED);
   return { signal: sig, result: res, trigger: res.state === 'no_funciona' ? 'resultado' : late && !settled ? 'senales' : null };
 }
 

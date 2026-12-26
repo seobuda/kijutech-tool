@@ -55,8 +55,8 @@ async function propose(c: SeoCycle, now: Date, startsOn?: string): Promise<strin
   // De una estrategia terminada hace tiempo ya no se continúa ninguna apuesta: se empieza con datos nuevos.
   const recent = madridToday(now) <= addDays(c.extendedUntil ?? c.endsOn, EXTENSION_DAYS);
   const carry = (t?.bets ?? []).filter((b) => recent && b.status === 'activa' && needsMoreTime(b.answers, b.trigger)).map((b) => ({ lineId: b.lineId, bet: b.bet }));
-  const drop = notes.filter((n) => n.drop).map((n) => n.playbook);
-  const make = (exclude: string[]) => proposeStrategy(c.tenantId, c.projectId, 'Brain', { kind: 'siguiente', now, startsOn, carry, ...(exclude.length ? { exclude } : {}) });
+  const drop = notes.filter((n) => n.drop);
+  const make = (retire: HandoverNote[]) => proposeStrategy(c.tenantId, c.projectId, 'Brain', { kind: 'siguiente', now, startsOn, carry, ...(retire.length ? { retire } : {}) });
   try {
     await make(drop).catch((e) => {
       // Si sin ella no queda ninguna apuesta posible, se propone con ella y su motivo para retirarla.
@@ -86,6 +86,11 @@ const STOPPED = 'El trabajo de estrategia está parado';
 /** Hubo estrategia y ahora no hay ninguna en marcha: el aviso sigue hasta que empiece otra, y si falta la propuesta se reintenta cada día. */
 async function idle(last: SeoCycle, now: Date): Promise<{ proposed: boolean; alert: AlertInput }> {
   let next = await nextOf(last);
+  // La canceló una persona: Brain no propone otra por su cuenta ni da la alarma. Solo dice cómo seguir.
+  if (last.status === 'cancelado' && next !== 'aprobada') {
+    const open = next === 'pendiente' || next === 'cambios';
+    return { proposed: false, alert: { kind: 'relevo', key: 'relevo:parada', severity: 'info', title: 'No hay estrategia en marcha', detail: `La última se canceló. ${open ? 'La siguiente espera tu decisión.' : 'Cuando quieras seguir, pide otra.'} Mientras tanto, solo hay Arreglos.` } };
+  }
   let proposed = false;
   let failed: string | null = null;
   if (!next) {
