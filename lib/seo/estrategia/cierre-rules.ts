@@ -3,7 +3,7 @@
 import type { ReadReport, StrategyFigure, StrategyForecast, Verdict } from '@/lib/seo/estrategia/contrato';
 import { NOT_MEASURABLE } from '@/lib/core/measure-rules';
 import { keywordKey } from '@/lib/seo/demanda/rules';
-import { doneAnswer } from '@/lib/seo/estrategia/seguimiento-rules';
+import { doneAnswer, MIN_JUDGED } from '@/lib/seo/estrategia/seguimiento-rules';
 
 /** Por debajo de este trabajo hecho no se juzga el resultado. */
 export const DONE_MIN = 60;
@@ -164,29 +164,39 @@ export function judgeBet(i: Judge): { verdict: Verdict; text: string } {
   if (work.pct < DONE_MIN) return { verdict: 'no_se_hizo', text: `Se terminó el ${work.pct} % del trabajo: no da para juzgar el resultado.${i.withdrawnReason ? ` Se retiró: ${i.withdrawnReason}` : ''}` };
   if (NOT_MEASURABLE.has(i.technique)) return { verdict: 'no_medible', text: `Su efecto en visitas no se puede medir.${i.own ? ` ${i.own}` : ''}` };
   const fresh = isNewContent(i.technique);
-  const clean = measures.filter((m) => !m.confounded);
+  // En páginas nuevas, una medición mala antes de las 12 semanas no cuenta.
+  const clean = measures.filter((m) => !m.confounded && (!fresh || m.verdict === 'funciono' || m.days >= CONTENT_DAYS));
   const good = clean.filter((m) => m.verdict === 'funciono').length;
-  const bad = clean.filter((m) => m.verdict === 'no_funciono' && (!fresh || m.days >= CONTENT_DAYS)).length;
+  const bad = clean.filter((m) => m.verdict === 'no_funciono').length;
   const sure = good + bad;
   const vs = againstForecast(i.expected, i.real);
+  // Igual que el seguimiento: al menos dos que digan lo mismo, y la mitad de lo medido.
+  const enough = (n: number) => n >= MIN_JUDGED && n * 2 >= clean.length;
   const tail = vs ? ` El conjunto quedó ${FORECAST_TEXT[vs]}.` : '';
   // Hace falta juicio sobre un tercio de lo hecho y que dos tercios de lo juzgado apunten al mismo lado.
-  if (sure && sure / Math.max(1, work.done) >= 1 / 3) {
+  if (sure >= MIN_JUDGED && sure / Math.max(1, work.done) >= 1 / 3) {
     // Dos datos que se contradicen no son un éxito.
-    if (good / sure >= 2 / 3 && vs === 'por_debajo' && i.real! <= 0) return { verdict: 'no_concluyente', text: `Los cambios medidos van mejor que el resto de la web, pero de lo previsto no se ve nada.` };
-    if (good / sure >= 2 / 3) return { verdict: 'funciono', text: `Mejoraron más que el resto de la web ${good} de ${plural(sure, 'cambio medido', 'cambios medidos')}.${tail}` };
-    if (bad / sure >= 2 / 3) return { verdict: 'no_funciono', text: `Quedaron peor que el resto de la web ${bad} de ${plural(sure, 'cambio medido', 'cambios medidos')}.${tail}` };
-    return { verdict: 'no_concluyente', text: `Resultados repartidos: ${good} mejor y ${bad} peor que el resto de la web.${tail}` };
+    if (enough(good) && good / sure >= 2 / 3 && vs === 'por_debajo' && i.real! <= 0) return { verdict: 'no_concluyente', text: `Los cambios medidos van mejor que el resto de la web, pero de lo previsto no se ve nada.` };
+    if (enough(good) && good / sure >= 2 / 3) return { verdict: 'funciono', text: `Mejoraron más que el resto de la web ${good} de ${plural(clean.length, 'cambio medido', 'cambios medidos')}.${tail}` };
+    if (enough(bad) && bad / sure >= 2 / 3) return { verdict: 'no_funciono', text: `Quedaron peor que el resto de la web ${bad} de ${plural(clean.length, 'cambio medido', 'cambios medidos')}.${tail}` };
+    return { verdict: 'no_concluyente', text: `Resultados repartidos: de ${clean.length} cambios medidos, ${good} mejor y ${bad} peor que el resto de la web.${tail}` };
   }
   // Páginas nuevas: no tienen «antes», así que se comparan con lo previsto. En páginas que ya existían sería atribuir de más.
   if (fresh && vs) {
+    // Una sola página tampoco decide: hacen falta dos terminadas y, si se cuentan páginas, dos que digan lo mismo.
+    const counted = i.expected.mode !== 'clics';
+    const few = (n: number) => work.done < MIN_JUDGED || (counted && n < MIN_JUDGED);
+    const FEW = { verdict: 'no_concluyente' as const, text: 'Hacen falta al menos dos páginas nuevas que digan lo mismo.' };
+    if (vs !== 'por_debajo' && i.real! > 0 && few(i.real!)) return FEW;
     if (vs !== 'por_debajo' && i.real! > 0) return { verdict: 'funciono', text: `Las páginas nuevas quedaron ${FORECAST_TEXT[vs]}.` };
     if (i.matureDays == null || i.matureDays < CONTENT_DAYS) return { verdict: 'no_concluyente', text: 'Llevan menos de 12 semanas publicadas: aún es pronto.' };
+    if (few(work.done - i.real!)) return FEW;
     // Cerca del mínimo queda la duda; sin nada, o por debajo de la mitad, no.
     if (i.real! <= 0) return { verdict: 'no_funciono', text: 'Las páginas nuevas siguen sin dar señales en Google.' };
     if (i.real! < i.expected.low! / 2) return { verdict: 'no_funciono', text: 'Las páginas nuevas no llegaron ni a la mitad del mínimo previsto.' };
     return { verdict: 'no_concluyente', text: 'Las páginas nuevas quedaron algo por debajo de lo previsto.' };
   }
+  if (sure === 1) return { verdict: 'no_concluyente', text: `Solo un cambio medido con resultado claro: hacen falta al menos dos.${tail}` };
   return { verdict: 'no_concluyente', text: `Pocos datos para separar el efecto del resto de la web.${tail}` };
 }
 

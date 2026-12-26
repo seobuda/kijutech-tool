@@ -1,7 +1,7 @@
 import 'server-only';
 
 // SEO v2 · estrategias de la cuenta DEMO (26 dic 2026): una por decidir con reseñas en marcha, una activa en la semana 7 con una
-// apuesta bien y otra sin señales, y un historial con una leída y una cerrada. La propuesta, el cambio, los avisos, los cierres y
+// apuesta bien y otra sin señales, y un historial con tres leídas y una cerrada. La propuesta, el cambio, los avisos, los cierres y
 // la lectura salen de las funciones de verdad; solo se escribe a mano lo que ya habría pasado (trabajos hechos y sus fechas).
 import { and, eq, inArray } from 'drizzle-orm';
 import { clientGoals } from '@/lib/core/capabilities';
@@ -120,13 +120,13 @@ export async function seedActive(c: Ctx, startsOn: string, bets: Plan['bets']): 
   return s.cycleId;
 }
 
-/** Dos trimestres terminados: el primero ya tiene sus seis meses y se lee; el segundo solo se cierra. */
-export async function seedHistory(c: Ctx, first: { startsOn: string; bets: Plan['bets'] }, second: { startsOn: string; bets: Plan['bets'] }): Promise<void> {
+/** Trimestres terminados, en orden: los que ya tienen sus seis meses se leen; el último solo se cierra. */
+export async function seedHistory(c: Ctx, past: { title: string; startsOn: string; bets: Plan['bets'] }[]): Promise<void> {
   await onlyDemo(c);
   const goal = (title: string, from: string): StrategyGoal => ({ objectiveId: null, provisional: false, title, kpiKey: null, baseline: 6, low: 7, target: 9, high: 11, dueOn: addDays(from, 180) });
   const cycles: { id: string; closed: string }[] = [];
-  for (const [n, s] of [first, second].entries()) {
-    const { cycleId } = await insertStrategy(c, { seq: n + 1, startsOn: s.startsOn, status: 'cerrado', goal: goal(n ? 'Más matrículas para el First' : 'Más solicitudes de información', s.startsOn), bets: s.bets });
+  for (const [n, s] of past.entries()) {
+    const { cycleId } = await insertStrategy(c, { seq: n + 1, startsOn: s.startsOn, status: 'cerrado', goal: goal(s.title, s.startsOn), bets: s.bets });
     const closed = addDays(s.startsOn, 91);
     await closeCycle(c.tenantId, cycleId, at(closed));
     cycles.push({ id: cycleId, closed });

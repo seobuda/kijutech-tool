@@ -11,7 +11,7 @@ import { textHash } from '@/lib/core/gsc-rules';
 import { db } from '@/lib/db/drizzle';
 import { clientAssets, clientCompetitors, clientLocations, clients, crawlLinks, crawlPages, crawlRuns, findings, gscDaily, gscDailyTotals, gscPages, gscProperties, gscQueries, kbFeedItems, opsTeamProfiles, projectAssets, projects, roles, seoAiQuestions, seoArticles, seoContentOverlaps, seoDemand, seoDossierFacts, seoExperiments, seoLinkSuggestions, seoLocalPlaces, seoMasterPlanItems, seoMasterPlans, seoPlanItems, seoProjectSettings, seoRankChecks, seoRankKeywords, seoTasks, seoTopicQueries, seoTopics, tenants, userRoles, users } from '@/lib/db/schema';
 import { advanceArticle } from '@/lib/seo/articulos/articulos';
-import { seedActive, seedHistory, seedProposal, type Ctx } from '@/lib/seo/demo/estrategias';
+import { seedActive, seedHistory, seedProposal, type Ctx, type Work } from '@/lib/seo/demo/estrategias';
 import { localPackFor, monthlyFor, organicFor, rnd, volumeFor } from '@/lib/seo/demo/reglas';
 import { buildInventory, decideOverlap, decideProposal } from '@/lib/seo/inventario/inventario';
 import { matchNews } from '@/lib/seo/novedades/novedades';
@@ -226,8 +226,8 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; edito
   }
   // Estrategia: por decidir, en marcha o ya terminada.
   const ctx: Ctx = { tenantId, projectId: p.id, clientId: c.id, hours: s.hours, today, userId: who.editor, assignee: who.jesus };
-  const upgrade = (i: number, week: number, done: boolean, measured?: 'funciono' | 'no_concluyente') => ({ title: `Reforzar la página de ${s.services[i]}`, keyword: `${s.services[i]} ${s.city.toLowerCase()}`, url: svc(i), week, done, measured });
-  const about = (verb: string, n: number, week: number, done: boolean) => ({ title: `${verb}: ${s.posts[n][0]}`, keyword: s.posts[n][1], url: post(s.posts[n][0]), week, done });
+  const upgrade = (i: number, week: number, done: boolean, measured?: Work['measured']) => ({ title: `Reforzar la página de ${s.services[i]}`, keyword: `${s.services[i]} ${s.city.toLowerCase()}`, url: svc(i), week, done, measured });
+  const about = (verb: string, n: number, week: number, done: boolean, measured?: Work['measured']) => ({ title: `${verb}: ${s.posts[n][0]}`, keyword: s.posts[n][1], url: post(s.posts[n][0]), week, done, measured });
   const weekOne = monday(today);
   if (s.strategy === 'propuesta') await seedProposal(ctx);
   if (s.strategy === 'activa')
@@ -237,11 +237,13 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; edito
     ]);
   if (s.strategy === 'historial') {
     const first = monday(addDays(today, -196));
-    await seedHistory(
-      ctx,
-      { startsOn: first, bets: [{ playbook: 'refuerzo_al_alcance', works: [upgrade(0, 1, true, 'funciono'), upgrade(1, 3, true, 'funciono'), upgrade(2, 6, true, 'no_concluyente')] }, { playbook: 'contenido_cadencia', works: [about('Escribir', 0, 2, true), about('Escribir', 1, 5, false), about('Escribir', 2, 8, false)] }] },
-      { startsOn: addDays(first, 91), bets: [{ playbook: 'enlazado_interno', works: [about('Enlazar', 0, 1, true), about('Enlazar', 1, 3, true), about('Enlazar', 2, 6, true)] }] }
-    );
+    // Entre las tres leídas hay un ejemplo de cada veredicto.
+    await seedHistory(ctx, [
+      { title: 'Más solicitudes de información', startsOn: addDays(first, -182), bets: [{ playbook: 'autoridad_enlaces', works: [about('Conseguir un enlace', 0, 2, true), about('Conseguir un enlace', 1, 6, true)] }] },
+      { title: 'Más solicitudes de información', startsOn: addDays(first, -91), bets: [{ playbook: 'recuperacion_contenido', works: [about('Actualizar', 0, 1, true, 'no_funciono'), about('Actualizar', 1, 3, true, 'no_funciono')] }, { playbook: 'enlazado_interno', works: [about('Enlazar', 2, 2, true, 'funciono'), { ...upgrade(2, 4, true, 'no_concluyente'), title: `Enlazar: página de ${s.services[2]}` }] }] },
+      { title: 'Más solicitudes de información', startsOn: first, bets: [{ playbook: 'refuerzo_al_alcance', works: [upgrade(0, 1, true, 'funciono'), upgrade(1, 3, true, 'funciono'), upgrade(2, 6, true, 'no_concluyente')] }, { playbook: 'contenido_cadencia', works: [about('Escribir', 0, 2, true), about('Escribir', 1, 5, false), about('Escribir', 2, 8, false)] }] },
+      { title: 'Más matrículas para el First', startsOn: addDays(first, 91), bets: [{ playbook: 'enlazado_interno', works: [about('Enlazar', 0, 1, true), about('Enlazar', 1, 3, true), about('Enlazar', 2, 6, true)] }] }
+    ]);
   }
   await syncTasks(tenantId, p.id);
   const open = await db.select({ id: seoTasks.id }).from(seoTasks).where(and(eq(seoTasks.projectId, p.id), eq(seoTasks.status, 'pendiente'))).limit(12);

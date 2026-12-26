@@ -15,6 +15,7 @@ import { compareStrategies, listPast, listVersions } from '@/lib/seo/estrategia/
 import { PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { clientSummary } from '@/lib/seo/estrategia/resumen-cliente';
 import { composeSummary } from '@/lib/seo/estrategia/resumen-cliente-rules';
+import { MIN_JUDGED } from '@/lib/seo/estrategia/seguimiento-rules';
 import { addVersion } from '@/lib/seo/estrategia/versiones';
 import { addDays, madridToday } from '@/lib/seo/tareas/rules';
 
@@ -63,6 +64,28 @@ describe('cierre y lectura (reglas)', () => {
     // Medido bien, pero sin nada de lo previsto: los datos se contradicen.
     expect(judgeBet(j({ measures: [m('funciono'), m('funciono')], real: 0 })).verdict).toBe('no_concluyente');
     expect(judgeBet(j({ measures: [m('no_funciono'), m('no_funciono'), m('no_funciono')] })).verdict).toBe('no_funciono');
+  });
+  it('con un solo cambio medido no se decide; con dos que coinciden, sí (el mismo mínimo que el seguimiento)', () => {
+    const one = (done: number, verdict: string) => judgeBet(j({ work: { planned: done, done, pct: 100 }, measures: [m(verdict)] })).verdict;
+    for (const done of [1, 2, 3]) for (const v of ['funciono', 'no_funciono']) expect(one(done, v), `${v} ${done}`).toBe('no_concluyente');
+    for (const v of ['funciono', 'no_funciono']) {
+      expect(judgeBet(j({ measures: Array.from({ length: MIN_JUDGED }, () => m(v)) })).verdict).toBe(v);
+      // Dos claros entre cinco medidos no son la mitad: el seguimiento tampoco lo da por bueno ni por malo.
+      expect(judgeBet(j({ measures: [m(v), m(v), m('no_concluyente'), m('no_concluyente'), m('no_concluyente')] })).verdict).toBe('no_concluyente');
+    }
+  });
+  it('una sola página nueva tampoco decide, ni para bien ni para mal', () => {
+    const fresh = (done: number, real: number, low: number) => judgeBet(j({ technique: 'contenido_nuevo', work: { planned: done, done, pct: 100 }, expected: expectOf({ low, mid: low + 1, high: low + 2 }), real })).verdict;
+    expect(fresh(1, 1, 1)).toBe('no_concluyente');
+    expect(fresh(1, 0, 1)).toBe('no_concluyente');
+    expect(fresh(4, 1, 1)).toBe('no_concluyente');
+    expect(fresh(2, 1, 3)).toBe('no_concluyente');
+    expect(fresh(2, 2, 1)).toBe('funciono');
+    expect(fresh(2, 0, 1)).toBe('no_funciono');
+    // En visitas, una sola página tampoco basta.
+    expect(judgeBet(j({ technique: 'contenido_nuevo', work: { planned: 1, done: 1, pct: 100 }, expected: expectOf({ mode: 'clics', low: 10, mid: 20, high: 30 }), real: 25 })).verdict).toBe('no_concluyente');
+    // Una medición suelta no tapa lo que dicen las páginas.
+    expect(judgeBet(j({ technique: 'contenido_nuevo', work: { planned: 2, done: 2, pct: 100 }, measures: [m('funciono', 90)], real: 2 })).verdict).toBe('funciono');
   });
   it('el contenido nuevo no se da por fallido antes de 12 semanas', () => {
     const fresh = { technique: 'contenido_nuevo', expected: expectOf({ metric: 'Páginas nuevas que salen en Google' }) };

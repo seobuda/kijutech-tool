@@ -7,7 +7,7 @@ departamento sin saldo en DataForSEO y sin tocar a ningún cliente.
 |---|---|---|
 | Clínica Dental Arrayán | un problema grave, dos páginas que se pisan, enlaces y artículos por revisar | una propuesta por decidir con dos apuestas; reseñas en marcha (de 31 a 52) |
 | Reformas Tramontana | un cliente que sube, con un ensayo en marcha | activa, semana 7: una apuesta con buena señal y otra sin señales; un cambio por decidir, una duda sin responder y algo que debe el cliente |
-| Academia Faro Norte | un plan de servicio por aprobar | dos terminadas: una leída a los seis meses y una cerrada |
+| Academia Faro Norte | un plan de servicio por aprobar | cuatro terminadas: tres leídas a los seis meses, con un ejemplo de cada veredicto, y una cerrada |
 | Fisioterapia Olmo Alto | un cliente sin datos (estados vacíos) | ninguna |
 
 La propuesta, el cambio, los avisos, los cierres y la lectura los calculan las funciones de verdad. A mano solo se escribe lo
