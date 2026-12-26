@@ -9,8 +9,9 @@ import { DEMO_SLUG, demoEnabled } from '@/lib/core/demo';
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { textHash } from '@/lib/core/gsc-rules';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clientCompetitors, clientLocations, clients, crawlLinks, crawlPages, crawlRuns, findings, gscDaily, gscDailyTotals, gscPages, gscProperties, gscQueries, kbFeedItems, opsTeamProfiles, projectAssets, projects, roles, seoAiQuestions, seoArticles, seoContentOverlaps, seoCycleLines, seoCycles, seoCycleSlots, seoDemand, seoDossierFacts, seoExperiments, seoLinkSuggestions, seoLocalPlaces, seoMasterPlanItems, seoMasterPlans, seoPlanItems, seoProjectSettings, seoRankChecks, seoRankKeywords, seoTasks, seoTopicQueries, seoTopics, tenants, userRoles, users } from '@/lib/db/schema';
+import { clientAssets, clientCompetitors, clientLocations, clients, crawlLinks, crawlPages, crawlRuns, findings, gscDaily, gscDailyTotals, gscPages, gscProperties, gscQueries, kbFeedItems, opsTeamProfiles, projectAssets, projects, roles, seoAiQuestions, seoArticles, seoContentOverlaps, seoDemand, seoDossierFacts, seoExperiments, seoLinkSuggestions, seoLocalPlaces, seoMasterPlanItems, seoMasterPlans, seoPlanItems, seoProjectSettings, seoRankChecks, seoRankKeywords, seoTasks, seoTopicQueries, seoTopics, tenants, userRoles, users } from '@/lib/db/schema';
 import { advanceArticle } from '@/lib/seo/articulos/articulos';
+import { seedActive, seedHistory, seedProposal, type Ctx } from '@/lib/seo/demo/estrategias';
 import { localPackFor, monthlyFor, organicFor, rnd, volumeFor } from '@/lib/seo/demo/reglas';
 import { buildInventory, decideOverlap, decideProposal } from '@/lib/seo/inventario/inventario';
 import { matchNews } from '@/lib/seo/novedades/novedades';
@@ -23,24 +24,24 @@ const need = () => {
 const slug = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const monday = (ymd: string) => addDays(ymd, -((new Date(`${ymd}T00:00:00Z`).getUTCDay() + 6) % 7));
 
-type Spec = { name: string; type: string; city: string; domain: string; hours: number; trend: number; services: string[]; posts: [title: string, query: string, service: number][]; local: boolean; plan: 'aprobado' | 'propuesto' | null; empty?: boolean };
+type Spec = { name: string; type: string; city: string; domain: string; hours: number; trend: number; services: string[]; posts: [title: string, query: string, service: number][]; local: boolean; plan: 'aprobado' | 'propuesto' | null; strategy: 'propuesta' | 'activa' | 'historial' | null; /** Tendencia propia de algunas páginas, por orden. */ own?: { services: number[]; posts: number[] }; /** Servicios que subieron de puesto hace cuatro meses. */ rose?: number[]; empty?: boolean };
 const SPECS: Spec[] = [
   {
-    name: 'Clínica Dental Arrayán', type: 'Clínica dental', city: 'Zaragoza', domain: 'clinica-arrayan.example', hours: 12, trend: -0.28, local: true, plan: 'aprobado',
+    name: 'Clínica Dental Arrayán', type: 'Clínica dental', city: 'Zaragoza', domain: 'clinica-arrayan.example', hours: 12, trend: -0.28, local: true, plan: 'aprobado', strategy: 'propuesta',
     services: ['implantes dentales', 'ortodoncia invisible', 'blanqueamiento dental', 'endodoncia'],
     posts: [['Guía de implantes dentales', 'implantes dentales guia', 0], ['Cuánto cuesta un implante dental', 'precio implante dental', 0], ['Precio de un implante dental en 2026', 'precio implante dental', 0], ['¿Duele ponerse un implante?', 'duele un implante dental', 0], ['Ortodoncia invisible: guía completa', 'ortodoncia invisible guia', 1], ['Cuánto dura la ortodoncia invisible', 'cuanto dura ortodoncia invisible', 1], ['Blanqueamiento en casa o en clínica', 'blanqueamiento dental en casa', 2], ['Cuidados tras una endodoncia', 'cuidados despues de endodoncia', 3]]
   },
   {
-    name: 'Reformas Tramontana', type: 'Reformas integrales', city: 'Girona', domain: 'reformas-tramontana.example', hours: 10, trend: 0.14, local: true, plan: 'aprobado',
+    name: 'Reformas Tramontana', type: 'Reformas integrales', city: 'Girona', domain: 'reformas-tramontana.example', hours: 10, trend: 0.14, local: true, plan: 'aprobado', strategy: 'activa', own: { services: [0.3, 0.3, 0.3], posts: [-0.05, -0.05, -0.05] },
     services: ['reforma de baños', 'reforma de cocinas', 'reforma integral de pisos'],
     posts: [['Guía para reformar un baño', 'reformar baño guia', 0], ['Cuánto cuesta reformar un baño', 'cuanto cuesta reformar un baño', 0], ['Ideas para baños pequeños', 'ideas baños pequeños', 0], ['Permisos para una reforma integral', 'permisos reforma integral', 2], ['Encimeras de cocina: cuál elegir', 'encimeras de cocina', 1]]
   },
   {
-    name: 'Academia Faro Norte', type: 'Academia de idiomas', city: 'Santander', domain: 'academia-faronorte.example', hours: 8, trend: 0.03, local: false, plan: 'propuesto',
+    name: 'Academia Faro Norte', type: 'Academia de idiomas', city: 'Santander', domain: 'academia-faronorte.example', hours: 10, trend: 0.03, local: false, plan: 'propuesto', strategy: 'historial', rose: [0, 1],
     services: ['curso de inglés b2', 'preparación first certificate', 'clases de inglés para empresas'],
     posts: [['Cómo preparar el First en seis meses', 'preparar first certificate', 1], ['Diferencias entre B1 y B2', 'diferencia b1 b2 ingles', 0], ['Ejercicios de listening B2', 'listening b2 ejercicios', 0]]
   },
-  { name: 'Fisioterapia Olmo Alto', type: 'Fisioterapia', city: 'Valladolid', domain: 'fisio-olmoalto.example', hours: 6, trend: 0, local: true, plan: null, services: ['fisioterapia deportiva', 'suelo pélvico'], posts: [], empty: true }
+  { name: 'Fisioterapia Olmo Alto', type: 'Fisioterapia', city: 'Valladolid', domain: 'fisio-olmoalto.example', hours: 6, trend: 0, local: true, plan: null, strategy: null, services: ['fisioterapia deportiva', 'suelo pélvico'], posts: [], empty: true }
 ];
 const PEOPLE = [
   { name: 'Jesús (DEMO)', email: 'editor@demo-seo.invalid', title: 'Especialista SEO', role: 'editor' },
@@ -80,7 +81,7 @@ export async function seedDemo(passwordHash = 'sin-acceso', log: (s: string) => 
   for (const [title, summary, kind, domain, days] of NEWS) await db.insert(kbFeedItems).values({ tenantId: t.id, domain, sourceKey: 'demo', hash: sha1(title), title, summary, kind, url: `https://noticias-demo.example/${slug(title)}`, publishedAt: new Date(`${addDays(today, -days)}T08:00:00Z`) });
   const out: { id: string; name: string }[] = [];
   for (const s of SPECS) {
-    const id = await seedClient(t.id, s, { owner: people[PEOPLE[2].name].user, jesus, mayi }, today, last);
+    const id = await seedClient(t.id, s, { owner: people[PEOPLE[2].name].user, editor: people[PEOPLE[0].name].user, jesus, mayi }, today, last);
     out.push({ id, name: s.name });
     log(`Sembrado ${s.name}`);
   }
@@ -88,7 +89,7 @@ export async function seedDemo(passwordHash = 'sin-acceso', log: (s: string) => 
   return { tenantId: t.id, projects: out };
 }
 
-async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus: string; mayi: string }, today: string, last: string): Promise<string> {
+async function seedClient(tenantId: string, s: Spec, who: { owner: number; editor: number; jesus: string; mayi: string }, today: string, last: string): Promise<string> {
   const web = `https://${s.domain}`;
   const [c] = await db.insert(clients).values({ tenantId, name: s.name, businessType: s.type, sector: s.type, offerings: s.services.join('\n'), area: s.city, business: `${s.type} inventada para la DEMO.` }).returning();
   const [p] = await db.insert(projects).values({ tenantId, name: `SEO ${s.name}`, clientId: c.id, domain: s.domain, location: `${s.city}, España`, createdBy: who.owner, service: 'seo', monthlyHours: s.hours.toFixed(1) }).returning();
@@ -103,16 +104,16 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus
   if (s.local) await db.insert(seoLocalPlaces).values({ tenantId, clientId: c.id, role: 'cliente', cid: `9${Math.floor(rnd(s.name) * 1e15)}`, title: s.name, status: 'confirmada', decidedBy: 'DEMO' });
 
   // Páginas: portada, servicios, blog y artículos. La primera de cada servicio hace de guía.
-  type Page = { url: string; title: string; h1: string; h2: string[]; words: number; queries: [string, number, number][]; to: [string, string][]; status?: number; noindex?: boolean };
+  type Page = { url: string; title: string; h1: string; h2: string[]; words: number; queries: [string, number, number][]; to: [string, string][]; status?: number; noindex?: boolean; trend?: number; rose?: boolean };
   const svc = (i: number) => `${web}/${slug(s.services[i])}/`;
   const post = (title: string) => `${web}/blog/${slug(title)}/`;
   const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
   const pages: Page[] = [
     { url: `${web}/`, title: `${s.name} · ${s.type} en ${s.city}`, h1: s.name, h2: ['Servicios', 'Equipo', 'Dónde estamos'], words: 620, queries: [[s.name.toLowerCase(), 14, 1.3], [`${s.type.toLowerCase()} ${s.city.toLowerCase()}`, 22, 8.4]], to: [...s.services.map((x, i) => [svc(i), x] as [string, string]), [`${web}/blog/`, 'Blog']] },
-    ...s.services.map((x, i): Page => ({ url: svc(i), title: `${cap(x)} en ${s.city} | ${s.name}`, h1: `${cap(x)} en ${s.city}`, h2: ['Precio', 'Cómo trabajamos', 'Preguntas frecuentes'], words: 480 + i * 130, queries: [[`${x} ${s.city.toLowerCase()}`, 18 + i * 4, 6.5 + i * 3], [x, 30, 14 + i * 3]], to: [[`${web}/`, 'Inicio'], [`${web}/contacto/`, 'Pide cita']] })),
+    ...s.services.map((x, i): Page => ({ url: svc(i), title: `${cap(x)} en ${s.city} | ${s.name}`, h1: `${cap(x)} en ${s.city}`, h2: ['Precio', 'Cómo trabajamos', 'Preguntas frecuentes'], words: 480 + i * 130, trend: s.own?.services[i], rose: s.rose?.includes(i), queries: [[`${x} ${s.city.toLowerCase()}`, 18 + i * 4, 6.5 + i * 3], [x, 30, 14 + i * 3]], to: [[`${web}/`, 'Inicio'], [`${web}/contacto/`, 'Pide cita']] })),
     { url: `${web}/contacto/`, title: `Contacto | ${s.name}`, h1: 'Contacto', h2: ['Horario', 'Mapa'], words: 160, queries: [], to: [[`${web}/`, 'Inicio']] },
     { url: `${web}/blog/`, title: `Blog | ${s.name}`, h1: 'Blog', h2: s.posts.map((x) => x[0]), words: 240, queries: [], to: s.posts.map((x) => [post(x[0]), x[0]] as [string, string]) },
-    ...s.posts.map(([title, query, i], n): Page => ({ url: post(title), title: `${title} | ${s.name}`, h1: title, h2: ['Lo más importante', 'Precio orientativo', 'Preguntas frecuentes'], words: 620 + Math.floor(rnd(title) * 1500), queries: [[query, 26 - n * 2, 7 + rnd(title) * 9], [`${query} ${s.city.toLowerCase()}`, 7, 11]], to: n % 3 === 0 ? [[svc(i), s.services[i]]] : [[`${web}/blog/`, 'Volver al blog']] })),
+    ...s.posts.map(([title, query, i], n): Page => ({ url: post(title), title: `${title} | ${s.name}`, h1: title, h2: ['Lo más importante', 'Precio orientativo', 'Preguntas frecuentes'], words: 620 + Math.floor(rnd(title) * 1500), trend: s.own?.posts[n], queries: [[query, 26 - n * 2, 7 + rnd(title) * 9], [`${query} ${s.city.toLowerCase()}`, 7, 11]], to: n % 3 === 0 ? [[svc(i), s.services[i]]] : [[`${web}/blog/`, 'Volver al blog']] })),
     { url: `${web}/promo-antigua/`, title: 'Promoción', h1: 'Promoción', h2: [], words: 90, queries: [], to: [], status: 404 }
   ];
   pages[0].to.push([`${web}/promo-antigua/`, 'Promoción']);
@@ -122,8 +123,9 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus
   const links = pages.flatMap((x) => x.to.map(([to, anchor]) => ({ runId: run.id, fromHash: sha1(x.url), toHash: sha1(to), anchor })));
   if (links.length) await db.insert(crawlLinks).values(links);
 
-  // Search Console: 200 días, con la tendencia del cliente en los últimos 28.
-  const from = addDays(last, -199);
+  // Search Console: ocho meses y medio, con la tendencia del cliente en los últimos 28 días.
+  const DAYS = 260;
+  const from = addDays(last, -(DAYS - 1));
   const [prop] = await db.insert(gscProperties).values({ tenantId, clientAssetId: gscAsset.id, siteUrl: `sc-domain:${s.domain}`, kind: 'dominio', firstDate: from, lastDate: last, status: 'activa', lastSyncAt: new Date() }).returning();
   const seen = pages.filter((x) => x.queries.length);
   const pageIds = new Map((await db.insert(gscPages).values(seen.map((x) => ({ propertyId: prop.id, url: x.url, urlHash: textHash(x.url), firstSeen: from }))).returning()).map((r) => [r.url, r.id]));
@@ -131,17 +133,17 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus
   const queryIds = new Map((await db.insert(gscQueries).values(qs.map((q) => ({ propertyId: prop.id, query: q, queryHash: textHash(q), branded: q === s.name.toLowerCase(), firstSeen: from }))).returning()).map((r) => [r.query, r.id]));
   const daily: (typeof gscDaily.$inferInsert)[] = [];
   const totals: (typeof gscDailyTotals.$inferInsert)[] = [];
-  for (let d = 0; d < 200; d++) {
+  for (let d = 0; d < DAYS; d++) {
     const date = addDays(from, d);
     if (d === 0 || date.endsWith('-01')) await ensureGscPartition(date);
     const weekend = [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay()) ? 0.7 : 1;
-    const drift = d >= 172 ? 1 + s.trend : 1;
     const sum = { clicks: 0, impressions: 0, pos: 0 };
-    for (const x of seen)
+    for (const x of seen) {
+      const drift = d >= DAYS - 28 ? 1 + (x.trend ?? s.trend) : 1;
       for (const [q, imp, pos] of x.queries) {
         const r = rnd(`${x.url}${q}${date}`);
         const impressions = Math.max(1, Math.round(imp * weekend * (0.75 + r * 0.5)));
-        const position = Math.max(1, pos + (r - 0.5) * 3 - (drift - 1) * 6);
+        const position = Math.max(1, pos + (r - 0.5) * 3 - (drift - 1) * 6 - (x.rose && d >= DAYS - 130 ? 2 : 0));
         const ctr = Math.min(0.42, 0.42 / position ** 0.95);
         const clicks = Math.min(impressions, Math.floor(impressions * ctr * drift + rnd(`${date}${q}${x.url}c`)));
         daily.push({ propertyId: prop.id, date, searchType: 1, device: r > 0.4 ? 1 : 2, queryId: queryIds.get(q)!, pageId: pageIds.get(x.url)!, clicks, impressions, posSum: position * impressions });
@@ -149,6 +151,7 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus
         sum.impressions += impressions;
         sum.pos += position * impressions;
       }
+    }
     totals.push({ propertyId: prop.id, date, searchType: 1, clicks: sum.clicks, impressions: sum.impressions, posSum: sum.pos, queryClicks: sum.clicks });
   }
   for (let i = 0; i < daily.length; i += 2000) await db.insert(gscDaily).values(daily.slice(i, i + 2000));
@@ -174,7 +177,7 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus
 
   // Temas y demanda.
   for (const [i, x] of s.services.entries()) {
-    const [topic] = await db.insert(seoTopics).values({ tenantId, projectId: p.id, topicKey: slug(x), name: cap(x), url: svc(i), origin: 'pagina', metrics: { impressions: 900 - i * 150, clicks: 40 }, runAt: new Date() }).returning();
+    const [topic] = await db.insert(seoTopics).values({ tenantId, projectId: p.id, topicKey: slug(x), name: cap(x), url: svc(i), origin: 'pagina', metrics: { impressions: 900 - i * 150, impresiones: 900 - i * 150, clicks: 40 }, runAt: new Date() }).returning();
     await db.insert(seoTopicQueries).values([{ topicId: topic.id, queryHash: textHash(x), query: x, source: 'gsc', impressions: 900 - i * 150, clicks: 40, position: 9 + i, volume: volumeFor(x) }]);
     const ideas = [`cómo elegir ${x}`, `${x} opiniones`, `errores habituales ${x}`, `cuánto dura ${x}`];
     await db.insert(seoDemand).values(ideas.map((k, j) => ({ tenantId, projectId: p.id, keyword: k, keywordKey: k, volume: volumeFor(k) + 40, cpc: 1.2, competition: 'LOW', monthly: monthlyFor(k, new Date()), volumeAt: new Date(), origin: 'idea', status: j === 3 ? 'nueva' : 'auto', seed: x, topicKey: slug(x), intent: j === 1 ? 'comercial' : 'informativa', pageType: 'articulo' }))).onConflictDoNothing();
@@ -185,7 +188,14 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus
   const short = pages.filter((x) => x.words <= 700 && x.queries.length);
   await db.insert(findings).values([
     { tenantId, projectId: p.id, kind: 'seo.page_4xx', severity: s.trend < 0 ? 'critico' : 'importante', dedupeKey: `demo:404:${s.domain}`, url: `${web}/promo-antigua/`, metric: 'enlaces_internos', value: 1, source: 'demo' },
-    ...short.slice(0, 3).map((x) => ({ tenantId, projectId: p.id, kind: 'seo.title_too_long', severity: 'aviso', dedupeKey: `demo:titulo:${x.url}`, url: x.url, source: 'demo' }))
+    ...short.slice(0, 3).map((x) => ({ tenantId, projectId: p.id, kind: 'seo.title_too_long', severity: 'aviso', dedupeKey: `demo:titulo:${x.url}`, url: x.url, source: 'demo' })),
+    // Con qué armar la propuesta de estrategia: páginas cerca de los primeros puestos y otras que pierden visitas.
+    ...(s.strategy === 'propuesta'
+      ? [
+          ...s.services.slice(0, 3).map((x, i) => ({ tenantId, projectId: p.id, kind: 'seo.striking_distance', severity: 'aviso', dedupeKey: `demo:cerca:${i}`, url: svc(i), query: `${x} ${s.city.toLowerCase()}`, evidence: { posicion: 6.5 + i * 3, impresiones: 1500 + i * 300, clicsMes: 22 - i * 5 }, source: 'demo' })),
+          ...s.posts.slice(3, 6).map((x, i) => ({ tenantId, projectId: p.id, kind: 'seo.content_decay', severity: 'aviso', dedupeKey: `demo:cae:${i}`, url: post(x[0]), evidence: { antes: 90 - i * 15, ahora: 48 - i * 8 }, source: 'demo' }))
+        ]
+      : [])
   ]);
   const item = (key: string, title: string, technique: string, status: string, hours: string, urls: string[], priority: number, evidence: Record<string, unknown>) => ({ tenantId, projectId: p.id, planKey: `demo:${key}`, title, description: `${title} (dato inventado de la DEMO).`, technique, status, estHours: hours, urls, priority, score: 100 - priority * 20, evidence, hypothesis: { metric: 'clics', expected: 'Más clics en 28 días' }, decidedBy: status === 'pendiente' ? null : 'DEMO', decidedAt: status === 'pendiente' ? null : new Date() });
   await db.insert(seoPlanItems).values([
@@ -195,22 +205,12 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus
     item('https', 'Quitar redirecciones en cadena', 'redireccion_corregida', 'hecha', '0.5', [`${web}/`], 3, {})
   ]);
 
-  // Rumbo del año y trimestre.
+  // Rumbo del año.
   if (s.plan) {
     const startsOn = `${addDays(today, -45).slice(0, 7)}-01`;
     const [plan] = await db.insert(seoMasterPlans).values({ tenantId, projectId: p.id, version: 1, status: s.plan, horizonMonths: 12, startsOn, thesis: `Primero arreglar lo que frena a la web. Después, crecer en ${s.services[0]} con una guía y sus artículos.`, confidence: 'media', createdBy: 'DEMO', ...(s.plan === 'aprobado' ? { decidedBy: 'DEMO', decidedAt: new Date() } : {}) }).returning();
     const fr = (key: string, kind: string, title: string, a: number, b: number, sort: number) => ({ tenantId, planId: plan.id, projectId: p.id, frenteKey: key, kind, title, rationale: 'Frente inventado para la DEMO.', fromQuarter: a, toQuarter: b, sort });
     await db.insert(seoMasterPlanItems).values([fr('cimientos', 'tecnico', 'Dejar la web sin errores', 1, 1, 0), fr('contenido', 'contenido', `Guía de ${s.services[0]} y sus artículos`, 1, 3, 1), fr('autoridad', 'autoridad', 'Conseguir enlaces del sector', 2, 4, 2)]);
-    if (s.plan === 'aprobado') {
-      const start = monday(addDays(today, -21));
-      const [cy] = await db.insert(seoCycles).values({ tenantId, projectId: p.id, seq: 1, kind: 'estrategia', name: 'Trimestre 1 (DEMO)', periodMonths: 3, startsOn: start, endsOn: addDays(start, 90), status: 'activo', monthlyHours: s.hours.toFixed(1), approvalMode: 'lote_admin', masterPlanId: plan.id, createdBy: 'DEMO', approvedBy: 'DEMO', approvedAt: new Date() }).returning();
-      const mk = async (playbook: string, technique: string, title: (n: number) => string, role: string, hours: string, every: number, count: number, sort: number) => {
-        const [line] = await db.insert(seoCycleLines).values({ tenantId, cycleId: cy.id, projectId: p.id, playbook, technique, hoursBudget: (Number(hours) * count).toFixed(1), sort }).returning();
-        await db.insert(seoCycleSlots).values(Array.from({ length: count }, (_, i) => ({ tenantId, cycleId: cy.id, lineId: line.id, projectId: p.id, dueWeek: addDays(start, 7 * every * i + 7), n: i + 1, title: title(i), role, estHours: hours, status: i === 0 ? 'hecho' : i === 1 ? 'aprobado' : 'previsto' })));
-      };
-      await mk('contenido_cadencia', 'contenido_nuevo', (i) => `Artículo de ${s.services[i % s.services.length]}`, 'redactor', '2.0', 2, 6, 0);
-      await mk('refuerzo_al_alcance', 'contenido_ampliado', (i) => `Reforzar «${kws[i % kws.length]}»`, 'tecnico', '1.5', 4, 3, 1);
-    }
   }
 
   await buildInventory(tenantId, p.id);
@@ -223,6 +223,25 @@ async function seedClient(tenantId: string, s: Spec, who: { owner: number; jesus
     await db.update(seoArticles).set({ plannedOn: addDays(today, 3 + i * 7) }).where(eq(seoArticles.id, a.id));
     // El primero llega hasta el borrador; el segundo se queda escrito a medias; el tercero, por empezar.
     for (let k = 0; k < [8, 2, 0][i]; k++) await advanceArticle(tenantId, a.id);
+  }
+  // Estrategia: por decidir, en marcha o ya terminada.
+  const ctx: Ctx = { tenantId, projectId: p.id, clientId: c.id, hours: s.hours, today, userId: who.editor, assignee: who.jesus };
+  const upgrade = (i: number, week: number, done: boolean, measured?: 'funciono' | 'no_concluyente') => ({ title: `Reforzar la página de ${s.services[i]}`, keyword: `${s.services[i]} ${s.city.toLowerCase()}`, url: svc(i), week, done, measured });
+  const about = (verb: string, n: number, week: number, done: boolean) => ({ title: `${verb}: ${s.posts[n][0]}`, keyword: s.posts[n][1], url: post(s.posts[n][0]), week, done });
+  const weekOne = monday(today);
+  if (s.strategy === 'propuesta') await seedProposal(ctx);
+  if (s.strategy === 'activa')
+    await seedActive(ctx, addDays(weekOne, -42), [
+      { playbook: 'refuerzo_al_alcance', works: [upgrade(0, 0, true), upgrade(1, 1, true), upgrade(2, 3, true), about('Reforzar', 3, 6, false), about('Reforzar', 4, 9, false)] },
+      { playbook: 'enlazado_interno', works: [about('Enlazar', 0, 0, true), about('Enlazar', 1, 1, true), about('Enlazar', 2, 2, true), about('Enlazar', 3, 7, false), about('Enlazar', 4, 8, false), ...[0, 1, 2].map((i) => ({ ...upgrade(i, 9 + i, false), title: `Enlazar: página de ${s.services[i]}` }))] }
+    ]);
+  if (s.strategy === 'historial') {
+    const first = monday(addDays(today, -196));
+    await seedHistory(
+      ctx,
+      { startsOn: first, bets: [{ playbook: 'refuerzo_al_alcance', works: [upgrade(0, 1, true, 'funciono'), upgrade(1, 3, true, 'funciono'), upgrade(2, 6, true, 'no_concluyente')] }, { playbook: 'contenido_cadencia', works: [about('Escribir', 0, 2, true), about('Escribir', 1, 5, false), about('Escribir', 2, 8, false)] }] },
+      { startsOn: addDays(first, 91), bets: [{ playbook: 'enlazado_interno', works: [about('Enlazar', 0, 1, true), about('Enlazar', 1, 3, true), about('Enlazar', 2, 6, true)] }] }
+    );
   }
   await syncTasks(tenantId, p.id);
   const open = await db.select({ id: seoTasks.id }).from(seoTasks).where(and(eq(seoTasks.projectId, p.id), eq(seoTasks.status, 'pendiente'))).limit(12);

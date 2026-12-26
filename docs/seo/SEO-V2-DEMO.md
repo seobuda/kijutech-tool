@@ -3,12 +3,15 @@
 Una cuenta aparte (`demo-seo-v2`) con cuatro clientes inventados y dominios `.example`. Sirve para ver y probar el
 departamento sin saldo en DataForSEO y sin tocar a ningún cliente.
 
-| Cliente | Para ver |
-|---|---|
-| Clínica Dental Arrayán | un problema grave, dos páginas que se pisan, enlaces y artículos por revisar |
-| Reformas Tramontana | un cliente que sube, con un ensayo en marcha |
-| Academia Faro Norte | un plan por aprobar |
-| Fisioterapia Olmo Alto | un cliente sin datos (estados vacíos) |
+| Cliente | Para ver | Estrategia |
+|---|---|---|
+| Clínica Dental Arrayán | un problema grave, dos páginas que se pisan, enlaces y artículos por revisar | una propuesta por decidir con dos apuestas; reseñas en marcha (de 31 a 52) |
+| Reformas Tramontana | un cliente que sube, con un ensayo en marcha | activa, semana 7: una apuesta con buena señal y otra sin señales; un cambio por decidir, una duda sin responder y algo que debe el cliente |
+| Academia Faro Norte | un plan de servicio por aprobar | dos terminadas: una leída a los seis meses y una cerrada |
+| Fisioterapia Olmo Alto | un cliente sin datos (estados vacíos) | ninguna |
+
+La propuesta, el cambio, los avisos, los cierres y la lectura los calculan las funciones de verdad. A mano solo se escribe lo
+que ya habría pasado: trabajos hechos, sus fechas y su medición.
 
 ## Cómo se evita que gaste o se mezcle
 
