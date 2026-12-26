@@ -104,6 +104,8 @@ export type ResultInput = {
   /** Semanas en las que la propuesta esperaba ver algo, y días de lectura del resultado. */
   byWeeks: number[];
   readDays: number;
+  /** Final de la estrategia, con su prórroga. */
+  endsOn: string;
   today: string;
   meanwhile: string;
 };
@@ -127,6 +129,9 @@ export function resultAnswer(i: ResultInput): ResultOutput {
   const age = (w: WorkFact) => daysBetween(w.doneOn, i.today);
   const { first, giveUp } = deadlines(i.byWeeks, i.kind === 'paginas' && works.some((w) => w.isNew));
 
+  /** Próxima vez que se miran las señales que no llegan: lo primero que toque, y como tarde al final de la estrategia, cuando se decide si sigue. */
+  const nextLook = (...days: (string | null)[]) => [...days, i.endsOn].filter((d): d is string => d !== null && d > i.today).sort()[0] ?? null;
+
   // Ficha y enlaces: su propio dato, también sin Search Console. Nunca se dice que traigan visitas.
   if (i.kind !== 'paginas') {
     const own = result('no_medible', i.kind === 'mapa' ? 'No se mide en visitas: se mira su puesto en el mapa.' : 'No se mide en visitas: se miran las webs que enlazan.');
@@ -138,7 +143,7 @@ export function resultAnswer(i: ResultInput): ResultOutput {
     if (better) return say(signal('buena_senal', change));
     if (age(oldest) < first * 7) return say(signal('pronto', `Aún es pronto. ${change}`, addDays(oldest.doneOn, first * 7)));
     const late = age(oldest) >= giveUp * 7;
-    return say(signal('sin_senal', `Sin mejora por ahora. ${change}`, late ? null : addDays(oldest.doneOn, giveUp * 7)), late ? 'senales' : null);
+    return say(signal('sin_senal', `Sin mejora por ahora. ${change}`, late ? null : nextLook(addDays(oldest.doneOn, giveUp * 7))), late ? 'senales' : null);
   }
   if (i.data.state !== 'bien') return both('sin_juzgar', 'No se juzga sin datos fiables de Google.');
 
@@ -173,8 +178,7 @@ export function resultAnswer(i: ResultInput): ResultOutput {
     }
     const expired = ripe.filter((w) => age(w) >= giveUp * 7);
     late = expired.length >= Math.min(MIN_JUDGED, works.length) && expired.filter((w) => signalOf(w) === false).length * 2 > expired.length;
-    const next = ripe.find((w) => age(w) < giveUp * 7) ?? works.find((w) => age(w) < first * 7);
-    return signal('sin_senal', `${pages(ripe.filter((w) => signalOf(w) === false).length)} sin señales en Google.${more}`, late || !next ? null : addDays(next.doneOn, giveUp * 7));
+    return signal('sin_senal', `${pages(ripe.filter((w) => signalOf(w) === false).length)} sin señales en Google.${more}`, late ? null : nextLook(res.checkOn, ...works.flatMap((w) => [addDays(w.doneOn, first * 7), addDays(w.doneOn, giveUp * 7)])));
   })();
   // Un resultado ya medido pesa más que las primeras señales.
   const settled = res.state === 'funciona' || (good > 0 && good >= bad && judged.length >= MIN_JUDGED);

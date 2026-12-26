@@ -180,7 +180,7 @@ export async function track(tenantId: string, projectId: string, now = new Date(
     const own = firstDoneOn ? await ownFact(tenantId, projectId, kind, firstDoneOn, today) : null;
     const byWeeks = bet.signals.map((s) => s.byWeek).filter((n) => n > 0);
     const next = mine.find((w) => !['hecho', 'saltado'].includes(w.status));
-    const result = resultAnswer({ kind, data, works: done, own, byWeeks, readDays: PLAYBOOKS[line.playbook as PlaybookKey]?.readDays ?? 56, today, meanwhile: next ? `Sigue con «${next.title}».` : MEANWHILE[kind] });
+    const result = resultAnswer({ kind, data, works: done, own, byWeeks, readDays: PLAYBOOKS[line.playbook as PlaybookKey]?.readDays ?? 56, endsOn: cycle.extendedUntil ?? cycle.endsOn, today, meanwhile: next ? `Sigue con «${next.title}».` : MEANWHILE[kind] });
     const live = mine.filter((w) => w.status !== 'saltado' || failedSkip(w));
     bets.push({
       lineId: line.id, key: bet.key, title: bet.title, status: line.status === 'cancelada' ? 'cancelada' : 'activa',

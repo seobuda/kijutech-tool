@@ -85,7 +85,7 @@ import { addVersion, currentDoc } from '@/lib/seo/estrategia/versiones';
 
 const ok = { state: 'bien' as const, text: 'Datos al día.' };
 const work = (over: Partial<WorkFact> = {}): WorkFact => ({ doneOn: '2026-07-01', isNew: false, hasPages: true, impressions: 100, position: 12, impressionsBefore: 100, positionBefore: 12, measured: null, ...over });
-const input = (over: Partial<ResultInput> = {}): ResultInput => ({ kind: 'paginas', data: ok, works: [work()], own: null, byWeeks: [], readDays: 56, today: '2026-07-10', meanwhile: 'Sigue.', ...over });
+const input = (over: Partial<ResultInput> = {}): ResultInput => ({ kind: 'paginas', data: ok, works: [work()], own: null, byWeeks: [], readDays: 56, endsOn: '2026-12-31', today: '2026-07-10', meanwhile: 'Sigue.', ...over });
 
 describe('Seguimiento · las tres preguntas (reglas)', () => {
   it('datos: sin conectar, vacío, con retraso y al día', () => {
@@ -178,6 +178,30 @@ describe('Seguimiento · las tres preguntas (reglas)', () => {
     expect(r.result).toMatchObject({ state: 'pronto', checkOn: '2026-08-26' });
     const nuevos = [work({ isNew: true, impressionsBefore: 0, positionBefore: null }), work({ isNew: true, impressionsBefore: 0, positionBefore: null })];
     expect(resultAnswer(input({ works: nuevos, readDays: 56, today: '2026-08-12' })).result.checkOn).toBe('2026-09-29');
+  });
+  it('sin señal: se vuelve a mirar cuando toca el siguiente trabajo, y no después del resultado ni del final', () => {
+    // Enlaces puestos el 9 y el 16 de noviembre, en una estrategia que acaba el 31 de enero.
+    const at = (today: string) => resultAnswer(input({ works: [work({ doneOn: '2026-11-09' }), work({ doneOn: '2026-11-16' })], byWeeks: [6], readDays: 42, endsOn: '2027-01-31', today }));
+    expect(at('2026-12-26')).toMatchObject({ signal: { state: 'sin_senal', checkOn: '2026-12-28' }, result: { state: 'pronto', checkOn: '2027-01-11' } });
+    expect(at('2026-12-29').signal.checkOn).toBe('2027-01-11');
+    expect(at('2027-01-12').signal.checkOn).toBe('2027-01-31');
+  });
+  it.each(Object.keys(PLAYBOOKS) as PlaybookKey[])('%s: las señales nunca se miran después del resultado ni, si no llegan, del final', (key) => {
+    const pb = PLAYBOOKS[key];
+    const isNew = ['contenido_nuevo', 'pagina_nueva'].includes(pb.technique);
+    const own = { label: 'Webs que enlazan', unit: '', before: 10, after: 10, lowerBetter: false, asOf: '2026-08-01' };
+    const endsOn = addDays(START, 90);
+    for (const units of [1, 3, 8]) for (const byWeek of [4, 6, 12]) for (const kind of ['paginas', 'enlaces'] as const) for (let n = 0; n < 90; n++) {
+      const today = addDays(START, n);
+      const works = spreadWeeks(units, new Date(`${START}T00:00:00Z`), 3).map((w) => addDays(w, 4)).filter((d) => d <= today).map((doneOn) => (isNew ? work({ doneOn, isNew, impressions: 0, position: null, impressionsBefore: 0, positionBefore: null }) : work({ doneOn })));
+      const r = resultAnswer(input({ kind, own, works, byWeeks: [byWeek], readDays: pb.readDays, endsOn, today }));
+      const on = r.signal.checkOn;
+      if (!on) continue;
+      const where = `${units} trabajos, semana ${byWeek}, ${kind}, ${today}`;
+      expect(on > today, where).toBe(true);
+      if (r.result.checkOn) expect(on <= r.result.checkOn, where).toBe(true);
+      if (r.signal.state === 'sin_senal') expect(on <= endsOn, where).toBe(true);
+    }
   });
   it('la ficha y los enlaces se juzgan sin Search Console', () => {
     const own = { label: 'Webs que enlazan', unit: '', before: 10, after: 14, lowerBetter: false, asOf: '2026-08-01' };
