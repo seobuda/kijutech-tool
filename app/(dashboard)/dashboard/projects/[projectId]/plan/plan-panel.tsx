@@ -124,11 +124,11 @@ export function PlanPanel({ projectId, items, canEdit, ctx }: { projectId: strin
     return (
       <EmptyState
         title="Todavía no hay plan"
-        description="El plan sale de los hallazgos de Salud técnica y de las oportunidades del mapa de palabras. Pasa la auditoría (pestaña Salud técnica) o, si ya está hecha, rehaz el plan."
+        description="El plan sale de los hallazgos de Salud web y de las oportunidades del mapa de palabras. Pasa la auditoría (pestaña Salud web) o, si ya está hecha, rehaz el plan."
         action={
           <div className="flex flex-wrap justify-center gap-2">
             <Button asChild variant="outline">
-              <Link href={`/dashboard/projects/${projectId}/salud`}>Ir a Salud técnica</Link>
+              <Link href={`/dashboard/projects/${projectId}/salud`}>Ir a Salud web</Link>
             </Button>
             {regen}
           </div>

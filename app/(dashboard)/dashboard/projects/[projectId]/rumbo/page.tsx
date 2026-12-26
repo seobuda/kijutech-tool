@@ -13,7 +13,7 @@ import { dia } from '../../../seo/_ui/tarea';
 import { ProjectSeoNav } from '../seo-nav';
 import { AprobarTrimestre } from './aprobar';
 
-export const metadata = { title: 'Plan único' };
+export const metadata = { title: 'Plan' };
 const ESTADO: Record<string, { l: string; t: Tono }> = { previsto: { l: 'Por aprobar', t: 'aviso' }, aprobado: { l: 'Aprobado', t: 'info' }, encargado: { l: 'Encargado', t: 'info' }, hecho: { l: 'Hecho', t: 'bien' } };
 const mes = (m: string, largo = true) => new Date(`${m.slice(0, 7)}-15T12:00:00Z`).toLocaleDateString('es-ES', { month: largo ? 'long' : 'short', year: largo ? undefined : '2-digit', timeZone: 'UTC' });
 const h = (v: number) => `${v.toLocaleString('es-ES', { maximumFractionDigits: 1 })} h`;
@@ -33,7 +33,7 @@ export default async function RumboPage({ params }: { params: Promise<{ projectI
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="rumbo" />
-      <Titulo contexto={p.name} bajada={r.plan?.thesis ? undefined : 'Del rumbo del año al trabajo de este mes.'}>Plan</Titulo>
+      <Titulo bajada={r.plan?.thesis ? undefined : 'Del rumbo del año al trabajo de este mes.'}>Plan</Titulo>
       <Cifras>
         <Cifra etiqueta="Horas al mes" valor={r.monthlyHours == null ? '—' : h(r.monthlyHours)} nota={r.monthlyHours == null ? 'Añádelas en Editar proyecto' : 'contratadas'} sinDato={r.monthlyHours == null} href={r.monthlyHours == null ? `${base}/edit` : undefined} />
         <Cifra etiqueta={actual ? `Trabajo de ${mes(actual.month)}` : 'Trabajo del mes'} valor={actual ? h(horasMes) : '—'} sinDato={!actual} nota={actual && r.monthlyHours != null ? (horasMes > r.monthlyHours ? `${h(horasMes - r.monthlyHours)} de más` : `quedan ${h(r.monthlyHours - horasMes)}`) : undefined} tono={actual && r.monthlyHours != null && horasMes > r.monthlyHours ? 'mal' : 'neutro'} />

@@ -25,7 +25,7 @@ export default async function EstrategiaPage({ params }: { params: Promise<{ pro
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="estrategia" />
-      <Titulo contexto={p.clientName ?? p.name} bajada="Trabajo planificado por trimestres; los arreglos sueltos van en Mejoras.">Trimestre</Titulo>
+      <Titulo bajada="Trabajo planificado por trimestres; los arreglos sueltos van en Mejoras.">Trimestre</Titulo>
       <EstrategiaPanel projectId={projectId} view={JSON.parse(JSON.stringify(view))} canEdit={canEdit} isAdmin={isAdmin} />
     </Pantalla>
   );

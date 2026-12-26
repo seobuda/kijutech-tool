@@ -38,7 +38,7 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="tareas" />
-      <Titulo contexto={p.name} acciones={canEdit ? <ActualizarTareas projectId={projectId} /> : undefined}>Qué hacer</Titulo>
+      <Titulo acciones={canEdit ? <ActualizarTareas projectId={projectId} /> : undefined}>Qué hacer</Titulo>
       <Vistas
         etiqueta="Partes de Qué hacer"
         activa={parte}

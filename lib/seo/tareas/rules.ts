@@ -264,11 +264,12 @@ export const addDays = (day: string, n: number): string => new Date(Date.parse(`
  * Qué pasa con una tarea guardada al recalcular. `alive`: su origen sigue pidiendo trabajo. `requestDone`: su encargo está
  * cerrado en la herramienta de tareas.
  */
-export function nextMove(t: { origin: string; status: string; verifyOn: string | null; waitUntil: string | null }, i: { alive: boolean; requestDone?: boolean; verdict?: Verdict }, today: string): Move | null {
+export function nextMove(t: { origin: string; status: string; verifyOn: string | null; waitUntil: string | null; waitReason?: string | null }, i: { alive: boolean; requestDone?: boolean; verdict?: Verdict }, today: string): Move | null {
   if (t.status === 'pendiente' || t.status === 'esperando') {
     if (i.requestDone) return { status: 'hecha', event: 'encargo_cerrado' };
     if (!i.alive) return { status: 'cerrada', event: 'cerrada_sola' };
-    if (t.status === 'esperando' && t.waitUntil && t.waitUntil <= today) return { status: 'pendiente', event: 'fin_espera' };
+    // Quien pide ayuda espera a que alguien conteste: no caduca.
+    if (t.status === 'esperando' && t.waitReason !== 'atascado' && t.waitUntil && t.waitUntil <= today) return { status: 'pendiente', event: 'fin_espera' };
     return null;
   }
   if (t.status === 'hecha') {

@@ -145,7 +145,7 @@ export function Editor({ articleId, titulo, html, final, version, editable }: { 
     setEditando(true);
   };
   const cerrar = () => {
-    borrarCopia(articleId);
+    if (sucio) borrarCopia(articleId);
     setSucio(false);
     setSalir(false);
     setEditando(false);
@@ -200,7 +200,7 @@ export function Editor({ articleId, titulo, html, final, version, editable }: { 
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" aria-expanded={entero} onClick={() => setEntero(!entero)} className={boton()}>{entero ? 'Plegar el texto' : 'Leer entero'}</button>
-        {editable && <button type="button" onClick={() => abrir(null)} className={boton()}>Editar</button>}
+        {editable && !copia && <button type="button" onClick={() => abrir(null)} className={boton()}>Editar</button>}
         {editable && !confirmar && <button type="button" onClick={() => setConfirmar(true)} className={boton('borde')}>Volver a redactar</button>}
       </div>
       {confirmar && editable && (

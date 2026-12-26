@@ -42,7 +42,7 @@ export default async function ServicioPage({ params, searchParams }: { params: P
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="servicio" />
-      <Titulo contexto={p.clientName ?? p.name} bajada="Rumbo a 12-24 meses: lo propone el Jefe SEO y lo aprueba un administrador.">Plan de servicio</Titulo>
+      <Titulo bajada="Rumbo a 12-24 meses: lo propone el Jefe SEO y lo aprueba un administrador.">Plan de servicio</Titulo>
       <ServicioPanel projectId={projectId} view={JSON.parse(JSON.stringify(view))} isAdmin={isAdmin} changes={JSON.parse(JSON.stringify(changes))} cycles={JSON.parse(JSON.stringify(cycles))} revision={JSON.parse(JSON.stringify(revision))} canDecideCycles={canDecideCycles} />
     </Pantalla>
   );

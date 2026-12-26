@@ -44,7 +44,7 @@ export default async function BriefsPage({ params }: { params: Promise<{ project
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="briefs" />
-      <Titulo contexto={p.clientName ?? p.name}>Briefs</Titulo>
+      <Titulo>Briefs</Titulo>
       <BriefsPanel projectId={projectId} briefs={briefs} canEdit={canEdit} topics={briefTopics} />
     </Pantalla>
   );

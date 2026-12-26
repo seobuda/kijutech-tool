@@ -111,7 +111,7 @@ export default async function PalabrasPage({ params, searchParams }: { params: P
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="palabras" />
-      <Titulo contexto={p.name}>Palabras y temas</Titulo>
+      <Titulo>Palabras y temas</Titulo>
       <SubNav
         base={`/dashboard/projects/${projectId}/palabras`}
         active={vista}

@@ -23,7 +23,7 @@ export default async function LocalPage({ params, searchParams }: { params: Prom
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="local" />
-      <Titulo contexto={dossier.project.name}>Ficha local</Titulo>
+      <Titulo>Ficha local</Titulo>
       <SubNav
         base={`/dashboard/projects/${projectId}/local`}
         active={vista}

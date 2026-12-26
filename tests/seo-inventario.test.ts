@@ -1,5 +1,6 @@
 // SEO v2 · mapa de contenidos (26 dic 2026): reglas puras y, contra la base (cuentas de pruebas propias con rastreo y Search
 // Console inventados), que repetirlo no duplica, que respeta lo que corrige o decide una persona y que cada cuenta ve lo suyo.
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -118,6 +119,8 @@ describe('Mapa de contenidos: páginas que se pisan', () => {
   });
   it('las palabras del oficio que van en el nombre del cliente no son su marca', () => {
     expect(ownBrand(['clinicadentalarrayan', 'clinica', 'dental', 'arrayan'], ['Implantes dentales'])).toEqual(['clinicadentalarrayan', 'arrayan']);
+    // La marca entera sigue siendo marca aunque haya un tema que se llame como el cliente: solo cuentan los servicios.
+    expect(readFileSync('lib/seo/inventario/inventario.ts', 'utf8')).toMatch(/ownBrand\(.*value\.services\);/);
     expect(ownBrand(['pilates', 'nube'], ['Clases de pilates'])).toEqual(['nube']);
   });
   it('no compara lo que no comparte nada, ni las páginas de apoyo u ocultas', () => {

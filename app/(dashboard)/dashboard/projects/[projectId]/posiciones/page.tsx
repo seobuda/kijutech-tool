@@ -17,7 +17,7 @@ export default async function PosicionesPage({ params }: { params: Promise<{ pro
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="posiciones" />
-      <Titulo contexto={dossier.project.name} bajada="Google real cada semana, desde su zona y en móvil.">Posiciones</Titulo>
+      <Titulo bajada="Google real cada semana, desde su zona y en móvil.">Posiciones</Titulo>
       <PosicionesPanel projectId={projectId} view={view} canEdit={canEdit} />
     </Pantalla>
   );

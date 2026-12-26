@@ -10,7 +10,7 @@ import { registerScheduled } from '@/lib/core/capabilities';
 import { demoMode } from '@/lib/core/demo';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { countWords, sanitizeArticleHtml, type Article } from '@/lib/seo/contenido/article-rules';
-import { BriefError, briefToWordPress, expireBriefs, markBriefUsed, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
+import { BriefError, briefToWordPress, dropBrief, expireBriefs, markBriefUsed, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { expireImages, generateImage, imageProviderFor, imageSpentThisMonth } from '@/lib/seo/articulos/imagenes';
@@ -283,11 +283,12 @@ export async function saveArticleHtml(tenantId: string, articleId: string, input
 /** Retira un artículo aprobado que aún no está en la web: deja de gastar y vuelve a «Descartadas», de donde se recupera. */
 export async function withdrawArticle(tenantId: string, articleId: string, by: string): Promise<string> {
   const r = await load(tenantId, articleId);
-  if (r.b?.wpPostId != null || r.b?.status === 'usado') throw fail('Ya está en WordPress: bórralo allí primero.');
+  if (r.a.decision !== 'aprobada') throw fail(NOT_FOUND);
+  // Primero el brief: para lo que esté en cola antes de que gaste, y si se está creando el borrador no se retira.
+  if (r.b && !(await dropBrief(tenantId, r.b.id))) throw fail('Ya está en WordPress: bórralo allí primero.');
   const now = new Date();
   const [row] = await db.update(seoArticles).set({ decision: 'descartada', briefId: null, finalHtml: null, links: [], checks: [], checkedAt: null, decidedBy: by.slice(0, 120), decidedAt: now, updatedAt: now }).where(and(eq(seoArticles.id, articleId), eq(seoArticles.tenantId, tenantId), eq(seoArticles.decision, 'aprobada'))).returning({ id: seoArticles.id });
   if (!row) throw fail(NOT_FOUND);
-  if (r.b) await setBriefStatus(tenantId, r.a.projectId, r.b.id, 'archivado');
   return r.a.projectId;
 }
 

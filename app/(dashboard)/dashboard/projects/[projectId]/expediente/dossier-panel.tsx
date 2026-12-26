@@ -86,7 +86,7 @@ export function DossierPanel({ view, canEdit, businessTypes, questions }: { view
       {!any ? (
         <EmptyState
           title="Aún no hay datos"
-          description="Pulsa «Recoger datos»: miramos la ficha, la web, el archivo de Internet y Search Console. También se hace solo al terminar cada auditoría de Salud técnica."
+          description="Pulsa «Recoger datos»: miramos la ficha, la web, el archivo de Internet y Search Console. También se hace solo al terminar cada auditoría de Salud web."
           action={
             canEdit ? (
               <Button className="bg-brand text-white hover:bg-brand/90" disabled={pending || view.collecting} onClick={() => run(() => collectDossierAction(view.project.id), 'Recogiendo datos: tarda menos de un minuto.')}>

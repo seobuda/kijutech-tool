@@ -27,7 +27,7 @@ export default async function SaludPage({ params, searchParams }: { params: Prom
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="salud" />
-      <Titulo contexto={view.project.name}>Salud web</Titulo>
+      <Titulo>Salud web</Titulo>
       <SubNav
         base={`/dashboard/projects/${projectId}/salud`}
         active={vista}

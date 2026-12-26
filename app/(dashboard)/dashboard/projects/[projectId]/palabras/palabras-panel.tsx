@@ -174,7 +174,7 @@ export function PalabrasPanel({
       {topics.length === 0 ? (
         <EmptyState
           title={running ? 'Calculando el mapa…' : 'Aún no hay mapa'}
-          description="Se calcula solo tras cada auditoría de Salud técnica, o ahora con el botón."
+          description="Se calcula solo tras cada auditoría de Salud web, o ahora con el botón."
           action={rebuild || undefined}
         />
       ) : (
@@ -204,7 +204,7 @@ export function PalabrasPanel({
             <div className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
               {cannibal} búsqueda(s) con canibalización: Google alterna entre varias páginas.{' '}
               <Link href={`/dashboard/projects/${projectId}/salud`} className="text-brand underline underline-offset-2">
-                Verlas en Salud técnica
+                Verlas en Salud web
               </Link>{' '}
               · ya están en el plan de mejora.
             </div>
@@ -534,7 +534,7 @@ function ComparisonSection({
           </tbody>
         </table>
       </div>
-      {!data.client && <p className="mt-3 text-sm text-muted-foreground">Falta el rastreo de la web del cliente: pasa la auditoría en Salud técnica para compararla.</p>}
+      {!data.client && <p className="mt-3 text-sm text-muted-foreground">Falta el rastreo de la web del cliente: pasa la auditoría en Salud web para compararla.</p>}
       {data.services.length > 0 && <p className="mt-3 text-xs text-muted-foreground">Servicios comparados: {data.services.join(' · ')}. Una página cuenta si todas las palabras del servicio están en su dirección, su título o su H1.</p>}
     </Section>
   );

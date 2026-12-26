@@ -52,7 +52,7 @@ export default async function ContenidosPage({ params, searchParams }: { params:
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="contenidos" />
-      <Titulo contexto={mapa.project.name} bajada={pages.length ? `${count(pages.length, 'página', 'páginas')}: ${n('transaccional')} de servicio, ${count(n('articulo'), 'artículo', 'artículos')} y ${n('otra')} de otro tipo.` : undefined} acciones={canEdit && hayDatos ? <ActualizarMapa projectId={projectId} enMarcha={s.building} tipo={pages.length ? 'secundario' : 'principal'} /> : undefined}>
+      <Titulo bajada={pages.length ? `${count(pages.length, 'página', 'páginas')}: ${n('transaccional')} de servicio, ${count(n('articulo'), 'artículo', 'artículos')} y ${n('otra')} de otro tipo.` : undefined} acciones={canEdit && hayDatos ? <ActualizarMapa projectId={projectId} enMarcha={s.building} tipo={pages.length ? 'secundario' : 'principal'} /> : undefined}>
         Mapa de contenidos
       </Titulo>
       <Fuentes s={s} />

@@ -22,7 +22,7 @@ export default async function AutoridadPage({ params }: { params: Promise<{ proj
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="autoridad" />
-      <Titulo contexto={dossier.project.name} bajada="Enlaces frente a la competencia confirmada. Estimación de DataForSEO, no la lista completa.">Autoridad</Titulo>
+      <Titulo bajada="Enlaces frente a la competencia confirmada. Estimación de DataForSEO, no la lista completa.">Autoridad</Titulo>
       <AutoridadPanel projectId={projectId} view={view} canEdit={canEdit} isAdmin={isAdmin} />
     </Pantalla>
   );

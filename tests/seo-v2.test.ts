@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { db } from '@/lib/db/drizzle';
-import { findings, kbFeedItems, projects, seoArticles, seoCycleSlots, seoLinkSuggestions, seoNewsImpacts, seoPlanItems, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
+import { findings, kbFeedItems, projects, seoArticles, seoBriefs, seoCycleSlots, seoLinkSuggestions, seoNewsImpacts, seoPlanItems, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
 import { registerDemoSerp, registerSerpSource, serpSource, type SerpSource } from '@/lib/core/capabilities';
 import { DEMO_SLUG, demoMode } from '@/lib/core/demo';
 import { clientState, isStale, type ClientFacts } from '@/lib/seo/cartera/rules';
@@ -17,6 +17,7 @@ import { compareExperiment, impactsOf, newsTopics } from '@/lib/seo/novedades/ru
 import { createExperiment, finishExperiment, listExperiments, listNews, matchNews, newsToTasks, reviewNews, startExperiment } from '@/lib/seo/novedades/novedades';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { approveQuarter, getRumbo } from '@/lib/seo/rumbo/rumbo';
+import { buildBrief } from '@/lib/seo/contenido/briefs';
 import { withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { pickContent } from '@/lib/seo/estrategia/ciclos';
 import { canSpend, dataSpentThisMonth, recordDataSpend } from '@/lib/seo/gasto';
@@ -204,9 +205,18 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect((await pick())?.keyword).not.toBe(primero!.keyword);
     // Aprobado por error: se retira y se puede recuperar. Otra cuenta no puede.
     await expect(withdrawArticle(otherTenant, a.id, 'x')).rejects.toThrow();
+    // Retirado mientras se prepara: el brief se archiva y el trabajo en cola ni gasta ni lo resucita.
+    const [suBrief] = await db.insert(seoBriefs).values({ tenantId, projectId: pid(1), keyword: 'brief a medias (prueba)', status: 'preparando', createdBy: 'Prueba' }).returning();
+    await db.update(seoArticles).set({ briefId: suBrief.id }).where(eq(seoArticles.id, a.id));
     await withdrawArticle(tenantId, a.id, 'Prueba');
+    expect(await buildBrief({ heartbeat: async () => undefined }, tenantId, suBrief.id)).toMatchObject({ skipped: 'brief retirado' });
+    expect((await db.select().from(seoBriefs).where(eq(seoBriefs.id, suBrief.id)))[0].status).toBe('archivado');
     expect((await pick())?.keyword).toBe(primero!.keyword);
     expect(await decideProposal(tenantId, pid(1), a.id, 'propuesta', 'Prueba')).toMatchObject({ ok: true });
+    // Con un brief del trimestre sobre lo mismo no se aprueba otro.
+    const [otro] = await db.insert(seoBriefs).values({ tenantId, projectId: pid(1), keyword: a.keyword.toUpperCase(), status: 'borrador', createdBy: 'Prueba' }).returning();
+    expect((await decideProposal(tenantId, pid(1), a.id, 'aprobada', 'Prueba')).ok).toBe(false);
+    await db.update(seoBriefs).set({ status: 'archivado' }).where(eq(seoBriefs.id, otro.id));
   });
   it('las imágenes no se comen el tope de los datos', async () => {
     const antes = await dataSpentThisMonth(pid(3));
@@ -327,6 +337,8 @@ describe('SEO v2 · tareas (reglas)', () => {
     expect(nextMove({ origin: 'plan', status: 'esperando', verifyOn: null, waitUntil: hoy }, { alive: true }, hoy)?.status).toBe('pendiente');
     expect(nextMove({ origin: 'plan', status: 'no_problema', verifyOn: null, waitUntil: '2027-03-01' }, { alive: true }, hoy)).toBeNull();
     expect(nextMove({ origin: 'plan', status: 'pendiente', verifyOn: null, waitUntil: null }, { alive: false }, hoy)?.status).toBe('cerrada');
+    // Una petición de ayuda no caduca sin respuesta.
+    expect(nextMove({ origin: 'plan', status: 'esperando', waitReason: 'atascado', verifyOn: null, waitUntil: '2026-01-01' }, { alive: true }, hoy)).toBeNull();
   });
   it('la receta se parte en pasos sin cortar abreviaturas', () => {
     expect(stepsOf('Abre la página (p. ej. la portada). Cambia el título; guarda.')).toEqual(['Abre la página (p. ej. la portada)', 'Cambia el título', 'Guarda']);

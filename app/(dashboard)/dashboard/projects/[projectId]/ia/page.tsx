@@ -17,7 +17,7 @@ export default async function IaPage({ params }: { params: Promise<{ projectId: 
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="ia" />
-      <Titulo contexto={dossier.project.name} bajada="Tres consultas al mes a cada IA: es una muestra, no una verdad.">Asistentes de IA</Titulo>
+      <Titulo bajada="Tres consultas al mes a cada IA: es una muestra, no una verdad.">Asistentes de IA</Titulo>
       <IaPanel projectId={projectId} view={view} canEdit={canEdit} />
     </Pantalla>
   );

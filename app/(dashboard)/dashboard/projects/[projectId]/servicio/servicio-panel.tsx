@@ -125,7 +125,7 @@ export function ServicioPanel({ projectId, view, isAdmin, changes, cycles, revis
               ? 'Tarda unos minutos: lee todo el expediente del proyecto. Recarga la página en un rato.'
               : isAdmin
                 ? 'Genera el plan: el Jefe SEO lee el expediente (Search Console, problemas, temas, competencia…) y propone qué trabajar cada trimestre. Quedará en sombra hasta que lo apruebes.'
-                : 'Cuando un administrador apruebe el plan, aparecerá aquí. Mientras tanto, el trabajo sigue en Estrategia y en el Plan de mejora.'
+                : 'Cuando un administrador apruebe el plan, aparecerá aquí. Mientras tanto, el trabajo sigue en Trimestre y en Mejoras.'
           }
           action={
             <Link href={`/dashboard/projects/${projectId}/expediente`} className="text-sm text-brand underline-offset-4 hover:underline">

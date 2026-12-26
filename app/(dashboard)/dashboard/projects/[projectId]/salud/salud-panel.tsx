@@ -157,7 +157,7 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
               <>
                 Ordenados por gravedad. <strong>Lo que hay que arreglar no se toca aquí:</strong> pasa solo al{' '}
                 <Link href={`/dashboard/projects/${view.project.id}/plan`} className="text-brand underline underline-offset-2">
-                  Plan de mejora
+                  Mejoras
                 </Link>
                 , agrupado en propuestas; al aprobar una se crea el encargo para el equipo. Los botones de cada caso son solo para quitar lo que no se va a hacer: «Dejar así» (lo sabemos y es a propósito) o «No es un problema» (falso aviso). Lo quitado no vuelve a salir.
               </>
@@ -347,7 +347,7 @@ function PlanSummary({ items }: { items: SaludFinding[] }) {
   const props = new Map<string, NonNullable<SaludFinding['plan']>>();
   for (const f of items) if (f.plan) props.set(f.plan.title, f.plan);
   const outside = items.filter((f) => !f.plan).length;
-  if (!props.size) return <p className="mt-1 text-xs text-muted-foreground">Entrará en el Plan de mejora la próxima vez que se rehaga.</p>;
+  if (!props.size) return <p className="mt-1 text-xs text-muted-foreground">Entrará en Mejoras la próxima vez que se rehaga.</p>;
   return (
     <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
       {[...props.values()].map((p) => (

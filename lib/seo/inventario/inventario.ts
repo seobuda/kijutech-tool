@@ -6,7 +6,7 @@ import 'server-only';
 // - Repetirlo no duplica: todo va por clave única, en una transacción y con un candado por proyecto.
 // - Lo que corrige una persona (`locked`, campo a campo) y lo que decide no se pisa.
 // - Una página que falló al leerse o que un rastreo cortado no alcanzó se queda como estaba.
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, crawlPages, crawlRuns, jobs, projects, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoDemand, seoLinkSuggestions, seoTopics, type SeoArticle, type SeoContentOverlap, type SeoContentPage, type SeoOverlapSignals } from '@/lib/db/schema';
 import { lastCrawl } from '@/lib/core/crawler';
@@ -214,7 +214,8 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     db.select({ topicKey: seoTopics.topicKey, name: seoTopics.name, url: seoTopics.url, metrics: seoTopics.metrics }).from(seoTopics).where(and(eq(seoTopics.projectId, projectId), eq(seoTopics.tenantId, tenantId), eq(seoTopics.status, 'activo'))).orderBy(desc(sql`coalesce((${seoTopics.metrics}->>'impresiones')::float, 0)`)).limit(500),
     db.select().from(seoDemand).where(and(eq(seoDemand.projectId, projectId), eq(seoDemand.tenantId, tenantId), ne(seoDemand.status, 'descartada')))
   ]);
-  const brand = ownBrand(brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]), [...value.services, ...topics.map((t) => t.name)]);
+  // Solo los servicios: hay temas que se llaman como el cliente (la portada) y se llevarían la marca por delante.
+  const brand = ownBrand(brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]), value.services);
   const zones = zoneTowns(typeof facts.zona === 'string' ? facts.zona : null);
   const intents = new Map(demand.filter((d) => d.intent).map((d) => [d.keywordKey, d.intent]));
   const topicOf = new Map(topics.filter((t) => t.url).map((t) => [urlKey(t.url!), t]));
@@ -534,6 +535,12 @@ export async function decideProposal(tenantId: string, projectId: string, id: st
   const who = decision === 'aprobada' ? (await responsibles(tenantId, projectId)).articles : null;
   return db.transaction(async (tx) => {
     await lock(tx, projectId);
+    if (decision === 'aprobada') {
+      // El trimestre pudo preparar ya un brief de lo mismo: aprobar otro pagaría dos veces y sacaría dos páginas iguales.
+      const [a] = await tx.select({ keyword: seoArticles.keyword }).from(seoArticles).where(and(eq(seoArticles.id, id), eq(seoArticles.projectId, projectId), eq(seoArticles.tenantId, tenantId))).limit(1);
+      const briefs = a ? await tx.select({ k: seoBriefs.keyword }).from(seoBriefs).where(and(eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), notInArray(seoBriefs.status, ['archivado', 'usado']))) : [];
+      if (a && briefs.some((b) => keywordKey(b.k) === keywordKey(a.keyword))) return fail('Ya hay un brief de esta búsqueda: sigue desde Artículos → Briefs.');
+    }
     const now = new Date();
     const [r] = await tx
       .update(seoArticles)

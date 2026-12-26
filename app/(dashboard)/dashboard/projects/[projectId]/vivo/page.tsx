@@ -50,7 +50,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="vivo" />
-      <Titulo contexto={v.clientName} acciones={canEdit ? <ReportButton projectId={projectId} /> : undefined}>Leads y visitas</Titulo>
+      <Titulo acciones={canEdit ? <ReportButton projectId={projectId} /> : undefined}>Leads y visitas</Titulo>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title="Contactos por la web" description="Envíos de formularios de su web y de anuncios de Facebook (GoHighLevel). No cuenta llamadas ni WhatsApp. Oscuro: llegados desde Google.">

@@ -14,7 +14,8 @@ import { addDays, articleTask, linkTasks, nextMove, overlapTask, planTask, sortT
 export const madridToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(now);
 const SYSTEM = 'Brain';
 
-type Source = { draft: TaskDraft; requestDone?: boolean; /** Sigue vivo, pero todavía no se abre tarea nueva. */ later?: boolean };
+type Source = { draft: TaskDraft; requestDone?: boolean };
+const MAX_LINK_TASKS = 5;
 
 async function planSources(tenantId: string, projectId: string): Promise<Source[]> {
   const rows = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'hecha']))).limit(400);
@@ -86,8 +87,8 @@ async function linkSources(tenantId: string, projectId: string): Promise<Source[
     .where(and(eq(seoLinkSuggestions.tenantId, tenantId), eq(seoLinkSuggestions.projectId, projectId), eq(seoLinkSuggestions.status, 'propuesto')))
     .orderBy(asc(seoLinkSuggestions.priority), asc(seoLinkSuggestions.createdAt))
     .limit(5000);
-  // Todos cuentan como vivos (si no, el sexto se daría por resuelto); solo se abren tareas nuevas de los cinco primeros.
-  return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId).map((draft, n) => ({ draft, later: n >= 5 }));
+  // Todos cuentan como vivos (si no, el sexto se daría por resuelto); cuántas tareas hay abiertas a la vez lo limita syncTasks.
+  return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId).map((draft) => ({ draft }));
 }
 
 async function verifyDays(tenantId: string, t: Pick<SeoTask, 'origin' | 'originRef' | 'dedupeKey'>): Promise<number> {
@@ -137,10 +138,11 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
   const alive = new Map(sources.map((s) => [s.draft.dedupeKey, s]));
   let created = 0;
   let moved = 0;
-  for (const { draft: d, requestDone, later } of sources) {
+  let openLinks = existing.filter((t) => t.origin === 'enlaces' && (t.status === 'pendiente' || t.status === 'esperando') && alive.has(t.dedupeKey)).length;
+  for (const { draft: d, requestDone } of sources) {
     const cur = known.get(d.dedupeKey);
     if (!cur) {
-      if (requestDone || later) continue; // terminado antes de existir la tarea: no se crea para cerrarla
+      if (requestDone || (d.origin === 'enlaces' && openLinks >= MAX_LINK_TASKS)) continue; // terminado antes de existir la tarea: no se crea para cerrarla
       const [row] = await db
         .insert(seoTasks)
         .values({ tenantId, projectId, dedupeKey: d.dedupeKey, origin: d.origin, originRef: d.originRef, ...content(d), assigneeId: d.assigneeId ?? (d.origin === 'articulo' ? who.articles : who.seo), dueOn: d.dueOn ?? null })
@@ -148,6 +150,7 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
         .returning();
       if (row) {
         created++;
+        if (d.origin === 'enlaces') openLinks++;
         await db.insert(seoTaskEvents).values(event(row, 'creada', SYSTEM));
       }
     } else if (cur.status === 'pendiente' || cur.status === 'esperando') {
@@ -265,7 +268,7 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
     if (a.reason === 'atascado' && !note) return { ok: false, error: 'Cuenta en qué te has atascado' };
     const until = a.until && /^\d{4}-\d{2}-\d{2}$/.test(a.until) ? a.until : addDays(today, a.reason === 'hoy_no' ? 1 : a.reason === 'cliente' ? 7 : 2);
     if (until <= today || until > addDays(today, 120)) return { ok: false, error: 'Elige una fecha entre mañana y cuatro meses' };
-    set = { status: 'esperando', waitReason: a.reason, waitUntil: until };
+    set = { status: 'esperando', waitReason: a.reason, waitUntil: a.reason === 'atascado' ? null : until };
     kind = a.reason;
   } else if (a.kind === 'responder') {
     // Quien ayuda contesta aquí: la respuesta queda en el historial y la tarea vuelve a «Por hacer».

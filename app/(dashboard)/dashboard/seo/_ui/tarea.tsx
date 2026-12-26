@@ -13,7 +13,7 @@ export const dia = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00:00Z`).to
 export const hrefTarea = (t: Pick<TaskView, 'id' | 'projectId'>) => `/dashboard/projects/${t.projectId}/tareas?tarea=${t.id}`;
 
 const RESULTADO: Record<string, { l: string; t: Tono }> = { hecha: { l: 'Por comprobar', t: 'info' }, verificada: { l: 'Comprobada', t: 'bien' }, no_problema: { l: 'No era un problema', t: 'neutro' }, cerrada: { l: 'Cerrada', t: 'neutro' } };
-export const espera = (t: TaskView) => `${WAIT_LABEL[t.waitReason ?? ''] ?? 'Esperando'}${t.waitUntil ? ` hasta el ${dia(t.waitUntil)}` : ''}`;
+export const espera = (t: TaskView) => `${WAIT_LABEL[t.waitReason ?? ''] ?? 'Esperando'}${t.waitUntil && t.waitReason !== 'atascado' ? ` hasta el ${dia(t.waitUntil)}` : ''}`;
 
 export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinCliente?: boolean; conResponsable?: boolean }) {
   return (

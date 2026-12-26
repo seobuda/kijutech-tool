@@ -101,7 +101,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="plan" />
-      <Titulo contexto={p.name}>Mejoras</Titulo>
+      <Titulo>Mejoras</Titulo>
       <SubNav
         base={`/dashboard/projects/${projectId}/plan`}
         active={vista}

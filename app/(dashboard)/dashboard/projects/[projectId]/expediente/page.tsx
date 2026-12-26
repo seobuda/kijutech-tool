@@ -20,7 +20,7 @@ export default async function ExpedientePage({ params }: { params: Promise<{ pro
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="expediente" />
-      <Titulo contexto={view.project.name}>Expediente</Titulo>
+      <Titulo>Expediente</Titulo>
       {ready && view.project.clientId && <PuestaEnMarcha projectId={projectId} items={ready.items} done={ready.done} total={ready.total} canEdit={canEdit} audited={ready.items.find((i) => i.key === 'auditoria')?.ok ?? false} proposing={view.proposing} />}
       <DossierPanel view={view} canEdit={canEdit} businessTypes={BUSINESS_TYPES} questions={questions} />
     </Pantalla>

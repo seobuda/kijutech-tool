@@ -28,7 +28,7 @@ export default async function ArticulosPage({ params, searchParams }: { params: 
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="articulos" />
-      <Titulo contexto={p.client ?? p.name} acciones={<Link href={`/dashboard/projects/${projectId}/contenidos?vista=propuestas`} className={boton()}>Ver propuestas</Link>}>Artículos</Titulo>
+      <Titulo acciones={<Link href={`/dashboard/projects/${projectId}/contenidos?vista=propuestas`} className={boton()}>Ver propuestas</Link>}>Artículos</Titulo>
       {!items ? (
         <Fallo que="los artículos" href={base} />
       ) : (

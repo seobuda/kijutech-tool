@@ -5,7 +5,7 @@ import 'server-only';
 // como mucho 5 webs de la competencia legibles (respetando su robots.txt), su contenido principal (sin menú ni pie),
 // subtemas, preguntas, palabras recomendadas, datos del cliente, enlazado interno sugerido y la nota de la página de
 // destino. Sin IA. Al marcarlo «usado» con la URL publicada se registra la intervención (la parte 8 la mide).
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, crawlPages, crawlRuns, projects, seoArticles, seoBriefs, seoDemand, seoDossierFacts, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { serpSource, workSource } from '@/lib/core/capabilities';
@@ -119,10 +119,13 @@ export async function requestBrief(tenantId: string, projectId: string, input: {
 export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: string, briefId: string): Promise<Record<string, unknown>> {
   const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, briefId), eq(seoBriefs.tenantId, tenantId))).limit(1);
   if (!b) return { skipped: 'brief borrado' };
+  if (b.status === 'archivado') return { skipped: 'brief retirado' };
+  // Si lo retiran mientras se prepara, el resultado no lo resucita.
+  const vivo = and(eq(seoBriefs.id, b.id), ne(seoBriefs.status, 'archivado'));
   const projectId = b.projectId;
   const seed = { ...(b.data?.newPage ? { newPage: true } : {}), ...(b.data?.mergeUrl ? { mergeUrl: b.data.mergeUrl } : {}) };
   const fail = async (msg: string) => {
-    await db.update(seoBriefs).set({ status: 'fallido', error: msg, updatedAt: new Date() }).where(eq(seoBriefs.id, b.id));
+    await db.update(seoBriefs).set({ status: 'fallido', error: msg, updatedAt: new Date() }).where(vivo);
     return { error: msg };
   };
   // Cuenta DEMO: datos inventados, sin leer ninguna web.
@@ -243,12 +246,18 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
     score,
     builtAt: new Date().toISOString()
   };
-  await db.update(seoBriefs).set({ status: 'borrador', data, targetUrl: target, error: comp.length < 2 ? 'Menos de 2 webs de la competencia legibles: los subtemas son orientativos.' : null, updatedAt: new Date() }).where(eq(seoBriefs.id, b.id));
+  await db.update(seoBriefs).set({ status: 'borrador', data, targetUrl: target, error: comp.length < 2 ? 'Menos de 2 webs de la competencia legibles: los subtemas son orientativos.' : null, updatedAt: new Date() }).where(vivo);
   return { readable: comp.length, subtopics: subs.length, links: links.length };
 }
 
 export async function setBriefStatus(tenantId: string, projectId: string, id: string, status: 'borrador' | 'listo' | 'archivado'): Promise<boolean> {
   const r = await db.update(seoBriefs).set({ status, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), inArray(seoBriefs.status, ['borrador', 'listo', 'archivado', 'fallido']))).returning({ id: seoBriefs.id });
+  return r.length > 0;
+}
+
+/** Retira el brief de un artículo, también mientras se prepara. No si ya está en WordPress (o creándose) o publicado. */
+export async function dropBrief(tenantId: string, id: string): Promise<boolean> {
+  const r = await db.update(seoBriefs).set({ status: 'archivado', updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.tenantId, tenantId), ne(seoBriefs.status, 'usado'), sql`${seoBriefs.wpPostId} IS NULL`)).returning({ id: seoBriefs.id });
   return r.length > 0;
 }
 
@@ -363,6 +372,7 @@ export async function requestArticle(tenantId: string, projectId: string, id: st
 async function writeArticle(tenantId: string, projectId: string, id: string): Promise<Record<string, unknown>> {
   const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId))).limit(1);
   if (!b) throw new Error('brief no encontrado');
+  if (b.status === 'archivado') return { skipped: 'artículo retirado' }; // en cola cuando lo retiraron: no se paga
   const mode = await demoMode(tenantId);
   if (mode === 'bloqueada') throw new BriefError('La cuenta DEMO está apagada en este servidor.');
   if (mode === 'demo') return storeArticle(id, demoArticle(b.keyword, (b.data ?? {}) as BriefData), 'simulado');
