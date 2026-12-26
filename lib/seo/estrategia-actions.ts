@@ -10,6 +10,7 @@ import { projects } from '@/lib/db/schema';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { approveStrategy, CHANGED, editProposal, rejectStrategy, requestChanges, type ChangeRequest, type ProposalEdit } from '@/lib/seo/estrategia/aprobar';
+import { resolve } from '@/lib/seo/estrategia/avisos';
 import { approvePending, cancelCycle, CycleError, materialize, moveTopic, setTopic } from '@/lib/seo/estrategia/ciclos';
 import { StrategyError, type Falta } from '@/lib/seo/estrategia/contrato';
 import { saveGoal, type GoalInput } from '@/lib/seo/estrategia/objetivo';
@@ -97,6 +98,7 @@ export async function approvePendingAction(projectId: string, cycleId: string): 
     if (!UUID.test(cycleId) || !(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Estrategia no encontrada' };
     const by = user.name || user.email;
     const n = await approvePending(user.tenantId, projectId, cycleId, by);
+    await resolve(user.tenantId, projectId, `sin_aprobar:${cycleId}`);
     return { ok: true, message: `${n === 1 ? 'Un trabajo aprobado' : `${n} trabajos aprobados`}. ${await startWork(user.tenantId, projectId, by)}` };
   } catch (e) {
     return oops(e);
