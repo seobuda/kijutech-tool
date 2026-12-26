@@ -77,7 +77,7 @@ export function TablaCuentas({ etiqueta, filas, periodos }: { etiqueta: string; 
               ) : f.estado === 'descargando' ? (
                 <Link href={`/dashboard/ads/cuentas/${r.accountId}/objetivo`} className="underline-offset-2 hover:underline">Objetivo rápido</Link>
               ) : (
-                <span className="text-muted-foreground">{f.estado === 'sin_datos' ? 'Esperar los datos: lo hace Brain' : ritmo === 'debajo' ? `Gasta menos que ${contraQue(r.reference?.mode)}: ¿es a propósito?` : 'Nada hoy'}{f.estado === 'sin_datos' && r.problems.length > 0 && <Nota>{r.problems.join('. ')}</Nota>}</span>
+                <span className="text-muted-foreground">{f.estado === 'sin_datos' ? 'Esperar los datos: lo hace Brain' : ritmo === 'debajo' ? `No llega a ${contraQue(r.reference?.mode)}: ¿es a propósito?` : 'Nada hoy'}{f.estado === 'sin_datos' && r.problems.length > 0 && <Nota>{r.problems.join('. ')}</Nota>}</span>
               )}
             </td>
           </tr>

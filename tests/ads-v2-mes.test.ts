@@ -56,7 +56,7 @@ describe('Mes v2: lectura de las cifras', () => {
     expect(lecturaGasto(cierre('2026-10-20', { ref: null })).tono).toBe('neutro');
     expect(lecturaGasto(cierre('2026-10-20', { faltan: ['2026-10-05'] })).tono).toBe('neutro');
     expect(lecturaGasto(cierre('2026-10-20'))).toEqual({ texto: 'Normal: no hay que tocar presupuestos.', tono: 'bien' });
-    expect(lecturaGasto(cierre('2026-10-20', { coste: 30 }))).toEqual({ texto: 'Por encima de los presupuestos diarios: díselo a tu responsable.', tono: 'ojo' });
+    expect(lecturaGasto(cierre('2026-10-20', { coste: 30 }))).toEqual({ texto: 'Por encima de los presupuestos del mes: díselo a tu responsable.', tono: 'ojo' });
     // Solo se dice «pactado» si hay un acuerdo con el cliente.
     expect(lecturaGasto({ ...cierre('2026-10-20', { coste: 30 }), reference: { amount: 310, mode: 'acuerdo' } }).texto).toContain('Por encima de lo pactado');
     // Un solo día flojo no permite decir que una campaña se ha parado.
@@ -156,7 +156,7 @@ describe('Mes v2: pantalla, permisos y cierre', () => {
     expect(noche.paceHasta).toBeNull();
     expect(proyeccionGasto(mesMadrugada.mes.computed.close)).toBe(noche.projection);
     const { VaAsi } = await import('@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/mes/bloques');
-    expect((await pinta(createElement(VaAsi, { d: mesMadrugada }))).texto).toMatch(/Suma de presupuestos diarios: .*con datos hasta el 18/);
+    expect((await pinta(createElement(VaAsi, { d: mesMadrugada }))).texto).toMatch(/Presupuestos del mes: .*con datos hasta el 18/);
     // Pasada la espera, sin descargar ayer, la previsión lo contaría como 0: ninguna de las dos la da y ambas dicen el mismo motivo.
     const sinAyer = (await mesDatos(fx.tenantId, cuenta.id, null, ahora))!.mes.computed;
     const filaSinAyer = (await portfolioView(fx.tenantId, ahora)).rows.find((r) => r.accountId === cuenta.id)!;

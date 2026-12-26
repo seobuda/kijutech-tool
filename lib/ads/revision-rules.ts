@@ -6,9 +6,10 @@
 //  - INF-02/03/04/08: textos (resumen de la semana, informe mensual, aviso al cliente y ficha de reunión), todo por
 //    código y sin IA: son borradores que revisa y envía una persona.
 // Todo en la moneda de la cuenta. Nada de esto escribe en Google Ads.
-// Solo importa módulos puros (lib/ads/medicion-rama.ts, lib/ads/palabras-tipo.ts y lib/ads/periodo.ts, la regla común de cifras maduras): el
+// Solo importa módulos puros (lib/ads/format.ts, lib/ads/medicion-rama.ts, lib/ads/palabras-tipo.ts y lib/ads/periodo.ts, la regla común de cifras maduras): el
 // formulario del acuerdo usa este archivo también en el navegador (cálculo en vivo del CPL máximo). Las tres utilidades
 // de fechas son las mismas que en lib/ads/rules.ts.
+import { contraQue } from '@/lib/ads/format';
 import { isInflatedMeasurement, isTentativeMeasurement } from '@/lib/ads/medicion-rama';
 import { maturePeriod } from '@/lib/ads/periodo';
 import { palabras, type TipoCuenta } from '@/lib/ads/palabras-tipo';
@@ -372,7 +373,7 @@ export function budgetProposal(x: { month: string; monthly: number | null; mode:
   const lines = active.map((b) => ({ nativeId: b.nativeId, name: b.name, current: b.amount, proposed: round2(((x.monthly as number) * ((b.amount ?? 0) / sum)) / openDays), shared: b.shared, campaigns: b.campaigns }));
   if (closed.length) notes.push(`El cliente cierra ${closed.length} día(s) (${closed[0]}${closed.length > 1 ? ` a ${closed[closed.length - 1]}` : ''}): el presupuesto se reparte en los ${openDays} días que atiende; esos días hay que pausar las campañas a mano.`);
   if (x.mode === 'presupuestos') notes.push('Sin acuerdo: se mantiene la suma de presupuestos actual como referencia.');
-  if (x.deviation !== null && Math.abs(x.deviation) > 0.1) notes.push(`El mes que cierra va ${pct(x.deviation)} frente a lo pactado; la propuesta no lo compensa (si el cliente quiere compensarlo, se ajusta a mano y se anota).`);
+  if (x.deviation !== null && Math.abs(x.deviation) > 0.1) notes.push(`El mes que cierra va ${pct(x.deviation)} frente a ${contraQue(x.mode)}; la propuesta no lo compensa (si el cliente quiere compensarlo, se ajusta a mano y se anota).`);
   if (lines.some((l) => l.shared)) notes.push('Hay presupuestos compartidos: un cambio afecta a todas sus campañas.');
   notes.push('Google puede gastar hasta el doble de un presupuesto diario en un día; en el mes no pasa de 30,4 veces el diario.');
   return { month: x.month, monthly: x.monthly, mode: x.mode, openDays, closed, lines, notes };

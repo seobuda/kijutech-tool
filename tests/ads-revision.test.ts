@@ -143,7 +143,11 @@ describe('Google Ads · cierre de mes (INF-07)', () => {
     expect(p.openDays).toBe(25);
     expect(p.lines.map((l) => l.proposed)).toEqual([39, 13]);
     expect(p.notes.join(' ')).toMatch(/cierra 6 día/);
-    expect(p.notes.join(' ')).toMatch(/no lo compensa/);
+    expect(p.notes.join(' ')).toMatch(/frente a lo pactado; la propuesta no lo compensa/);
+    // Sin acuerdo no hay nada «pactado» con lo que comparar.
+    const sin = budgetProposal({ month: '2026-12-01', monthly: 930, mode: 'presupuestos', budgets: [{ nativeId: 'b1', name: 'Principal', amount: 30, period: 'DAILY', status: 'ENABLED', campaigns: ['A'], shared: false }], calendar: [], deviation: 0.2 });
+    expect(sin.notes.join(' ')).toMatch(/frente a los presupuestos del mes/);
+    expect(sin.notes.join(' ')).not.toMatch(/pactado/);
     expect(p.notes.join(' ')).toMatch(/compartidos/);
   });
 });

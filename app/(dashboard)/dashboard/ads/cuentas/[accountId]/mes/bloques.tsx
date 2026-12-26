@@ -1,7 +1,7 @@
 // Google Ads v2 · Mes y presupuesto: los bloques del diseño (Mes.dc.html). Sin estado; el cierre con formulario va aparte.
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
-import { conDatosHasta, contraQue, day, money, num, pct, plural } from '@/lib/ads/format';
+import { conDatosHasta, contraQue, day, etiquetaContraQue, money, num, pct, plural } from '@/lib/ads/format';
 import type { MesDatos } from '@/lib/ads/mes-datos';
 import { barraRango, epoca, faltanParaInvertir, lecturaGasto, lecturaResultado, proyeccionGasto, ritmoDelMes, type Lectura } from '@/lib/ads/mes-v2';
 import { palabras } from '@/lib/ads/palabras-tipo';
@@ -61,7 +61,7 @@ export function VaAsi({ d }: { d: MesDatos }) {
           <h3 className="font-semibold">Gasto</h3>
           <p className="flex justify-between gap-3 text-muted-foreground">
             <span>{aMedias ? `Gastado hasta el ${day(c.effective.to)}` : 'Gastado'}: <b className="text-foreground tabular-nums">{money(c.spend, d.cuenta.moneda)}</b></span>
-            <span>{c.reference ? `${c.reference.mode === 'acuerdo' ? 'Pactado' : 'Suma de presupuestos diarios'}: ${money(c.reference.amount, d.cuenta.moneda)}` : 'Sin presupuesto previsto'}</span>
+            <span>{c.reference ? `${etiquetaContraQue(c.reference.mode)}: ${money(c.reference.amount, d.cuenta.moneda)}` : 'Sin presupuesto con el que comparar'}</span>
           </p>
           <div role="img" aria-label={parte === null ? 'Sin presupuesto con el que comparar' : `Gastado el ${parte} % de ${contraQue(c.reference?.mode)}`} className={cn('h-2.5 overflow-hidden rounded-full', parte === null ? 'border border-dashed border-input' : 'bg-secondary')}>
             {parte !== null && <div className={cn('h-full rounded-full', BARRA[gasto.tono])} style={{ width: `${parte}%` }} />}

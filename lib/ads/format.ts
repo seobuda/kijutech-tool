@@ -59,7 +59,9 @@ const isYmd = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const ymdIn = (d: Date, tz = TZ) => d.toLocaleDateString('sv-SE', { timeZone: tz });
 
 /** Con qué se compara el gasto del mes: lo pactado con el cliente o, si no hay nada pactado, la suma de los presupuestos diarios. */
-export const contraQue = (modo: 'acuerdo' | 'presupuestos' | null | undefined): string => (modo === 'acuerdo' ? 'lo pactado' : 'los presupuestos diarios');
+export const contraQue = (modo: 'acuerdo' | 'presupuestos' | null | undefined): string => (modo === 'acuerdo' ? 'lo pactado' : 'los presupuestos del mes');
+/** La etiqueta de esa cifra. La suma cuenta los días activos de todo el mes: tiene que decir «mes» para no leerse como diaria. */
+export const etiquetaContraQue = (modo: 'acuerdo' | 'presupuestos'): string => (modo === 'acuerdo' ? 'Pactado al mes' : 'Presupuestos del mes');
 
 /** Coletilla de una previsión que aún no incluye ayer (`diaDelRitmo`). */
 export const conDatosHasta = (hasta: string | null | undefined): string => (hasta ? `, con datos hasta el ${day(hasta)}` : '');
