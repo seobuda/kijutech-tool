@@ -8,7 +8,7 @@ const TABS = [
   { key: 'fichas', href: '/dashboard/clientes', label: 'Fichas', icon: IdCard },
   { key: 'rendimiento', href: '/dashboard/rendimiento', label: 'Rendimiento web', icon: LineChart },
   { key: 'estrategia', href: '/dashboard/estrategia', label: 'Estrategia', icon: Compass },
-  { key: 'seo', href: '/dashboard/projects', label: 'Proyectos SEO', icon: FolderKanban },
+  { key: 'seo', href: '/dashboard/seo/clientes', label: 'SEO', icon: FolderKanban },
   // 25 nov 2026: las preguntas de cada servicio para todos los clientes (las de un cliente, en su ficha → Preguntas).
   { key: 'preguntas', href: '/dashboard/clientes/preguntas', label: 'Banco de preguntas', icon: MessageCircleQuestion }
 ] as const;

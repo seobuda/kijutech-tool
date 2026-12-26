@@ -5,14 +5,14 @@
 import Link from 'next/link';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { PageContainer } from '@/components/ui/page';
+import { Pantalla } from '@/components/ui/piezas';
 import { isStaleDeploymentError, NEW_VERSION_TEXT, NEW_VERSION_TITLE } from '@/components/new-version';
 
 export default function ProjectError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   // Pestaña con la versión anterior tras un despliegue: recargar, no reintentar (24 dic 2026).
   const stale = isStaleDeploymentError(error);
   return (
-    <PageContainer>
+    <Pantalla>
       <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-xl border p-6 text-center">
         <AlertTriangle className="size-6 text-warning-strong" aria-hidden />
         <p className="font-medium">{stale ? NEW_VERSION_TITLE : 'No se ha podido cargar esta pantalla del proyecto.'}</p>
@@ -22,10 +22,10 @@ export default function ProjectError({ error, reset }: { error: Error & { digest
             {stale ? 'Recargar' : 'Reintentar'}
           </Button>
           <Button size="sm" variant="outline" asChild>
-            <Link href="/dashboard/projects">Ver todos los proyectos</Link>
+            <Link href="/dashboard/seo/clientes">Ver los clientes</Link>
           </Button>
         </div>
       </div>
-    </PageContainer>
+    </Pantalla>
   );
 }

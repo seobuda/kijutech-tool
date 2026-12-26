@@ -1,10 +1,8 @@
 // Proyecto → Autoridad (SEO parte 10, 27 nov 2026; docs/DISENO-SEO-CIERRE.md §B): enlaces del cliente frente a su
 // competencia confirmada, dominios nuevos y perdidos, y webs que enlazan a la competencia y no al cliente (huecos).
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Link2 } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { PageContainer, PageHeader } from '@/components/ui/page';
 import { getAutoridadView } from '@/lib/seo/autoridad/autoridad';
 import { getDossierView } from '@/lib/seo/expediente/view';
 import { ProjectSeoNav } from '../seo-nav';
@@ -22,18 +20,10 @@ export default async function AutoridadPage({ params }: { params: Promise<{ proj
   ]);
   if (!dossier) notFound();
   return (
-    <PageContainer>
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />
-        Proyectos
-      </Link>
-      <PageHeader
-        icon={Link2}
-        title={`Autoridad · ${dossier.project.name}`}
-        description="Enlaces frente a la competencia confirmada. Estimación de DataForSEO, no la lista completa."
-      />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="autoridad" />
+      <Titulo bajada="Enlaces frente a la competencia confirmada. Estimación de DataForSEO, no la lista completa.">Autoridad</Titulo>
       <AutoridadPanel projectId={projectId} view={view} canEdit={canEdit} isAdmin={isAdmin} />
-    </PageContainer>
+    </Pantalla>
   );
 }

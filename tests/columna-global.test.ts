@@ -238,8 +238,10 @@ describe('Buscador (Ctrl K)', () => {
 
   it('encuentra cada sección de Google Ads por su nombre, la primera', () => {
     for (const k of ads().children!) {
-      const [first, ...rest] = find(k.label === 'Ajustes' ? 'ajustes google ads' : k.label);
-      expect(k.label === 'Ajustes' ? [first, ...rest].map((c) => c.href) : [first.href], k.label).toContain(k.href);
+      // «Mi día» y «Ajustes» se llaman igual en SEO y en Google Ads (26 dic 2026): se buscan con el nombre del espacio.
+      const repetida = ['Ajustes', 'Mi día'].includes(k.label);
+      const [first, ...rest] = find(repetida ? `${k.label} google ads` : k.label);
+      expect(repetida ? [first, ...rest].map((c) => c.href) : [first.href], k.label).toContain(k.href);
     }
   });
 

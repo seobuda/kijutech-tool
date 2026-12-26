@@ -1,14 +1,12 @@
 // Proyecto → Trabajo → Plan de servicio (Jefe SEO, D2; docs/PLAN-SEO-JEFE.md §4). El plan a 12-24 meses que propone el Jefe
 // SEO con Opus: tesis, diagnóstico, frentes por trimestre con sus evidencias y pronósticos, riesgos, lo que no sabe y lo que
 // descartó. Los planes en sombra solo los ven administradores; el resto del equipo ve el aprobado.
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
-import { ArrowLeft, Compass } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { PageContainer, PageHeader } from '@/components/ui/page';
 import { getPlanView } from '@/lib/seo/jefe/plan';
 import { listPlanChanges } from '@/lib/seo/jefe/cambios';
 import { listCycleProposals } from '@/lib/seo/jefe/ciclos';
@@ -42,18 +40,10 @@ export default async function ServicioPage({ params, searchParams }: { params: P
     isAdmin ? pendingRevision(user.tenantId, projectId) : Promise.resolve(null)
   ]);
   return (
-    <PageContainer>
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />
-        Proyectos
-      </Link>
-      <PageHeader
-        icon={Compass}
-        title={`Plan de servicio · ${p.clientName ?? p.name}`}
-        description="Rumbo a 12-24 meses: lo propone el Jefe SEO y lo aprueba un administrador."
-      />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="servicio" />
+      <Titulo bajada="Rumbo a 12-24 meses: lo propone el Jefe SEO y lo aprueba un administrador.">Plan de servicio</Titulo>
       <ServicioPanel projectId={projectId} view={JSON.parse(JSON.stringify(view))} isAdmin={isAdmin} changes={JSON.parse(JSON.stringify(changes))} cycles={JSON.parse(JSON.stringify(cycles))} revision={JSON.parse(JSON.stringify(revision))} canDecideCycles={canDecideCycles} />
-    </PageContainer>
+    </Pantalla>
   );
 }

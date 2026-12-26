@@ -1,11 +1,11 @@
 // Proyecto → En vivo (SEO parte 12, 27 nov 2026; docs/DISENO-SEO-CIERRE.md §D): leads de la web (GoHighLevel), visitas de
 // Google, búsquedas y páginas que traen contactos, trabajo hecho y presencia en IA. Solo lee tablas propias (sin
 // llamadas externas al pintar). Desde aquí se prepara el borrador del informe mensual (con aprobación).
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Activity, ArrowLeft } from 'lucide-react';
+import { Activity } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { Badge, EmptyState, PageContainer, PageHeader, Section } from '@/components/ui/page';
+import { Badge, EmptyState, Section } from '@/components/ui/page';
 import { getLiveView, clicksFor } from '@/lib/seo/vivo/vivo';
 import { CHANNEL_LABEL } from '@/lib/core/leads-rules';
 import { ProjectSeoNav } from '../seo-nav';
@@ -41,20 +41,16 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
   const [v, canEdit] = await Promise.all([getLiveView(user.tenantId, projectId), checkPermission('edit').then((r) => r.ok)]);
   if (!v) notFound();
   const leads = v.leads;
-  const lastG = v.gscMonthly[v.gscMonthly.length - 2];
-  const curG = v.gscMonthly[v.gscMonthly.length - 1];
+  const ym = (back: number) => {
+    const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit' }).format(new Date()).split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1 - back, 1)).toISOString().slice(0, 7);
+  };
+  const curG = v.gscMonthly.find((m) => m.month === ym(0));
+  const lastG = v.gscMonthly.find((m) => m.month === ym(1));
   return (
-    <PageContainer>
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />
-        Proyectos
-      </Link>
-      <PageHeader
-        icon={Activity}
-        title={`En vivo · ${v.clientName}`}
-        actions={canEdit ? <ReportButton projectId={projectId} /> : undefined}
-      />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="vivo" />
+      <Titulo acciones={canEdit ? <ReportButton projectId={projectId} /> : undefined}>Leads y visitas</Titulo>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Section title="Contactos por la web" description="Envíos de formularios de su web y de anuncios de Facebook (GoHighLevel). No cuenta llamadas ni WhatsApp. Oscuro: llegados desde Google.">
@@ -87,8 +83,9 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
           ) : (
             <div className="flex flex-col gap-3 text-sm">
               <p>
-                Mes en curso: <strong>{curG?.clicks ?? 0}</strong> · mes pasado: {lastG?.clicks ?? '—'}
+                Mes en curso: <strong>{curG?.clicks ?? '—'}</strong> · mes pasado: {lastG?.clicks ?? '—'}
               </p>
+              {v.gscMonthly.length < 13 && <p className="text-xs text-muted-foreground">Google tiene datos desde {v.gscMonthly[0].month.split('-').reverse().join('/')}. Los meses anteriores no son ceros: no hay datos.</p>}
               <Bars rows={v.gscMonthly.map((m) => ({ label: m.month, a: m.clicks }))} />
             </div>
           )}
@@ -147,6 +144,6 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
           </ul>
         </Section>
       </div>
-    </PageContainer>
+    </Pantalla>
   );
 }

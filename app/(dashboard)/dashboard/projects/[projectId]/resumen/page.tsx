@@ -5,11 +5,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, eq, inArray } from 'drizzle-orm';
-import { ArrowLeft, ArrowRight, LayoutDashboard } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, interventions, projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { PageContainer, PageHeader } from '@/components/ui/page';
 import { ProjectSeoNav } from '../seo-nav';
 import { MetodologiaPanel } from '../metodologia-panel';
 import { FigureStrip, type Figure } from '../_ui/cifras';
@@ -96,14 +96,14 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
     g ? { label: 'Clics', value: num(g.clicks), now: g.clicks, prev: g.prevClicks, href: `${base}/vivo` } : { label: 'Clics', value: null, state: gscState, href: `${base}/vivo` },
     g ? { label: 'Impresiones', value: num(g.impressions), now: g.impressions, prev: g.prevImpressions, href: `${base}/vivo` } : { label: 'Impresiones', value: null, state: gscState, href: `${base}/vivo` },
     figures.leads?.connected ? { label: 'Leads del mes', value: num(figures.leads.thisMonth), sub: `${num(figures.leads.prevMonth)} el mes anterior`, href: `${base}/vivo` } : { label: 'Leads del mes', value: null, state: failed.has('cifras') ? 'no se pudo cargar' : 'sin conectar' },
-    pos && pos.summary.tracked > 0 ? { label: 'Top 10', value: `${pos.summary.top10} de ${pos.summary.tracked}`, sub: `${pos.summary.top3} en el top 3`, href: `${base}/posiciones` } : { label: 'Top 10', value: null, state: failed.has('posiciones') ? 'no se pudo cargar' : 'sin medir', href: `${base}/posiciones` },
+    pos && pos.summary.tracked > 0 ? { label: 'Top 10', value: `${pos.summary.top10} de ${pos.summary.tracked}`, sub: pos.lastCheck ? `${pos.summary.top3} en el top 3 · medido el ${day(pos.lastCheck.slice(0, 10))}` : `${pos.summary.top3} en el top 3`, href: `${base}/posiciones` } : { label: 'Top 10', value: null, state: failed.has('posiciones') ? 'no se pudo cargar' : 'sin medir', href: `${base}/posiciones` },
     failed.has('hallazgos')
-      ? { label: 'Salud técnica', value: null, state: 'no se pudo cargar', href: `${base}/salud` }
+      ? { label: 'Salud web', value: null, state: 'no se pudo cargar', href: `${base}/salud` }
       : f && !f.web.url
-        ? { label: 'Salud técnica', value: null, state: 'sin web' }
+        ? { label: 'Salud web', value: null, state: 'sin web' }
         : f && (f.crawl === 'nunca' || f.crawl === 'en_curso' || f.crawl === 'error')
-          ? { label: 'Salud técnica', value: null, state: f.crawl === 'en_curso' ? 'rastreando' : f.crawl === 'error' ? 'rastreo fallido' : 'sin rastrear', href: `${base}/salud` }
-          : { label: 'Salud técnica', value: `${crit} grave${crit === 1 ? '' : 's'}`, sub: `${imp} importante${imp === 1 ? '' : 's'}`, tone: crit > 0 ? 'grave' : null, href: `${base}/salud` }
+          ? { label: 'Salud web', value: null, state: f.crawl === 'en_curso' ? 'rastreando' : f.crawl === 'error' ? 'rastreo fallido' : 'sin rastrear', href: `${base}/salud` }
+          : { label: 'Salud web', value: `${crit} grave${crit === 1 ? '' : 's'}`, sub: `${imp} importante${imp === 1 ? '' : 's'}`, tone: crit > 0 ? 'grave' : null, href: `${base}/salud` }
   ];
 
   const lines = meth ? nowLines({ facts: meth.facts, phases: meth.phases, started: meth.started, criticos: crit, mesPropuestas: thisMonth.length, mesHoras: monthHours, base, clientBase: p.clientId ? `/dashboard/clientes/${p.clientId}` : null }) : [];
@@ -113,13 +113,9 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
   const lastGrid = grid?.runs[0];
 
   return (
-    <PageContainer className="space-y-6">
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" aria-hidden />
-        Proyectos
-      </Link>
-      <PageHeader icon={LayoutDashboard} title={`Resumen · ${p.clientName ?? p.name}`} />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="resumen" />
+      <Titulo>Resumen</Titulo>
 
       {g && (
         <p className="text-xs text-muted-foreground">
@@ -161,7 +157,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
              
               lines={!f.web.url ? [canEdit ? 'Proyecto sin web: añádela en Editar proyecto' : 'Proyecto sin web'] : [phase('web')?.note, f.crawl === 'reciente' || f.crawl === 'antiguo' ? (failed.has('hallazgos') ? 'Hallazgos: no se pudo cargar' : `${crit} graves · ${imp} importantes`) : null]}
               href={f.web.url || !canEdit ? `${base}/${PHASE_SECTION.web}` : `${base}/edit`}
-              cta={f.web.url || !canEdit ? 'Salud técnica' : 'Editar proyecto'}
+              cta={f.web.url || !canEdit ? 'Salud web' : 'Editar proyecto'}
             />
             <PhaseCard
               n={5}
@@ -200,6 +196,6 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
           </div>
         </>
       )}
-    </PageContainer>
+    </Pantalla>
   );
 }

@@ -1,16 +1,27 @@
 // Núcleo · conexiones del cliente: reglas puras (27 nov 2026; docs/DISENO-SEO-CIERRE.md §C con la auditoría Opus). Sin base
 // de datos ni red: se prueban en tests/core-conexiones.test.ts.
 
+/** Subir imágenes a WordPress: APAGADO hasta que Enric decida (docs/seo/SEO-V2-ESPECIFICACION.md §8). */
+export const WP_MEDIA_ENABLED: boolean = false;
+const WP_MEDIA_CAPS = new Set(['contributor', 'read', 'edit_posts', 'delete_posts', 'level_0', 'level_1', 'upload_files']);
+
 /**
  * WordPress (auditoría, hallazgo grave 3): LISTA BLANCA. El usuario tiene que ser exactamente «contributor» y no tener
  * ninguna capacidad que permita publicar, subir archivos, meter HTML sin filtrar, editar lo ajeno o lo publicado, ni
  * administrar. Devuelve null si vale o el motivo del rechazo.
+ * `allowMedia` (SEO v2, 26 dic 2026; sin conectar, espera la decisión de Enric): lista exacta de permisos de Colaborador más
+ * upload_files. Cualquier otro permiso, aunque sea de un plugin, se rechaza.
  */
-export function wpUserProblem(me: { roles?: unknown; capabilities?: unknown } | null): string | null {
+export function wpUserProblem(me: { roles?: unknown; capabilities?: unknown } | null, opts: { allowMedia?: boolean } = {}): string | null {
   if (!me || typeof me !== 'object') return 'WordPress no devolvió el usuario (¿contraseña de aplicación bloqueada por un plugin de seguridad o por el hosting?).';
   const roles = Array.isArray(me.roles) ? me.roles.map(String) : [];
   if (roles.length !== 1 || roles[0] !== 'contributor') return `El usuario tiene que tener solo el rol «Colaborador» (tiene: ${roles.join(', ') || 'ninguno'}).`;
   const caps = me.capabilities && typeof me.capabilities === 'object' ? Object.entries(me.capabilities as Record<string, unknown>).filter(([, v]) => v === true).map(([k]) => k) : [];
+  if (opts.allowMedia) {
+    const extra = caps.filter((c) => !WP_MEDIA_CAPS.has(c));
+    if (extra.length) return `El usuario tiene permisos de más (${extra.slice(0, 4).join(', ')}). Solo se admite Colaborador con subida de archivos.`;
+    return caps.includes('upload_files') ? null : 'El usuario no puede subir archivos.';
+  }
   const bad = caps.filter((c) => /^(publish_|manage_|edit_published_|edit_others_|delete_published_|delete_others_|upload_files$|unfiltered_html$|install_|activate_|update_|edit_theme|edit_plugins|create_users|promote_users|switch_themes|import$|export$)/.test(c));
   if (bad.length) return `El usuario tiene permisos de más (${bad.slice(0, 4).join(', ')}). Usa un usuario Colaborador sin cambios de permisos.`;
   return null;

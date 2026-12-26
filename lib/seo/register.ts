@@ -33,6 +33,10 @@ import { seoWeeklyLines } from '@/lib/seo/informe-semanal';
 import { registerSeoAgentTools } from '@/lib/seo/agente-tool';
 import { registerReportSection } from '@/lib/core/capabilities';
 import { registerSeoGoalSteps } from '@/lib/seo/goal-steps';
+import { registerInventarioJobs } from '@/lib/seo/inventario/inventario';
+import { registerArticleJobs } from '@/lib/seo/articulos/articulos';
+import { registerDemo } from '@/lib/seo/demo/simulador';
+import { seoV2Pass } from '@/lib/seo/tareas/pasada';
 
 export function registerSeoCapabilities(): void {
   registerSaludAudit();
@@ -75,6 +79,11 @@ export function registerSeoCapabilities(): void {
     seen.set(tenantId, tick);
     await advanceAll(tenantId);
   });
+  // SEO v2 (26 dic 2026, docs/seo/SEO-V2-ESPECIFICACION.md): mapa de contenidos, artículos y tareas explicadas.
+  registerInventarioJobs();
+  registerArticleJobs();
+  registerScheduled('seo: tareas explicadas', seoV2Pass);
+  registerDemo(); // solo con SEO_DEMO=1: la cuenta DEMO usa el simulador; las demás, la fuente real
   registerSeoEvidence(); // parte 8: fecha real de las intervenciones (registro de cambios) para medir si funcionaron
   registerGeogridJobs(); // parte 5b: recogida del mapa por zonas
   registerLocalJobs(); // parte 5a: confirmación de «ficha cerrada» antes de avisar

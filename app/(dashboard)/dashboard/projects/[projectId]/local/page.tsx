@@ -1,10 +1,8 @@
 // Proyecto → Local (SEO parte 5a, 26 nov 2026): la ficha de Google del cliente (identificada y vigilada), sus reseñas
 // frente a la competencia y el enlace para conseguir reseñas. Datos de DataForSEO (Google Places no permite guardarlos).
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, MapPin } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { PageContainer, PageHeader } from '@/components/ui/page';
 import { getLocalView } from '@/lib/seo/local/view';
 import { getDossierView } from '@/lib/seo/expediente/view';
 import { ProjectSeoNav } from '../seo-nav';
@@ -23,16 +21,9 @@ export default async function LocalPage({ params, searchParams }: { params: Prom
   const [view, canEdit, dossier, grid, citas] = await Promise.all([getLocalView(user.tenantId, projectId), checkPermission('edit').then((r) => r.ok), getDossierView(user.tenantId, projectId), getGeogridView(user.tenantId, projectId), getCitasView(user.tenantId, projectId)]);
   if (!view || !dossier) notFound();
   return (
-    <PageContainer>
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />
-        Proyectos
-      </Link>
-      <PageHeader
-        icon={MapPin}
-        title={`Local · ${dossier.project.name}`}
-      />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="local" />
+      <Titulo>Ficha local</Titulo>
       <SubNav
         base={`/dashboard/projects/${projectId}/local`}
         active={vista}
@@ -46,6 +37,6 @@ export default async function LocalPage({ params, searchParams }: { params: Prom
       {vista === 'mapa' && (view.client ? <GeogridPanel projectId={projectId} grid={grid} canEdit={canEdit} /> : <p className="text-sm text-muted-foreground">Primero hay que confirmar su ficha de Google (vista «Ficha»).</p>)}
       {vista === 'citas' && !view.clientId && <p className="text-sm text-muted-foreground">El proyecto no tiene cliente: edítalo y elige el cliente para buscar sus teléfonos antiguos y sus directorios.</p>}
       {vista === 'citas' && view.clientId && <CitasPanel projectId={projectId} citas={citas} canEdit={canEdit} name={view.client?.snap?.title ?? dossier.project.clientName ?? dossier.project.name} category={view.client?.snap?.category ?? null} projectPath={`/dashboard/projects/${projectId}`} />}
-    </PageContainer>
+    </Pantalla>
   );
 }

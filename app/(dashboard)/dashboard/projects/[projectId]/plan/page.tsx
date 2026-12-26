@@ -1,14 +1,12 @@
 // Proyecto → Plan de mejora (Hito 1 SEO, 23 nov 2026). Propuestas de trabajo hechas por reglas a partir de los hallazgos
 // de Salud técnica (sin IA), ordenadas por gravedad e impacto en Google y ajustadas a las horas del proyecto. Al aprobar
 // una, se crea el encargo y queda registrada su técnica y su hipótesis para medir después si funcionó.
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
-import { ArrowLeft, ClipboardList } from 'lucide-react';
+import { Pantalla, Titulo } from '@/components/ui/piezas';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
-import { PageContainer, PageHeader } from '@/components/ui/page';
 import { DISCARD_REASONS, listPlanItems, monthName, planSchedule } from '@/lib/seo/plan/plan';
 import { whyLine } from '@/lib/seo/plan/rules';
 import { techniqueLabel } from '@/lib/core/techniques';
@@ -101,17 +99,9 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
     discardReasons: { ...DISCARD_REASONS }
   };
   return (
-    <PageContainer>
-      <Link href="/dashboard/projects" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" />
-        Proyectos
-      </Link>
-      <PageHeader
-        icon={ClipboardList}
-        title={`Plan de mejora · ${p.name}`}
-        description={p.clientName ? `Cliente: ${p.clientName}` : undefined}
-      />
+    <Pantalla>
       <ProjectSeoNav projectId={projectId} active="plan" />
+      <Titulo>Mejoras</Titulo>
       <SubNav
         base={`/dashboard/projects/${projectId}/plan`}
         active={vista}
@@ -122,6 +112,6 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
       />
       {vista === 'propuestas' && <PlanPanel projectId={projectId} items={view} canEdit={canEdit} ctx={ctx} />}
       {vista === 'resultados' && <ResultadosPanel results={results} trends={trends} />}
-    </PageContainer>
+    </Pantalla>
   );
 }

@@ -556,5 +556,77 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     ai: 'Borrador de respuesta a reseñas con Haiku.',
     code: 'Publicar una respuesta siempre con aprobación, como los correos a clientes.',
     tables: ['seo_reviews']
+  },
+  {
+    id: 'v2-tareas',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Tareas explicadas y Mi día',
+    description: 'Convierte lo aprobado en tareas con porqué, beneficio, pasos y cómo saber que está bien. Cada persona ve las suyas por orden en Mi día y en Qué hacer de cada cliente.',
+    status: 'built',
+    file: 'lib/seo/tareas/tareas.ts',
+    when: 'Cada 30 minutos (tarea del planificador «seo: tareas explicadas») y con «Actualizar tareas».',
+    ai: 'Nada.',
+    code: 'Lee mejoras aprobadas, solapes decididos, enlaces, artículos aprobados, novedades y ensayos. Asigna al responsable del proyecto. Lo marcado como hecho se comprueba días después y vuelve si sigue mal. No crea encargos.',
+    tables: ['seo_tasks', 'seo_task_events', 'seo_project_settings', 'seo_plan_items']
+  },
+  {
+    id: 'v2-mapa',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Mapa de contenidos',
+    description: 'Clasifica las páginas por tipo, intención y papel (pilar o satélite), detecta las que se pisan y propone enlaces internos y artículos nuevos.',
+    status: 'built',
+    file: 'lib/seo/inventario/inventario.ts',
+    when: 'Cinco minutos después de cada auditoría, una vez al día si se quedó atrás y a mano desde Contenidos.',
+    ai: 'Nada.',
+    code: 'Cruza el último rastreo con 90 días de Search Console. Lo que corrige una persona queda fijado campo a campo.',
+    tables: ['seo_content_pages', 'seo_content_overlaps', 'seo_link_suggestions', 'seo_articles', 'crawl_pages', 'crawl_links', 'gsc_daily']
+  },
+  {
+    id: 'v2-articulos',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Artículos: del tema al borrador',
+    description: 'Un artículo aprobado pasa por preparación, redacción, enlaces, imágenes y control, y llega como borrador a la web. Publicar lo hace siempre una persona.',
+    status: 'built',
+    file: 'lib/seo/articulos/articulos.ts',
+    when: 'Cada 10 minutos si hay artículos aprobados a medias («seo: avanzar los artículos aprobados»).',
+    ai: 'La redacción usa el mismo prompt que los briefs. Las imágenes, Gemini, solo si el proyecto lo activa y tiene tope.',
+    code: 'Control antes del borrador: enlaces ajenos, datos sin confirmar, parecido con otra página y texto alternativo. El gasto de imágenes se reserva antes de pedirlas.',
+    tables: ['seo_articles', 'seo_article_images', 'seo_briefs', 'seo_project_settings', 'seo_data_spend']
+  },
+  {
+    id: 'v2-novedades',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Novedades con clientes afectados y ensayos',
+    description: 'Cruza las novedades de Google y del sector con cada cliente y crea tareas solo donde hay un motivo. Los ensayos comparan páginas de prueba con páginas de control.',
+    status: 'built',
+    file: 'lib/seo/novedades/novedades.ts',
+    when: 'Una vez al día y con «Comprobar a quién afecta».',
+    ai: 'Nada.',
+    code: 'Temas por palabras y motivo comprobable por cliente. El ensayo resta lo que se mueven las páginas de control y no opina sin datos suficientes.',
+    tables: ['kb_feed_items', 'seo_news_reviews', 'seo_news_impacts', 'seo_experiments', 'gsc_daily']
+  },
+  {
+    id: 'v2-cartera',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Clientes por prioridad, supervisión y plan único',
+    description: 'Ordena los clientes por lo que más urge, reúne las decisiones de dirección y enseña rumbo, trimestre y mes en una pantalla.',
+    status: 'built',
+    file: 'lib/seo/cartera/cartera.ts',
+    when: 'Al abrir Clientes, Supervisión o el Plan.',
+    ai: 'Nada.',
+    code: 'Consultas agrupadas. Aprobar el trimestre solo cambia los huecos: la pasada diaria encarga dos semanas antes.',
+    tables: ['seo_tasks', 'findings', 'seo_master_plans', 'seo_cycles', 'seo_cycle_slots', 'seo_rank_checks']
+  },
+  {
+    id: 'v2-demo',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Cuenta DEMO y simulador de DataForSEO',
+    description: 'Cuatro clientes inventados y respuestas simuladas, sin coste. Solo existe con SEO_DEMO=1 y solo contesta a la cuenta demo-seo-v2.',
+    status: 'built',
+    file: 'lib/seo/demo/simulador.ts',
+    when: 'A mano, con scripts/seo-demo.run.ts (ver, sembrar o borrar).',
+    ai: 'Nada.',
+    code: 'El núcleo decide en cada llamada y por cuenta. Una cuenta real nunca llega al simulador, y la DEMO nunca llega a la fuente de pago.',
+    tables: ['tenants', 'projects']
   }
 ];

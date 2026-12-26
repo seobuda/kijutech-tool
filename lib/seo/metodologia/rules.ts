@@ -133,7 +133,9 @@ export type NowInput = {
  */
 export function nowLines(i: NowInput): NowLine[] {
   const out: NowLine[] = [];
-  if (!i.started) out.push({ key: 'empezar', text: 'Proyecto sin analizar', tone: 'accion', action: 'empezar' });
+  // SEO v2 (26 dic 2026): sin ejecución del análisis pero con fases hechas, el proyecto SÍ está analizado: no se contradice.
+  const analysed = i.started || i.phases.some((r) => r.status === 'hecho');
+  if (!analysed) out.push({ key: 'empezar', text: 'Proyecto sin analizar', tone: 'accion', action: 'empezar' });
   for (const b of blockers(connections(i.facts))) {
     // Search Console asignado pero sin permiso no se arregla en Editar proyecto: se da acceso en Search Console y se
     // comprueba en la ficha del cliente → Webs y cuentas («Comprobar accesos»). Auditoría UX, 13 dic 2026.
@@ -143,7 +145,7 @@ export function nowLines(i: NowInput): NowLine[] {
   for (const p of i.phases.filter((r) => r.status === 'te_toca')) out.push({ key: `fase:${p.key}`, text: p.note, tone: 'accion', href: `${i.base}/${PHASE_SECTION[p.key]}` });
   // La primera fase sin resolver, si nada de lo anterior la nombra: lo que espera a una persona (pendiente o bloqueada) o, si
   // el sistema trabaja, «En marcha». Así «Nada pendiente» solo sale con las 7 fases resueltas (auditoría UX A1).
-  const cur = i.started ? i.phases.find((r) => !PHASE_DONE.includes(r.status)) : undefined;
+  const cur = analysed ? i.phases.find((r) => !PHASE_DONE.includes(r.status)) : undefined;
   if (cur && !out.some((l) => l.key === `fase:${cur.key}`) && !(cur.key === 'datos' && out.some((l) => l.key === 'conn:search_console')) && !(cur.key === 'web' && out.some((l) => l.key === 'conn:web')))
     out.push(cur.status === 'en_curso' ? { key: `fase:${cur.key}`, text: `En marcha: ${cur.note}`, tone: 'info', href: `${i.base}/${PHASE_SECTION[cur.key]}` } : { key: `fase:${cur.key}`, text: cur.note, tone: 'accion', href: `${i.base}/${PHASE_SECTION[cur.key]}` });
   if (i.criticos > 0) out.push({ key: 'criticos', text: `${i.criticos} problema${i.criticos === 1 ? '' : 's'} grave${i.criticos === 1 ? '' : 's'} en la web`, tone: 'grave', href: `${i.base}/salud` });

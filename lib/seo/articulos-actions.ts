@@ -1,0 +1,169 @@
+'use server';
+
+// SEO v2 · acciones de los artículos (26 dic 2026). Permiso «edit» en el servidor; cada función filtra por la cuenta del usuario.
+// Ninguna publica: lo más que se crea es una entrada NUEVA en borrador en la web del cliente.
+import { revalidatePath } from 'next/cache';
+import { requirePermission } from '@/lib/auth/permissions';
+import { publicError } from '@/lib/errors';
+import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, recheck, regenerateImage, rewriteArticle, saveArticleHtml, setAlt, startArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
+import { blockers } from '@/lib/seo/articulos/rules';
+
+type Res = { ok: true; message: string } | { ok: false; error: string };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const valid = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
+const MISSING = { ok: false as const, error: 'Artículo no encontrado' };
+const refresh = () => {
+  revalidatePath('/dashboard/seo', 'layout');
+  revalidatePath('/dashboard/projects/[projectId]/articulos', 'layout');
+};
+const summary = (checks: { ok: boolean; blocking: boolean; label: string }[]) => {
+  const n = blockers(checks).length;
+  return n ? `Control hecho: ${n === 1 ? 'falta una cosa' : `faltan ${n} cosas`}.` : 'Control pasado.';
+};
+
+/** Empieza, o sigue donde se quedó. */
+export async function advanceArticleAction(articleId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    await startArticle(user.tenantId, articleId, user.name || user.email);
+    const r = await advanceArticle(user.tenantId, articleId, user.name || user.email);
+    refresh();
+    return { ok: true, message: r.note ?? 'En marcha.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo avanzar el artículo') };
+  }
+}
+
+export async function withdrawArticleAction(articleId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    await withdrawArticle(user.tenantId, articleId, user.name || user.email);
+    refresh();
+    return { ok: true, message: 'Retirado. Está en Propuestas, en «Descartadas».' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo retirar') };
+  }
+}
+
+export async function rewriteArticleAction(articleId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    await rewriteArticle(user.tenantId, articleId, user.name || user.email);
+    refresh();
+    return { ok: true, message: 'Redactando. Tarda un par de minutos.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo pedir el texto') };
+  }
+}
+
+export async function assignArticleAction(articleId: string, personId: string | null): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId) || (personId !== null && !valid(personId))) return MISSING;
+    await assignArticle(user.tenantId, articleId, personId);
+    refresh();
+    return { ok: true, message: 'Responsable cambiado.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo asignar') };
+  }
+}
+
+export async function planArticleAction(articleId: string, date: string | null): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    await planArticle(user.tenantId, articleId, date ? String(date) : null);
+    refresh();
+    return { ok: true, message: 'Fecha guardada.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo guardar la fecha') };
+  }
+}
+
+export async function saveArticleHtmlAction(articleId: string, input: { title: string; html: string; version: string }): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    const r = await saveArticleHtml(user.tenantId, articleId, { title: String(input?.title ?? ''), html: String(input?.html ?? ''), version: String(input?.version ?? '') }, user.name || user.email);
+    refresh();
+    return { ok: true, message: `Guardado. ${summary(r.checks)}` };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo guardar el texto') };
+  }
+}
+
+export async function recheckArticleAction(articleId: string, relink: boolean): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    const checks = await recheck(user.tenantId, articleId, { relink: relink === true });
+    refresh();
+    return { ok: true, message: summary(checks) };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo comprobar') };
+  }
+}
+
+export async function prepareImagesAction(articleId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    await prepareImages(user.tenantId, articleId);
+    refresh();
+    return { ok: true, message: 'Imágenes preparadas.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudieron preparar las imágenes') };
+  }
+}
+
+export async function regenerateImageAction(imageId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(imageId)) return MISSING;
+    await regenerateImage(user.tenantId, imageId);
+    refresh();
+    return { ok: true, message: 'Imagen nueva.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo generar la imagen') };
+  }
+}
+
+export async function setImageAltAction(imageId: string, alt: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(imageId)) return MISSING;
+    await setAlt(user.tenantId, imageId, String(alt ?? ''));
+    refresh();
+    return { ok: true, message: 'Texto guardado.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo guardar el texto') };
+  }
+}
+
+export async function createArticleDraftAction(articleId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    const r = await createDraft(user.tenantId, articleId);
+    refresh();
+    return { ok: true, message: r.created ? 'Borrador creado.' : 'Ya tenía borrador.' };
+  } catch (e) {
+    refresh(); // el control se ha repetido: que se vea el resultado
+    return { ok: false, error: publicError(e, 'No se pudo crear el borrador') };
+  }
+}
+
+export async function markArticlePublishedAction(articleId: string, url: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!valid(articleId)) return MISSING;
+    const r = await markPublished(user.tenantId, articleId, String(url ?? '').trim(), user.name || user.email);
+    refresh();
+    return { ok: true, message: r.measured ? 'Publicado. Brain empieza a medirlo.' : 'Publicado. Sin cliente en el proyecto, no se mide.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo marcar como publicado') };
+  }
+}

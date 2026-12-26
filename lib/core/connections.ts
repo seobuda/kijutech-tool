@@ -15,7 +15,7 @@ import { clientAssets, clientConnections, clientLeads, clients, type ClientConne
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import { publicFetch } from '@/lib/core/net';
 import { ensureScheduleIfMissing, registerJobKind, registerProcess } from '@/lib/core/jobs';
-import { maskTail, siteHost, wpBaseUrl, wpEditUrl, wpUserProblem } from '@/lib/core/connections-rules';
+import { maskTail, siteHost, WP_MEDIA_ENABLED, wpBaseUrl, wpEditUrl, wpUserProblem } from '@/lib/core/connections-rules';
 import { createHash } from 'node:crypto';
 import {
   cleanFormRoutes,
@@ -118,14 +118,14 @@ async function clientWebs(tenantId: string, clientId: string): Promise<string[]>
 }
 
 /** Comprueba el usuario (lista blanca). Lanza ConnectionError con el motivo. */
-async function wpCheckUser(origin: string, auth: string): Promise<{ id: number; name: string }> {
+async function wpCheckUser(origin: string, auth: string, opts: { allowMedia?: boolean } = {}): Promise<{ id: number; name: string }> {
   const r = await wpJson(`${origin}/wp-json/wp/v2/users/me?context=edit`, { auth });
   if (r.status >= 300 && r.status < 400) throw new ConnectionError(`La web redirige${r.location ? ` a ${siteHost(r.location) ?? 'otra dirección'}` : ''}: conecta con la dirección final (con o sin www).`);
   if (r.status === 401 || r.status === 403) throw new ConnectionError('WordPress rechazó el usuario o la contraseña de aplicación (o un plugin de seguridad como Wordfence, o el hosting, bloquea las contraseñas de aplicación).');
   if (r.status === 404) throw new ConnectionError('No se encuentra la API de WordPress (/wp-json). ¿Es una web WordPress? ¿Está desactivada la API REST?');
   if (r.status !== 200) throw new ConnectionError(`WordPress respondió ${r.status}.`);
   const me = r.json as { id?: number; name?: string; roles?: unknown; capabilities?: unknown } | null;
-  const problem = wpUserProblem(me);
+  const problem = wpUserProblem(me, opts);
   if (problem) throw new ConnectionError(problem);
   return { id: Number(me!.id), name: String(me!.name ?? '') };
 }
@@ -167,6 +167,40 @@ export async function createWordPressDraft(tenantId: string, clientId: string, d
   }
   await db.update(clientConnections).set({ status: 'ok', lastOkAt: new Date(), lastError: null, updatedAt: new Date() }).where(eq(clientConnections.id, c.id));
   return { postId: post.id, editUrl: wpEditUrl(c.baseUrl, post.id) };
+}
+
+const MEDIA_EXT: Record<string, string> = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg' };
+/**
+ * Sube una imagen a la biblioteca de medios y, si se pide, la pone de portada de un borrador nuestro (SEO v2, 26 dic 2026).
+ * APAGADO: con WP_MEDIA_ENABLED en false no hace ninguna petición, y nadie lo llama todavía.
+ */
+export async function uploadWordPressMedia(tenantId: string, clientId: string, file: { data: Buffer; mime: string; name: string; alt: string }, featuredFor?: number): Promise<{ mediaId: number; url: string | null }> {
+  if (!WP_MEDIA_ENABLED) throw new ConnectionError('Subir imágenes a WordPress no está activado.');
+  const ext = MEDIA_EXT[file.mime];
+  if (!ext || file.data.length > 5 * 1024 * 1024) throw new ConnectionError('La imagen no es válida o pesa más de 5 MB.');
+  const c = await getConn(tenantId, clientId, 'wordpress');
+  if (!c || !c.baseUrl || !c.username) throw new ConnectionError('Este cliente no tiene WordPress conectado (ficha → Webs y cuentas → Conexiones).');
+  const auth = wpAuth(c.username, secretOf(c));
+  await wpCheckUser(c.baseUrl, auth, { allowMedia: true });
+  const name = `${file.name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').slice(0, 60) || 'imagen'}.${ext}`;
+  const res = await publicFetch(`${c.baseUrl}/wp-json/wp/v2/media`, {
+    method: 'POST',
+    headers: { 'user-agent': WP_UA, accept: 'application/json', authorization: auth, 'content-type': file.mime, 'content-disposition': `attachment; filename="${name}"`, 'content-length': String(file.data.length) },
+    body: file.data as unknown as string, // el socket admite bytes; el tipo común solo declara texto
+    signal: AbortSignal.timeout(60_000)
+  });
+  const media = (await res.json().catch(() => null)) as { id?: number; source_url?: string } | null;
+  if (res.status !== 201 || !media?.id) throw new ConnectionError(`WordPress no guardó la imagen (respondió ${res.status}).`);
+  await wpJson(`${c.baseUrl}/wp-json/wp/v2/media/${Math.trunc(media.id)}`, { method: 'POST', auth, body: { alt_text: file.alt.slice(0, 200) } });
+  if (featuredFor) {
+    // Solo sobre un borrador: nunca se toca una entrada publicada.
+    const post = await wpJson(`${c.baseUrl}/wp-json/wp/v2/posts/${Math.trunc(featuredFor)}?context=edit`, { auth });
+    if ((post.json as { status?: string } | null)?.status !== 'draft') throw new ConnectionError('La portada solo se pone en un borrador.');
+    const r = await wpJson(`${c.baseUrl}/wp-json/wp/v2/posts/${Math.trunc(featuredFor)}`, { method: 'POST', auth, body: { featured_media: media.id } });
+    if (r.status !== 200) throw new ConnectionError(`WordPress no puso la portada (respondió ${r.status}).`);
+  }
+  const url = typeof media.source_url === 'string' && /^https:\/\//.test(media.source_url) && siteHost(media.source_url) === siteHost(c.baseUrl) ? media.source_url : null;
+  return { mediaId: media.id, url };
 }
 
 /** Estado de una entrada creada por nosotros: si ya está publicada, su URL (solo si es de la web del cliente). */

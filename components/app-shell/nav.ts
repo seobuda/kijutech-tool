@@ -45,6 +45,10 @@ import {
   UserRound,
   Rss,
   Megaphone,
+  TrendingUp,
+  FileText,
+  Newspaper,
+  ClipboardCheck,
   Sun,
   ListChecks,
   Briefcase,
@@ -165,7 +169,7 @@ export function sectionOf(pathname: string): TabSection {
 }
 
 // La única columna izquierda de la herramienta (regla de Enric, 24 dic 2026): las secciones de un departamento se añaden aquí como
-// `children`, nunca en un menú propio al lado. Espacios (reorganización UX, 20 nov 2026): Inicio · Para ti · Clientes · Google Ads ·
+// `children`, nunca en un menú propio al lado. Espacios (reorganización UX, 20 nov 2026): Inicio · Para ti · Clientes · SEO · Google Ads ·
 // Equipo · Conocimiento, y Ajustes aparte con lo técnico. Las rutas no cambian (los enlaces de Telegram siguen valiendo): solo
 // cambia dónde aparece cada pantalla. Cada espacio despliega sus subentradas cuando estás dentro.
 const canEdit = (r: Roles) => r.canEdit;
@@ -206,10 +210,27 @@ export const NAV: NavGroup[] = [
           { href: '/dashboard/operaciones/encargos', label: 'Encargos', icon: ClipboardList, prefix: true, keywords: 'tareas clickup encargos' },
           { href: '/dashboard/rendimiento', label: 'Rendimiento web', icon: LineChart, keywords: 'search console analytics business profile ficha google clics sesiones llamadas métricas histórico informe mensual caídas' },
           { href: '/dashboard/estrategia', label: 'Estrategia', icon: Compass, keywords: 'objetivos planes seguimiento palabras clave salud web velocidad oportunidades señales frecuencias calendario google updates estratega' },
-          { href: '/dashboard/projects', label: 'Proyectos SEO', icon: FolderKanban, prefix: true, keywords: 'seo keywords clusters' },
           { href: '/dashboard/clientes/preguntas', label: 'Banco de preguntas', icon: MessageCircleQuestion, keywords: 'preguntas cuestionario cliente onboarding briefing correo plantilla' },
           // 11 dic 2026: módulo Web (webs Astro nuevas y WordPress con el conector propio).
           { href: '/dashboard/webs', label: 'Webs gestionadas', icon: Globe, prefix: true, keywords: 'webs astro keystatic cloudflare wordpress conector elementor divi gutenberg landing dominio desarrollador web' }
+        ]
+      },
+      // 26 dic 2026 (SEO v2): SEO es un espacio. Los apartados de un cliente son pestañas de su proyecto (projects/[id]/seo-nav.tsx).
+      {
+        href: '/dashboard/seo',
+        label: 'SEO',
+        icon: TrendingUp,
+        prefix: true,
+        also: ['/dashboard/projects'],
+        keywords: 'seo google posiciones artículos contenidos tareas plan proyectos buscador',
+        countsUrl: '/api/seo/menu',
+        children: [
+          { href: '/dashboard/seo', label: 'Mi día', icon: Sun, keep: ['de'], count: { key: 'todayTasks', label: 'Mis tareas de SEO', hot: true }, keywords: 'seo hoy tareas' },
+          { href: '/dashboard/seo/clientes', label: 'Clientes', icon: Briefcase, also: ['/dashboard/projects'], keywords: 'seo proyectos seo keywords clusters prioridad' },
+          { href: '/dashboard/seo/articulos', label: 'Artículos', icon: FileText, prefix: true, keywords: 'seo blog contenidos redactar calendario imágenes' },
+          { href: '/dashboard/seo/novedades', label: 'Novedades', icon: Newspaper, keywords: 'seo google noticias cambios ensayos investigador' },
+          { href: '/dashboard/seo/supervision', label: 'Supervisión', icon: ClipboardCheck, count: { key: 'pendingDecisions', label: 'Decisiones pendientes' }, keywords: 'seo decisiones aprobar carga', show: adminOnly },
+          { href: '/dashboard/seo/ajustes', label: 'Ajustes', icon: Settings, also: ['/dashboard/seo/fuentes', '/dashboard/seo/jefe'], keywords: 'seo responsables imágenes fuentes rss jefe seo rendimiento', show: adminOnly }
         ]
       },
       // 24 dic 2026: Google Ads es un espacio como los demás. Sus secciones van aquí y en ningún otro menú; los apartados de una
@@ -260,8 +281,6 @@ export const NAV: NavGroup[] = [
       { href: '/dashboard/ai/brain', label: 'Cerebro', icon: Brain, keywords: 'aprendizaje costes', show: (r) => r.isSuperAdmin },
       { href: '/dashboard/architecture', label: 'Mapa del sistema', icon: Network, keywords: 'arquitectura procesos', show: (r) => r.isSuperAdmin },
       { href: '/dashboard/seo/admin/settings', label: 'Configuración SEO', icon: SlidersHorizontal, show: (r) => r.isSuperAdmin },
-      { href: '/dashboard/seo/jefe', label: 'Rendimiento del Jefe SEO', icon: Gauge, keywords: 'jefe seo métricas coste aprobados tendencias sector autonomía aprendizaje', show: adminOnly },
-      { href: '/dashboard/seo/fuentes', label: 'Fuentes de novedades SEO', icon: Rss, keywords: 'fuentes rss blogs youtube novedades google ahrefs semrush investigador', show: adminOnly }
     ]
   },
   {
@@ -361,6 +380,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   webs: 'Webs gestionadas',
   estrategia: 'Estrategia',
   projects: 'Proyectos SEO',
+  resumen: 'Resumen',
   ads: 'Google Ads',
   cartera: 'Cartera',
   // Google Ads: sub-pantallas de la cuenta y del módulo (solo existen en ads; ninguna clave choca con otro módulo).
@@ -384,12 +404,20 @@ const SEGMENT_LABELS: Record<string, string> = {
   guia: 'Guía',
   preguntas: 'Banco de preguntas',
   // Pestañas SEO del proyecto (Hito 1 y 2).
-  salud: 'Salud técnica',
+  salud: 'Salud web',
   expediente: 'Expediente',
-  palabras: 'Palabras',
+  palabras: 'Palabras y temas',
   posiciones: 'Posiciones',
-  local: 'Local',
-  plan: 'Plan de mejora',
+  local: 'Ficha local',
+  plan: 'Mejoras',
+  tareas: 'Qué hacer',
+  rumbo: 'Plan',
+  vivo: 'Leads y visitas',
+  servicio: 'Plan de servicio',
+  contenidos: 'Mapa de contenidos',
+  articulos: 'Artículos',
+  novedades: 'Novedades',
+  supervision: 'Supervisión',
   ai: 'IA',
   settings: 'Ajustes',
   prompts: 'Prompts',
@@ -444,6 +472,19 @@ export function breadcrumbs(pathname: string, named?: {label: string; account?: 
   for (const p of parts) {
     acc += `/${p}`;
     if (p === 'dashboard') continue;
+    // El proyecto de SEO va dentro de su espacio y con el nombre del cliente.
+    if (acc === '/dashboard/projects' && /^\/dashboard\/projects\/[0-9a-f-]{36}/.test(pathname)) {
+      out.push({ href: '/dashboard/seo/clientes', label: 'SEO' });
+      continue;
+    }
+    if (/^\/dashboard\/projects\/[0-9a-f-]{36}$/.test(acc)) {
+      out.push({ href: `${acc}/resumen`, label: named?.account || 'Cliente' });
+      continue;
+    }
+    if (/^\/dashboard\/projects\/[^/]+\/articulos\/[^/]+$/.test(acc)) {
+      out.push({ href: acc, label: 'Artículo' });
+      continue;
+    }
     // El tramo «operaciones» muestra la sección (Operaciones, Equipo o Sistema) y lleva a su primera pestaña.
     if (acc === '/dashboard/operaciones') {
       const s = sectionOf(pathname);

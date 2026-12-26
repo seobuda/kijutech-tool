@@ -894,8 +894,62 @@ const GSERP = globalThis as unknown as { __kijuSerpSource?: SerpSource | null };
 export function registerSerpSource(s: SerpSource): void {
   GSERP.__kijuSerpSource = s;
 }
+/**
+ * Cuenta DEMO (SEO v2, 26 dic 2026): quien decide, EN CADA LLAMADA y por cuenta, si contesta el simulador. Nunca sustituye a la
+ * fuente real de las demás cuentas (auditoría G5). `bloqueada`: es la cuenta DEMO pero el simulador está apagado.
+ */
+export type DemoSerp = { modeOf: (tenantId: string) => Promise<'real' | 'demo' | 'bloqueada'>; source: SerpSource };
+const GDEMO = globalThis as unknown as { __kijuDemoSerp?: DemoSerp | null };
+export function registerDemoSerp(d: DemoSerp | null): void {
+  GDEMO.__kijuDemoSerp = d;
+}
+const NO_REAL = 'DataForSEO no está conectado';
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+function perTenant(real: SerpSource | null, demo: DemoSerp): SerpSource {
+  const pick = async (tenantId: string): Promise<SerpSource> => {
+    const mode = await demo.modeOf(tenantId);
+    if (mode === 'demo') return demo.source;
+    if (mode === 'bloqueada') throw new Error('La cuenta DEMO tiene el simulador apagado');
+    if (!real) throw new Error(NO_REAL);
+    return real;
+  };
+  const need = <T,>(f: T | undefined): T => {
+    if (!f) throw new Error(NO_REAL);
+    return f;
+  };
+  return {
+    isConnected: async (t) => {
+      const mode = await demo.modeOf(t);
+      return mode === 'demo' ? demo.source.isConnected(t) : mode === 'real' && real ? real.isConnected(t) : false;
+    },
+    search: async (t, q) => (await pick(t)).search(t, q),
+    // Una función opcional existe si la tiene la fuente real o, sin ella, el simulador: así `?.` sigue diciendo la verdad.
+    ...((real ?? demo.source).postTasks ? { postTasks: async (t, x) => need((await pick(t)).postTasks)(t, x) } : {}),
+    ...((real ?? demo.source).getTask ? { getTask: async (t, id) => need((await pick(t)).getTask)(t, id) } : {}),
+    ...((real ?? demo.source).locations ? { locations: async (t, c) => need((await pick(t)).locations)(t, c) } : {}),
+    ...((real ?? demo.source).postMapsTasks ? { postMapsTasks: async (t, x) => need((await pick(t)).postMapsTasks)(t, x) } : {}),
+    ...((real ?? demo.source).getMapsTask ? { getMapsTask: async (t, id) => need((await pick(t)).getMapsTask)(t, id) } : {}),
+    ...((real ?? demo.source).volumes ? { volumes: async (t, k, l, g) => need((await pick(t)).volumes)(t, k, l, g) } : {}),
+    ...((real ?? demo.source).keywordIdeas ? { keywordIdeas: async (t, s, l, g) => need((await pick(t)).keywordIdeas)(t, s, l, g) } : {}),
+    ...((real ?? demo.source).aiAnswer ? { aiAnswer: async (t, q) => need((await pick(t)).aiAnswer)(t, q) } : {}),
+    ...((real ?? demo.source).links
+      ? {
+          links: {
+            summary: async (t, d) => need((await pick(t)).links).summary(t, d),
+            intersection: async (t, x, e, n) => need((await pick(t)).links).intersection(t, x, e, n),
+            newLost: async (t, d, f) => need((await pick(t)).links).newLost(t, d, f),
+            referringDomains: async (t, d, n) => need((await pick(t)).links).referringDomains(t, d, n)
+          }
+        }
+      : {})
+  };
+}
 export function serpSource(): SerpSource | null {
-  return GSERP.__kijuSerpSource ?? null;
+  const real = GSERP.__kijuSerpSource ?? null;
+  const demo = GDEMO.__kijuDemoSerp;
+  if (demo) return perTenant(real, demo);
+  // Sin simulador (producción): la fuente real para todas las cuentas menos la DEMO, que nunca puede gastar.
+  return real ? perTenant(real, { modeOf: async (t) => (UUID.test(t) && (await (await import('@/lib/core/demo')).isDemoTenant(t)) ? 'bloqueada' : 'real'), source: real }) : null;
 }
 
 // --- Velocidad real de una web (SEO parte 0, 26 nov 2026) ------------------------------------------------------------

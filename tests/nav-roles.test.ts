@@ -68,14 +68,14 @@ describe('Barra lateral en cinco espacios (fase 1 UX)', () => {
     }
   });
 
-  it('los espacios son Inicio, Mis tareas, Mi cabina, Para ti, Clientes, Google Ads, Equipo y Conocimiento, y lo técnico va en Ajustes', () => {
-    expect(NAV[0].items.map((i) => i.label)).toEqual(['Inicio', 'Mis tareas', 'Mi cabina', 'Para ti', 'Clientes', 'Google Ads', 'Equipo', 'Conocimiento']);
+  it('los espacios son Inicio, Mis tareas, Mi cabina, Para ti, Clientes, SEO, Google Ads, Equipo y Conocimiento, y lo técnico va en Ajustes', () => {
+    expect(NAV[0].items.map((i) => i.label)).toEqual(['Inicio', 'Mis tareas', 'Mi cabina', 'Para ti', 'Clientes', 'SEO', 'Google Ads', 'Equipo', 'Conocimiento']);
     expect(NAV.map((g) => g.label)).toEqual(['Espacios', 'Ajustes', 'Cuenta']);
   });
 
   it('el lector ve un menú corto y sin nada de administración ni de crear', () => {
     const labels = flatNav(visibleNav(LECTOR)).map((x) => x.item.label);
-    expect(labels).toEqual(['Inicio', 'Mis tareas', 'Google Ads', 'Mi día', 'Cambios por revisar', 'Todas las cuentas', 'Búsquedas', 'Medición', 'Practicar y mi progreso', 'Equipo', 'Organigrama', 'Tareas y jornada', 'Conocimiento', 'Mi cuenta']);
+    expect(labels).toEqual(['Inicio', 'Mis tareas', 'SEO', 'Mi día', 'Clientes', 'Artículos', 'Novedades', 'Google Ads', 'Mi día', 'Cambios por revisar', 'Todas las cuentas', 'Búsquedas', 'Medición', 'Practicar y mi progreso', 'Equipo', 'Organigrama', 'Tareas y jornada', 'Conocimiento', 'Mi cuenta']);
     expect(visibleActions(LECTOR)).toHaveLength(0);
   });
 

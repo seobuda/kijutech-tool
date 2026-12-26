@@ -112,7 +112,7 @@ export function AutoridadPanel({ projectId, view, canEdit, isAdmin }: { projectI
             </Section>
           )}
 
-          <Section title={`Huecos (${view.gap.length})`} description="Webs que enlazan a dos o más competidores y no al cliente, sin directorios ni redes, las más fuertes primero. Con 5 o más se propone un encargo en el Plan de mejora.">
+          <Section title={`Huecos (${view.gap.length})`} description="Webs que enlazan a dos o más competidores y no al cliente, sin directorios ni redes, las más fuertes primero. Con 5 o más se propone un encargo en Mejoras.">
             {!view.gap.length ? (
               <p className="text-sm text-muted-foreground">Sin huecos (o menos de 2 competidores confirmados en el Expediente).</p>
             ) : (

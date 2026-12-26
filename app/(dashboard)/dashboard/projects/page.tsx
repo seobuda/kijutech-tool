@@ -1,7 +1,6 @@
 import Link from 'next/link';
-import { ClientesTabs } from '@/components/clientes-tabs';
 import { Button } from '@/components/ui/button';
-import { Archive, ArrowUpRight, FolderKanban, Globe, Pencil, PlusCircle, Stethoscope } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowUpRight, FolderKanban, Globe, Pencil, PlusCircle, Stethoscope } from 'lucide-react';
 import { getProjectsForUser, getUser, getUserTenantRoleNames } from '@/lib/db/queries';
 import { Badge, EmptyState, PageContainer, PageHeader } from '@/components/ui/page';
 import { ArchiveProjectButton } from './archive-project-button';
@@ -61,10 +60,13 @@ export default async function ProjectsPage() {
 
   return (
     <PageContainer className="space-y-6">
-      <ClientesTabs active="seo" />
+      <Link href="/dashboard/seo/clientes" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" aria-hidden />
+        Clientes de SEO
+      </Link>
       <PageHeader
         icon={FolderKanban}
-        title="Proyectos SEO"
+        title="Gestionar proyectos SEO"
         description="Cada proyecto SEO de un cliente: su salud técnica, expediente, palabras, posiciones en Google, ficha y mapa local y plan de mejora."
         actions={
           <>

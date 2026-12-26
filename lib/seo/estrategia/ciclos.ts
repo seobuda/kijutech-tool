@@ -13,13 +13,14 @@ import { clientDirectives, directiveHours, type ClientDirectives } from '@/lib/c
 // - Un hueco sin aprobar 3 semanas después de su semana se salta con su motivo; cancelar el ciclo salta lo pendiente.
 import { and, asc, desc, eq, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientCompetitors, findings, projects, seoBriefs, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSnapshots, seoLocalPlaces, seoPlanItems, seoTopics } from '@/lib/db/schema';
+import { clientCompetitors, findings, projects, seoArticles, seoBriefs, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSnapshots, seoLocalPlaces, seoPlanItems, seoTopics } from '@/lib/db/schema';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { confirmedFacts } from '@/lib/seo/posiciones/posiciones';
 import { approvePlanItem } from '@/lib/seo/plan/plan';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { briefToTask, requestBrief } from '@/lib/seo/contenido/briefs';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { eligibility, expandSlots, mondayOf, PLAYBOOKS, validateStrategy, weeksOf, type EligibilityContext, type LineInput, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 
 export class CycleError extends Error {
@@ -173,17 +174,20 @@ export async function cancelCycle(tenantId: string, projectId: string, cycleId: 
 }
 
 /** Tema para un hueco de contenido: el de más valor sin brief del ciclo ni propuesta reactiva abierta. */
-async function pickContent(tenantId: string, projectId: string, playbook: PlaybookKey): Promise<{ keyword: string; topicKey: string | null; targetUrl: string | null; findingIds: string[] } | null> {
+export async function pickContent(tenantId: string, projectId: string, playbook: PlaybookKey): Promise<{ keyword: string; topicKey: string | null; targetUrl: string | null; findingIds: string[] } | null> {
   const taken = new Set(
     (await db.select({ k: seoBriefs.keyword }).from(seoBriefs).where(and(eq(seoBriefs.projectId, projectId), ne(seoBriefs.status, 'archivado')))).map((r) => r.k.toLowerCase())
   );
+  // SEO v2 (D3): un artículo aprobado ya tiene su camino. Una propuesta sin decidir NO reserva el tema: si lo hiciera, el
+  // ciclo se quedaría sin temas en cuanto el mapa propusiera; al crear el brief, la propuesta se retira sola.
+  const articles = new Set((await db.select({ k: seoArticles.dedupeKey }).from(seoArticles).where(and(eq(seoArticles.projectId, projectId), eq(seoArticles.decision, 'aprobada')))).map((r) => r.k));
   const reactive = new Set((await db.select({ f: seoPlanItems.findingIds }).from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['pendiente', 'aprobada'])))).flatMap((r) => r.f));
   if (playbook === 'paginas_servicio_zona' || playbook === 'recuperacion_contenido') {
     const kind = playbook === 'paginas_servicio_zona' ? 'seo.zone_page_missing' : 'seo.content_decay';
     for (const f of await openKinds(projectId, [kind])) {
       if (reactive.has(f.id)) continue;
       const kw = String(f.query ?? f.evidence?.query ?? f.evidence?.busqueda ?? '').trim();
-      if (kw.length < 3 || taken.has(kw.toLowerCase())) continue;
+      if (kw.length < 3 || taken.has(kw.toLowerCase()) || articles.has(keywordKey(kw))) continue;
       return { keyword: kw, topicKey: null, targetUrl: playbook === 'recuperacion_contenido' ? f.url : null, findingIds: [f.id] };
     }
     return null;
@@ -196,7 +200,7 @@ async function pickContent(tenantId: string, projectId: string, playbook: Playbo
     .limit(60);
   for (const t of topics) {
     if ((t.metrics as Record<string, unknown>).esMarca) continue;
-    if (taken.has(t.name.toLowerCase())) continue;
+    if (taken.has(t.name.toLowerCase()) || articles.has(keywordKey(t.name))) continue;
     return { keyword: t.name, topicKey: t.topicKey, targetUrl: null, findingIds: [] };
   }
   return null;
