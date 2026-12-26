@@ -114,7 +114,9 @@ export function allocate(cands: Candidate[], i: { hours: number; max: number; mo
     out.splice(out.findIndex((o) => o.playbook === best.c.playbook), 1);
     fill();
   }
-  if (chosen.length === MAX_LINES) for (const o of out) if (o.reason.startsWith('Con estas horas cabe')) o.reason = 'Como mucho, tres apuestas a la vez.';
+  // Han entrado más de las previstas: el motivo de las demás no puede seguir dando el número de antes.
+  const full = chosen.length === MAX_LINES;
+  if (full || chosen.length > i.max) for (const o of out) if (o.reason.startsWith('Con estas horas cabe')) o.reason = full ? 'Como mucho, tres apuestas a la vez.' : 'Con estas horas no cabe otra apuesta.';
   return { bets: chosen.map(({ c, topics, used }) => ({ ...c, topics, hours: r1(used) })), out };
 }
 

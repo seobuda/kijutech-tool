@@ -194,6 +194,10 @@ describe('reparto', () => {
     expect(r.out).toEqual([{ playbook: 'recuperacion_contenido', reason: 'Como mucho, tres apuestas a la vez.' }]);
     // Con temas de sobra en las elegidas, no se abre otra.
     expect(allocate([cand('refuerzo_al_alcance', 20), cand('contenido_cadencia', 20), cand('recuperacion_contenido', 9)], { hours: 23.2, max: 2, months: 3 }).bets).toHaveLength(2);
+    // Con sitio para una entra la segunda: el motivo de la tercera no puede decir que cabe una.
+    const dos = allocate([cand('refuerzo_al_alcance', 1), cand('contenido_cadencia', 9), cand('enlazado_interno', 1)], { hours: 9, max: 1, months: 3 });
+    expect(dos.bets).toHaveLength(2);
+    expect(dos.out).toEqual([{ playbook: 'enlazado_interno', reason: 'Con estas horas no cabe otra apuesta.' }]);
     // Un rato suelto no da para otra apuesta, y sin temas no se inventa.
     expect(allocate([cand('refuerzo_al_alcance', 1), cand('enlazado_interno', 9)], { hours: 3, max: 1, months: 3 }).bets).toHaveLength(1);
     expect(allocate([cand('refuerzo_al_alcance', 2), cand('conversion', 0)], { hours: 20, max: 2, months: 3 }).bets).toHaveLength(1);

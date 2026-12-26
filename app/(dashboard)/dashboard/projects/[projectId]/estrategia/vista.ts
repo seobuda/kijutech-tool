@@ -9,7 +9,7 @@ export function docFor(doc: StrategyDoc, isAdmin: boolean): StrategyDoc {
 export const proposalFor = (p: ProposalView, isAdmin: boolean): ProposalView => ({ ...p, doc: docFor(p.doc, isAdmin) });
 export const activeFor = (a: ActiveStrategy, isAdmin: boolean): ActiveStrategy => ({ ...a, doc: docFor(a.doc, isAdmin) });
 
-export const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+export const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
 export const horas = (v: number) => `${nf(v)} h`;
 export const usd = (v: number) => `${v.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
 /** Un día («AAAA-MM-DD») se enseña tal cual; un instante, en el día que era en España. */
@@ -45,7 +45,7 @@ export const retiradasAlFinal = <T extends { status: string }>(bets: T[]): T[] =
 /** La bajada de lo que está en marcha: si se ha cambiado una apuesta, el resumen aprobado ya no vale y se cuentan las activas. */
 export function resumenActiva(a: Pick<ActiveStrategy, 'bets' | 'doc'>): string {
   if (!a.bets.some((b) => b.status === 'cancelada')) return a.doc.summary;
-  const xs = a.bets.filter((b) => b.status === 'activa').map((b) => b.title.toLowerCase());
+  const xs = a.bets.filter((b) => b.status === 'activa').map((b) => b.title.charAt(0).toLowerCase() + b.title.slice(1));
   return !xs.length ? 'No queda ninguna apuesta activa.' : `${xs.length === 1 ? 'Una apuesta' : `${xs.length} apuestas`}: ${enumera(xs)}.`;
 }
 

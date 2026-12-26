@@ -364,11 +364,11 @@ describe('arreglos de las revisiones de código y de diseño', () => {
   it('tras cambiar una apuesta, la bajada cuenta solo las activas y la retirada va al final', async () => {
     const a = activa();
     expect(resumenActiva(a)).toBe(a.doc.summary);
-    a.bets = [{ ...a.bets[0], lineId: randomUUID(), key: 'enlaces', title: 'Enlaces internos', status: 'cancelada' }, a.bets[0], { ...a.bets[0], lineId: randomUUID(), key: 'contenido', title: 'Contenido nuevo' }];
-    expect(resumenActiva(a)).toBe('2 apuestas: cuatro páginas de servicio y contenido nuevo.');
+    a.bets = [{ ...a.bets[0], lineId: randomUUID(), key: 'enlaces', title: 'Enlaces internos', status: 'cancelada' }, a.bets[0], { ...a.bets[0], lineId: randomUUID(), key: 'contenido', title: 'Completar la ficha de Google' }];
+    expect(resumenActiva(a)).toBe('2 apuestas: cuatro páginas de servicio y completar la ficha de Google.');
     Object.assign(h, { perms: ['view'], activa: a });
     const html = await ver();
-    expect(html).toContain('2 apuestas: cuatro páginas de servicio y contenido nuevo.');
+    expect(html).toContain('2 apuestas: cuatro páginas de servicio y completar la ficha de Google.');
     expect(html.indexOf('#apuesta-enlaces')).toBeGreaterThan(html.indexOf('#apuesta-contenido'));
   });
   it('lo que falla al encargar va en tono de aviso, no en verde', () => {
