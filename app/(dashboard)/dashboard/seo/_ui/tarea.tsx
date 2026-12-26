@@ -12,13 +12,13 @@ export const minutos = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 6
 export const dia = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const hrefTarea = (t: Pick<TaskView, 'id' | 'projectId'>) => `/dashboard/projects/${t.projectId}/tareas?tarea=${t.id}`;
 
-const RESULTADO: Record<string, { l: string; t: Tono }> = { hecha: { l: 'Por comprobar', t: 'info' }, verificada: { l: 'Comprobada', t: 'bien' }, no_problema: { l: 'No era un problema', t: 'neutro' }, cerrada: { l: 'Cerrada', t: 'neutro' } };
+const RESULTADO: Record<string, { l: string; t: Tono }> = { hecha: { l: 'Brain lo comprobará', t: 'info' }, verificada: { l: 'Comprobada', t: 'bien' }, no_problema: { l: 'No era un problema', t: 'neutro' }, cerrada: { l: 'Cerrada', t: 'neutro' } };
 export const espera = (t: TaskView) => `${WAIT_LABEL[t.waitReason ?? ''] ?? 'Esperando'}${t.waitUntil && t.waitReason !== 'atascado' ? ` hasta el ${dia(t.waitUntil)}` : ''}`;
 
 export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinCliente?: boolean; conResponsable?: boolean }) {
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      <Chip tono={TONO[t.confidence as Confidence] ?? 'neutro'}>{CONFIDENCE_LABEL[t.confidence as Confidence] ?? t.confidence}</Chip>
+      {!RESULTADO[t.status] && <Chip tono={TONO[t.confidence as Confidence] ?? 'neutro'}>{CONFIDENCE_LABEL[t.confidence as Confidence] ?? t.confidence}</Chip>}
       {!sinCliente && <span className="font-semibold text-foreground">{t.projectName}</span>}
       <ChipBorde>{LEVEL_LABEL[t.level as Level] ?? t.level}</ChipBorde>
       <span>{minutos(t.minutes)}</span>

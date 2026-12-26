@@ -9,6 +9,7 @@ import { decideOverlapAction } from '@/lib/seo/inventario-actions';
 import { useAccion } from './usar-accion';
 
 const TOPE = 5;
+const PROPUESTA = ' · propuesta';
 const DECIDIDO: Record<string, string> = { unir: 'Unir y redirigir', diferenciar: 'Diferenciarlas', dejar: 'Dejarlas así' };
 
 export function SolapesVista({ projectId, solapes, canEdit, sinBusquedas }: { projectId: string; solapes: OverlapView[]; canEdit: boolean; sinBusquedas: boolean }) {
@@ -19,7 +20,6 @@ export function SolapesVista({ projectId, solapes, canEdit, sinBusquedas }: { pr
   return (
     <div className="space-y-4">
       {!abiertos.length && <Vacio titulo={sinBusquedas ? 'Sin Search Console solo se compara el texto' : 'Ninguna página se pisa con otra'}>{sinBusquedas ? 'No hay páginas con un texto demasiado parecido.' : undefined}</Vacio>}
-      {abiertos.length > 0 && canEdit && <p className="text-sm text-muted-foreground">El botón naranja es lo que propone Brain.</p>}
       {vistos.map((o, i) => <Solape key={o.id} projectId={projectId} o={o} canEdit={canEdit} primero={i === 0} />)}
       {abiertos.length > vistos.length && <button type="button" onClick={() => setTodos(true)} className={boton()}>Ver {abiertos.length - vistos.length} más</button>}
       {decididos.length > 0 && (
@@ -73,9 +73,9 @@ function Solape({ projectId, o, canEdit, primero }: { projectId: string; o: Over
         {!canEdit && <p className="basis-full text-sm">Brain propone: {(DECIDIDO[o.suggestion] ?? 'Diferenciarlas').toLowerCase()}.</p>}
         {canEdit && (
           <>
-            {o.mergeable && <button type="button" disabled={pendiente} onClick={decidir('unir')} className={boton(unir ? 'principal' : 'secundario')}>Unir y redirigir</button>}
-            <button type="button" disabled={pendiente} onClick={decidir('diferenciar')} className={boton(o.suggestion === 'diferenciar' ? 'principal' : 'secundario')}>Diferenciarlas</button>
-            <button type="button" disabled={pendiente} onClick={decidir('dejar')} className={boton(o.suggestion === 'dejar' ? 'principal' : 'secundario')}>Dejarlas así</button>
+            {o.mergeable && <button type="button" disabled={pendiente} onClick={decidir('unir')} className={boton(unir ? 'principal' : 'secundario')}>Unir y redirigir{unir && PROPUESTA}</button>}
+            <button type="button" disabled={pendiente} onClick={decidir('diferenciar')} className={boton(o.suggestion === 'diferenciar' ? 'principal' : 'secundario')}>Diferenciarlas{o.suggestion === 'diferenciar' && PROPUESTA}</button>
+            <button type="button" disabled={pendiente} onClick={decidir('dejar')} className={boton(o.suggestion === 'dejar' ? 'principal' : 'secundario')}>Dejarlas así{o.suggestion === 'dejar' && PROPUESTA}</button>
           </>
         )}
         {mensaje}

@@ -27,13 +27,15 @@ function useAccion() {
 }
 const Mensaje = ({ aviso }: { aviso: { ok: boolean; text: string } | null }) => (aviso ? <p role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'text-sm text-success' : 'text-sm text-destructive'}>{aviso.text}</p> : null);
 
+/** Con correcciones sin guardar, el borrador saldría sin ellas (y luego ya no se podrían guardar). */
+const sinCambios = async (id: string, fn: (id: string) => Promise<Res>): Promise<Res> => (document.querySelector('[data-sin-guardar]') || leerCopia(id) ? { ok: false, error: 'Tienes cambios sin guardar en el texto: guárdalos o descártalos antes.' } : fn(id));
 const ACCION: Record<'avanzar' | 'redactar' | 'comprobar' | 'enlazar' | 'imagenes' | 'borrador', (id: string) => Promise<Res>> = {
   avanzar: advanceArticleAction,
-  redactar: rewriteArticleAction,
+  redactar: (id) => sinCambios(id, rewriteArticleAction),
   comprobar: (id) => recheckArticleAction(id, false),
   enlazar: (id) => recheckArticleAction(id, true),
   imagenes: prepareImagesAction,
-  borrador: createArticleDraftAction
+  borrador: (id) => sinCambios(id, createArticleDraftAction)
 };
 export function BotonAccion({ accion, id, principal, apagado, children }: { accion: keyof typeof ACCION; id: string; principal?: boolean; apagado?: boolean; children: ReactNode }) {
   const { pendiente, lanzar, aviso } = useAccion();

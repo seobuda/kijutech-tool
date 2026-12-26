@@ -23,7 +23,7 @@ import { pickContent } from '@/lib/seo/estrategia/ciclos';
 import { canSpend, dataSpentThisMonth, recordDataSpend } from '@/lib/seo/gasto';
 import { decideProposal } from '@/lib/seo/inventario/inventario';
 import { addDays, dayList, linkTasks, nextMove, sortTasks, stepsOf, verifyDaysOf } from '@/lib/seo/tareas/rules';
-import { answerTask, assignTask, listTasks, madridToday, syncTasks, taskEvents } from '@/lib/seo/tareas/tareas';
+import { answerTask, assignTask, listTasks, madridToday, syncTasks, taskEvents, teamLoad } from '@/lib/seo/tareas/tareas';
 
 const calm: ClientFacts = { open: 2, late: 0, minutes: 60, critical: 0, toApprove: 0, plan: 'aprobado', trendPct: 2, noData: false };
 describe('SEO v2 · clientes por prioridad (reglas)', () => {
@@ -164,6 +164,7 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     // Quien pide ayuda recibe la respuesta en la misma tarea, que vuelve a «Por hacer». Solo si la ha pedido.
     expect((await answerTask(tenantId, t.id, { kind: 'responder', note: 'Usa la portada' }, by)).ok).toBe(false);
     expect((await answerTask(tenantId, t.id, { kind: 'esperar', reason: 'atascado', note: '¿Qué página?' }, by)).ok).toBe(true);
+    expect((await teamLoad(tenantId)).reduce((n, l) => n + l.stuck, 0)).toBeGreaterThan(0);
     expect((await answerTask(tenantId, t.id, { kind: 'responder', note: ' ' }, by)).ok).toBe(false);
     expect((await answerTask(otherTenant, t.id, { kind: 'responder', note: 'Usa la portada' }, by)).ok).toBe(false);
     expect((await answerTask(tenantId, t.id, { kind: 'responder', note: 'Usa la portada' }, by)).ok).toBe(true);

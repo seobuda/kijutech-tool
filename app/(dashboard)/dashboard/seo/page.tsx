@@ -54,7 +54,7 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
       )}
       {vuelto > 0 && <Aviso titulo={vuelto === 1 ? 'Una tarea ha vuelto.' : `${vuelto} tareas han vuelto.`}>Brain lo comprobó y sigue mal.</Aviso>}
       {hoy.length === 0 ? (
-        <Vacio titulo={hechasHoy.length ? 'Has terminado lo de hoy' : !elegida ? 'Nadie tiene tareas de SEO' : elegida.id === me?.id ? 'No tienes tareas de SEO' : `${elegida.name} no tiene tareas de SEO`} accion={<Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
+        <Vacio titulo={hechasHoy.length ? (elegida && elegida.id === me?.id ? 'Has terminado lo de hoy' : 'Lo de hoy está terminado') : !elegida ? 'Nadie tiene tareas de SEO' : elegida.id === me?.id ? 'No tienes tareas de SEO' : `${elegida.name} no tiene tareas de SEO`} accion={<Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
           {hechasHoy.length ? 'Brain lo comprueba y te avisa si algo sigue mal.' : 'Aparecen al aprobar el plan de un cliente asignado.'}
         </Vacio>
       ) : (

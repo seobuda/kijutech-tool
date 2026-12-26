@@ -295,7 +295,7 @@ export async function briefToWordPress(tenantId: string, projectId: string, id: 
   const [claimed] = await db
     .update(seoBriefs)
     .set({ wpPostId: 0, updatedAt: new Date() })
-    .where(and(eq(seoBriefs.id, id), sql`(${seoBriefs.wpPostId} IS NULL OR (${seoBriefs.wpPostId} = 0 AND ${seoBriefs.updatedAt} < now() - interval '10 minutes'))`))
+    .where(and(eq(seoBriefs.id, id), inArray(seoBriefs.status, ['borrador', 'listo']), sql`(${seoBriefs.wpPostId} IS NULL OR (${seoBriefs.wpPostId} = 0 AND ${seoBriefs.updatedAt} < now() - interval '10 minutes'))`))
     .returning();
   if (!claimed) throw new BriefError('Ya se está creando el borrador: espera unos segundos y recarga.');
   let created: { postId: number; editUrl: string };
@@ -560,7 +560,7 @@ export function registerBriefJobs(): void {
       try {
         return await buildBrief(ctx, ctx.tenantId, String(payload.briefId ?? ''));
       } catch (e) {
-        await db.update(seoBriefs).set({ status: 'fallido', error: 'No se pudo preparar el brief.', updatedAt: new Date() }).where(eq(seoBriefs.id, String(payload.briefId ?? '')));
+        await db.update(seoBriefs).set({ status: 'fallido', error: 'No se pudo preparar el brief.', updatedAt: new Date() }).where(and(eq(seoBriefs.id, String(payload.briefId ?? '')), ne(seoBriefs.status, 'archivado')));
         throw e;
       }
     }

@@ -2,7 +2,7 @@ import 'server-only';
 
 // SEO v2 · tareas explicadas contra la base (26 dic 2026; docs/seo/SEO-V2-ESPECIFICACION.md §4). Lee solo tablas propias y
 // del núcleo: ni IA ni llamadas externas. No crea encargos: si el trabajo ya tiene uno, guarda su referencia.
-import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
@@ -138,7 +138,7 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
   const alive = new Map(sources.map((s) => [s.draft.dedupeKey, s]));
   let created = 0;
   let moved = 0;
-  let openLinks = existing.filter((t) => t.origin === 'enlaces' && (t.status === 'pendiente' || t.status === 'esperando') && alive.has(t.dedupeKey)).length;
+  let openLinks = existing.filter((t) => t.origin === 'enlaces' && ['pendiente', 'esperando', 'hecha'].includes(t.status) && alive.has(t.dedupeKey)).length;
   for (const { draft: d, requestDone } of sources) {
     const cur = known.get(d.dedupeKey);
     if (!cur) {
@@ -327,7 +327,7 @@ export async function teamLoad(tenantId: string): Promise<Load[]> {
       })
       .from(seoTasks)
       .innerJoin(projects, and(eq(projects.id, seoTasks.projectId), eq(projects.status, 'active')))
-      .where(and(eq(seoTasks.tenantId, tenantId), or(eq(seoTasks.status, 'pendiente'), and(eq(seoTasks.status, 'esperando'), isNotNull(seoTasks.waitUntil)))))
+      .where(and(eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, ['pendiente', 'esperando'])))
       .groupBy(seoTasks.assigneeId),
     teamPeople(tenantId)
   ]);

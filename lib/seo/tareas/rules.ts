@@ -126,7 +126,7 @@ export type ArticleSource = { id: string; title: string; keyword: string; kind: 
 const ARTICLE_STEP: Record<string, { title: string; steps: string[]; done: string; minutes: number; level: Level } | undefined> = {
   control: {
     title: 'Revisa el artículo',
-    steps: ['Lee el texto entero', 'Corrige los datos marcados como «sin confirmar»', 'Comprueba los enlaces y las imágenes', 'Pulsa «Crear borrador en la web»'],
+    steps: ['Lee el texto entero', 'Corrige los datos marcados como «sin confirmar»', 'Comprueba los enlaces y las imágenes', 'Pulsa «Crear borrador en WordPress»'],
     done: 'Los controles salen en verde y existe el borrador.',
     minutes: 30,
     level: 'tu'
