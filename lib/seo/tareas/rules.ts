@@ -1,0 +1,294 @@
+// SEO v2 · tareas explicadas (26 dic 2026; docs/seo/SEO-V2-ESPECIFICACION.md §4). PURO: sin base de datos ni IA.
+// Cada origen (plan, hallazgo, solape, enlaces, artículo, novedad, ensayo) se traduce a la misma tarea: qué pasa, qué se gana,
+// cómo se hace y cómo se sabe que está bien.
+import type { SeoEvidence } from '@/lib/db/schema';
+
+export type TaskOrigin = 'plan' | 'hallazgo' | 'solape' | 'enlaces' | 'articulo' | 'novedad' | 'ensayo';
+export type Confidence = 'confirmado' | 'probable' | 'por_comprobar';
+export type Level = 'tu' | 'revision' | 'responsable';
+export type TaskStatus = 'pendiente' | 'esperando' | 'hecha' | 'verificada' | 'no_problema' | 'cerrada';
+
+export const CONFIDENCE_LABEL: Record<Confidence, string> = { confirmado: 'Confirmado', probable: 'Probable', por_comprobar: 'Por comprobar' };
+export const LEVEL_LABEL: Record<Level, string> = { tu: 'Puedes hacerlo tú', revision: 'Con revisión', responsable: 'Solo responsable' };
+export const WAIT_LABEL: Record<string, string> = { hoy_no: 'Aplazada', cliente: 'Espera al cliente', atascado: 'Ayuda pedida' };
+export type WaitReason = 'hoy_no' | 'cliente' | 'atascado';
+
+export type TaskDraft = {
+  dedupeKey: string;
+  origin: TaskOrigin;
+  originRef: string | null;
+  title: string;
+  why: string;
+  gain: string;
+  steps: string[];
+  doneWhen: string;
+  evidence: SeoEvidence[];
+  prepared: { label: string; href?: string | null }[];
+  confidence: Confidence;
+  level: Level;
+  /** 1 alta · 2 media · 3 baja */
+  priority: number;
+  minutes: number;
+  /** Artículos: responsable propio. */
+  assigneeId?: string | null;
+  dueOn?: string | null;
+  requestRef?: string | null;
+  requestUrl?: string | null;
+  /** Días hasta comprobar si quedó bien. */
+  verifyDays?: number;
+};
+
+const nf = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
+const pl = (t: string) => t.replace(/\b1 (página|servicio|tema)\(s\)/g, '1 $1').replace(/(\d+) (página|servicio|tema)\(s\)/g, '$1 $2s');
+
+/** Parte una receta en pasos: una frase, un paso. No corta en abreviaturas, decimales ni paréntesis. */
+export function stepsOf(text: string | null | undefined, max = 6): string[] {
+  if (!text) return [];
+  const out: string[] = [];
+  let depth = 0;
+  let cur = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    cur += c;
+    if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    const next = text[i + 1];
+    const abbr = /(?:p\. ej|p|ej|etc|aprox|núm)\.$/i.test(cur);
+    if (c === '\n' || (depth === 0 && (c === '.' || c === ';') && !abbr && (next === undefined || /\s/.test(next)))) {
+      const s = cur.trim().replace(/[;.]$/, '').trim();
+      if (s) out.push(s.charAt(0).toUpperCase() + s.slice(1));
+      cur = '';
+    }
+  }
+  const last = cur.trim();
+  if (last) out.push(last.charAt(0).toUpperCase() + last.slice(1));
+  return out.length <= max ? out : [...out.slice(0, max - 1), out.slice(max - 1).join('. ')];
+}
+
+const METRIC: Record<string, string> = { clics: 'los clics', impresiones: 'las impresiones', ctr: 'el CTR', posicion: 'la posición' };
+
+export type PlanSource = {
+  id: string;
+  title: string;
+  technique: string;
+  recipe: string | null;
+  description: string;
+  urls: string[];
+  estHours: number;
+  priority: number;
+  origin: string;
+  evidence: { impressions?: number; gainPerMonth?: number; valor?: number | null; severity?: string };
+  hypothesis: { metric?: string; direction?: string; windowDays?: number; verify?: { check?: string; checkAfterDays?: number; how?: string } };
+  requestRef: string | null;
+  requestUrl?: string | null;
+  dueOn?: string | null;
+};
+
+const REVIEW = new Set(['canibalizacion_resuelta', 'unificar_o_diferenciar', 'canonical_corregido', 'redireccion_corregida', 'nueva_landing_servicio', 'pagina_zona']);
+const OWNER = new Set(['limpiar_hackeo', 'https', 'quitar_staging', 'denunciar_spam']);
+
+export function planTask(p: PlanSource, projectId: string): TaskDraft {
+  const ev = p.evidence ?? {};
+  const h = p.hypothesis ?? {};
+  const evidence: SeoEvidence[] = [];
+  if (ev.impressions) evidence.push({ text: `${nf(ev.impressions)} impresiones en 90 días (Search Console)`, confirmed: true });
+  for (const u of p.urls.slice(0, 5)) evidence.push({ text: u, confirmed: true });
+  if (p.urls.length > 5) evidence.push({ text: `y ${p.urls.length - 5} páginas más`, confirmed: true });
+  if (!ev.impressions && !ev.gainPerMonth) evidence.push({ text: 'Sin datos de Search Console de estas páginas', confirmed: false });
+  const sev = ev.severity === 'critico' ? 'Es grave: afecta a que Google vea o use la web.' : ev.severity === 'importante' ? 'Es importante para que Google entienda la web.' : 'Sale de la revisión de la web.';
+  return {
+    dedupeKey: `plan:${p.id}`,
+    origin: 'plan',
+    originRef: p.id,
+    title: pl(p.title),
+    why: `${sev}${ev.valor ? ' Toca un servicio que el cliente quiere vender.' : ''}`,
+    gain: ev.gainPerMonth ? `Unos ${nf(ev.gainPerMonth)} clics más al mes, si sale bien.` : h.metric ? `Deberían mejorar ${METRIC[h.metric] ?? h.metric}${h.windowDays ? ` en ${h.windowDays} días` : ''}.` : 'Quita un freno. No se puede estimar en clics.',
+    steps: stepsOf(p.recipe ?? p.description),
+    doneWhen: h.verify?.how ?? 'Brain vuelve a rastrear la web y el problema ya no sale.',
+    evidence,
+    prepared: [{ label: 'Páginas y detalle en el plan', href: `/dashboard/projects/${projectId}/plan` }],
+    confidence: p.origin === 'ia' ? 'probable' : ev.impressions || ev.severity === 'critico' ? 'confirmado' : 'probable',
+    level: OWNER.has(p.technique) ? 'responsable' : REVIEW.has(p.technique) ? 'revision' : 'tu',
+    priority: Math.min(3, Math.max(1, p.priority)),
+    minutes: Math.max(10, Math.round(p.estHours * 60)),
+    dueOn: p.dueOn ?? null,
+    requestRef: p.requestRef,
+    requestUrl: p.requestUrl ?? null,
+    verifyDays: h.verify?.checkAfterDays ?? 14
+  };
+}
+
+export type ArticleSource = { id: string; title: string; keyword: string; kind: string; step: string; why: string; assigneeId: string | null; plannedOn: string | null };
+/** Lo que le toca a una persona en cada paso del artículo; los demás pasos los hace Brain. */
+const ARTICLE_STEP: Record<string, { title: string; steps: string[]; done: string; minutes: number; level: Level } | undefined> = {
+  control: {
+    title: 'Revisa el artículo',
+    steps: ['Lee el texto entero', 'Corrige los datos marcados como «sin confirmar»', 'Comprueba los enlaces y las imágenes', 'Pulsa «Crear borrador en la web»'],
+    done: 'Los controles salen en verde y existe el borrador.',
+    minutes: 30,
+    level: 'tu'
+  },
+  borrador: {
+    title: 'Publica el artículo',
+    steps: ['Abre el borrador en WordPress', 'Pon la portada y las imágenes si aún no están', 'Mira la vista previa en el móvil', 'Publícalo y pega aquí su dirección'],
+    done: 'Brain encuentra la página publicada y empieza a medirla.',
+    minutes: 20,
+    level: 'tu'
+  }
+};
+export function articleTask(a: ArticleSource, projectId: string): TaskDraft | null {
+  const s = ARTICLE_STEP[a.step];
+  if (!s) return null;
+  return {
+    dedupeKey: `articulo:${a.id}:${a.step}`,
+    origin: 'articulo',
+    originRef: a.id,
+    title: `${s.title}: ${a.title}`.slice(0, 300),
+    why: a.why,
+    gain: a.kind === 'nuevo' ? `Salir en Google cuando buscan «${a.keyword}».` : `Recuperar visitas de «${a.keyword}».`,
+    steps: s.steps,
+    doneWhen: s.done,
+    evidence: [],
+    prepared: [{ label: 'Texto, enlaces e imágenes', href: `/dashboard/projects/${projectId}/articulos/${a.id}` }],
+    confidence: 'confirmado',
+    level: s.level,
+    priority: 2,
+    minutes: s.minutes,
+    assigneeId: a.assigneeId,
+    dueOn: a.plannedOn,
+    verifyDays: 2
+  };
+}
+
+export type OverlapSource = { id: string; urlA: string; urlB: string; score: number; suggestion: string; decision: string | null; queries: string[]; sharedImpressions: number };
+/** Solo se convierte en tarea lo que ya decidió una persona: unir y redirigir no se manda sin decisión. */
+export function overlapTask(o: OverlapSource, projectId: string): TaskDraft | null {
+  if (o.decision !== 'unir' && o.decision !== 'diferenciar') return null;
+  const unir = o.decision === 'unir';
+  return {
+    dedupeKey: `solape:${o.id}:${o.decision}`,
+    origin: 'solape',
+    originRef: o.id,
+    title: unir ? 'Une dos páginas que compiten entre sí' : 'Diferencia dos páginas que compiten entre sí',
+    why: `Google duda entre las dos${o.queries.length ? ` en ${o.queries.length === 1 ? 'una búsqueda' : `${o.queries.length} búsquedas`}` : ''}. Ninguna sube todo lo que podría.`,
+    gain: 'Una sola página fuerte en vez de dos a medias.',
+    steps: unir
+      ? ['Haz una copia de las dos páginas', 'Pasa a la página buena lo que solo tenga la otra', 'Redirige la otra con un 301', 'Cambia los enlaces internos hacia la buena']
+      : ['Elige una búsqueda distinta para cada página', 'Cambia título, H1 y primer apartado de cada una', 'Quita los bloques repetidos', 'Enlaza una con otra'],
+    doneWhen: unir ? 'La página que sobra redirige a la buena.' : 'Dejan de salir juntas en las mismas búsquedas.',
+    evidence: [{ text: o.urlA, confirmed: true }, { text: o.urlB, confirmed: true }, ...o.queries.slice(0, 3).map((q) => ({ text: `Comparten «${q}»`, confirmed: true }))],
+    prepared: [{ label: 'Comparación de las dos páginas', href: `/dashboard/projects/${projectId}/contenidos?vista=solapes` }],
+    confidence: o.sharedImpressions > 0 ? 'confirmado' : 'probable',
+    level: 'revision',
+    priority: o.score >= 75 ? 1 : 2,
+    minutes: unir ? 60 : 45,
+    verifyDays: unir ? 7 : 28
+  };
+}
+
+export type LinkSource = { id: string; from: string; to: string; anchor: string; reason: string; priority: number };
+/** Los enlaces se agrupan por página de destino: una tarea, varios enlaces. */
+export function linkTasks(links: LinkSource[], projectId: string, max = 5): TaskDraft[] {
+  const by = new Map<string, LinkSource[]>();
+  for (const l of links) by.set(l.to, [...(by.get(l.to) ?? []), l]);
+  return [...by.entries()]
+    .sort((a, b) => Math.min(...a[1].map((l) => l.priority)) - Math.min(...b[1].map((l) => l.priority)) || b[1].length - a[1].length || a[0].localeCompare(b[0]))
+    .slice(0, max)
+    .map(([to, ls]) => ({
+      dedupeKey: `enlaces:${to}`.slice(0, 200),
+      origin: 'enlaces' as const,
+      originRef: null,
+      title: `Añade ${ls.length === 1 ? 'un enlace' : `${ls.length} enlaces`} hacia ${path(to)}`,
+      why: ls[0].reason,
+      gain: 'Google entiende mejor qué página es la importante.',
+      steps: ls.slice(0, 6).map((l) => `En ${path(l.from)}, enlaza con el texto «${l.anchor}»`),
+      doneWhen: 'El siguiente rastreo encuentra los enlaces.',
+      evidence: ls.slice(0, 6).map((l) => ({ text: l.from, confirmed: true })),
+      prepared: [{ label: 'Textos y direcciones para copiar', href: `/dashboard/projects/${projectId}/contenidos?vista=enlaces` }],
+      confidence: 'confirmado' as const,
+      level: 'tu' as const,
+      priority: Math.min(...ls.map((l) => l.priority)),
+      minutes: Math.max(10, ls.length * 5),
+      verifyDays: 14
+    }));
+}
+export function path(url: string): string {
+  try {
+    return decodeURI(new URL(url).pathname) || '/';
+  } catch {
+    return url;
+  }
+}
+
+// --- Orden del día -----------------------------------------------------------------------------------------------------
+export type Sortable = { priority: number; dueOn: string | null; returns: number; confidence: string; minutes: number; createdAt: string };
+/** Primero lo que ha vuelto o ha vencido, después prioridad, fecha, lo confirmado y lo más corto. */
+export function sortTasks<T extends Sortable>(tasks: T[], today: string): T[] {
+  const late = (t: T) => (t.dueOn && t.dueOn < today ? 0 : 1);
+  const conf = (t: T) => ['confirmado', 'probable', 'por_comprobar'].indexOf(t.confidence);
+  return [...tasks].sort(
+    (a, b) => Number(b.returns > 0) - Number(a.returns > 0) || late(a) - late(b) || a.priority - b.priority || (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') || conf(a) - conf(b) || a.minutes - b.minutes || a.createdAt.localeCompare(b.createdAt)
+  );
+}
+
+/** Cuánto cabe hoy: la lista del día se corta por minutos (siempre al menos una). */
+export function dayList<T extends { minutes: number }>(tasks: T[], minutes = 360): { today: T[]; later: T[] } {
+  let used = 0;
+  let i = 0;
+  for (; i < tasks.length; i++) {
+    if (i > 0 && used + tasks[i].minutes > minutes) break;
+    used += tasks[i].minutes;
+  }
+  return { today: tasks.slice(0, i), later: tasks.slice(i) };
+}
+
+/** Resultado de comprobar una tarea hecha: `sin_dato` = no hay rastreo posterior; `no_comprobable` = Brain no puede saberlo. */
+export type Verdict = 'bien' | 'mal' | 'sin_dato' | 'no_comprobable';
+export type Move = { status: TaskStatus; returned?: boolean; verifyOn?: string; event: string };
+
+export const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Qué pasa con una tarea guardada al recalcular. `alive`: su origen sigue pidiendo trabajo. `requestDone`: su encargo está
+ * cerrado en la herramienta de tareas.
+ */
+export function nextMove(t: { origin: string; status: string; verifyOn: string | null; waitUntil: string | null }, i: { alive: boolean; requestDone?: boolean; verdict?: Verdict }, today: string): Move | null {
+  if (t.status === 'pendiente' || t.status === 'esperando') {
+    if (i.requestDone) return { status: 'hecha', event: 'encargo_cerrado' };
+    if (!i.alive) return { status: 'cerrada', event: 'cerrada_sola' };
+    if (t.status === 'esperando' && t.waitUntil && t.waitUntil <= today) return { status: 'pendiente', event: 'fin_espera' };
+    return null;
+  }
+  if (t.status === 'hecha') {
+    if (!t.verifyOn || t.verifyOn > today) return null;
+    const v = i.verdict ?? 'sin_dato';
+    if (v === 'bien') return { status: 'verificada', event: 'verificada' };
+    if (v === 'mal') return { status: 'pendiente', returned: true, event: 'sigue_mal' };
+    if (v === 'no_comprobable') return { status: 'cerrada', event: 'sin_comprobacion' };
+    return { status: 'hecha', verifyOn: addDays(today, 7), event: 'sin_dato_nuevo' };
+  }
+  // «No es un problema» lo decidió una persona: se respeta hasta su fecha.
+  if (t.status === 'no_problema') return i.alive && t.waitUntil && t.waitUntil <= today ? { status: 'pendiente', returned: true, event: 'reaparece' } : null;
+  // Lo cerrado o verificado que reaparece. El plan y los artículos crean otra propuesta: su tarea vieja no se reabre.
+  if ((t.status === 'cerrada' || t.status === 'verificada') && i.alive && t.origin !== 'plan' && t.origin !== 'articulo') return { status: 'pendiente', returned: true, event: 'reaparece' };
+  return null;
+}
+
+export const EVENT_LABEL: Record<string, string> = {
+  creada: 'Brain creó la tarea',
+  hecha: 'Marcada como hecha',
+  hoy_no: 'Aplazada',
+  cliente: 'Espera al cliente',
+  atascado: 'Pidió ayuda',
+  no_problema: 'Marcada como «no es un problema»',
+  reabierta: 'Reabierta',
+  asignada: 'Cambió de responsable',
+  encargo_cerrado: 'Se cerró su encargo',
+  cerrada_sola: 'Brain dejó de verlo y la cerró',
+  fin_espera: 'Terminó la espera',
+  verificada: 'Brain comprobó que está bien',
+  sigue_mal: 'Brain comprobó que sigue mal',
+  sin_comprobacion: 'Cerrada: Brain no puede comprobarla',
+  sin_dato_nuevo: 'Sin rastreo nuevo: se comprueba más tarde',
+  reaparece: 'El problema ha vuelto'
+};

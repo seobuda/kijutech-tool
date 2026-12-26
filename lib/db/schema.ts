@@ -8655,3 +8655,338 @@ export const adsPilotExercises = pgTable('ads_pilot_exercises', {
   unique('ads_pilot_exercises_revision').on(t.tenantId,t.accountId,t.userId,t.operation,t.revision),
   check('ads_pilot_exercises_operation_check',sql`${t.operation} BETWEEN 1 AND 65`)
 ]);
+
+// =====================================================================================================================
+// SEO v2 (26 dic 2026, migración 0124; docs/seo/SEO-V2-ESPECIFICACION.md): mapa de contenidos, artículos, tareas explicadas,
+// novedades y ensayos.
+// =====================================================================================================================
+export type SeoEvidence = { text: string; confirmed: boolean };
+export type SeoOverlapSignals = { queries?: string[]; sharedImpressions?: number; titleSim?: number; bodySim?: number | null; switches?: number };
+export type SeoArticleLink = { url: string; anchor: string; reason: string; after?: string | null };
+export type SeoArticleCheck = { key: string; label: string; ok: boolean; blocking: boolean; detail: string };
+
+export const seoProjectSettings = pgTable(
+  'seo_project_settings',
+  {
+    projectId: uuid('project_id').primaryKey().references(() => projects.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    seoAssigneeId: uuid('seo_assignee_id'),
+    articlesAssigneeId: uuid('articles_assignee_id'),
+    imageProvider: varchar('image_provider', { length: 20 }).notNull().default('ninguno'),
+    imageBudgetUsd: decimal('image_budget_usd', { precision: 8, scale: 2 }).notNull().default('0'),
+    autoDraft: boolean('auto_draft').notNull().default(false),
+    updatedBy: varchar('updated_by', { length: 120 }),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    check('seo_project_settings_budget_check', sql`${table.imageBudgetUsd} >= 0`),
+    check('seo_project_settings_provider_check', sql`${table.imageProvider} IN ('ninguno','gemini','simulado')`)
+  ]
+);
+export type SeoProjectSettings = typeof seoProjectSettings.$inferSelect;
+
+export const seoContentPages = pgTable(
+  'seo_content_pages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    urlHash: varchar('url_hash', { length: 40 }).notNull(),
+    title: text('title'),
+    h1: text('h1'),
+    pageType: varchar('page_type', { length: 15 }).notNull().default('otra'),
+    intent: varchar('intent', { length: 15 }),
+    role: varchar('role', { length: 10 }).notNull().default('suelta'),
+    parentId: uuid('parent_id').references((): AnyPgColumn => seoContentPages.id, { onDelete: 'set null' }),
+    topic: varchar('topic', { length: 200 }),
+    topicKey: varchar('topic_key', { length: 80 }),
+    mainQuery: varchar('main_query', { length: 300 }),
+    service: varchar('service', { length: 200 }),
+    clicks: integer('clicks'),
+    impressions: integer('impressions'),
+    position: doublePrecision('position'),
+    clicksPrev: integer('clicks_prev'),
+    metricsTo: date('metrics_to', { mode: 'string' }),
+    publishedOn: date('published_on', { mode: 'string' }),
+    words: integer('words'),
+    inlinks: integer('inlinks'),
+    indexable: boolean('indexable').notNull().default(true),
+    reasons: jsonb('reasons').$type<string[]>().notNull().default([]),
+    classifiedBy: varchar('classified_by', { length: 10 }).notNull().default('reglas'),
+    locked: text('locked').array().notNull().default(sql`'{}'::text[]`),
+    active: boolean('active').notNull().default(true),
+    seenAt: timestamp('seen_at').notNull().defaultNow(),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_content_pages_unique').on(table.projectId, table.urlHash),
+    check('seo_content_pages_type_check', sql`${table.pageType} IN ('transaccional','articulo','otra')`),
+    check('seo_content_pages_role_check', sql`${table.role} IN ('servicio','pilar','satelite','suelta')`),
+    check('seo_content_pages_by_check', sql`${table.classifiedBy} IN ('reglas','ia','persona')`),
+    index('seo_content_pages_project_idx').on(table.projectId, table.active, table.pageType),
+    index('seo_content_pages_parent_idx').on(table.parentId)
+  ]
+);
+export type SeoContentPage = typeof seoContentPages.$inferSelect;
+
+export const seoContentOverlaps = pgTable(
+  'seo_content_overlaps',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    pageA: uuid('page_a').notNull().references(() => seoContentPages.id, { onDelete: 'cascade' }),
+    pageB: uuid('page_b').notNull().references(() => seoContentPages.id, { onDelete: 'cascade' }),
+    score: smallint('score').notNull(),
+    signals: jsonb('signals').$type<SeoOverlapSignals>().notNull().default({}),
+    suggestion: varchar('suggestion', { length: 12 }).notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('abierto'),
+    decision: varchar('decision', { length: 12 }),
+    decidedBy: varchar('decided_by', { length: 120 }),
+    decidedAt: timestamp('decided_at'),
+    note: text('note'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_content_overlaps_unique').on(table.projectId, table.pageA, table.pageB),
+    check('seo_content_overlaps_order_check', sql`${table.pageA} < ${table.pageB}`),
+    check('seo_content_overlaps_suggestion_check', sql`${table.suggestion} IN ('unir','diferenciar','dejar')`),
+    check('seo_content_overlaps_decision_check', sql`${table.decision} IS NULL OR ${table.decision} IN ('unir','diferenciar','dejar')`),
+    check('seo_content_overlaps_status_check', sql`${table.status} IN ('abierto','decidido','resuelto')`)
+  ]
+);
+export type SeoContentOverlap = typeof seoContentOverlaps.$inferSelect;
+
+export const seoLinkSuggestions = pgTable(
+  'seo_link_suggestions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    fromPage: uuid('from_page').notNull().references(() => seoContentPages.id, { onDelete: 'cascade' }),
+    toPage: uuid('to_page').notNull().references(() => seoContentPages.id, { onDelete: 'cascade' }),
+    anchor: varchar('anchor', { length: 200 }).notNull(),
+    kind: varchar('kind', { length: 20 }).notNull(),
+    reason: text('reason').notNull(),
+    priority: smallint('priority').notNull().default(2),
+    status: varchar('status', { length: 12 }).notNull().default('propuesto'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_link_suggestions_unique').on(table.projectId, table.fromPage, table.toPage),
+    check('seo_link_suggestions_kind_check', sql`${table.kind} IN ('a_pilar','a_satelite','a_servicio')`),
+    check('seo_link_suggestions_status_check', sql`${table.status} IN ('propuesto','hecho','descartado')`)
+  ]
+);
+export type SeoLinkSuggestion = typeof seoLinkSuggestions.$inferSelect;
+
+export const seoArticles = pgTable(
+  'seo_articles',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    briefId: uuid('brief_id').references(() => seoBriefs.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 12 }).notNull().default('nuevo'),
+    title: varchar('title', { length: 300 }).notNull(),
+    keyword: varchar('keyword', { length: 200 }).notNull(),
+    dedupeKey: varchar('dedupe_key', { length: 200 }).notNull(),
+    topicKey: varchar('topic_key', { length: 80 }),
+    intent: varchar('intent', { length: 15 }),
+    role: varchar('role', { length: 10 }).notNull().default('satelite'),
+    pillarPageId: uuid('pillar_page_id').references(() => seoContentPages.id, { onDelete: 'set null' }),
+    servicePageId: uuid('service_page_id').references(() => seoContentPages.id, { onDelete: 'set null' }),
+    targetPageId: uuid('target_page_id').references(() => seoContentPages.id, { onDelete: 'set null' }),
+    mergePageId: uuid('merge_page_id').references(() => seoContentPages.id, { onDelete: 'set null' }),
+    why: text('why').notNull(),
+    evidence: jsonb('evidence').$type<SeoEvidence[]>().notNull().default([]),
+    value: smallint('value').notNull().default(0),
+    decision: varchar('decision', { length: 12 }).notNull().default('propuesta'),
+    assigneeId: uuid('assignee_id'),
+    plannedOn: date('planned_on', { mode: 'string' }),
+    links: jsonb('links').$type<SeoArticleLink[]>().notNull().default([]),
+    finalHtml: text('final_html'),
+    checks: jsonb('checks').$type<SeoArticleCheck[]>().notNull().default([]),
+    checkedAt: timestamp('checked_at'),
+    decidedBy: varchar('decided_by', { length: 120 }),
+    decidedAt: timestamp('decided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_articles_dedupe_unique').on(table.projectId, table.dedupeKey),
+    unique('seo_articles_brief_unique').on(table.briefId),
+    check('seo_articles_kind_check', sql`${table.kind} IN ('nuevo','actualizar','fusionar')`),
+    check('seo_articles_decision_check', sql`${table.decision} IN ('propuesta','aprobada','descartada')`),
+    index('seo_articles_tenant_idx').on(table.tenantId, table.decision, table.plannedOn)
+  ]
+);
+export type SeoArticle = typeof seoArticles.$inferSelect;
+
+export const seoArticleImages = pgTable(
+  'seo_article_images',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    articleId: uuid('article_id').notNull().references(() => seoArticles.id, { onDelete: 'cascade' }),
+    slot: varchar('slot', { length: 12 }).notNull(),
+    position: smallint('position').notNull().default(0),
+    afterHeading: varchar('after_heading', { length: 300 }),
+    prompt: text('prompt').notNull(),
+    alt: varchar('alt', { length: 200 }).notNull().default(''),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    provider: varchar('provider', { length: 20 }),
+    mime: varchar('mime', { length: 20 }),
+    width: integer('width'),
+    height: integer('height'),
+    sizeBytes: integer('size_bytes'),
+    data: bytea('data'),
+    costUsd: decimal('cost_usd', { precision: 8, scale: 4 }).notNull().default('0'),
+    simulated: boolean('simulated').notNull().default(false),
+    wpMediaId: integer('wp_media_id'),
+    error: text('error'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_article_images_slot_unique').on(table.articleId, table.slot, table.position),
+    check('seo_article_images_slot_check', sql`${table.slot} IN ('portada','interior')`),
+    check('seo_article_images_status_check', sql`${table.status} IN ('pendiente','generando','lista','fallida')`),
+    check('seo_article_images_mime_check', sql`${table.mime} IS NULL OR ${table.mime} IN ('image/webp','image/png','image/jpeg')`),
+    check('seo_article_images_size_check', sql`${table.sizeBytes} IS NULL OR ${table.sizeBytes} <= 5242880`)
+  ]
+);
+export type SeoArticleImage = typeof seoArticleImages.$inferSelect;
+
+export const seoTasks = pgTable(
+  'seo_tasks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    dedupeKey: varchar('dedupe_key', { length: 200 }).notNull(),
+    origin: varchar('origin', { length: 12 }).notNull(),
+    originRef: varchar('origin_ref', { length: 80 }),
+    title: varchar('title', { length: 300 }).notNull(),
+    why: text('why').notNull(),
+    gain: text('gain').notNull(),
+    steps: jsonb('steps').$type<string[]>().notNull().default([]),
+    doneWhen: text('done_when').notNull(),
+    evidence: jsonb('evidence').$type<SeoEvidence[]>().notNull().default([]),
+    prepared: jsonb('prepared').$type<{ label: string; href?: string | null }[]>().notNull().default([]),
+    confidence: varchar('confidence', { length: 14 }).notNull().default('probable'),
+    level: varchar('level', { length: 12 }).notNull().default('tu'),
+    priority: smallint('priority').notNull().default(2),
+    minutes: integer('minutes').notNull().default(30),
+    assigneeId: uuid('assignee_id'),
+    assignedBy: varchar('assigned_by', { length: 120 }),
+    status: varchar('status', { length: 12 }).notNull().default('pendiente'),
+    dueOn: date('due_on', { mode: 'string' }),
+    waitUntil: date('wait_until', { mode: 'string' }),
+    waitReason: varchar('wait_reason', { length: 20 }),
+    requestRef: varchar('request_ref', { length: 60 }),
+    requestUrl: text('request_url'),
+    verifyOn: date('verify_on', { mode: 'string' }),
+    doneAt: timestamp('done_at'),
+    returns: smallint('returns').notNull().default(0),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_tasks_dedupe_unique').on(table.projectId, table.dedupeKey),
+    check('seo_tasks_origin_check', sql`${table.origin} IN ('plan','hallazgo','solape','enlaces','articulo','novedad','ensayo')`),
+    check('seo_tasks_confidence_check', sql`${table.confidence} IN ('confirmado','probable','por_comprobar')`),
+    check('seo_tasks_level_check', sql`${table.level} IN ('tu','revision','responsable')`),
+    check('seo_tasks_status_check', sql`${table.status} IN ('pendiente','esperando','hecha','verificada','no_problema','cerrada')`),
+    check('seo_tasks_wait_check', sql`${table.waitReason} IS NULL OR ${table.waitReason} IN ('hoy_no','cliente','atascado')`),
+    index('seo_tasks_day_idx').on(table.tenantId, table.status, table.assigneeId, table.priority),
+    index('seo_tasks_verify_idx').on(table.tenantId, table.status, table.verifyOn)
+  ]
+);
+export type SeoTask = typeof seoTasks.$inferSelect;
+
+export const seoTaskEvents = pgTable(
+  'seo_task_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    taskId: uuid('task_id').notNull().references(() => seoTasks.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 20 }).notNull(),
+    userId: integer('user_id').references(() => users.id, { onDelete: 'set null' }),
+    byName: varchar('by_name', { length: 120 }).notNull(),
+    note: text('note'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('seo_task_events_task_idx').on(table.taskId, table.createdAt)
+  ]
+);
+export type SeoTaskEvent = typeof seoTaskEvents.$inferSelect;
+
+export const seoNewsReviews = pgTable(
+  'seo_news_reviews',
+  {
+    feedItemId: uuid('feed_item_id').primaryKey().references(() => kbFeedItems.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    status: varchar('status', { length: 12 }).notNull().default('nueva'),
+    note: text('note'),
+    decidedBy: varchar('decided_by', { length: 120 }),
+    decidedAt: timestamp('decided_at')
+  },
+  (table) => [
+    check('seo_news_reviews_status_check', sql`${table.status} IN ('nueva','tratada','no_aplica')`)
+  ]
+);
+export type SeoNewsReview = typeof seoNewsReviews.$inferSelect;
+
+export const seoNewsImpacts = pgTable(
+  'seo_news_impacts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    feedItemId: uuid('feed_item_id').notNull().references(() => kbFeedItems.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    reason: text('reason').notNull(),
+    taskId: uuid('task_id').references(() => seoTasks.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('seo_news_impacts_unique').on(table.feedItemId, table.projectId),
+    index('seo_news_impacts_project_idx').on(table.projectId)
+  ]
+);
+export type SeoNewsImpact = typeof seoNewsImpacts.$inferSelect;
+
+export const seoExperiments = pgTable(
+  'seo_experiments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    feedItemId: uuid('feed_item_id').references(() => kbFeedItems.id, { onDelete: 'set null' }),
+    title: varchar('title', { length: 200 }).notNull(),
+    hypothesis: text('hypothesis').notNull(),
+    change: text('change').notNull(),
+    metric: varchar('metric', { length: 20 }).notNull().default('clics'),
+    testUrls: text('test_urls').array().notNull().default(sql`'{}'::text[]`),
+    controlUrls: text('control_urls').array().notNull().default(sql`'{}'::text[]`),
+    startsOn: date('starts_on', { mode: 'string' }),
+    endsOn: date('ends_on', { mode: 'string' }),
+    status: varchar('status', { length: 12 }).notNull().default('propuesto'),
+    result: jsonb('result').$type<Record<string, unknown>>(),
+    conclusion: text('conclusion'),
+    createdBy: varchar('created_by', { length: 120 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    check('seo_experiments_metric_check', sql`${table.metric} IN ('clics','impresiones','posicion')`),
+    check('seo_experiments_status_check', sql`${table.status} IN ('propuesto','en_marcha','terminado','descartado')`),
+    index('seo_experiments_project_idx').on(table.projectId, table.status)
+  ]
+);
+export type SeoExperiment = typeof seoExperiments.$inferSelect;

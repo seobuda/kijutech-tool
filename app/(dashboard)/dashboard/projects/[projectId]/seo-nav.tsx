@@ -3,11 +3,13 @@
 // la metodología (Expediente → Palabras → Salud → Autoridad). Ninguna ruta cambia (hay enlaces desde lib/**). El engranaje
 // del Expediente desaparece (pasa a Análisis) y en su sitio va «Editar proyecto» (web, Search Console y horas), al que
 // antes no se llegaba desde dentro. Antes (27 nov): Resumen · Trabajo · Técnico · Búsquedas · Local · Resultados.
+// 26 dic 2026 (SEO v2, docs/seo/SEO-V2-ESPECIFICACION.md §1): 9 pestañas del cliente; «Qué hacer», el plan único, el mapa de
+// contenidos y los artículos son nuevos. Las rutas anteriores siguen.
 // Registra la visita (logPageView) con las mismas claves de sección.
 import Link from 'next/link';
 import { unstable_cache } from 'next/cache';
 import { and, asc, eq, ne } from 'drizzle-orm';
-import { Activity, ClipboardList, FileText, LayoutDashboard, MapPin, Pencil, Search } from 'lucide-react';
+import { Activity, ClipboardList, FileText, HeartPulse, LayoutDashboard, Link2, ListChecks, MapPin, Network, Pencil } from 'lucide-react';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects } from '@/lib/db/schema';
 import { checkPermission, getUserIfAllowed } from '@/lib/auth/permissions';
@@ -17,29 +19,36 @@ import { ProjectSwitcher } from './project-switcher';
 
 const GROUPS = [
   { key: 'resumen', label: 'Resumen', icon: LayoutDashboard },
-  { key: 'analisis', label: 'Análisis', icon: Search },
+  { key: 'tareas', label: 'Qué hacer', icon: ListChecks },
   { key: 'plan', label: 'Plan', icon: ClipboardList },
-  { key: 'contenido', label: 'Contenido', icon: FileText },
-  { key: 'local', label: 'Local', icon: MapPin },
-  { key: 'resultados', label: 'Resultados', icon: Activity }
+  { key: 'contenidos', label: 'Mapa de contenidos', icon: Network },
+  { key: 'articulos', label: 'Artículos', icon: FileText },
+  { key: 'posiciones', label: 'Posiciones', icon: Activity },
+  { key: 'salud', label: 'Salud web', icon: HeartPulse },
+  { key: 'local', label: 'Ficha local', icon: MapPin },
+  { key: 'autoridad', label: 'Autoridad', icon: Link2 }
 ] as const;
 type GroupKey = (typeof GROUPS)[number]['key'];
 
 /** Cada sección (una ruta del proyecto) y su grupo. El orden dentro del grupo es el de la segunda fila. */
 export const SECTIONS = {
   resumen: { group: 'resumen', label: 'Resumen' },
-  expediente: { group: 'analisis', label: 'Expediente' },
-  palabras: { group: 'analisis', label: 'Palabras y temas' },
-  salud: { group: 'analisis', label: 'Salud técnica' },
-  autoridad: { group: 'analisis', label: 'Autoridad' },
+  expediente: { group: 'resumen', label: 'Expediente' },
+  tareas: { group: 'tareas', label: 'Qué hacer' },
+  rumbo: { group: 'plan', label: 'Plan único' },
   servicio: { group: 'plan', label: 'Plan de servicio' },
-  estrategia: { group: 'plan', label: 'Estrategia' },
-  plan: { group: 'plan', label: 'Plan de mejora' },
-  briefs: { group: 'contenido', label: 'Briefs y artículos' },
-  local: { group: 'local', label: 'Local' },
-  vivo: { group: 'resultados', label: 'Leads y visitas' },
-  posiciones: { group: 'resultados', label: 'Posiciones' },
-  ia: { group: 'resultados', label: 'Asistentes de IA' }
+  estrategia: { group: 'plan', label: 'Trimestre' },
+  plan: { group: 'plan', label: 'Mejoras' },
+  contenidos: { group: 'contenidos', label: 'Mapa' },
+  palabras: { group: 'contenidos', label: 'Palabras y temas' },
+  articulos: { group: 'articulos', label: 'Artículos' },
+  briefs: { group: 'articulos', label: 'Briefs' },
+  posiciones: { group: 'posiciones', label: 'Posiciones' },
+  vivo: { group: 'posiciones', label: 'Leads y visitas' },
+  ia: { group: 'posiciones', label: 'Asistentes de IA' },
+  salud: { group: 'salud', label: 'Salud web' },
+  local: { group: 'local', label: 'Ficha local' },
+  autoridad: { group: 'autoridad', label: 'Autoridad' }
 } as const satisfies Record<string, { group: GroupKey; label: string }>;
 export const SEO_GROUPS = GROUPS.map((g) => ({ key: g.key, label: g.label }));
 export type SeoSection = keyof typeof SECTIONS;
