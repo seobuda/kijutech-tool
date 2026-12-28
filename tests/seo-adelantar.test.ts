@@ -337,6 +337,24 @@ describe('Comprobar al momento', () => {
     expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
     expect(closed).toEqual([]);
   });
+  it('si el encargo no llegó a cerrarse, al reabrir se conserva y el trabajo deja de contar como hecho', async () => {
+    const s = await pedido();
+    await db.update(seoPlanItems).set({ description: 'Un botón', findingIds: [] }).where(eq(seoPlanItems.id, s.item));
+    const iv = async () => (await db.select().from(interventions).where(eq(interventions.sourceRef, s.item)))[0];
+    const ref = (await iv()).requestRef;
+    const { closeTask } = source;
+    source.closeTask = async () => false;
+    try {
+      await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+      expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
+      expect((await iv()).status).toBe('hecha');
+      await answerTask(T, s.task.id, { kind: 'reabrir' }, by);
+    } finally {
+      source.closeTask = closeTask;
+    }
+    expect(ref).toBeTruthy();
+    expect(await iv()).toMatchObject({ status: 'prevista', doneAt: null, requestRef: ref });
+  });
   it('la tarea de enlaces enseña los enlaces concretos, no la receta', async () => {
     const s = await pedido();
     expect(s.task.steps).toEqual(expect.arrayContaining(['En /a, enlaza hacia /d con el texto «ver»', 'En /b, enlaza hacia /d con el texto «ver»']));

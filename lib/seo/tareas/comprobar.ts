@@ -160,11 +160,11 @@ export async function unsettle(tx: Tx, t: Pick<SeoTask, 'tenantId' | 'origin' | 
 export async function settleBack(t: Pick<SeoTask, 'tenantId' | 'origin' | 'originRef' | 'requestRef'>, now = new Date()): Promise<void> {
   await detach(t, await db.transaction((tx) => unsettle(tx, t, now)));
 }
-/** Un encargo ya cerrado volvería a darla por hecha en la pasada horaria: se suelta. Si sigue abierto, se conserva. */
+/** Un encargo ya cerrado volvería a darla por hecha en la pasada horaria: se suelta. Si sigue abierto, se conserva, pero el trabajo deja de contar como hecho. */
 async function detach(t: Pick<SeoTask, 'tenantId' | 'origin' | 'originRef' | 'requestRef'>, wasDone: boolean): Promise<void> {
   if (t.origin !== 'plan' || !t.originRef) return;
   const st = !wasDone && t.requestRef ? (await workSource()?.requestStatus?.(t.tenantId, [t.requestRef]).catch(() => []))?.[0] : null;
-  if (wasDone || st?.doneAt) await reopenIntervention(t.tenantId, PLAN_SOURCE, t.originRef);
+  await reopenIntervention(t.tenantId, PLAN_SOURCE, t.originRef, !(wasDone || st?.doneAt));
 }
 
 /** Cierra el encargo donde esté, si la fuente de trabajo sabe. Un fallo no deshace la comprobación. */
