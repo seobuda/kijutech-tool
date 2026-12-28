@@ -8,7 +8,9 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { teamPeople } from '@/lib/seo/equipo/equipo';
 import { listTasks, taskEvents } from '@/lib/seo/tareas/tareas';
 import { TareaFila, TareaPanel } from '../../../seo/_ui/tarea';
+import { upcomingWork } from '@/lib/seo/estrategia/adelantar';
 import { ActualizarTareas } from './actualizar';
+import { Adelantar } from './adelantar';
 import { ProjectSeoNav } from '../seo-nav';
 
 export const metadata = { title: 'Qué hacer' };
@@ -32,6 +34,7 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
   if (repartir) lista.sort((a, b) => Number(Boolean(a.assigneeId)) - Number(Boolean(b.assigneeId)));
   if (parte === 'hecho') lista.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const activa = pedida ?? lista[0] ?? null;
+  const siguiente = parte === 'hacer' ? await upcomingWork(user.tenantId, projectId) : [];
   const eventos = activa ? await taskEvents(user.tenantId, activa.id) : [];
   const base = `/dashboard/projects/${projectId}/tareas`;
   const n = (k: Parte) => all.filter((t) => parteDe(t.status) === k).length;
@@ -49,7 +52,9 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
         ]}
       />
       {!activa ? (
-        parte === 'hacer' ? (
+        parte === 'hacer' && siguiente.length ? (
+          <p className="text-base">No queda nada por hacer ahora en este cliente.</p>
+        ) : parte === 'hacer' ? (
           <Vacio titulo="Nada por hacer en este cliente" accion={<a href={`/dashboard/projects/${projectId}/estrategia`} className={boton()}>Ver la estrategia</a>}>Las tareas nacen de la estrategia, los arreglos y los artículos.</Vacio>
         ) : (
           <Vacio titulo={parte === 'esperando' ? 'No hay nada esperando' : 'Todavía no hay tareas terminadas'} />
@@ -60,6 +65,7 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
           <nav aria-label="Tareas" className="min-w-0 space-y-2.5">{lista.slice(0, 60).map((t, i) => <TareaFila key={t.id} t={t} n={i + 1} activa={t.id === activa.id} sinCliente />)}{lista.length > 60 && <p className="text-sm text-muted-foreground">y {lista.length - 60} más</p>}</nav>
         </div>
       )}
+      <Adelantar projectId={projectId} bets={siguiente} canEdit={canEdit} sinTareas={!activa} />
     </Pantalla>
   );
 }

@@ -1,0 +1,32 @@
+# Estrategia SEO: adelantar trabajo y comprobarlo al momento
+**Fecha:** 2026-12-28  
+**Rama:** feature/estrategia-adelantar  
+**Commit:** PENDIENTE
+
+## Qué se construyó
+- `lib/seo/tareas/comprobar-rules.ts` y `comprobar.ts`: comprobación al marcar «Ya está hecha».
+- `lib/seo/estrategia/adelantar.ts`: lo siguiente de la estrategia y «Hacer ahora».
+- `lib/seo/estrategia/ciclos.ts`, `plan/plan.ts`, `contenido/briefs.ts`, `lib/operaciones/work-source.ts`: el encargo respeta responsable, lista y fecha, y no repite enlaces de una tarea suelta.
+- `lib/core/interventions.ts` (`reopenIntervention`) y `lib/core/capabilities.ts` (`WorkSource.closeTask`): dos piezas pequeñas del núcleo.
+- `lib/seo/tareas/tareas.ts` y `rules.ts`: quién terminó cada tarea, última comprobación, día corto y tiempos reales.
+- Pantallas: `seo/_ui/comprobacion.tsx`, `seo/_ui/tarea.tsx`, `seo/page.tsx`, `projects/[projectId]/tareas/` (`page.tsx`, `adelantar.tsx`), `estrategia/trabajo.ts`.
+- `tests/seo-adelantar.test.ts`: 18 pruebas.
+
+## Migraciones aplicadas
+Ninguna.
+
+## Decisiones técnicas tomadas en auto mode
+Diseño, alternativas y auditoría independiente (Fable 5.2, «apta con cambios»): [ADELANTAR-Y-COMPROBAR](../seo/ADELANTAR-Y-COMPROBAR.md). Además:
+- Si los enlaces ya estaban puestos por una tarea suelta, el trabajo de la estrategia se salta con su motivo en vez de contar como hecho: no infla el avance.
+- Un artículo no se puede «dar por bueno»: se termina en su ficha.
+- El ritmo real no se enseña en Seguimiento; solo corrige los minutos de las tareas.
+
+## Qué verificar manualmente
+- En RFserveis, «Hecho y su resultado»: las tareas del 28 dic deben comprobarse solas en la media hora siguiente a publicar.
+- «Qué hacer» → «Hacer ahora» en un trabajo: aparece en «Por hacer» y en ClickUp a nombre de quien lleva el SEO.
+- Marcar hecha una tarea: el resultado sale en la misma pantalla.
+
+## Pendientes detectados
+- Publicar necesita la autorización de Enric.
+- Cambiar el responsable en Ajustes mueve las tareas en Brain, no los encargos ya creados en ClickUp. La pantalla lo dice.
+- Las propuestas de estrategia siguientes aún no usan los tiempos reales.

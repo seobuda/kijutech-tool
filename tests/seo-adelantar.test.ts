@@ -1,0 +1,349 @@
+// SEO · adelantar trabajo y comprobarlo al momento (28 dic 2026; docs/seo/ADELANTAR-Y-COMPROBAR.md).
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash, randomUUID } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { clientAssets, clients, crawlPages, crawlRuns, findings, interventions, projectAssets, projects, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoProjectSettings, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
+import { registerWorkSource, type NewTaskInput, type WorkSource } from '@/lib/core/capabilities';
+import type { Fetcher } from '@/lib/core/crawler';
+import { extractPage } from '@/lib/core/crawl-extract';
+import { bringForward, upcomingWork } from '@/lib/seo/estrategia/adelantar';
+import { materialize } from '@/lib/seo/estrategia/ciclos';
+import { saveProjectSettings } from '@/lib/seo/equipo/equipo';
+import { acceptTask, checkTask, enqueueMissingChecks } from '@/lib/seo/tareas/comprobar';
+import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarUnion, enlacesDelTexto, notaDe, paginasDe, partesDeNota, type Leida } from '@/lib/seo/tareas/comprobar-rules';
+import { pacedMinutes, paceFactor, shortDay } from '@/lib/seo/tareas/rules';
+import { answerTask, listTasks, syncTasks } from '@/lib/seo/tareas/tareas';
+
+const JESUS = randomUUID();
+const h = vi.hoisted(() => ({ people: [] as { profileId: string; name: string; userId: number | null; clickupUserId: string | null }[] }));
+vi.mock('@/lib/core/capabilities', async (orig) => ({ ...(await orig<object>()), teamDirectory: () => ({ people: async () => h.people }) }));
+
+const W = 'https://web.example.com';
+const html = (o: { title?: string; h1?: string; body?: string; head?: string } = {}) => `<html><head><title>${o.title ?? 'Una página'}</title>${o.head ?? ''}</head><body>${o.h1 === '' ? '' : `<h1>${o.h1 ?? 'Título'}</h1>`}<p>${o.body ?? 'texto '.repeat(260)}</p></body></html>`;
+const leida = (url: string, body: string | null, o: Partial<Leida> = {}): Leida => ({ url, finalUrl: url, status: 200, html: body, contentType: 'text/html', xRobots: null, error: null, ...o });
+const mapa = (...ps: Leida[]) => new Map(ps.map((p) => [p.url, p]));
+
+describe('Comprobar (reglas)', () => {
+  it('enlaces: dice cuál falta, cuál lleva nofollow y no suspende lo que no se puede leer', () => {
+    const to = `${W}/servicio/`;
+    const e = (p: string) => ({ url: `${W}/${p}`, anchor: 'nuestro servicio' });
+    const con = (rel = '', t = 'nuestro servicio') => html({ body: `<a href="http://www.web.example.com/servicio" ${rel}>${t}</a> ${'texto '.repeat(80)}` });
+    expect(comprobarEnlaces(to, [e('a')], mapa(leida(`${W}/a`, con())))).toMatchObject({ estado: 'bien', puestos: [`${W}/a`] });
+    expect(comprobarEnlaces(to, [e('a')], mapa(leida(`${W}/a`, con('', 'otro texto')))).resumen).toMatch(/texto distinto/);
+    const r = comprobarEnlaces(to, [e('a'), e('b'), e('c')], mapa(leida(`${W}/a`, con()), leida(`${W}/b`, html()), leida(`${W}/c`, con('rel="nofollow"'))));
+    expect(r).toMatchObject({ estado: 'falta', puestos: [`${W}/a`] });
+    expect(r.faltan[0]).toBe('En /b no está el enlace hacia /servicio/. Texto propuesto: «nuestro servicio».');
+    expect(r.faltan[1]).toMatch(/nofollow/);
+    expect(comprobarEnlaces(to, [e('a')], mapa(leida(`${W}/a`, null, { status: 503 }))).estado).toBe('sin_leer');
+    expect(comprobarEnlaces(to, [e('a')], mapa(leida(`${W}/a`, null, { status: 404 }))).estado).toBe('falta');
+  });
+  it('lee del encargo los enlaces y la búsqueda', () => {
+    const t = 'Texto\n\nBúsqueda: «casas rurales»\n\n- Desde https://x.example/a, con el texto «ver «más» casas»\n\n- Otra cosa';
+    expect(enlacesDelTexto(t)).toEqual([{ url: 'https://x.example/a', anchor: 'ver «más» casas' }]);
+    expect(busquedaDelTexto(t)).toBe('casas rurales');
+  });
+  it('hallazgos: bien, falta y lo que solo se ve en un rastreo entero', () => {
+    const f = (kind: string, u = `${W}/a`, evidence = {}) => ({ kind, url: u, evidence });
+    const ver = (kind: string, body: string, o: Partial<Leida> = {}) => comprobarHallazgos([f(kind)], mapa(leida(`${W}/a`, body, o)));
+    expect(ver('seo.h1_missing', html()).estado).toBe('bien');
+    expect(ver('seo.h1_missing', html({ h1: '' }))).toMatchObject({ estado: 'falta', faltan: ['/a: sigue sin H1.'] });
+    expect(ver('seo.title_long', html({ title: 'x'.repeat(80) })).faltan[0]).toMatch(/80 caracteres/);
+    // Arreglado, pero la página dejó de servir para Google: no se da por bueno.
+    expect(ver('seo.h1_missing', html({ head: '<meta name="robots" content="noindex">' })).estado).toBe('sin_ver');
+    expect(ver('seo.h1_missing', '', { status: 404 }).estado).toBe('falta');
+    expect(ver('seo.http_4xx', '', { status: 404 }).estado).toBe('sin_ver');
+    expect(ver('seo.http_5xx', '', { status: 500 }).estado).toBe('falta');
+    expect(paginasDe(f('seo.orphan_page'))).toEqual([]);
+    expect(comprobarHallazgos([f('seo.orphan_page')], new Map()).estado).toBe('sin_ver');
+    const dup = [f('seo.title_duplicate', `${W}/a`, { urls: [`${W}/a`, `${W}/b`] })];
+    const par = (a: string, b: string) => comprobarHallazgos(dup, mapa(leida(`${W}/a`, html({ title: a })), leida(`${W}/b`, html({ title: b }))));
+    expect(par('Igual título aquí', 'Igual título aquí').estado).toBe('falta');
+    expect(par('Igual título aquí', 'Otro distinto ya').estado).toBe('bien');
+  });
+  it('reforzar: sin cambios falta; con cambios, bien; sin copia anterior no se juzga', () => {
+    const viejo = html();
+    const e = extractPage(viejo, `${W}/a`);
+    const antes = { title: e.title, h1: e.h1, words: e.wordCount, simhash: e.simhash, contentHash: e.contentHash };
+    const ver = (body: string, a: typeof antes | null = antes) => comprobarCambio([{ leida: leida(`${W}/a`, body), antes: a }], 'casa rural');
+    expect(ver(viejo)).toMatchObject({ estado: 'falta' });
+    expect(ver(html({ title: 'Casas rurales', h1: 'Una casa rural' }))).toMatchObject({ estado: 'bien', resumen: 'Cambios publicados: título, H1.' });
+    expect(ver(html({ body: `${'texto '.repeat(260)}${'nuevo '.repeat(60)}` })).resumen).toMatch(/60 palabras más.*Ojo: «casa rural» no sale en el título ni en el H1/);
+    expect(ver(html({ title: 'Otro' }), null).estado).toBe('sin_ver');
+  });
+  it('unir: vale en cualquiera de los dos sentidos y nada más', () => {
+    const [a, b] = [`${W}/a`, `${W}/b`];
+    expect(comprobarUnion(leida(a, null, { finalUrl: b }), leida(b, html())).estado).toBe('bien');
+    expect(comprobarUnion(leida(a, html()), leida(b, null, { finalUrl: a })).estado).toBe('bien');
+    expect(comprobarUnion(leida(a, html()), leida(b, html())).estado).toBe('falta');
+    expect(comprobarUnion(leida(a, null, { status: 404 }), leida(b, html())).estado).toBe('falta');
+  });
+  it('la nota se guarda y se lee por partes', () => {
+    expect(partesDeNota(notaDe({ estado: 'falta', resumen: 'Están 1 de 3.', faltan: ['Uno', 'Dos'] }))).toEqual({ resumen: 'Están 1 de 3.', faltan: ['Uno', 'Dos'] });
+  });
+});
+
+describe('El día y los tiempos (reglas)', () => {
+  it('tres por cliente y día, contando lo hecho; lo urgente pasa', () => {
+    const t = (projectId: string, o = {}) => ({ projectId, minutes: 20, priority: 2, returns: 0, dueOn: null as string | null, ...o });
+    const r = shortDay([...Array.from({ length: 5 }, () => t('a')), t('b'), t('a', { priority: 1 })], '2026-12-28');
+    expect(r.today.map((x) => x.projectId)).toEqual(['a', 'a', 'a', 'b', 'a']);
+    expect(r.later).toHaveLength(2);
+    expect(shortDay([t('a'), t('b')], '2026-12-28', [t('a'), t('a'), t('a')]).today.map((x) => x.projectId)).toEqual(['b']);
+  });
+  it('corrige con la mediana y solo con muestra suficiente', () => {
+    const r = (n: number, real: number) => Array.from({ length: n }, () => ({ real, planned: 60 }));
+    expect(paceFactor(r(7, 20))).toBe(1);
+    expect(paceFactor([...r(8, 30), ...r(1, 600)])).toBe(0.5);
+    expect(paceFactor(r(8, 1))).toBe(0.25);
+    expect([pacedMinutes(120, 0.5), pacedMinutes(120, 1), pacedMinutes(15, 0.25)]).toEqual([60, 120, 10]);
+  });
+});
+
+// --- Base real ---------------------------------------------------------------------------------------------------------
+let T = '';
+let U = 0;
+const orders: NewTaskInput[] = [];
+const closed: string[] = [];
+const by = { name: 'Jesus', userId: 0 };
+const pages = new Map<string, { status?: number; body?: string; location?: string }>();
+const reads: string[] = [];
+const fetcher: Fetcher = async (u) => {
+  reads.push(u);
+  const x = new URL(u);
+  x.searchParams.delete('v');
+  const p = pages.get(x.toString());
+  return { status: p?.status ?? (p ? 200 : 404), location: p?.location ?? null, contentType: 'text/html', xRobots: null, body: p?.body ?? '', bytes: 1, ms: 1 } as Awaited<ReturnType<Fetcher>>;
+};
+const source = {
+  createTask: async (_t: string, i: NewTaskInput) => (orders.push(i), { ok: true, ref: randomUUID(), url: null, message: 'ok' }),
+  taskOptions: async () => ({ defaults: { listId: 'lista-seo', assigneeId: 'otra', dueDays: 3 } }),
+  closeTask: async (_t: string, ref: string) => (closed.push(ref), true)
+} as unknown as WorkSource;
+
+beforeAll(async () => {
+  const [t] = await db.insert(tenants).values({ name: 'Adelantar', slug: `adelantar-${randomUUID().slice(0, 8)}` }).returning();
+  T = t.id;
+  const [u] = await db.insert(users).values({ tenantId: T, name: 'Jesus', email: `adelantar-${randomUUID().slice(0, 8)}@kijutech.invalid`, passwordHash: 'x' } as never).returning();
+  U = u.id;
+  by.userId = U;
+  h.people = [{ profileId: JESUS, name: 'Jesus', userId: U, clickupUserId: 'cu-jesus' }];
+  registerWorkSource(source);
+});
+afterAll(async () => {
+  await db.delete(projects).where(eq(projects.tenantId, T));
+  await db.delete(clients).where(eq(clients.tenantId, T));
+  await db.delete(users).where(eq(users.tenantId, T));
+  await db.delete(tenants).where(eq(tenants.id, T));
+});
+beforeEach(() => {
+  orders.length = closed.length = reads.length = 0;
+  pages.clear();
+});
+
+const monday = (weeks: number) => { const d = new Date(); return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000 + weeks * 7 * 86_400_000).toISOString().slice(0, 10); };
+async function seed(playbook = 'enlazado_interno') {
+  const [c] = await db.insert(clients).values({ tenantId: T, name: `C ${randomUUID()}` }).returning();
+  const [p] = await db.insert(projects).values({ tenantId: T, clientId: c.id, clientName: c.name, name: 'P', service: 'seo', status: 'active', createdBy: U } as never).returning();
+  const [web] = await db.insert(clientAssets).values({ tenantId: T, clientId: c.id, kind: 'web', value: W, isPrimary: true }).returning();
+  await db.insert(projectAssets).values({ projectId: p.id, clientAssetId: web.id });
+  await db.insert(seoProjectSettings).values({ tenantId: T, projectId: p.id, seoAssigneeId: JESUS } as never);
+  const [cy] = await db.insert(seoCycles).values({ tenantId: T, projectId: p.id, seq: 1, name: 'T1', startsOn: monday(0), endsOn: monday(12), status: 'activo', approvalMode: 'automatico' } as never).returning();
+  const [l] = await db.insert(seoCycleLines).values({ tenantId: T, projectId: p.id, cycleId: cy.id, playbook, technique: 'enlazado_interno' } as never).returning();
+  const slot = async (n: number, week: number, targetUrl: string | null, o = {}) => (await db.insert(seoCycleSlots).values({ tenantId: T, projectId: p.id, cycleId: cy.id, lineId: l.id, n, dueWeek: monday(week), title: `Trabajo ${n}`, role: 'tecnico', estHours: '1', status: 'aprobado', targetUrl, ...o } as never).returning())[0];
+  const page = async (path: string) => (await db.insert(seoContentPages).values({ tenantId: T, projectId: p.id, url: `${W}/${path}`, urlHash: createHash('sha1').update(`${p.id}${path}`).digest('hex'), title: path } as never).returning())[0];
+  const link = async (from: string, to: string) => void (await db.insert(seoLinkSuggestions).values({ tenantId: T, projectId: p.id, fromPage: from, toPage: to, anchor: 'ver', kind: 'a_servicio', reason: 'x' } as never));
+  return { P: p.id, C: c.id, cycle: cy.id, line: l.id, slot, page, link };
+}
+const slotOf = async (id: string) => (await db.select().from(seoCycleSlots).where(eq(seoCycleSlots.id, id)))[0];
+const itemOf = async (id: string) => (await db.select().from(seoPlanItems).where(eq(seoPlanItems.id, id)))[0];
+const taskOf = async (P: string, key: string) => (await db.select().from(seoTasks).where(and(eq(seoTasks.projectId, P), eq(seoTasks.dedupeKey, key))))[0];
+const enlace = (to: string) => ({ body: html({ body: `<a href="${W}/${to}">ver</a> ${'texto '.repeat(80)}` }) });
+
+describe('Encargos y adelantar', () => {
+  it('el encargo va al responsable de Ajustes, en su lista y con la fecha de su semana; adelantar no cambia la semana', async () => {
+    const s = await seed();
+    const [o, d1, d2] = [await s.page('o'), await s.page('d1'), await s.page('d2')];
+    await s.link(o.id, d1.id);
+    await s.link(o.id, d2.id);
+    const near = await s.slot(1, 1, d1.url);
+    const far = await s.slot(2, 6, d2.url);
+    await materialize(T, s.P, 'Enric');
+    expect(orders).toHaveLength(1);
+    const friday = new Date(Date.parse(`${near.dueWeek}T00:00:00Z`) + 4 * 86_400_000).toISOString().slice(0, 10);
+    expect(orders[0]).toMatchObject({ assigneeId: 'cu-jesus', listId: 'lista-seo', dueDate: friday });
+    expect((await upcomingWork(T, s.P))[0].items.map((i) => i.id)).toEqual([far.id]);
+    expect(await bringForward(T, s.P, [far.id], 'Jesus')).toMatchObject({ ready: 1, failed: 0, skipped: [] });
+    const now = await slotOf(far.id);
+    expect(now).toMatchObject({ status: 'encargado', dueWeek: far.dueWeek });
+    // La tarea está ya en su lista.
+    expect(await taskOf(s.P, `plan:${now.planItemId}`)).toMatchObject({ status: 'pendiente', assigneeId: JESUS });
+    await expect(bringForward(T, s.P, [far.id], 'Jesus')).rejects.toThrow(/encargados/);
+    expect(orders).toHaveLength(2);
+  });
+  it('en prórroga o de otra cuenta no se adelanta', async () => {
+    const s = await seed();
+    const x = await s.slot(1, 6, `${W}/x`);
+    expect(await upcomingWork(randomUUID(), s.P)).toEqual([]);
+    await db.update(seoCycles).set({ extendedUntil: monday(14) }).where(eq(seoCycles.id, s.cycle));
+    await expect(bringForward(T, s.P, [x.id], 'J')).rejects.toThrow();
+  });
+  it('un contenido adelantado se encarga en cuanto su guion está listo, sin esperar a su semana', async () => {
+    const s = await seed('contenido_cadencia');
+    const [b] = await db.insert(seoBriefs).values({ tenantId: T, projectId: s.P, keyword: 'guía', status: 'listo', data: {}, cycleLineId: s.line } as never).returning();
+    const x = await s.slot(1, 8, null, { keyword: 'guía', briefId: b.id });
+    await materialize(T, s.P);
+    expect((await slotOf(x.id)).status).toBe('encargado');
+    expect(orders[0]).toMatchObject({ assigneeId: 'cu-jesus' });
+  });
+  it('no encarga enlaces con una tarea suelta por comprobar, y si nadie la empezó la cierra a su favor', async () => {
+    const s = await seed();
+    const [o, d1, d2] = [await s.page('o'), await s.page('d1'), await s.page('d2')];
+    await s.link(o.id, d1.id);
+    await s.link(o.id, d2.id);
+    await syncTasks(T, s.P);
+    const hecha = await taskOf(s.P, `enlaces:${d1.url}`);
+    await answerTask(T, hecha.id, { kind: 'hecha' }, by);
+    const [a, b] = [await s.slot(1, 0, d1.url), await s.slot(2, 0, d2.url)];
+    await materialize(T, s.P);
+    expect([(await slotOf(a.id)).status, (await slotOf(b.id)).status]).toEqual(['aprobado', 'encargado']);
+    await syncTasks(T, s.P);
+    await syncTasks(T, s.P);
+    expect(await taskOf(s.P, `enlaces:${d2.url}`)).toMatchObject({ status: 'cerrada', returns: 0 });
+    // Comprobada: los enlaces están y el hueco ya no pide nada.
+    pages.set(o.url, enlace('d1'));
+    expect((await checkTask(T, hecha.id, fetcher))?.estado).toBe('bien');
+    await materialize(T, s.P);
+    expect(await slotOf(a.id)).toMatchObject({ status: 'saltado' });
+    expect(orders).toHaveLength(1);
+  });
+  it('cambiar el responsable en Ajustes mueve lo que nadie repartió a mano', async () => {
+    const s = await seed();
+    const [o, d] = [await s.page('o'), await s.page('d')];
+    await s.link(o.id, d.id);
+    await syncTasks(T, s.P);
+    const MAYI = randomUUID();
+    h.people.push({ profileId: MAYI, name: 'Mayi', userId: null, clickupUserId: 'cu-mayi' });
+    expect(await saveProjectSettings(T, s.P, { seoAssigneeId: MAYI, articlesAssigneeId: null, imageProvider: 'ninguno', imageBudgetUsd: 0, autoDraft: false }, 'Enric')).toEqual({ ok: true, moved: 1 });
+    expect((await taskOf(s.P, `enlaces:${d.url}`)).assigneeId).toBe(MAYI);
+  });
+});
+
+describe('Comprobar al momento', () => {
+  async function pedido() {
+    const s = await seed();
+    const [a, b, d] = [await s.page('a'), await s.page('b'), await s.page('d')];
+    await s.link(a.id, d.id);
+    await s.link(b.id, d.id);
+    const x = await s.slot(1, 0, d.url);
+    await materialize(T, s.P);
+    await syncTasks(T, s.P);
+    const item = (await slotOf(x.id)).planItemId!;
+    const task = await taskOf(s.P, `plan:${item}`);
+    return { ...s, slotId: x.id, item, task, a, b };
+  }
+  it('falta uno: vuelve a su lista con lo que falta; al arreglarlo queda bien y se cierra todo', async () => {
+    const s = await pedido();
+    pages.set(s.a.url, enlace('d'));
+    pages.set(s.b.url, { body: html() });
+    await answerTask(T, s.task.id, { kind: 'hecha', minutes: 12 }, by);
+    // El encargo se cerró en ClickUp mientras tanto: aun así manda lo que se ve en la web.
+    await db.update(seoPlanItems).set({ status: 'hecha' }).where(eq(seoPlanItems.id, s.item));
+    await db.update(interventions).set({ status: 'hecha', doneAt: new Date() }).where(eq(interventions.sourceRef, s.item));
+    await db.update(seoCycleSlots).set({ status: 'hecho' }).where(eq(seoCycleSlots.id, s.slotId));
+    expect(await checkTask(T, s.task.id, fetcher)).toMatchObject({ estado: 'falta', faltan: [expect.stringContaining('En /b no está')] });
+    // Antes de decir que falta, se lee otra vez sin caché.
+    expect(reads.filter((u) => u.includes('?v=')).length).toBe(2);
+    for (let i = 0; i < 2; i++) await syncTasks(T, s.P);
+    await materialize(T, s.P);
+    expect((await taskOf(s.P, `plan:${s.item}`))).toMatchObject({ status: 'pendiente', returns: 0, actualMinutes: 12 });
+    expect((await itemOf(s.item)).status).toBe('aprobada');
+    expect((await slotOf(s.slotId)).status).toBe('encargado');
+    expect((await db.select().from(interventions).where(eq(interventions.sourceRef, s.item)))[0]).toMatchObject({ status: 'prevista', requestRef: null });
+    const [v] = (await listTasks(T, { projectId: s.P })).filter((t) => t.id === s.task.id);
+    expect(v.check).toMatchObject({ kind: 'falta' });
+    expect(closed).toEqual([]);
+
+    pages.set(s.b.url, enlace('d'));
+    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    expect((await listTasks(T, { projectId: s.P })).find((t) => t.id === s.task.id)?.check).toBeNull();
+    const r = await Promise.all([checkTask(T, s.task.id, fetcher), checkTask(T, s.task.id, fetcher)]);
+    expect(r.filter((x) => x?.estado === 'bien')).toHaveLength(1);
+    expect([(await itemOf(s.item)).status, (await slotOf(s.slotId)).status]).toEqual(['hecha', 'hecho']);
+    expect((await db.select().from(interventions).where(eq(interventions.sourceRef, s.item)))[0].status).toBe('hecha');
+    expect(closed).toHaveLength(1);
+    expect(orders).toHaveLength(1);
+    const fin = (await listTasks(T, { projectId: s.P })).find((t) => t.id === s.task.id)!;
+    expect(fin).toMatchObject({ status: 'verificada', check: { kind: 'verificada' }, end: { kind: 'hecha', byName: 'Jesus' } });
+  });
+  it('reabrir una comprobada la deja de verdad por hacer', async () => {
+    const s = await pedido();
+    pages.set(s.a.url, enlace('d'));
+    pages.set(s.b.url, enlace('d'));
+    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    await checkTask(T, s.task.id, fetcher);
+    await answerTask(T, s.task.id, { kind: 'reabrir' }, by);
+    await syncTasks(T, s.P);
+    expect((await taskOf(s.P, `plan:${s.item}`)).status).toBe('pendiente');
+    expect((await itemOf(s.item)).status).toBe('aprobada');
+  });
+  it('si la web no responde lo intenta tres veces y no suspende; darla por buena pide motivo y queda a nombre de quien lo dice', async () => {
+    const s = await pedido();
+    pages.set(s.a.url, { status: 503 });
+    pages.set(s.b.url, { status: 503 });
+    expect((await acceptTask(T, s.task.id, 'Porque sí', by)).ok).toBe(false); // sin comprobar antes, no
+    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    for (let i = 0; i < 3; i++) {
+      expect(await enqueueMissingChecks(T, s.P)).toBe(1);
+      expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_leer');
+    }
+    expect(await enqueueMissingChecks(T, s.P)).toBe(0);
+    expect((await taskOf(s.P, `plan:${s.item}`)).status).toBe('hecha');
+    expect(await acceptTask(T, s.task.id, ' ', by)).toMatchObject({ ok: false });
+    expect(await acceptTask(randomUUID(), s.task.id, 'Está bien', by)).toMatchObject({ ok: false });
+    expect(await acceptTask(T, s.task.id, 'Los he visto yo', by)).toMatchObject({ ok: true });
+    expect((await slotOf(s.slotId)).status).toBe('hecho');
+    expect((await listTasks(T, { projectId: s.P })).find((t) => t.id === s.task.id)?.end).toMatchObject({ kind: 'dada_por_buena', byName: 'Jesus' });
+    expect((await db.select().from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, s.task.id), eq(seoTaskEvents.kind, 'dada_por_buena'))))[0]).toMatchObject({ note: 'Los he visto yo', userId: U });
+  });
+  it('reforzar compara con el rastreo anterior al encargo y no sale de la web del cliente', async () => {
+    const s = await seed();
+    const url = `${W}/pagina`;
+    const e = extractPage(html(), url);
+    const [run] = await db.insert(crawlRuns).values({ tenantId: T, projectId: s.P, rootUrl: W, status: 'hecho', startedAt: new Date(Date.now() - 9e7), finishedAt: new Date(Date.now() - 8e7) }).returning();
+    await db.insert(crawlPages).values({ runId: run.id, url, urlHash: 'x', statusCode: 200, title: e.title, h1: e.h1, wordCount: e.wordCount, contentHash: e.contentHash, simhash: e.simhash });
+    const mk = async (urls: string[], findingIds: string[] = [], technique = 'optimizar_al_alcance') => {
+      const [it] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: s.P, planKey: randomUUID(), title: 'Refuerza', description: 'Búsqueda: «una página»', technique, estHours: '1', status: 'aprobada', decidedAt: new Date(), urls, findingIds } as never).returning();
+      await syncTasks(T, s.P);
+      const t = await taskOf(s.P, `plan:${it.id}`);
+      await answerTask(T, t.id, { kind: 'hecha' }, by);
+      return checkTask(T, t.id, fetcher);
+    };
+    pages.set(url, { body: html() });
+    expect(await mk([url])).toMatchObject({ estado: 'falta', faltan: [expect.stringContaining('ningún cambio')] });
+    pages.set(url, { body: html({ title: 'Una página mejor' }) });
+    expect((await mk([url]))?.estado).toBe('bien');
+    reads.length = 0;
+    expect((await mk(['https://otra.example.net/x']))?.estado).toBe('sin_leer');
+    expect(reads).toEqual([]);
+    const [f] = await db.insert(findings).values({ tenantId: T, projectId: s.P, kind: 'seo.h1_missing', severity: 'aviso', source: 'seo.salud', dedupeKey: randomUUID(), url } as never).returning();
+    pages.set(url, { body: html({ h1: '' }) });
+    expect(await mk([url], [f.id], 'h1')).toMatchObject({ estado: 'falta' });
+    pages.set(url, { body: html() });
+    expect((await mk([url], [f.id], 'h1'))?.estado).toBe('bien');
+  });
+  it('unir dos páginas resuelve el solape', async () => {
+    const s = await seed();
+    const [a, b] = [await s.page('a'), await s.page('b')].sort((x, y) => x.id.localeCompare(y.id));
+    const [o] = await db.insert(seoContentOverlaps).values({ tenantId: T, projectId: s.P, pageA: a.id, pageB: b.id, score: 80, suggestion: 'unir', decision: 'unir', status: 'decidido', signals: {} } as never).returning();
+    await syncTasks(T, s.P);
+    const t = await taskOf(s.P, `solape:${o.id}:unir`);
+    pages.set(a.url, { status: 301, location: b.url });
+    pages.set(b.url, { body: html() });
+    await answerTask(T, t.id, { kind: 'hecha' }, by);
+    expect((await checkTask(T, t.id, fetcher))?.estado).toBe('bien');
+    expect((await db.select().from(seoContentOverlaps).where(eq(seoContentOverlaps.id, o.id)))[0].status).toBe('resuelto');
+    await syncTasks(T, s.P);
+    expect(await taskOf(s.P, `solape:${o.id}:unir`)).toMatchObject({ status: 'verificada', returns: 0 });
+  });
+});

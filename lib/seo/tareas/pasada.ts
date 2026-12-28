@@ -8,6 +8,8 @@ import { crawlRuns, projects, seoContentPages } from '@/lib/db/schema';
 import { demoMode } from '@/lib/core/demo';
 import { enqueueInventory } from '@/lib/seo/inventario/inventario';
 import { matchNews } from '@/lib/seo/novedades/novedades';
+import { orderReadyBriefs } from '@/lib/seo/estrategia/adelantar';
+import { enqueueMissingChecks } from '@/lib/seo/tareas/comprobar';
 import { madridToday, syncAllTasks } from '@/lib/seo/tareas/tareas';
 
 const G = globalThis as unknown as { __kijuSeoV2Tick?: Map<string, number>; __kijuSeoV2Day?: Map<string, string> };
@@ -37,5 +39,8 @@ export async function seoV2Pass(tenantId: string): Promise<void> {
     await matchNews(tenantId).catch((e) => console.error('[seo] novedades:', e instanceof Error ? e.message : e));
     for (const id of await staleMaps(tenantId)) await enqueueInventory(tenantId, id).catch((e) => console.error('[seo] mapa de contenidos:', e instanceof Error ? e.message : e));
   }
+  await orderReadyBriefs(tenantId).catch((e) => console.error('[seo] contenidos listos:', e instanceof Error ? e.message : e));
   await syncAllTasks(tenantId);
+  // Lo que se marcó hecho y nadie ha mirado: se cerró en ClickUp o la web no respondió.
+  await enqueueMissingChecks(tenantId).catch((e) => console.error('[seo] comprobar tareas:', e instanceof Error ? e.message : e));
 }

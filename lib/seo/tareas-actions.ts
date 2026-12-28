@@ -2,9 +2,13 @@
 
 // SEO v2 · respuestas a las tareas (26 dic 2026). Solo escriben en Brain: ni ClickUp ni webs de clientes.
 import { revalidatePath } from 'next/cache';
+import { and, eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { seoTasks } from '@/lib/db/schema';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { saveProjectSettings, type SettingsInput } from '@/lib/seo/equipo/equipo';
+import { acceptTask, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { answerTask, assignTask, syncTasks, type Answer } from '@/lib/seo/tareas/tareas';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
@@ -13,7 +17,7 @@ const refresh = (projectId?: string) => {
   revalidatePath('/dashboard/seo', 'layout');
   if (projectId) revalidatePath(`/dashboard/projects/${projectId}`, 'layout');
 };
-const DONE: Record<Answer['kind'], string> = { hecha: 'Hecho. Brain lo comprobará.', no_problema: 'Apuntado. No vuelve en 90 días.', esperar: 'Pasa a «Esperando».', reabrir: 'Reabierta: vuelve a «Por hacer».', responder: 'Contestado. La tarea vuelve a «Por hacer».' };
+const DONE: Record<Answer['kind'], string> = { hecha: 'Hecho. Brain lo está comprobando.', no_problema: 'Apuntado. No vuelve en 90 días.', esperar: 'Pasa a «Esperando».', reabrir: 'Reabierta: vuelve a «Por hacer».', responder: 'Contestado. La tarea vuelve a «Por hacer».' };
 
 export async function answerTaskAction(taskId: string, answer: Answer): Promise<Res> {
   try {
@@ -22,8 +26,37 @@ export async function answerTaskAction(taskId: string, answer: Answer): Promise<
     if (answer.kind === 'esperar' && !['hoy_no', 'cliente', 'atascado'].includes(answer.reason)) return { ok: false, error: 'Motivo no válido' };
     const r = await answerTask(user.tenantId, taskId, answer, { name: user.name ?? user.email, userId: user.id });
     if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
+    // Si no se puede encolar, lo recoge la pasada de cada media hora.
+    if (answer.kind === 'hecha' && !r.closed && r.projectId) await enqueueCheck(user.tenantId, taskId, r.projectId).catch((e) => console.error('[seo] comprobar tarea:', e instanceof Error ? e.message : e));
     refresh(r.projectId);
     return { ok: true, message: r.closed ? 'Hecho y apuntado.' : DONE[answer.kind] };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo guardar la respuesta') };
+  }
+}
+
+/** Volver a mirar una tarea hecha que Brain no pudo leer. */
+export async function recheckTaskAction(taskId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    const [t] = UUID.test(taskId) ? await db.select({ projectId: seoTasks.projectId, status: seoTasks.status }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, user.tenantId))).limit(1) : [];
+    if (t?.status !== 'hecha') return { ok: false, error: 'La tarea ya no está en ese estado. Recarga la página.' };
+    await enqueueCheck(user.tenantId, taskId, t.projectId);
+    return { ok: true, message: 'Comprobando…' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo comprobar la tarea') };
+  }
+}
+
+/** «Está bien así»: una persona la da por buena con su motivo. */
+export async function acceptTaskAction(taskId: string, note: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!UUID.test(taskId)) return { ok: false, error: 'Tarea no encontrada' };
+    const r = await acceptTask(user.tenantId, taskId, String(note ?? ''), { name: user.name ?? user.email, userId: user.id });
+    if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
+    refresh(r.projectId);
+    return { ok: true, message: 'Dada por buena.' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo guardar la respuesta') };
   }
@@ -61,7 +94,7 @@ export async function saveSeoSettingsAction(projectId: string, input: SettingsIn
     const r = await saveProjectSettings(user.tenantId, projectId, input, user.name ?? user.email);
     if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
     refresh(projectId);
-    return { ok: true, message: 'Guardado.' };
+    return { ok: true, message: r.moved ? `Guardado. ${r.moved === 1 ? 'Una tarea cambia' : `${r.moved} tareas cambian`} de responsable en Brain. En ClickUp, cámbialo allí.` : 'Guardado.' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudieron guardar los ajustes') };
   }

@@ -65,6 +65,7 @@ const lock = (tx: JobTx, projectId: string) => tx.execute(sql`SELECT pg_advisory
 // --- Lectura ------------------------------------------------------------------------------------------------------------------
 
 type CrawlData = {
+  startedAt: Date;
   finishedAt: Date;
   /** El rastreo se cortó por el tope: que falte una página no significa que ya no exista. */
   truncated: boolean;
@@ -119,7 +120,7 @@ async function readCrawl(projectId: string, light = false): Promise<CrawlData | 
     const h = p.headings as { h2?: string[]; h3?: string[] } | null;
     return { url: p.url, urlHash: p.urlHash, title: p.title?.trim() || null, h1: p.h1?.find((x) => x.trim())?.trim() ?? null, headings: [...(h?.h2 ?? []), ...(h?.h3 ?? [])].slice(0, 60), words: p.words, simhash: p.simhash, schemaTypes: p.schemaTypes ?? [], jsonld: p.jsonld, isHome: new URL(p.url).pathname === '/' && !new URL(p.url).search, indexable: isIndexable(p as unknown as AuditPage) };
   });
-  return { finishedAt: run.finishedAt ?? run.createdAt, truncated: run.pagesDone >= run.maxPages, pages, state, links: await readLinks(run.id, rows, new Set(pages.map((p) => p.urlHash))) };
+  return { startedAt: run.startedAt ?? run.createdAt, finishedAt: run.finishedAt ?? run.createdAt, truncated: run.pagesDone >= run.maxPages, pages, state, links: await readLinks(run.id, rows, new Set(pages.map((p) => p.urlHash))) };
 }
 
 type Metrics = { url: string; clicks: number; impressions: number; pos: number | null; prevClicks: number; prevImpressions: number; prevPos: number | null; yoy: number | null; queries: PageQuery[] };
@@ -384,7 +385,8 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
           if (s.status !== 'hecho') await set({ status: 'hecho' });
         } else if (s.status === 'hecho') {
           // Lo marcó una persona: solo un rastreo posterior puede decir que sigue faltando.
-          if (w && s.updatedAt < crawl.finishedAt) {
+          // Comparado con su inicio: pudo leer la página antes de que se pusiera el enlace.
+          if (w && s.updatedAt < crawl.startedAt) {
             linkCount.proposed++;
             await set({ anchor: w.anchor, kind: w.kind, reason: w.reason, priority: w.priority, status: 'propuesto' });
           } else linkCount.done++;

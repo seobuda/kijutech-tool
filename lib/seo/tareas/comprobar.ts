@@ -1,0 +1,239 @@
+import 'server-only';
+
+// SEO · comprobar una tarea en cuanto se marca hecha (28 dic 2026; docs/seo/ADELANTAR-Y-COMPROBAR.md). Lee las páginas públicas
+// del trabajo con el lector del núcleo y deja el resultado en el historial de la tarea. Una sola vía: el trabajo de cola
+// «seo.tarea.comprobar» (clave por tarea); la pantalla espera y la pasada de 30 minutos encola lo que se quedó sin mirar.
+// Sin IA ni consultas de pago. El efecto en Google se mide aparte, con sus plazos.
+import { and, desc, eq, gte, inArray, lte, ne, or, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { crawlPages, crawlRuns, findings, seoContentOverlaps, seoContentPages, seoCycleSlots, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
+import { workSource } from '@/lib/core/capabilities';
+import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
+import { normalizeUrl } from '@/lib/core/crawl-extract';
+import { markInterventionDone, reopenIntervention } from '@/lib/core/interventions';
+import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
+import { PLAN_SOURCE } from '@/lib/seo/plan/plan';
+import { projectWebUrl } from '@/lib/seo/salud/audit';
+import { articlePending } from '@/lib/seo/tareas/tareas';
+import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarUnion, enlacesDelTexto, mismaPagina, notaDe, paginasDe, sameSite, type Enlace, type Foto, type Hallazgo, type Leida, type Resultado } from '@/lib/seo/tareas/comprobar-rules';
+
+export const CHECK_JOB = 'seo.tarea.comprobar';
+/** Lo que deja una comprobación en el historial. */
+export const CHECK_EVENTS = ['verificada', 'falta', 'sin_ver', 'sin_leer'];
+const MAX_PAGES = 40;
+const MAX_RETRIES = 3;
+const BUDGET_MS = 90_000;
+/** Trabajos que se ven porque la página cambia. */
+const CHANGES = new Set(['optimizar_al_alcance', 'web_cambio', 'recuperar_pagina', 'contenido_actualizado']);
+
+type Lector = (urls: string[], fresh?: boolean) => Promise<Map<string, Leida>>;
+/** Lee páginas de la web del proyecto, de dos en dos y con tope. `fresh`: con un parámetro que se salta la caché de la web. */
+function reader(web: string, fetcher: Fetcher): Lector {
+  const until = Date.now() + BUDGET_MS;
+  const one = async (url: string, fresh: boolean): Promise<Leida> => {
+    const out: Leida = { url, finalUrl: url, status: 0, html: null, contentType: null, xRobots: null, error: null };
+    let at = url;
+    for (let hop = 0; hop < 5; hop++) {
+      // Ni al empezar ni al redirigir se sale de la web del cliente.
+      if (!sameSite(at, web)) return hop ? { ...out, status: 200, finalUrl: at, error: null } : { ...out, error: 'Fuera de la web del proyecto' };
+      if (Date.now() > until) return { ...out, error: 'Se acabó el tiempo' };
+      const ask = new URL(at);
+      if (fresh) ask.searchParams.set('v', String(Date.now()));
+      const r = await fetcher(ask.toString());
+      const next = r.status >= 300 && r.status < 400 && r.location ? normalizeUrl(r.location, at) : null;
+      if (!next) return { ...out, finalUrl: at, status: r.status, html: /html/i.test(r.contentType ?? '') ? r.body : null, contentType: r.contentType, xRobots: r.xRobots, error: r.error ?? null };
+      const clean = new URL(next);
+      if (fresh) clean.searchParams.delete('v');
+      at = clean.toString();
+    }
+    return { ...out, error: 'Demasiadas redirecciones' };
+  };
+  return async (urls, fresh = false) => {
+    const list = [...new Set(urls)].slice(0, MAX_PAGES);
+    const out = new Map<string, Leida>();
+    const work = async () => {
+      for (let u = list.shift(); u; u = list.shift()) out.set(u, await one(u, fresh));
+    };
+    await Promise.all([work(), work()]);
+    return out;
+  };
+}
+
+/** Mira y, si algo no cuadra, vuelve a leer sin caché antes de decir que falta. */
+async function twice<R extends Resultado>(read: Lector, urls: string[], judge: (m: Map<string, Leida>) => R): Promise<R> {
+  const first = await read(urls);
+  const r = judge(first);
+  if (r.estado === 'bien' || r.estado === 'sin_ver') return r;
+  const again = await read(urls, true);
+  // Una segunda lectura fallida no borra lo que ya se había leído.
+  for (const [u, p] of again) if (!p.error && p.status > 0 && p.status < 500) first.set(u, p);
+  return judge(first);
+}
+
+/** La página antes del encargo: el último rastreo terminado entonces. */
+async function photoOf(projectId: string, url: string, before: Date): Promise<Foto | null> {
+  const bare = url.replace(/\/+$/, '');
+  const [p] = await db
+    .select({ title: crawlPages.title, h1: crawlPages.h1, words: crawlPages.wordCount, simhash: crawlPages.simhash, contentHash: crawlPages.contentHash })
+    .from(crawlPages)
+    .innerJoin(crawlRuns, eq(crawlRuns.id, crawlPages.runId))
+    .where(and(eq(crawlRuns.projectId, projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'), lte(crawlRuns.finishedAt, before), inArray(crawlPages.url, [bare, `${bare}/`]), gte(crawlPages.statusCode, 200), lte(crawlPages.statusCode, 299)))
+    .orderBy(desc(crawlRuns.finishedAt))
+    .limit(1);
+  return p ?? null;
+}
+
+type Vista = Resultado & { destino?: string; puestos?: string[] };
+const noSeVe = (resumen: string): Vista => ({ estado: 'sin_ver', resumen, faltan: [] });
+
+/** Los enlaces de una tarea suelta: los que se enseñaron y, en las antiguas, los que falten por poner. */
+async function looseLinks(t: SeoTask): Promise<{ to: string; links: Enlace[] } | null> {
+  const rows = await db
+    .select({ url: sql<string>`(SELECT p.url FROM seo_content_pages p WHERE p.id = ${seoLinkSuggestions.fromPage})`, anchor: seoLinkSuggestions.anchor, to: seoContentPages.url, status: seoLinkSuggestions.status })
+    .from(seoLinkSuggestions)
+    .innerJoin(seoContentPages, eq(seoContentPages.id, seoLinkSuggestions.toPage))
+    .where(and(eq(seoLinkSuggestions.tenantId, t.tenantId), eq(seoLinkSuggestions.projectId, t.projectId), inArray(seoLinkSuggestions.status, ['propuesto', 'hecho']), sql`left('enlaces:' || ${seoContentPages.url}, 200) = ${t.dedupeKey}`));
+  if (!rows.length) return null;
+  const shown = new Set(t.evidence.map((e) => e.text));
+  return { to: rows[0].to, links: rows.filter((r) => r.status === 'propuesto' || shown.has(r.url)).map((r) => ({ url: r.url, anchor: r.anchor })) };
+}
+
+async function look(t: SeoTask, read: Lector): Promise<Vista> {
+  if (t.origin === 'enlaces') {
+    const l = await looseLinks(t);
+    if (!l?.links.length) return noSeVe('Esos enlaces ya no están en la lista. Se comprueba en el próximo repaso de la web.');
+    return { ...(await twice(read, l.links.map((x) => x.url), (m) => comprobarEnlaces(l.to, l.links, m))), destino: l.to };
+  }
+  if (t.origin === 'solape' && t.originRef) {
+    if (!t.dedupeKey.endsWith(':unir')) return noSeVe('Google tarda en separarlas. Se comprueba en los próximos repasos.');
+    const ps = await db.select({ url: seoContentPages.url }).from(seoContentOverlaps).innerJoin(seoContentPages, or(eq(seoContentPages.id, seoContentOverlaps.pageA), eq(seoContentPages.id, seoContentOverlaps.pageB))).where(and(eq(seoContentOverlaps.id, t.originRef), eq(seoContentOverlaps.tenantId, t.tenantId)));
+    if (ps.length !== 2) return noSeVe('Una de las dos páginas ya no está en el mapa. Se comprueba en el próximo repaso.');
+    return twice(read, ps.map((p) => p.url), (m) => comprobarUnion(m.get(ps[0].url)!, m.get(ps[1].url)!));
+  }
+  if (t.origin === 'articulo') {
+    if (!(await articlePending(t.tenantId, t.projectId, t.dedupeKey))) return { estado: 'bien', resumen: 'El artículo ya ha pasado al siguiente paso.', faltan: [] };
+    return { estado: 'falta', resumen: '', faltan: [t.dedupeKey.endsWith(':control') ? 'Falta crear el borrador en WordPress. Está en la ficha del artículo.' : 'Falta apuntar en la ficha del artículo la dirección donde se ha publicado.'] };
+  }
+  if (t.origin !== 'plan' || !t.originRef) return noSeVe('Este trabajo no se ve desde la web.');
+  const [item] = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId))).limit(1);
+  if (!item) return noSeVe('Este trabajo ya no está en el plan.');
+  const links = enlacesDelTexto(item.description);
+  if (links.length && item.urls[0]) return { ...(await twice(read, links.map((x) => x.url), (m) => comprobarEnlaces(item.urls[0], links, m))), destino: item.urls[0] };
+  if (CHANGES.has(item.technique) && item.urls.length) {
+    const urls = item.urls.slice(0, MAX_PAGES);
+    const before = new Map(await Promise.all(urls.map(async (u) => [u, await photoOf(t.projectId, u, item.decidedAt ?? item.createdAt)] as const)));
+    return twice(read, urls, (m) => comprobarCambio(urls.map((u) => ({ leida: m.get(u)!, antes: before.get(u) ?? null })), busquedaDelTexto(item.description)));
+  }
+  if (!item.findingIds.length) return noSeVe('Este trabajo no se ve desde la web.');
+  const fs = (await db.select({ kind: findings.kind, url: findings.url, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, t.tenantId), inArray(findings.id, item.findingIds)))) as Hallazgo[];
+  if (!fs.length) return noSeVe('Este trabajo no se ve desde la web.');
+  const urls = fs.flatMap(paginasDe);
+  return urls.length ? twice(read, urls, (m) => comprobarHallazgos(fs, m)) : noSeVe('Esto depende de toda la web. Se comprueba en el próximo repaso.');
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+/** Lo que hay detrás de la tarea también queda hecho: propuesta, hueco de la estrategia, solape. */
+async function settle(tx: Tx, t: SeoTask, now: Date): Promise<void> {
+  if (t.origin === 'solape' && t.originRef) await tx.update(seoContentOverlaps).set({ status: 'resuelto', updatedAt: now }).where(and(eq(seoContentOverlaps.id, t.originRef), eq(seoContentOverlaps.tenantId, t.tenantId)));
+  if (t.origin !== 'plan' || !t.originRef) return;
+  await tx.update(seoPlanItems).set({ status: 'hecha', updatedAt: now }).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId), eq(seoPlanItems.status, 'aprobada')));
+  await tx.update(seoCycleSlots).set({ status: 'hecho', updatedAt: now }).where(and(eq(seoCycleSlots.planItemId, t.originRef), eq(seoCycleSlots.tenantId, t.tenantId), eq(seoCycleSlots.status, 'encargado')));
+}
+/** Si algo falta, nada de lo que hay detrás cuenta como hecho, aunque su encargo se cerrara en ClickUp. */
+export async function unsettle(tx: Tx, t: Pick<SeoTask, 'tenantId' | 'origin' | 'originRef'>, now: Date): Promise<boolean> {
+  if (t.origin !== 'plan' || !t.originRef) return false;
+  const r = await tx.update(seoPlanItems).set({ status: 'aprobada', updatedAt: now }).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId), eq(seoPlanItems.status, 'hecha'))).returning({ id: seoPlanItems.id });
+  await tx.update(seoCycleSlots).set({ status: 'encargado', updatedAt: now }).where(and(eq(seoCycleSlots.planItemId, t.originRef), eq(seoCycleSlots.tenantId, t.tenantId), eq(seoCycleSlots.status, 'hecho')));
+  return r.length > 0;
+}
+
+/** Una tarea vuelve a estar por hacer: lo que hay detrás también, y sin el encargo ya cerrado. */
+export async function settleBack(t: Pick<SeoTask, 'tenantId' | 'origin' | 'originRef'>, now = new Date()): Promise<void> {
+  if (await db.transaction((tx) => unsettle(tx, t, now))) await reopenIntervention(t.tenantId, PLAN_SOURCE, t.originRef!);
+}
+
+/** Cierra el encargo donde esté, si la fuente de trabajo sabe. Un fallo no deshace la comprobación. */
+async function closeRequest(t: SeoTask, by: string, note: string): Promise<void> {
+  if (!t.requestRef) return;
+  await workSource()?.closeTask?.(t.tenantId, t.requestRef, by, note).catch((e) => console.error('[seo] cerrar encargo:', t.id, e instanceof Error ? e.message : e));
+}
+
+/** Comprueba una tarea marcada como hecha. Nulo: ya no está hecha (alguien la reabrió o ya se comprobó). */
+export async function checkTask(tenantId: string, taskId: string, fetcher: Fetcher = safeFetcher, now = new Date()): Promise<Resultado | null> {
+  const [t] = await db.select().from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
+  if (!t || t.status !== 'hecha') return null;
+  const web = await projectWebUrl(tenantId, t.projectId);
+  const r: Vista = web ? await look(t, reader(web, fetcher)) : noSeVe('El proyecto no tiene web en su ficha.');
+  const kind = r.estado === 'bien' ? 'verificada' : r.estado;
+  const saved = await db.transaction(async (tx) => {
+    const set = r.estado === 'bien' ? { status: 'verificada', verifyOn: null } : r.estado === 'falta' ? { status: 'pendiente', verifyOn: null, doneAt: null } : {};
+    // Solo si sigue hecha y es la misma vez: dos comprobaciones a la vez no repiten nada.
+    const [row] = await tx.update(seoTasks).set({ ...set, updatedAt: now }).where(and(eq(seoTasks.id, t.id), eq(seoTasks.status, 'hecha'), sql`date_trunc('milliseconds', ${seoTasks.doneAt}) IS NOT DISTINCT FROM ${t.doneAt?.toISOString() ?? null}::timestamp`)).returning({ id: seoTasks.id });
+    if (!row) return null;
+    await tx.insert(seoTaskEvents).values({ tenantId, taskId: t.id, kind, byName: 'Brain', note: notaDe(r).replace(/^Falta algo\.$/m, '').trim() || null, createdAt: now });
+    if (r.puestos?.length && r.destino) {
+      const pages = await tx.select({ id: seoContentPages.id, url: seoContentPages.url }).from(seoContentPages).where(and(eq(seoContentPages.projectId, t.projectId), eq(seoContentPages.tenantId, tenantId)));
+      const to = pages.filter((p) => mismaPagina(p.url, r.destino!)).map((p) => p.id);
+      const from = pages.filter((p) => r.puestos!.some((u) => mismaPagina(u, p.url))).map((p) => p.id);
+      if (to.length && from.length) await tx.update(seoLinkSuggestions).set({ status: 'hecho', updatedAt: now }).where(and(eq(seoLinkSuggestions.projectId, t.projectId), inArray(seoLinkSuggestions.toPage, to), inArray(seoLinkSuggestions.fromPage, from), eq(seoLinkSuggestions.status, 'propuesto')));
+    }
+    if (r.estado === 'bien') await settle(tx, t, now);
+    return { reopened: r.estado === 'falta' ? await unsettle(tx, t, now) : false };
+  });
+  if (!saved) return null;
+  if (r.estado === 'falta') {
+    if (saved.reopened) await reopenIntervention(tenantId, PLAN_SOURCE, t.originRef!);
+    return r;
+  }
+  if (r.estado === 'bien' && t.origin === 'plan' && t.originRef) await markInterventionDone(tenantId, PLAN_SOURCE, t.originRef, t.doneAt ?? now);
+  // Lo que Brain no puede ver lo da por terminado la persona: su encargo tampoco se queda abierto.
+  if (r.estado !== 'sin_leer') {
+    const [who] = await db.select({ name: seoTaskEvents.byName }).from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, t.id), eq(seoTaskEvents.kind, 'hecha'))).orderBy(desc(seoTaskEvents.createdAt)).limit(1);
+    if (who) await closeRequest(t, who.name, r.estado === 'bien' ? `Brain lo ha comprobado: ${r.resumen}` : 'Marcada como hecha en Brain.');
+  }
+  return r;
+}
+
+/** Una persona la da por buena con su motivo: queda a su nombre, no al de Brain. */
+export async function acceptTask(tenantId: string, taskId: string, note: string, by: { name: string; userId: number }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string }> {
+  const text = note.trim();
+  if (text.length < 3) return { ok: false, error: 'Di por qué está bien así' };
+  const t = await db.transaction(async (tx) => {
+    const [row] = await tx.update(seoTasks).set({ status: 'verificada', verifyOn: null, waitUntil: null, waitReason: null, doneAt: sql`coalesce(${seoTasks.doneAt}, ${now.toISOString()}::timestamp)`, updatedAt: now })
+      // Solo tras una comprobación: no es un atajo para saltársela.
+      .where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), ne(seoTasks.origin, 'articulo'), inArray(seoTasks.status, ['pendiente', 'hecha']), sql`EXISTS (SELECT 1 FROM seo_task_events e WHERE e.task_id = ${seoTasks.id} AND e.kind IN ('falta', 'sin_ver', 'sin_leer', 'sigue_mal'))`))
+      .returning();
+    if (!row) return null;
+    await tx.insert(seoTaskEvents).values({ tenantId, taskId, kind: 'dada_por_buena', byName: by.name.slice(0, 120), userId: by.userId, note: text.slice(0, 1000), createdAt: now });
+    if (row.origin === 'enlaces') await tx.update(seoLinkSuggestions).set({ status: 'descartado', updatedAt: now }).where(and(eq(seoLinkSuggestions.projectId, row.projectId), eq(seoLinkSuggestions.status, 'propuesto'), sql`${seoLinkSuggestions.toPage} IN (SELECT id FROM seo_content_pages WHERE project_id = ${row.projectId} AND left('enlaces:' || url, 200) = ${row.dedupeKey})`));
+    await settle(tx, row, now);
+    return row;
+  });
+  if (!t) return { ok: false, error: 'La tarea ya no está en ese estado. Recarga la página.' };
+  if (t.origin === 'plan' && t.originRef) await markInterventionDone(tenantId, PLAN_SOURCE, t.originRef, t.doneAt ?? now);
+  await closeRequest(t, by.name, `La da por buena ${by.name}: ${text}`.slice(0, 1000));
+  return { ok: true, projectId: t.projectId };
+}
+
+export async function enqueueCheck(tenantId: string, taskId: string, projectId: string): Promise<void> {
+  await enqueueJob({ tenantId, kind: CHECK_JOB, payload: { taskId }, scopeType: 'proyecto', scopeId: projectId, priority: 1, dedupeKey: `${CHECK_JOB}:${taskId}`, maxAttempts: 1 });
+}
+
+/** Lo marcado como hecho que nadie ha mirado (se cerró en ClickUp, o la web no respondió). Tres intentos como mucho. */
+export async function enqueueMissingChecks(tenantId: string, projectId?: string): Promise<number> {
+  const rows = (await db.execute(sql`
+    SELECT t.id, t.project_id FROM seo_tasks t JOIN projects p ON p.id = t.project_id AND p.status = 'active'
+    WHERE t.tenant_id = ${tenantId} AND t.status = 'hecha' AND t.done_at > now() - interval '30 days' ${projectId ? sql`AND t.project_id = ${projectId}::uuid` : sql``}
+      AND NOT EXISTS (SELECT 1 FROM seo_task_events e WHERE e.task_id = t.id AND e.kind = 'sin_ver' AND e.created_at >= t.done_at)
+      AND (SELECT count(*) FROM seo_task_events e WHERE e.task_id = t.id AND e.kind = 'sin_leer' AND e.created_at >= t.done_at) < ${MAX_RETRIES}
+    ORDER BY t.done_at LIMIT 40`)) as unknown as { id: string; project_id: string }[];
+  for (const r of rows) await enqueueCheck(tenantId, r.id, r.project_id);
+  return rows.length;
+}
+
+let registered = false;
+export function registerTaskChecks(): void {
+  if (registered) return;
+  registered = true;
+  registerJobKind({ kind: CHECK_JOB, timeoutS: 240, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, payload) => ({ estado: (await checkTask(ctx.tenantId, String(payload.taskId ?? '')))?.estado ?? 'nada' }) });
+}

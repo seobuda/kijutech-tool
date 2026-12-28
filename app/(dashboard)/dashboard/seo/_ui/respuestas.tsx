@@ -86,7 +86,7 @@ export function Respuestas({ taskId, status, conEncargo, minutes }: { taskId: st
           <button type="submit" disabled={pendiente} className={boton('principal')}>{PREGUNTA[abierto].boton}</button>
         </form>
       )}
-      {conEncargo && abierta && <p className="text-sm text-muted-foreground">Tiene encargo: ciérralo también en ClickUp.</p>}
+      {conEncargo && abierta && <p className="text-sm text-muted-foreground">Tiene encargo: Brain lo cierra en ClickUp cuando esté bien.</p>}
       {aviso && <p role={aviso.ok ? 'status' : 'alert'} className={aviso.ok ? 'text-sm text-success' : 'text-sm text-destructive'}>{aviso.text}</p>}
     </div>
   );

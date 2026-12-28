@@ -25,7 +25,7 @@ vi.mock('@/lib/seo/estrategia/avisos', async (orig) => { const m = await orig<{ 
 vi.mock('@/lib/seo/estrategia/notas', async (orig) => ({ ...(await orig<object>()), listNotes: async () => h.notas }));
 
 import { db } from '@/lib/db/drizzle';
-import { clients, projects, seoCycleLines, seoCycles, seoCycleSlots, seoTasks, seoStrategyAlerts, seoStrategyNotes, seoStrategyProposals, tenants, users, type ChangeDoc, type StrategyBet, type StrategyDoc, type StrategyFigure } from '@/lib/db/schema';
+import { clients, projects, seoCycleLines, seoCycles, seoCycleSlots, seoPlanItems, seoTasks, seoStrategyAlerts, seoStrategyNotes, seoStrategyProposals, tenants, users, type ChangeDoc, type StrategyBet, type StrategyDoc, type StrategyFigure } from '@/lib/db/schema';
 import EstrategiaPage from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/page';
 import SeguimientoPage from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/seguimiento/page';
 import RumboPage from '@/app/(dashboard)/dashboard/projects/[projectId]/rumbo/page';
@@ -513,7 +513,12 @@ describe('arreglos de las revisiones de código y de diseño', () => {
     const xs = await trabajosEnCurso(A, ids[3], cy.id);
     expect(xs.map((x) => x.title).sort()).toEqual(['Encargado sin tarea', 'Pedir accesos']);
     expect(xs.every((x) => x.espera)).toBe(true);
-    expect(xs.find((x) => x.slotId === uno.id)?.comprobar).toBe(true);
+    expect(xs.find((x) => x.slotId === uno.id)).toMatchObject({ comprobar: false, espera: 'Encargado: su tarea sale en unos minutos' });
+    // Su tarea se cerró sin cerrar el trabajo: lo decide una persona.
+    const [it] = await db.insert(seoPlanItems).values({ tenantId: A, projectId: ids[3], planKey: 'c:uno', title: 'Uno', description: 'x', technique: 'reescritura', estHours: '1', status: 'aprobada', cycleId: cy.id } as never).returning();
+    await db.update(seoCycleSlots).set({ planItemId: it.id }).where(eq(seoCycleSlots.id, uno.id));
+    await db.insert(seoTasks).values({ tenantId: A, projectId: ids[3], dedupeKey: `plan:${it.id}`, origin: 'plan', originRef: it.id, title: 'Uno', why: 'w', gain: 'g', doneWhen: 'd', status: 'cerrada' });
+    expect((await trabajosEnCurso(A, ids[3], cy.id)).find((x) => x.slotId === uno.id)?.comprobar).toBe(true);
     const a = activa();
     a.cycleId = cy.id;
     a.bets[0].items = [{ ...a.bets[0].items[0], id: uno.id, title: 'Encargado sin tarea', status: 'encargado' }];

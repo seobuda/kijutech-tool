@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 import { CONFIDENCE_LABEL, EVENT_LABEL, LEVEL_LABEL, WAIT_LABEL, type Confidence, type Level, type TaskOrigin } from '@/lib/seo/tareas/rules';
 import type { TaskEventView, TaskView } from '@/lib/seo/tareas/tareas';
 import { minutos } from './minutos';
+import { partesDeNota } from '@/lib/seo/tareas/comprobar-rules';
+import { Comprobando, TrasComprobar } from './comprobacion';
 import { Contestar, Responsable, Respuestas } from './respuestas';
 
 const TONO: Record<Confidence, Tono> = { confirmado: 'bien', probable: 'aviso', por_comprobar: 'info' };
@@ -13,13 +15,31 @@ export { minutos };
 export const dia = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const hrefTarea = (t: Pick<TaskView, 'id' | 'projectId'>) => `/dashboard/projects/${t.projectId}/tareas?tarea=${t.id}`;
 
-const RESULTADO: Record<string, { l: string; t: Tono }> = { hecha: { l: 'Brain lo comprobará', t: 'info' }, verificada: { l: 'Comprobada', t: 'bien' }, no_problema: { l: 'No era un problema', t: 'neutro' }, cerrada: { l: 'Cerrada', t: 'neutro' } };
+/** Recién hecha y sin resultado: Brain está en ello. Pasado un rato, lo recoge la pasada de cada media hora. */
+export const comprobandose = (t: Pick<TaskView, 'status' | 'check' | 'doneAt'>) => t.status === 'hecha' && !t.check && Boolean(t.doneAt) && Date.now() - Date.parse(t.doneAt!) < 10 * 60_000;
+export const leFalta = (t: Pick<TaskView, 'status' | 'check'>) => t.status === 'pendiente' && t.check?.kind === 'falta';
+const resultado = (t: TaskView): { l: string; t: Tono } | undefined =>
+  t.status !== 'hecha' ? (t.status === 'verificada' && t.end?.kind === 'dada_por_buena' ? { l: 'Dada por buena', t: 'bien' } : RESULTADO[t.status])
+  : comprobandose(t) ? { l: 'Comprobando', t: 'info' }
+  : t.check?.kind === 'sin_leer' ? { l: 'La web no respondió', t: 'aviso' }
+  : { l: t.verifyOn ? `Se comprueba el ${dia(t.verifyOn)}` : 'Hecha', t: 'info' };
+/** Quién la terminó y cuándo. */
+const FIN: Record<string, (quien: string) => string> = { hecha: (q) => `La hizo ${q}`, encargo_cerrado: () => 'Su encargo se cerró en ClickUp', cerrada_sola: () => 'Brain dejó de ver el problema', no_problema: (q) => `${q} dijo que no era un problema`, dada_por_buena: (q) => `${q} la dio por buena`, verificada: (q) => `${q} la dio por buena`, apuesta_retirada: () => 'Salió de la estrategia', pasa_estrategia: () => 'Pasó a la estrategia', programa_parado: () => 'Se pausó el programa de reseñas', sin_comprobacion: () => 'Cerrada: Brain no puede comprobarla' };
+export function Fin({ t }: { t: TaskView }) {
+  const f = t.end && FIN[t.end.kind];
+  if (!t.end || !f) return null;
+  return <span className="block text-sm text-muted-foreground">{f(t.end.byName)} · {new Date(t.end.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}</span>;
+}
+
+const RESULTADO: Record<string, { l: string; t: Tono }> = { verificada: { l: 'Comprobada', t: 'bien' }, no_problema: { l: 'No era un problema', t: 'neutro' }, cerrada: { l: 'Cerrada', t: 'neutro' } };
 export const espera = (t: TaskView) => `${WAIT_LABEL[t.waitReason ?? ''] ?? 'Esperando'}${t.waitUntil && t.waitReason !== 'atascado' ? ` hasta el ${dia(t.waitUntil)}` : ''}`;
 
 export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinCliente?: boolean; conResponsable?: boolean }) {
+  const r = resultado(t);
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      {!RESULTADO[t.status] && <Chip tono={TONO[t.confidence as Confidence] ?? 'neutro'}>{CONFIDENCE_LABEL[t.confidence as Confidence] ?? t.confidence}</Chip>}
+      {leFalta(t) && <Chip tono="mal">Le falta algo</Chip>}
+      {!r && <Chip tono={TONO[t.confidence as Confidence] ?? 'neutro'}>{CONFIDENCE_LABEL[t.confidence as Confidence] ?? t.confidence}</Chip>}
       {!sinCliente && <span className="font-semibold text-foreground">{t.projectName}</span>}
       <ChipBorde>{LEVEL_LABEL[t.level as Level] ?? t.level}</ChipBorde>
       <span>{minutos(t.minutes)}</span>
@@ -27,7 +47,7 @@ export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinClient
       {t.dueOn && <span>Para el {dia(t.dueOn)}</span>}
       {!t.assigneeId ? <Chip tono="aviso">Sin asignar</Chip> : conResponsable && t.assigneeName ? <span>{t.assigneeName}</span> : null}
       {t.status === 'esperando' && <Chip tono={t.waitReason === 'atascado' ? 'mal' : 'info'}>{espera(t)}</Chip>}
-      {RESULTADO[t.status] && <Chip tono={RESULTADO[t.status].t}>{RESULTADO[t.status].l}</Chip>}
+      {r && <Chip tono={r.t}>{r.l}</Chip>}
     </p>
   );
 }
@@ -46,6 +66,7 @@ export function TareaFila({ t, n, activa, sinCliente, conResponsable }: { t: Tas
       <span className="min-w-0 space-y-1.5">
         <span className="block font-semibold text-pretty [overflow-wrap:anywhere]">{t.title}</span>
         <ParaQue t={t} corto />
+        <Fin t={t} />
         <Meta t={t} sinCliente={sinCliente} conResponsable={conResponsable} />
       </span>
     </Link>
@@ -102,7 +123,24 @@ function Preparado({ t }: { t: TaskView }) {
   );
 }
 
-const CIERRE: Record<string, string> = { hecha: 'Hecha. Brain la comprobará', verificada: 'Comprobada: está bien', no_problema: 'Marcada como «no es un problema»', cerrada: 'Cerrada' };
+/** Lo que Brain ha visto en la web, con lo que falta una cosa debajo de otra. */
+function Comprobacion({ t, canEdit }: { t: TaskView; canEdit: boolean }) {
+  if (comprobandose(t)) return <Bloque foco titulo="Comprobando"><Comprobando /></Bloque>;
+  if (!t.check) return null;
+  const { resumen, faltan } = partesDeNota(t.check.note);
+  const falta = t.check.kind === 'falta';
+  const titulo = falta ? 'Todavía falta algo' : t.check.kind === 'verificada' ? 'Comprobada: está bien' : t.check.kind === 'sin_leer' ? 'La web no respondió' : 'Brain no puede verlo todavía';
+  return (
+    <Bloque foco={falta} titulo={titulo}>
+      <p className="text-sm text-muted-foreground">{new Date(t.check.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Madrid' })}</p>
+      {resumen && <p className="text-sm [overflow-wrap:anywhere]">{resumen}</p>}
+      {faltan.length > 0 && <ul className="list-disc space-y-1.5 pl-5 text-base [overflow-wrap:anywhere]">{faltan.map((f, i) => <li key={i}>{f}</li>)}</ul>}
+      {canEdit && (falta || t.check.kind !== 'verificada') && <TrasComprobar key={t.check.at} taskId={t.id} status={t.status} aceptar={t.origin !== 'articulo'} />}
+    </Bloque>
+  );
+}
+
+const CIERRE: Record<string, string> = { hecha: 'Hecha', verificada: 'Terminada', no_problema: 'Marcada como «no es un problema»', cerrada: 'Cerrada' };
 export function TareaPanel({ t, eventos, personas, canEdit }: { t: TaskView; eventos: TaskEventView[]; personas: { id: string; name: string }[]; canEdit: boolean }) {
   const abierta = t.status === 'pendiente' || t.status === 'esperando';
   // La duda abierta, o la respuesta mientras la tarea siga por hacer (el historial viene de lo último a lo primero).
@@ -114,8 +152,10 @@ export function TareaPanel({ t, eventos, personas, canEdit }: { t: TaskView; eve
         <Meta t={t} sinCliente />
         <h2 className="text-xl leading-snug font-bold text-pretty [overflow-wrap:anywhere]">{t.title}</h2>
         <ParaQue t={t} />
-        {!abierta && <p className="text-sm text-muted-foreground">{CIERRE[t.status]}{t.status === 'hecha' && t.verifyOn ? ` el ${dia(t.verifyOn)}` : ''}{t.actualMinutes ? ` · tardó ${minutos(t.actualMinutes)}` : ''}</p>}
+        {!abierta && <p className="text-sm text-muted-foreground">{CIERRE[t.status]}{t.actualMinutes ? ` · tardó ${minutos(t.actualMinutes)}` : ''}</p>}
+        <Fin t={t} />
       </div>
+      <Comprobacion t={t} canEdit={canEdit} />
       {atascada && (
         <Bloque foco titulo={duda?.kind === 'atascado' ? `${duda.byName} pide ayuda` : 'Piden ayuda'}>
           {duda?.note && <p className="text-base [overflow-wrap:anywhere]">«{duda.note}»</p>}
@@ -125,7 +165,7 @@ export function TareaPanel({ t, eventos, personas, canEdit }: { t: TaskView; eve
       {t.status === 'pendiente' && duda?.kind === 'respondida' && <Bloque foco titulo={`Respuesta de ${duda.byName}`}><p className="text-base [overflow-wrap:anywhere]">{duda.note}</p></Bloque>}
       <Bloque titulo="1 · Qué pasa y por qué importa"><p className="text-sm">{t.why}</p><Pruebas t={t} /></Bloque>
       <Bloque titulo="2 · Qué ganamos"><p className="text-sm">{t.gain}</p></Bloque>
-      <Bloque foco={abierta && !atascada} titulo="3 · Hazlo así">
+      <Bloque foco={abierta && !atascada && !leFalta(t)} titulo="3 · Hazlo así">
         <ol className="list-decimal space-y-1.5 pl-5 text-sm [overflow-wrap:anywhere]">{t.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
         <Preparado t={t} />
       </Bloque>
@@ -148,7 +188,7 @@ export function TareaPanel({ t, eventos, personas, canEdit }: { t: TaskView; eve
       {eventos.length > 0 && (
         <details className="text-sm">
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold">Historial · {eventos.length}</summary>
-          <ul className="space-y-1.5 text-muted-foreground">{eventos.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Madrid' })} · {EVENT_LABEL[e.kind] ?? e.kind} · {e.byName}{e.note ? `: ${e.note}` : ''}</li>)}</ul>
+          <ul className="space-y-1.5 text-muted-foreground">{eventos.map((e, i) => <li key={i}>{new Date(e.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Madrid' })} · {EVENT_LABEL[e.kind] ?? e.kind} · {e.byName}{e.note ? `: ${e.note.replace(/\n- /g, ' ')}` : ''}</li>)}</ul>
         </details>
       )}
     </Caja>

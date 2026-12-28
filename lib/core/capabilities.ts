@@ -595,6 +595,11 @@ export type WorkSource = {
   /** `checkDeleted`: preguntar a la herramienta externa si las tareas abiertas siguen existiendo (solo el proceso horario;
    * una pantalla nunca, para no llamar a ClickUp al pintarse). */
   requestStatus?: (tenantId: string, refs: string[], opts?: { checkDeleted?: boolean }) => Promise<RequestStatus[]>;
+  /**
+   * Da por terminado un encargo desde el módulo que lo pidió (28 dic 2026): Operaciones lo cierra como si la persona pulsara
+   * «Hecho» (respeta la revisión, cierra su tiempo y lo refleja fuera por la bandeja de salida). false = ya estaba entregado o no existe.
+   */
+  closeTask?: (tenantId: string, ref: string, by: string, note: string | null) => Promise<boolean>;
 };
 export type OpenWorkItem = { ref: string; title: string; workType: string | null; status: string; dueDate: string | null };
 export type NewTaskInput = {

@@ -4,10 +4,11 @@ import { Aviso, Chip, EtiquetaDemo, Pantalla, Titulo, TituloSeccion, Vacio, boto
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { isDemoTenant } from '@/lib/core/demo';
 import { personOfUser, teamPeople } from '@/lib/seo/equipo/equipo';
-import { dayList } from '@/lib/seo/tareas/rules';
+import { shortDay } from '@/lib/seo/tareas/rules';
 import { listTasks, madridToday, type TaskView } from '@/lib/seo/tareas/tareas';
 import { cn } from '@/lib/utils';
-import { TareaFila, TareaFoco, espera as textoEspera, hrefTarea, minutos } from './_ui/tarea';
+import { Comprobando } from './_ui/comprobacion';
+import { TareaFila, TareaFoco, comprobandose, leFalta, espera as textoEspera, hrefTarea, minutos } from './_ui/tarea';
 
 export const metadata = { title: 'Mi día · SEO' };
 
@@ -21,7 +22,10 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
   const abiertas = all.filter((t) => t.status === 'pendiente');
   const espera = all.filter((t) => t.status === 'esperando');
   const hechasHoy = all.filter((t) => t.doneAt && madridToday(new Date(t.doneAt)) === today);
-  const { today: hoy, later } = dayList(abiertas);
+  // Tres por cliente y día, contando lo ya hecho; lo demás se ofrece al terminar.
+  const { today: hoy, later } = elegida ? shortDay(abiertas, today, hechasHoy) : shortDay(abiertas, today, [], Infinity);
+  const falta = abiertas.filter(leFalta);
+  const mirando = hechasHoy.some(comprobandose);
   const total = hoy.length + hechasHoy.length;
   const quedan = hoy.reduce((a, t) => a + t.minutes, 0);
   const vuelto = abiertas.filter((t) => t.returns > 0).length;
@@ -52,10 +56,12 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
           })}
         </nav>
       )}
+      {mirando && <Comprobando texto="Brain está comprobando lo que acabas de terminar." />}
+      {falta.length > 0 && <Aviso titulo={falta.length === 1 ? 'A una tarea le falta algo.' : `A ${falta.length} tareas les falta algo.`}><Link href={hrefTarea(falta[0])} className="font-semibold underline underline-offset-2">Ver qué falta</Link></Aviso>}
       {vuelto > 0 && <Aviso titulo={vuelto === 1 ? 'Una tarea ha vuelto.' : `${vuelto} tareas han vuelto.`}>Brain lo comprobó y sigue mal.</Aviso>}
       {hoy.length === 0 ? (
         <Vacio titulo={hechasHoy.length ? (elegida && elegida.id === me?.id ? 'Has terminado lo de hoy' : 'Lo de hoy está terminado') : !elegida ? 'Nadie tiene tareas de SEO' : elegida.id === me?.id ? 'No tienes tareas de SEO' : `${elegida.name} no tiene tareas de SEO`} accion={<Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
-          {hechasHoy.length ? 'Brain lo comprueba y te avisa si algo sigue mal.' : 'Aparecen al aprobar la estrategia o los arreglos de un cliente asignado.'}
+          {hechasHoy.length ? 'También puedes adelantar trabajo de la estrategia, en «Qué hacer» de cada cliente.' : 'Aparecen al aprobar la estrategia o los arreglos de un cliente asignado.'}
         </Vacio>
       ) : (
         <>
@@ -64,7 +70,8 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
           {hoy.length > 1 && <><TituloSeccion>Después</TituloSeccion><div className="grid gap-2.5">{hoy.slice(1).map((t, i) => <TareaFila key={t.id} t={t} n={i + 2} />)}</div></>}
         </>
       )}
-      <Lista titulo="Otro día" tareas={later} />
+      {hoy.length === 0 && later.length > 0 && <><TituloSeccion>¿Te da tiempo a más?</TituloSeccion><div className="grid gap-2.5">{later.slice(0, 3).map((t) => <TareaFila key={t.id} t={t} />)}</div></>}
+      <Lista titulo="Otro día" tareas={hoy.length ? later : later.slice(3)} />
       <Lista titulo="Esperando" tareas={espera} extra={textoEspera} />
       <Lista titulo="Hecho hoy" tareas={hechasHoy} />
     </Pantalla>

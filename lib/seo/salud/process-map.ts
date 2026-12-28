@@ -602,8 +602,32 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/seo/tareas/tareas.ts',
     when: 'Cada 30 minutos (tarea del planificador «seo: tareas explicadas») y con «Actualizar tareas».',
     ai: 'Nada.',
-    code: 'Lee mejoras aprobadas, solapes decididos, enlaces, artículos aprobados, novedades y ensayos. Asigna al responsable del proyecto. Lo marcado como hecho se comprueba días después y vuelve si sigue mal. No crea encargos.',
+    code: 'Lee mejoras aprobadas, solapes decididos, enlaces, artículos aprobados, novedades y ensayos. Asigna al responsable del proyecto. Lo marcado como hecho se comprueba al momento (pieza siguiente); lo que solo se ve en un rastreo entero, días después. El tiempo previsto se corrige con la mediana del real (8 tareas o más en 90 días). No crea encargos.',
     tables: ['seo_tasks', 'seo_task_events', 'seo_project_settings', 'seo_plan_items']
+  },
+  {
+    id: 'v2-comprobar',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Comprobar una tarea al marcarla hecha',
+    description: 'Abre las páginas del trabajo y dice en el momento si está bien o qué falta exactamente. Si falta algo, la tarea vuelve a su lista con el detalle; si está bien, cierra el trabajo y su encargo.',
+    status: 'built',
+    file: 'lib/seo/tareas/comprobar.ts',
+    when: 'Al pulsar «Ya está hecha» (trabajo de cola «seo.tarea.comprobar») y cada 30 minutos para lo cerrado en ClickUp o lo que la web no dejó leer (tres intentos).',
+    ai: 'Nada.',
+    code: 'Reglas puras en comprobar-rules.ts: enlaces, arreglos que se ven en su página, cambios frente al rastreo anterior al encargo y redirecciones. Lee solo la web del cliente, dos páginas a la vez y 40 como mucho, y repite sin caché antes de decir que falta. Lo que no puede ver no lo suspende.',
+    tables: ['seo_tasks', 'seo_task_events', 'seo_plan_items', 'seo_cycle_slots', 'seo_link_suggestions', 'seo_content_overlaps', 'interventions', 'jobs']
+  },
+  {
+    id: 'v2-adelantar',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Adelantar trabajo de la estrategia',
+    description: 'Quien ejecuta coge antes un trabajo aprobado o los siguientes de una apuesta, desde «Qué hacer» del cliente. No cambia su semana ni cuándo se mide en Google.',
+    status: 'built',
+    file: 'lib/seo/estrategia/adelantar.ts',
+    when: 'Al pulsar «Hacer ahora»; los contenidos con el guion listo se encargan en la pasada de cada 30 minutos.',
+    ai: 'Nada.',
+    code: 'Mismo camino que la pasada diaria (materialize), con los trabajos elegidos. Como mucho 10 por vez y 3 contenidos; en prórroga no se ofrece.',
+    tables: ['seo_cycle_slots', 'seo_cycle_lines', 'seo_plan_items', 'seo_briefs', 'seo_tasks']
   },
   {
     id: 'v2-mapa',

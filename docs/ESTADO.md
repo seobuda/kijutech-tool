@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **28 dic 2026 · [Estrategia SEO: adelantar y comprobar al momento](sessions/2026-12-28-18-adelantar-y-comprobar.md).** **Sin desplegar** (rama `feature/estrategia-adelantar`, sin migración). Al marcar una tarea hecha, Brain abre las páginas y dice en el momento si está bien o qué falta. Quien ejecuta adelanta trabajo de la estrategia. Los encargos van al responsable de Ajustes con la fecha de su semana. Detalle en §6.135.
+
 > **28 dic 2026 · [Estrategia SEO: objetivo al día y quién decide](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md).** **Desplegada** el 28 dic, 14:48 UTC (`25a96601`, sin migración). Avisa si el objetivo parte de una cifra antigua y propone la de hoy, con la meta que prevén las apuestas. A quien no es administrador se le dice que decide dirección. Detalle en §6.134.
 
 > **26 dic 2026 · [Estrategia SEO por cliente](sessions/2026-12-26-17-estrategia-seo.md).** **Desplegada** el 26 dic, 16:51 UTC (`a7753611`), con la migración aditiva `0125_seo_estrategia.sql`. Pestaña Estrategia en cada cliente: propuesta con una a tres apuestas, previsión y motivos; una sola aprobación; seguimiento en tres preguntas; cambio de una apuesta; cierre, historial y aprendizaje; programa de reseñas aparte. Corrige además el rumbo del año, que fallaba con Search Console conectado.
@@ -990,6 +992,15 @@ Reglas y reparto: `docs/seo/ESTRATEGIA-ESPECIFICACION.md`. Todo por reglas, sin 
 - **Retirado:** crear estrategias a mano, aprobar el mes, la autonomía de editores y `lib/seo/rumbo`. «Mejoras» se llama Arreglos y «Plan de servicio», Rumbo del año.
 - **Corregido de paso:** `expediente.ts` pedía `gsc_daily.position`, que no existe. El rumbo del año fallaba en todo cliente con Search Console conectado desde el 27 nov.
 - **Límites:** al retirar una apuesta, sus encargos abiertos en ClickUp se cierran a mano (Brain dice cuáles). La DEMO tiene un ejemplo de cada caso.
+
+
+### 6.135 Estrategia SEO: adelantar trabajo y comprobarlo al momento (28 dic 2026)
+
+- **Comprobar** (`lib/seo/tareas/comprobar.ts` y `comprobar-rules.ts`): trabajo de cola `seo.tarea.comprobar` al marcar «Ya está hecha». Mira enlaces, arreglos que se ven en su página, cambios frente al rastreo anterior al encargo, redirecciones y el paso de un artículo. Bien: cierra tarea, propuesta, hueco, intervención y encargo (`WorkSource.closeTask`, con la revisión de Operaciones). Falta: vuelve a «Por hacer» con la lista de lo que falta y todo lo de detrás se reabre (`reopenIntervention`). Lo que no se puede ver o leer nunca suspende. «Está bien así» pide motivo y queda a nombre de quien lo dice.
+- **Adelantar** (`lib/seo/estrategia/adelantar.ts`): «Hacer ahora», los 3 siguientes o los que quedan, desde «Qué hacer». Tope de 10 por vez y 3 contenidos. No cambia la semana ni la medición.
+- **Encargos**: responsable de SEO → Ajustes, lista habitual del cliente y viernes de su semana. Las tareas salen al aprobar. Una tarea suelta de enlaces no se encarga dos veces.
+- **Mi día**: tres tareas por cliente, salvo lo urgente. **Tiempos**: mediana real/previsto con 8 tareas o más en 90 días; solo corrige los minutos de la tarea.
+- El resultado se guarda en `seo_task_events` (tipos `falta`, `sin_ver`, `sin_leer`, `dada_por_buena`, `pasa_estrategia`). Pruebas: `tests/seo-adelantar.test.ts`.
 
 ### 6.133 SEO v2: el sistema dirige y el equipo ejecuta (26 dic 2026, rama `feature/seo-v2`, migración aditiva 0124, publicada `c8ad8a86`)
 

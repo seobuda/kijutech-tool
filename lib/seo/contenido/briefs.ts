@@ -15,6 +15,7 @@ import { fetchPublic } from '@/lib/core/net';
 import { isAllowed, parseRobots } from '@/lib/core/robots';
 import { enqueueJob, registerJobKind, type JobContext } from '@/lib/core/jobs';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
+import { clickupOf } from '@/lib/seo/equipo/equipo';
 import { markInterventionDone, recordIntervention } from '@/lib/core/interventions';
 import { ConnectionError, createWordPressDraft, wordPressPostState } from '@/lib/core/connections';
 import { draftHtml } from '@/lib/core/connections-rules';
@@ -483,7 +484,7 @@ export async function retryBrief(tenantId: string, projectId: string, id: string
  * el brief dentro, y registra la intervención con ese encargo: el núcleo pone la fecha de «hecho» cuando se termine y la
  * parte 8 mide si funcionó. Lista, responsable y fecha los elige Operaciones con la ficha del cliente.
  */
-export async function briefToTask(tenantId: string, projectId: string, id: string, by: string): Promise<{ ok: boolean; message: string; url: string | null }> {
+export async function briefToTask(tenantId: string, projectId: string, id: string, by: string, dueDate: string | null = null): Promise<{ ok: boolean; message: string; url: string | null }> {
   const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId))).limit(1);
   if (!b || !['borrador', 'listo'].includes(b.status)) throw new BriefError('Brief no encontrado o aún preparándose.');
   const data = (b.data ?? {}) as BriefData & { request?: { ref: string | null; url: string | null } };
@@ -507,8 +508,8 @@ export async function briefToTask(tenantId: string, projectId: string, id: strin
     const title = `${b.targetUrl ? 'Mejorar' : 'Redactar'} la página: ${b.keyword}`.slice(0, 200);
     // Lista, responsable y plazo de la ficha del cliente (servicio SEO), sin IA: el texto de webs ajenas del brief no
     // influye en a quién o dónde va el encargo.
-    const opts = await ws.taskOptions?.(tenantId, p.clientId, 'seo').catch(() => null);
-    const due = opts?.defaults.dueDays ? new Date(Date.now() + opts.defaults.dueDays * 86_400_000).toISOString().slice(0, 10) : null;
+    const [opts, assigneeId] = await Promise.all([ws.taskOptions?.(tenantId, p.clientId, 'seo').catch(() => null), clickupOf(tenantId, projectId, 'articles')]);
+    const due = dueDate ? dueDate : opts?.defaults.dueDays ? new Date(Date.now() + opts.defaults.dueDays * 86_400_000).toISOString().slice(0, 10) : null;
     r = await ws.createTask(tenantId, {
       clientId: p.clientId,
       title,
@@ -519,7 +520,7 @@ _Brief SEO del proyecto ${p.name}. Los subtemas y preguntas salen de webs de la 
       requestedBy: by,
       projectId,
       listId: opts?.defaults.listId ?? null,
-      assigneeId: opts?.defaults.assigneeId ?? null,
+      assigneeId: assigneeId ?? opts?.defaults.assigneeId ?? null,
       dueDate: due,
       origin: `Brief SEO (${p.name})`
     });

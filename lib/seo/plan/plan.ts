@@ -12,6 +12,7 @@ import 'server-only';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, crawlRuns, findings, projects, seoPlanItems, type SeoPlanItem } from '@/lib/db/schema';
+import { clickupOf } from '@/lib/seo/equipo/equipo';
 import { registerScheduled, telegramOutbound, workSource, type RequestStatus, type TaskOptions } from '@/lib/core/capabilities';
 import { addMemory } from '@/lib/core/clients';
 import { registerJobKind } from '@/lib/core/jobs';
@@ -195,6 +196,8 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
   // Tipo de trabajo según la técnica (si la cuenta lo tiene): Operaciones aprende cuánto tarda de verdad.
   const types = new Set((await ws.workTypes?.(tenantId).catch(() => []) ?? []).map((t) => t.key));
   const wt = techniqueWorkType(item.technique);
+  // Sin responsable elegido, el de SEO → Ajustes: si no, lo escogería la IA de Operaciones.
+  const assigneeId = o.assigneeId || (o.listId && o.assigneeId !== undefined ? null : await clickupOf(tenantId, projectId, 'seo'));
   const r = await ws.createTask(tenantId, {
     clientId: project.clientId,
     title,
@@ -203,7 +206,7 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
     requestedBy: by,
     projectId,
     listId: o.listId || null,
-    assigneeId: o.assigneeId || null,
+    assigneeId,
     dueDate: o.dueDate || null,
     priority: PRIORITY_TO_TASK[item.priority] ?? 3,
     origin: `Arreglos SEO (${project.name})`

@@ -144,6 +144,16 @@ async function commentTask(tenantId: string, ref: string, text: string, key: str
   return true;
 }
 
+/** Terminar un encargo desde otro módulo: el mismo camino que «Hecho» en el bot. Repetirlo no hace nada: solo cambia lo que sigue abierto. */
+async function closeTask(tenantId: string, ref: string, by: string, note: string | null): Promise<boolean> {
+  if (!/^[0-9a-f-]{36}$/.test(ref)) return false;
+  // Import dinámico: el flujo del bot carga medio módulo y aquí casi nunca hace falta.
+  const { finishWork, getRequest } = await import('@/lib/operaciones/workflow');
+  const req = await getRequest(tenantId, ref);
+  if (!req) return false;
+  return (await finishWork(req, { clickupUserId: null, name: by.slice(0, 120) }, note?.slice(0, 1000) ?? null, false)).ok;
+}
+
 async function clientOpen(tenantId: string, clientId: string): Promise<OpenWorkItem[]> {
   const [c] = await db.select({ opt: opsClients.clickupOptionId }).from(opsClients).where(and(eq(opsClients.tenantId, tenantId), eq(opsClients.id, clientId))).limit(1);
   if (!c?.opt) return [];
@@ -255,6 +265,10 @@ async function createTask(tenantId: string, input: NewTaskInput): Promise<{ ok: 
     const createdBy = await ownerUserId(tenantId);
     if (!createdBy) return { ok: false, ref: null, url: null, message: 'No hay administrador en la cuenta.' };
     const lists = new Map(structure.spaces.flatMap((s) => s.lists.map((l) => [l.id, l.name])));
+    // La IA elige la lista. Lo que ya venía decidido (responsable y fecha) manda sobre lo que proponga.
+    const member = input.assigneeId ? structure.members.find((m) => m.id === input.assigneeId) : null;
+    const due = input.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) ? input.dueDate : null;
+    const assigneeName = member?.username ?? (item.assigneeName || null);
     const clientFields = validClient(structure, item.listId, item.clientOptionId ?? '');
     const [row] = await db
       .insert(opsRequests)
@@ -266,9 +280,9 @@ async function createTask(tenantId: string, input: NewTaskInput): Promise<{ ok: 
         title: input.title.slice(0, 500),
         originalRequest: `${input.origin ?? 'Propuesto por el estratega'} · aprobado por ${input.requestedBy}.`.slice(0, 8000),
         preparedDescription: input.description,
-        assigneeClickupId: item.assigneeId || null,
-        assigneeName: item.assigneeName || null,
-        dueDate: item.dueDate || null,
+        assigneeClickupId: member?.id ?? (item.assigneeId || null),
+        assigneeName,
+        dueDate: due ?? (item.dueDate || null),
         priority: item.priority,
         workTypeKey: await validWorkTypeKey(tenantId, input.workType ?? item.workTypeKey ?? null),
         ...clientFields,
@@ -287,7 +301,7 @@ async function createTask(tenantId: string, input: NewTaskInput): Promise<{ ok: 
       ok: true,
       ref: row.id,
       url: res.ok ? (res.taskUrl ?? null) : null,
-      message: res.ok ? `Encargo creado${item.assigneeName ? ` para ${item.assigneeName}` : ''}.` : 'Encargo guardado, pero ClickUp falló: reinténtalo desde Encargos o Salud.'
+      message: res.ok ? `Encargo creado${assigneeName ? ` para ${assigneeName}` : ''}.` : 'Encargo guardado, pero ClickUp falló: reinténtalo desde Encargos o Salud.'
     };
   } catch (e) {
     console.error('[operaciones] crear encargo desde otro módulo:', e instanceof Error ? e.message : e);
@@ -414,4 +428,4 @@ async function requestStatus(tenantId: string, refs: string[], opts?: { checkDel
   ];
 }
 
-export const OPS_WORK_SOURCE: WorkSource = { completedSince, clientCompleted, workload, askAboutTask, commentTask, clientOpen, effortByType, workTypes, createTask, taskOptions, requestStatus };
+export const OPS_WORK_SOURCE: WorkSource = { completedSince, clientCompleted, workload, askAboutTask, commentTask, clientOpen, effortByType, workTypes, createTask, taskOptions, requestStatus, closeTask };

@@ -212,9 +212,9 @@ export function linkTasks(links: LinkSource[], projectId: string): TaskDraft[] {
       title: `Añade ${ls.length === 1 ? 'un enlace' : `${ls.length} enlaces`} hacia ${path(to)}`,
       why: ls[0].reason,
       gain: 'Google entiende mejor qué página es la importante.',
-      steps: ls.slice(0, 6).map((l) => `En ${path(l.from)}, enlaza con el texto «${l.anchor}»`),
-      doneWhen: 'El siguiente rastreo encuentra los enlaces.',
-      evidence: ls.slice(0, 6).map((l) => ({ text: l.from, confirmed: true })),
+      steps: ls.map((l) => `En ${path(l.from)}, enlaza con el texto «${l.anchor}»`),
+      doneWhen: 'Brain abre cada página y encuentra su enlace.',
+      evidence: ls.map((l) => ({ text: l.from, confirmed: true })),
       prepared: [{ label: 'Textos y direcciones para copiar', href: `/dashboard/projects/${projectId}/contenidos?vista=enlaces` }],
       confidence: 'confirmado' as const,
       level: 'tu' as const,
@@ -253,6 +253,34 @@ export function dayList<T extends { minutes: number }>(tasks: T[], minutes = 360
   }
   return { today: tasks.slice(0, i), later: tasks.slice(i) };
 }
+
+/** El día de una persona: como mucho tres tareas por cliente, salvo lo urgente, contando lo ya hecho hoy. El resto espera a que lo pida. */
+export function shortDay<T extends { minutes: number; projectId: string; priority: number; returns: number; dueOn: string | null }>(tasks: T[], today: string, doneToday: { projectId: string }[] = [], perClient = 3): { today: T[]; later: T[] } {
+  const n = new Map<string, number>();
+  for (const d of doneToday) n.set(d.projectId, (n.get(d.projectId) ?? 0) + 1);
+  const mine: T[] = [];
+  const rest: T[] = [];
+  for (const t of tasks) {
+    const urgent = t.returns > 0 || t.priority === 1 || Boolean(t.dueOn && t.dueOn < today);
+    const used = n.get(t.projectId) ?? 0;
+    if (!urgent && used >= perClient) rest.push(t);
+    else {
+      mine.push(t);
+      n.set(t.projectId, used + 1);
+    }
+  }
+  const cut = dayList(mine);
+  return { today: cut.today, later: [...cut.later, ...rest] };
+}
+
+/** Cuánto se tarda de verdad por minuto previsto. Hasta 8 tareas con tiempo apuntado no se corrige nada; nunca menos de la cuarta parte ni más del doble. */
+export function paceFactor(rows: { real: number; planned: number }[]): number {
+  const r = rows.filter((x) => x.real > 0 && x.planned > 0).map((x) => x.real / x.planned).sort((a, b) => a - b);
+  if (r.length < 8) return 1;
+  const m = r.length % 2 ? r[(r.length - 1) / 2] : (r[r.length / 2 - 1] + r[r.length / 2]) / 2;
+  return Math.min(2, Math.max(0.25, m));
+}
+export const pacedMinutes = (planned: number, factor: number): number => (factor === 1 ? planned : Math.max(10, Math.round((planned * factor) / 5) * 5));
 
 /** Minutos que se ofrecen al terminar: lo previsto primero y, después, otras opciones cercanas. */
 export function minuteOptions(estimate: number): number[] {
@@ -330,6 +358,11 @@ export const EVENT_LABEL: Record<string, string> = {
   cerrada_sola: 'Brain dejó de verlo y la cerró',
   fin_espera: 'Terminó la espera',
   verificada: 'Brain comprobó que está bien',
+  falta: 'Brain comprobó que falta algo',
+  sin_ver: 'Brain no puede verlo todavía',
+  sin_leer: 'La web no respondió',
+  dada_por_buena: 'Dada por buena',
+  pasa_estrategia: 'Cerrada: la lleva la estrategia',
   sigue_mal: 'Brain comprobó que sigue mal',
   sin_comprobacion: 'Cerrada: Brain no puede comprobarla',
   sin_dato_nuevo: 'Sin rastreo nuevo: se comprueba más tarde',

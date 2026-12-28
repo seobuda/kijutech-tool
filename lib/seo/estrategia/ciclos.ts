@@ -1,5 +1,5 @@
 import 'server-only';
-import { clientDirectives, directiveHours, type ClientDirectives } from '@/lib/core/capabilities';
+import { clientDirectives, directiveHours, workSource, type ClientDirectives } from '@/lib/core/capabilities';
 
 // SEO · Estrategias por ciclos (docs/PLAN-SEO-CICLOS.md, fases A+C; aprobado por Enric el 27 nov 2026, con la auditoría
 // Opus §11). Un ciclo es un periodo (trimestral por defecto) con 1-3 líneas del catálogo (playbooks.ts) repartidas en
@@ -11,7 +11,7 @@ import { clientDirectives, directiveHours, type ClientDirectives } from '@/lib/c
 //   por una propuesta del plan con origen «ia» (approvePlanItem, intervención «seo.plan»).
 // - El tema puesto en el hueco manda; si no lleva, se elige al encargar sin repetir lo que ya tiene su camino.
 // - Un hueco sin aprobar 3 semanas después de su semana se salta con su motivo; cancelar el ciclo salta lo pendiente.
-import { and, asc, desc, eq, inArray, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, findings, projects, seoArticles, seoBriefs, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSnapshots, seoLinkSuggestions, seoLocalPlaces, seoPlanItems, seoStrategyProposals, seoTopics, type SeoCycle, type SeoCycleSlot, type StrategyDoc } from '@/lib/db/schema';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
@@ -27,6 +27,7 @@ import type { AlertInput } from '@/lib/seo/estrategia/avisos';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
 import { weekWithin } from '@/lib/seo/estrategia/propuesta-rules';
 import { contentPages, linkTargetsOf, servicePages, servicesMissing } from '@/lib/seo/estrategia/temas';
+import { closeForStrategy, looseLinkTask } from '@/lib/seo/tareas/tareas';
 import { addVersion, currentDoc, docOfCycle } from '@/lib/seo/estrategia/versiones';
 import { CONTENT_PLAYBOOKS as CONTENT, mondayOf, PLAYBOOKS, type EligibilityContext, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 
@@ -151,7 +152,7 @@ const KIND_BY_PLAYBOOK: Partial<Record<PlaybookKey, string[]>> = {
   autoridad_enlaces: ['seo.link_gap']
 };
 
-type OwnWork = { technique: string; description: string; findingIds: string[]; planItemId: string | null } | { skip: string };
+type OwnWork = { technique: string; description: string; findingIds: string[]; planItemId: string | null } | { skip: string } | { /** Una tarea suelta del mismo sitio está en marcha o por comprobar: se decide después. */ wait: true };
 /** Trabajo que no es contenido con su tema ya puesto. Nulo: hueco antiguo sin tema. */
 async function ownWork(tenantId: string, projectId: string, pb: (typeof PLAYBOOKS)[PlaybookKey], s: SeoCycleSlot): Promise<OwnWork | null> {
   if (s.topicKey?.startsWith('plan:')) {
@@ -171,6 +172,7 @@ async function ownWork(tenantId: string, projectId: string, pb: (typeof PLAYBOOK
   }
   const lines = [pb.description, techniqueRecipe(pb.technique) ?? '', s.keyword ? `Búsqueda: «${s.keyword}»` : '', s.targetUrl ? `Página: ${s.targetUrl}` : ''];
   if (pb.key === 'enlazado_interno' && s.targetUrl) {
+    if (!s.planItemId && (await looseLinkTask(tenantId, projectId, s.targetUrl))?.busy) return { wait: true };
     const from = await db
       .select({ url: sql<string>`(SELECT p.url FROM seo_content_pages p WHERE p.id = ${seoLinkSuggestions.fromPage})`, anchor: seoLinkSuggestions.anchor })
       .from(seoLinkSuggestions)
@@ -243,7 +245,7 @@ export async function searchTaken(q: Pick<Tx, 'select'>, tenantId: string, proje
  * Pasada diaria (y al aprobar): salta lo que no se aprobó a tiempo, aprueba solo en modo automático, encarga lo aprobado
  * de las próximas 2 semanas y marca hecho lo terminado. Idempotente.
  */
-export async function materialize(tenantId: string, projectId: string, by = 'estrategia'): Promise<{ encargados: number; saltados: number; hechos: number; errores: string[] }> {
+export async function materialize(tenantId: string, projectId: string, by = 'estrategia', /** Solo estos trabajos, aunque su semana esté lejos (adelantar). */ only?: string[]): Promise<{ encargados: number; saltados: number; hechos: number; errores: string[] }> {
   const [cycle] = await db.select().from(seoCycles).where(and(eq(seoCycles.projectId, projectId), eq(seoCycles.tenantId, tenantId), eq(seoCycles.status, 'activo'))).limit(1);
   const out = { encargados: 0, saltados: 0, hechos: 0, errores: [] as string[] };
   if (!cycle) return out;
@@ -272,10 +274,14 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
   // 4) Encargar lo aprobado hasta 2 semanas vista y los briefs que ya están listos. El cupo (MAX_PER_RUN) cuenta acciones
   // con efecto (briefs pedidos y encargos), no los huecos que solo esperan su brief.
   const lines = new Map((await db.select().from(seoCycleLines).where(eq(seoCycleLines.cycleId, cycle.id))).map((l) => [l.id, l]));
+  // Lista y persona de los encargos: las de Ajustes y la ficha del cliente, no las que elija la IA.
+  const [owner] = await db.select({ clientId: projects.clientId }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
+  let list: Promise<string | null> | null = null;
+  const listId = () => (list ??= owner?.clientId ? Promise.resolve(workSource()?.taskOptions?.(tenantId, owner.clientId, 'seo')).then((o) => o?.defaults.listId ?? null).catch(() => null) : Promise.resolve(null));
   const due = await db
     .select()
     .from(seoCycleSlots)
-    .where(and(eq(seoCycleSlots.cycleId, cycle.id), eq(seoCycleSlots.status, 'aprobado'), lte(seoCycleSlots.dueWeek, horizon)))
+    .where(and(eq(seoCycleSlots.cycleId, cycle.id), eq(seoCycleSlots.status, 'aprobado'), only ? inArray(seoCycleSlots.id, only) : or(lte(seoCycleSlots.dueWeek, horizon), isNotNull(seoCycleSlots.briefId))))
     .orderBy(asc(seoCycleSlots.dueWeek), asc(seoCycleSlots.n))
     .limit(200);
   const skip = async (id: string, reason: string) => {
@@ -350,7 +356,7 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
         }
         if (!req?.ref) {
           actions++;
-          const r = await briefToTask(tenantId, projectId, s.briefId, by);
+          const r = await briefToTask(tenantId, projectId, s.briefId, by, dueDate);
           if (!r.ok) throw new Error(r.message);
           const [after] = await db.select({ data: seoBriefs.data }).from(seoBriefs).where(eq(seoBriefs.id, s.briefId)).limit(1);
           if (!(after?.data as { request?: { ref?: string | null } } | undefined)?.request?.ref) {
@@ -367,6 +373,7 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
         await skip(s.id, own.skip);
         continue;
       }
+      if (own && 'wait' in own) continue;
       if (!(held = await claim(s))) continue;
       const kinds = own ? [] : (KIND_BY_PLAYBOOK[pb.key] ?? []);
       const reactive = new Set((await db.select({ f: seoPlanItems.findingIds }).from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['pendiente', 'aprobada'])))).flatMap((r) => r.f));
@@ -406,10 +413,12 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
       }
       if (!(cur?.status === 'aprobada' && cur.ref)) {
         actions++;
-        const r = await approvePlanItem(tenantId, projectId, itemId, by, { dueDate, note: `Estrategia «${cycle.name}» · ${pb.label}` });
+        const r = await approvePlanItem(tenantId, projectId, itemId, by, { listId: await listId(), dueDate, note: `Estrategia «${cycle.name}» · ${pb.label}` });
         if (!r.ok) throw new Error(r.message);
       }
       await settle(s, 'seo.plan', itemId);
+      // La tarea suelta del mismo destino, si nadie la había empezado, deja paso a la de la estrategia.
+      if (pb.key === 'enlazado_interno' && s.targetUrl) await closeForStrategy(tenantId, projectId, s.targetUrl);
     } catch (e) {
       if (held) await release(s).catch(() => undefined);
       out.errores.push(`${s.title}: ${e instanceof Error ? e.message.slice(0, 160) : 'error'}`);

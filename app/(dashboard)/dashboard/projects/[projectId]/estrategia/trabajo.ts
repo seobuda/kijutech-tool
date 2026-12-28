@@ -32,6 +32,8 @@ export async function trabajosEnCurso(tenantId: string, projectId: string, cycle
     .select({ id: seoTasks.id, title: seoTasks.title, origin: seoTasks.origin, ref: seoTasks.originRef, status: seoTasks.status, waitReason: seoTasks.waitReason, waitUntil: seoTasks.waitUntil, verifyOn: seoTasks.verifyOn })
     .from(seoTasks)
     .where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), inArray(seoTasks.status, ['pendiente', 'esperando', 'hecha']), or(inArray(seoTasks.cycleLineId, lines), refs.length ? inArray(seoTasks.originRef, refs) : undefined)));
+  // Con tarea ya cerrada y sin cerrar el trabajo, lo decide una persona; sin tarea aún, sale en la próxima pasada.
+  const conTarea = new Set(refs.length ? (await db.select({ ref: seoTasks.originRef }).from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), inArray(seoTasks.originRef, refs)))).map((t) => t.ref) : []);
   type Tarea = (typeof tasks)[number];
   const base = `/dashboard/projects/${projectId}`;
   const deTarea = (t: Tarea) =>
@@ -51,7 +53,7 @@ export async function trabajosEnCurso(tenantId: string, projectId: string, cycle
     const contenido = Boolean(s.briefId);
     if (t) out.push({ slotId: s.id, title: s.title, espera: deTarea(t), href: `${base}/tareas?tarea=${t.id}`, comprobar: !contenido && t.status === 'hecha' });
     else if (s.status === 'hecho' || s.brief === 'usado') continue;
-    else if (!contenido) out.push({ slotId: s.id, title: s.title, espera: 'Encargado: falta comprobarlo', href: null, comprobar: true });
+    else if (!contenido) out.push(conTarea.has(s.planItemId) ? { slotId: s.id, title: s.title, espera: 'Sin tarea abierta: di si está hecho', href: null, comprobar: true } : { slotId: s.id, title: s.title, espera: 'Encargado: su tarea sale en unos minutos', href: null, comprobar: false });
     else {
       const pedido = (s.briefData as { request?: { url?: string | null } } | null)?.request?.url;
       const e =

@@ -16,7 +16,8 @@ import { StrategyError, type Falta } from '@/lib/seo/estrategia/contrato';
 import { saveGoal, type GoalInput } from '@/lib/seo/estrategia/objetivo';
 import { proposeStrategy } from '@/lib/seo/estrategia/propuesta';
 import { shortDay } from '@/lib/seo/estrategia/seguimiento-rules';
-import { madridToday } from '@/lib/seo/tareas/tareas';
+import { bringForward } from '@/lib/seo/estrategia/adelantar';
+import { madridToday, syncTasks } from '@/lib/seo/tareas/tareas';
 
 type Ok = { ok: true; message?: string } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -88,6 +89,8 @@ async function startWork(tenantId: string, projectId: string, by: string): Promi
     console.error('[seo] estrategia: encargar al aprobar', projectId, e instanceof Error ? e.message : e);
     return null;
   });
+  // Sus tareas salen ya, sin esperar a la pasada de cada media hora.
+  await syncTasks(tenantId, projectId).catch((e) => console.error('[seo] estrategia: crear tareas', projectId, e instanceof Error ? e.message : e));
   refresh(projectId);
   if (!m || m.errores.length) return { text: '', aviso: 'Algún trabajo no se ha podido encargar todavía: se reintenta mañana.' };
   return { text: m.encargados ? ` ${m.encargados} ${m.encargados === 1 ? 'trabajo encargado' : 'trabajos encargados'} ya.` : ' Los trabajos se encargan solos dos semanas antes.' };
@@ -193,6 +196,25 @@ export async function moveTopicAction(projectId: string, slotId: string, week: s
     await moveTopic(user.tenantId, projectId, slotId, String(week ?? ''), user.name || user.email);
     refresh(projectId);
     return { ok: true, message: 'Movido de semana.' };
+  } catch (e) {
+    return oops(e);
+  }
+}
+
+/** «Hacer ahora»: quien ejecuta coge antes trabajos aprobados de la estrategia. */
+export async function bringForwardAction(projectId: string, slotIds: string[]): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!Array.isArray(slotIds) || !slotIds.length || slotIds.length > 50 || !slotIds.every((x) => typeof x === 'string' && UUID.test(x)) || !(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Trabajo no encontrado' };
+    const r = await bringForward(user.tenantId, projectId, slotIds, user.name || user.email);
+    refresh(projectId);
+    const parts = [
+      r.ready ? `${r.ready === 1 ? 'Una tarea' : `${r.ready} tareas`} más en «Por hacer».` : '',
+      r.preparing ? `Brain prepara ${r.preparing === 1 ? 'el guion' : `${r.preparing} guiones`}: la tarea sale al terminar.` : '',
+      r.waiting ? 'Uno espera a que se compruebe otra tarea de la misma página.' : ''
+    ].filter(Boolean);
+    const aviso = [...r.skipped, r.failed ? 'Algún trabajo no se ha podido encargar. Prueba otra vez.' : ''].filter(Boolean).join(' ');
+    return { ok: true, message: parts.join(' ') || 'Nada que añadir.', ...(aviso ? { aviso } : {}) };
   } catch (e) {
     return oops(e);
   }

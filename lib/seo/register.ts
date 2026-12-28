@@ -37,6 +37,7 @@ import { registerSeoGoalSteps } from '@/lib/seo/goal-steps';
 import { registerInventarioJobs } from '@/lib/seo/inventario/inventario';
 import { registerArticleJobs } from '@/lib/seo/articulos/articulos';
 import { registerDemo } from '@/lib/seo/demo/simulador';
+import { registerTaskChecks } from '@/lib/seo/tareas/comprobar';
 import { seoV2Pass } from '@/lib/seo/tareas/pasada';
 import { madridToday } from '@/lib/seo/tareas/tareas';
 
@@ -84,6 +85,7 @@ export function registerSeoCapabilities(): void {
   // SEO v2 (26 dic 2026, docs/seo/SEO-V2-ESPECIFICACION.md): mapa de contenidos, artículos y tareas explicadas.
   registerInventarioJobs();
   registerArticleJobs();
+  registerTaskChecks(); // comprobar una tarea en cuanto se marca hecha
   registerScheduled('seo: tareas explicadas', seoV2Pass);
   registerDemo(); // solo con SEO_DEMO=1: la cuenta DEMO usa el simulador; las demás, la fuente real
   registerSeoEvidence(); // parte 8: fecha real de las intervenciones (registro de cambios) para medir si funcionaron
