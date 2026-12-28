@@ -329,6 +329,10 @@ describe('Comprobar al momento', () => {
     // Marcada hace días: se comprueba, pero su encargo no se cierra solo.
     closed.length = 0;
     await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    // Recién marcada otra vez, sin encargo que la feche: se empieza a medir igualmente.
+    expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
+    expect((await db.select().from(interventions).where(eq(interventions.sourceRef, s.item)))[0]).toMatchObject({ status: 'hecha' });
+    closed.length = 0;
     await db.update(seoTasks).set({ doneAt: new Date(Date.now() - 72 * 3_600_000) }).where(eq(seoTasks.id, s.task.id));
     expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
     expect(closed).toEqual([]);

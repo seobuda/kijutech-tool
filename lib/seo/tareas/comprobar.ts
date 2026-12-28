@@ -25,8 +25,8 @@ const MAX_RETRIES = 3;
 const BUDGET_MS = 90_000;
 /** Trabajos que se ven porque la página cambia. */
 const CHANGES = new Set(['optimizar_al_alcance', 'web_cambio', 'recuperar_pagina', 'contenido_actualizado']);
-/** Pueden hacerse sin tocar título, H1 ni texto. */
-const MAYBE_UNSEEN = new Set(['web_cambio', 'recuperar_pagina']);
+/** Pueden hacerse sin tocar título, H1 ni texto (o decidiendo no tocarlos). */
+const MAYBE_UNSEEN = new Set(['web_cambio', 'recuperar_pagina', 'contenido_actualizado']);
 /** Lo marcado hecho hace más tiempo se comprueba, pero su encargo no se cierra solo. */
 const CLOSE_WITHIN_MS = 48 * 3_600_000;
 
@@ -200,9 +200,10 @@ export async function checkTask(tenantId: string, taskId: string, fetcher: Fetch
     await detach(t, saved.reopened);
     return r;
   }
-  if (r.estado === 'bien' && t.origin === 'plan' && t.originRef) await markInterventionDone(tenantId, PLAN_SOURCE, t.originRef, t.doneAt ?? now);
-  // Lo que Brain no puede ver lo da por terminado la persona: su encargo tampoco se queda abierto.
-  if (r.estado !== 'sin_leer' && !r.parcial && now.getTime() - (t.doneAt ?? now).getTime() < CLOSE_WITHIN_MS) {
+  // Lo que Brain no puede ver lo da por terminado la persona: se empieza a medir y su encargo tampoco se queda abierto.
+  const finished = r.estado !== 'sin_leer' && !r.parcial && now.getTime() - (t.doneAt ?? now).getTime() < CLOSE_WITHIN_MS;
+  if ((r.estado === 'bien' || finished) && t.origin === 'plan' && t.originRef) await markInterventionDone(tenantId, PLAN_SOURCE, t.originRef, t.doneAt ?? now);
+  if (finished) {
     const [who] = await db.select({ name: seoTaskEvents.byName }).from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, t.id), eq(seoTaskEvents.kind, 'hecha'))).orderBy(desc(seoTaskEvents.createdAt)).limit(1);
     if (who) await closeRequest(t, who.name, r.estado === 'bien' ? `Brain lo ha comprobado: ${r.resumen}` : 'Marcada como hecha en Brain.');
   }
@@ -257,8 +258,9 @@ async function runCheck(tenantId: string, taskId: string): Promise<{ estado: str
     // Si la reabrieron y la volvieron a marcar mientras se leía, la segunda vuelta mira la de ahora.
     return { estado: ((await checkTask(tenantId, taskId)) ?? (await checkTask(tenantId, taskId)))?.estado ?? 'nada' };
   } catch (e) {
-    // Cuenta como intento: si falla siempre, no se repite cada media hora sin fin.
-    await db.insert(seoTaskEvents).values({ tenantId, taskId, kind: 'sin_leer', byName: 'Brain', note: 'La comprobación ha fallado. Se intentará otra vez.' }).catch(() => undefined);
+    // Cuenta como intento: si falla siempre, no se repite cada media hora sin fin. Si el resultado ya se guardó, no se tapa.
+    const [open] = await db.select({ id: seoTasks.id }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), eq(seoTasks.status, 'hecha'))).limit(1).catch(() => []);
+    if (open) await db.insert(seoTaskEvents).values({ tenantId, taskId, kind: 'sin_leer', byName: 'Brain', note: 'La comprobación ha fallado. Se intentará otra vez.' }).catch(() => undefined);
     throw e;
   }
 }
