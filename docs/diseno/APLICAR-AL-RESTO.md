@@ -57,3 +57,4 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | Dos estilos de sub-vistas: pastillas antiguas (`sub-nav.tsx`: Salud web, Ficha local, Palabras, Mejoras) y `Vistas` (`components/ui/piezas.tsx`). | SEO de un proyecto | L26 | Pendiente (26 dic) |
 | `components/ui/piezas.tsx` repite piezas de `ads/_ui/v2.tsx`: que Ads use las comunes. | Ads y SEO | L26 | Pendiente (26 dic) |
 | Un texto largo que se corrige a mano se copia en el navegador mientras se escribe y se puede recuperar. | Todas las que editan textos | — | Hecho en Artículos de SEO (26 dic); pendiente en el resto |
+| SEO usa títulos de 30, 20 y 18 px en negrita, fuera de la escala de `diseno-visual`: decidir una escala común. | SEO y `components/ui/piezas.tsx` | — | Pendiente (28 dic) |

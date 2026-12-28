@@ -15,7 +15,8 @@ const PREGUNTA: Record<Exclude<Abierto, null | 'hecha'>, { label: string; boton:
   no_problema: { label: '¿Por qué no es un problema?', boton: 'Guardar' }
 };
 
-export function Respuestas({ taskId, status, conEncargo, minutes }: { taskId: string; status: string; conEncargo: boolean; minutes: number }) {
+/** `quedarse`: al marcarla hecha se sigue en esta tarea, para ver el resultado; si no, la lista pasaría a la siguiente. */
+export function Respuestas({ taskId, status, conEncargo, minutes, quedarse, falta }: { taskId: string; status: string; conEncargo: boolean; minutes: number; quedarse?: string; /** Arriba ya se ofrece comprobarla otra vez. */ falta?: boolean }) {
   const router = useRouter();
   const [abierto, setAbierto] = useState<Abierto>(null);
   const [nota, setNota] = useState('');
@@ -30,6 +31,7 @@ export function Respuestas({ taskId, status, conEncargo, minutes }: { taskId: st
       if (r.ok) {
         setAbierto(null);
         setNota('');
+        if (quedarse && answer.kind === 'hecha') router.replace(quedarse);
         router.refresh();
       }
     });
@@ -44,7 +46,7 @@ export function Respuestas({ taskId, status, conEncargo, minutes }: { taskId: st
       <div className="flex flex-wrap gap-2">
         {abierta ? (
           <>
-            <button type="button" disabled={pendiente} aria-expanded={abierto === 'hecha'} onClick={() => setAbierto(abierto === 'hecha' ? null : 'hecha')} className={boton('principal')}>Ya está hecha</button>
+            {!falta && <button type="button" disabled={pendiente} aria-expanded={abierto === 'hecha'} onClick={() => setAbierto(abierto === 'hecha' ? null : 'hecha')} className={boton('principal')}>Ya está hecha</button>}
             <button type="button" disabled={pendiente} aria-expanded={abierto === 'atascado'} onClick={() => setAbierto(abierto === 'atascado' ? null : 'atascado')} className={boton()}>Estoy atascado</button>
             {status === 'pendiente' && <button type="button" disabled={pendiente} onClick={() => enviar({ kind: 'esperar', reason: 'hoy_no' })} className={boton()}>Hoy no puedo</button>}
             <button type="button" disabled={pendiente} aria-expanded={abierto === 'cliente'} onClick={() => setAbierto(abierto === 'cliente' ? null : 'cliente')} className={boton()}>Espero al cliente</button>

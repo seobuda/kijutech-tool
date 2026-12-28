@@ -72,6 +72,11 @@ export function stepsOf(text: string | null | undefined, max = 9): string[] {
 
 const METRIC: Record<string, string> = { clics: 'los clics', impresiones: 'las impresiones', ctr: 'el CTR', posicion: 'la posición' };
 
+/** Los enlaces que se encargaron, leídos del texto del encargo («- Desde URL, con el texto «…»»). */
+export function enlacesDelTexto(text: string): { url: string; anchor: string }[] {
+  return [...text.matchAll(/^- Desde (https?:\/\/\S+), con el texto «(.*)»\s*$/gm)].map((m) => ({ url: m[1], anchor: m[2] }));
+}
+
 export type PlanSource = {
   id: string;
   title: string;
@@ -103,6 +108,7 @@ export function planTask(p: PlanSource, projectId: string): TaskDraft {
   if (!ev.impressions && !ev.gainPerMonth) evidence.push({ text: 'Sin datos de Search Console de estas páginas', confirmed: false });
   const sev = ev.severity === 'critico' ? 'Es grave: afecta a que Google vea o use la web.' : ev.severity === 'importante' ? 'Es importante para que Google entienda la web.' : 'Sale de la revisión de la web.';
   // El porqué lleva el dato del caso: cuántas páginas y cuánta gente las ve.
+  const enlaces = enlacesDelTexto(p.description);
   const nPag = p.urls.length;
   const caso = nPag || ev.impressions ? ` ${nPag ? `Afecta a ${nPag === 1 ? 'una página' : `${nf(nPag)} páginas`}` : 'Son páginas'}${ev.impressions ? `${nPag ? ',' : ''} con ${nf(ev.impressions)} impresiones en 90 días` : ''}.` : '';
   return {
@@ -112,8 +118,9 @@ export function planTask(p: PlanSource, projectId: string): TaskDraft {
     title: pl(p.title),
     why: `${sev}${caso}${ev.valor ? ' Toca un servicio que el cliente quiere vender.' : ''}`,
     gain: ev.gainPerMonth ? `Unos ${nf(ev.gainPerMonth)} clics más al mes, si sale bien.` : h.metric ? `Deberían mejorar ${METRIC[h.metric] ?? h.metric}${h.windowDays ? ` en ${h.windowDays} días` : ''}.` : 'Quita un freno. No se puede estimar en clics.',
-    steps: stepsOf(p.recipe ?? p.description),
-    doneWhen: h.verify?.how ?? 'Brain vuelve a rastrear la web y el problema ya no sale.',
+    // Los enlaces concretos, no la receta general: es lo que se comprueba.
+    steps: enlaces.length && p.urls[0] ? enlaces.map((e) => `En ${path(e.url)}, enlaza hacia ${path(p.urls[0])} con el texto «${e.anchor}»`) : stepsOf(p.recipe ?? p.description),
+    doneWhen: h.verify?.how ?? 'Al marcarla hecha, Brain lo mira y te dice si falta algo.',
     evidence,
     prepared: [{ label: 'Páginas y detalle en el plan', href: `/dashboard/projects/${projectId}/plan` }],
     confidence: p.origin === 'ia' ? 'probable' : ev.impressions || ev.severity === 'critico' ? 'confirmado' : 'probable',
@@ -359,7 +366,7 @@ export const EVENT_LABEL: Record<string, string> = {
   fin_espera: 'Terminó la espera',
   verificada: 'Brain comprobó que está bien',
   falta: 'Brain comprobó que falta algo',
-  sin_ver: 'Brain no puede verlo todavía',
+  sin_ver: 'Brain no puede verlo',
   sin_leer: 'La web no respondió',
   dada_por_buena: 'Dada por buena',
   pasa_estrategia: 'Cerrada: la lleva la estrategia',

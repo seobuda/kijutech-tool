@@ -7,7 +7,7 @@ import { projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { teamPeople } from '@/lib/seo/equipo/equipo';
 import { listTasks, taskEvents } from '@/lib/seo/tareas/tareas';
-import { TareaFila, TareaPanel } from '../../../seo/_ui/tarea';
+import { TareaFila, TareaPanel, anuncio } from '../../../seo/_ui/tarea';
 import { upcomingWork } from '@/lib/seo/estrategia/adelantar';
 import { ActualizarTareas } from './actualizar';
 import { Adelantar } from './adelantar';
@@ -51,6 +51,8 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
           { key: 'hecho', label: 'Hecho y su resultado', href: `${base}?parte=hecho`, n: n('hecho') }
         ]}
       />
+      <p aria-live="polite" className="sr-only">{activa ? anuncio(activa) : ''}</p>
+      {activa && siguiente.length > 0 && <a href="#siguiente" className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline underline-offset-2">Adelantar trabajo de la estrategia · {siguiente.reduce((a, b) => a + b.items.length, 0)}</a>}
       {!activa ? (
         parte === 'hacer' && siguiente.length ? (
           <p className="text-base">No queda nada por hacer ahora en este cliente.</p>

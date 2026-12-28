@@ -303,7 +303,7 @@ export async function syncAllTasks(tenantId: string): Promise<{ projects: number
 
 /** Lo último que se comprobó de lo que está a la vista, y quién la terminó. */
 export type TaskCheck = { kind: string; note: string | null; at: string };
-export type TaskEnd = { kind: string; byName: string; at: string };
+export type TaskEnd = { kind: string; byName: string; at: string; /** El motivo, si lo dio una persona al cerrarla. */ note: string | null };
 export type TaskView = Omit<SeoTask, 'createdAt' | 'updatedAt' | 'doneAt'> & { check: TaskCheck | null; end: TaskEnd | null; createdAt: string; updatedAt: string; doneAt: string | null; projectName: string; assigneeName: string | null; /** Técnica de su propuesta del plan, si viene de una. */ technique?: string | null; purpose: TaskPurpose; /** Su apuesta sigue activa en la estrategia vigente. */ betActive: boolean };
 export type TaskFilter = { projectId?: string; assigneeId?: string | null; status?: string[]; limit?: number };
 
@@ -332,7 +332,7 @@ async function marksOf(tenantId: string, tasks: SeoTask[]): Promise<(t: SeoTask)
     const last = mine.find((e) => ['verificada', 'falta', 'sin_ver', 'sin_leer', 'reabierta', 'sigue_mal'].includes(e.kind));
     const ok = last && (open ? last.kind === 'falta' : t.status === 'hecha' ? ['sin_ver', 'sin_leer'].includes(last.kind) && (!t.doneAt || last.at >= t.doneAt) : last.kind === 'verificada');
     const end = open ? undefined : mine.find((e) => END_KINDS.includes(e.kind) || (e.kind === 'verificada' && e.by !== SYSTEM));
-    return { check: ok ? { kind: last.kind, note: last.note, at: last.at.toISOString() } : null, end: end ? { kind: end.kind, byName: end.by, at: end.at.toISOString() } : null };
+    return { check: ok ? { kind: last.kind, note: last.note, at: last.at.toISOString() } : null, end: end ? { kind: end.kind, byName: end.by, at: end.at.toISOString(), note: end.kind === 'dada_por_buena' || end.kind === 'no_problema' ? end.note : null } : null };
   };
 }
 

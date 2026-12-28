@@ -2,7 +2,7 @@
 // bien, qué falta exactamente o por qué no se puede saber. Nunca da por malo lo que no se puede ver.
 import { extractPage, hamming, sameSite } from '@/lib/core/crawl-extract';
 import { auditCrawl, isIndexable, isOrgNode, jsonldNodes, sameUrl, type AuditPage } from '@/lib/seo/salud/audit-rules';
-import { path } from '@/lib/seo/tareas/rules';
+import { enlacesDelTexto, path } from '@/lib/seo/tareas/rules';
 
 /** Una página recién leída. `error`: no respondió o no se pudo leer. */
 export type Leida = { url: string; finalUrl: string; status: number; html: string | null; contentType: string | null; xRobots: string | null; error: string | null };
@@ -26,10 +26,7 @@ export function mismaPagina(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
-/** Los enlaces que se encargaron, leídos del texto del encargo («- Desde URL, con el texto «…»»). */
-export function enlacesDelTexto(text: string): Enlace[] {
-  return [...text.matchAll(/^- Desde (https?:\/\/\S+), con el texto «(.*)»\s*$/gm)].map((m) => ({ url: m[1], anchor: m[2] }));
-}
+export { enlacesDelTexto };
 /** La búsqueda que se encargó reforzar. */
 export const busquedaDelTexto = (text: string): string | null => text.match(/^Búsqueda: «(.+)»\s*$/m)?.[1] ?? null;
 
@@ -59,13 +56,13 @@ export function comprobarEnlaces(destino: string, enlaces: Enlace[], leidas: Map
     if (buenos.length) {
       puestos.push(e.url);
       if (!buenos.some((l) => llana(l.anchor) === llana(e.anchor))) otroTexto++;
-    } else if (suyos.length) faltan.push(`En ${de} el enlace hacia ${hacia} lleva «nofollow». Quítaselo: así Google no lo cuenta.`);
+    } else if (suyos.length) faltan.push(`En ${de}, quítale el «nofollow» al enlace: así Google no lo cuenta.`);
     else if (page.maybeJsRendered) sinLeer.push(de);
-    else faltan.push(`En ${de} no está el enlace hacia ${hacia}. Texto propuesto: «${e.anchor}».`);
+    else faltan.push(`En ${de}, con el texto «${e.anchor}».`);
   }
   const total = enlaces.length;
   const vistos = `${puestos.length} de ${n(total, '1 enlace', 'enlaces')}`;
-  if (faltan.length) return { estado: 'falta', resumen: `Están ${vistos}.`, faltan, puestos };
+  if (faltan.length) return { estado: 'falta', resumen: `Están ${vistos} hacia ${hacia}. Falta:`, faltan, puestos };
   if (sinLeer.length) return { estado: 'sin_leer', resumen: `Están ${vistos}. No se ha podido leer ${lista(sinLeer)}.`, faltan, puestos };
   return { estado: 'bien', resumen: `${total === 1 ? 'El enlace está puesto' : `Los ${total} enlaces están puestos`}.${otroTexto ? ` ${n(otroTexto, 'Uno lleva', 'llevan')} un texto distinto del propuesto; también vale.` : ''}`, faltan, puestos };
 }
@@ -183,15 +180,23 @@ export function comprobarHallazgos(hallazgos: Hallazgo[], leidas: Map<string, Le
 }
 
 /** Cómo estaba la página antes de encargarla. */
-export type Foto = { title: string | null; h1: string[] | null; words: number | null; simhash: string | null; contentHash: string | null };
-/** Reforzar una página: ¿se ha cambiado de verdad desde el encargo? La calidad del texto la juzga una persona. */
-export function comprobarCambio(paginas: { leida: Leida; antes: Foto | null }[], busqueda: string | null): Resultado {
+export type Foto = { title: string | null; h1: string[] | null; meta: string | null; words: number | null; simhash: string | null; contentHash: string | null };
+/**
+ * Reforzar una página: ¿se ha cambiado de verdad desde el encargo? La calidad del texto la juzga una persona.
+ * `siempreSeVe` false: el trabajo pudo ser un botón, un formulario o enlaces, que aquí no se comparan; sin cambios a la vista no se suspende.
+ */
+export function comprobarCambio(paginas: { leida: Leida; antes: Foto | null }[], busqueda: string | null, siempreSeVe = true): Resultado {
   const faltan: string[] = [];
+  const sinLeer: string[] = [];
+  const sinVer: string[] = [];
   const cambios: string[] = [];
   const avisos: string[] = [];
   for (const { leida: p, antes } of paginas) {
     const de = path(p.url);
-    if (p.error || p.status === 0 || p.status === 429 || p.status >= 500 || p.status === 401 || p.status === 403) return { estado: 'sin_leer', resumen: `No se ha podido leer ${de}.`, faltan: [] };
+    if (p.error || p.status === 0 || p.status === 429 || p.status >= 500 || p.status === 401 || p.status === 403) {
+      sinLeer.push(de);
+      continue;
+    }
     if (p.status >= 400) {
       faltan.push(`${de} no se abre (responde ${p.status}).`);
       continue;
@@ -201,17 +206,21 @@ export function comprobarCambio(paginas: { leida: Leida; antes: Foto | null }[],
       faltan.push(`${de} no puede salir en Google: lleva «noindex» o cede a otra página.`);
       continue;
     }
-    if (a.js || a.redirectTo) return { estado: 'sin_ver', resumen: a.js ? `${de} se pinta con JavaScript y Brain no ve su texto.` : `${de} ahora redirige a otra página: que lo mire una persona.`, faltan: [] };
-    if (!antes) return { estado: 'sin_ver', resumen: `No hay una copia anterior de ${de} con la que comparar.`, faltan: [] };
+    if (a.js || a.redirectTo || !antes) {
+      sinVer.push(a.js ? `${de} se pinta con JavaScript y Brain no ve su texto.` : a.redirectTo ? `${de} ahora redirige a otra página: que lo mire una persona.` : `No hay una copia anterior de ${de} con la que comparar.`);
+      continue;
+    }
     const que: string[] = [];
     if (llana(a.title ?? '') !== llana(antes.title ?? '')) que.push('título');
     if (llana((a.h1 ?? []).join(' ')) !== llana((antes.h1 ?? []).join(' '))) que.push('H1');
+    if (llana(a.metaDescription ?? '') !== llana(antes.meta ?? '')) que.push('meta descripción');
     const palabras = (a.wordCount ?? 0) - (antes.words ?? 0);
     // Una fecha o un contador no es un cambio: hace falta texto de verdad.
     const texto = Math.abs(palabras) >= 30 || (a.contentHash !== antes.contentHash && Boolean(a.simhash && antes.simhash) && hamming(a.simhash!, antes.simhash!) > 3);
     if (texto) que.push(palabras > 0 ? `texto (${palabras} palabras más)` : 'texto');
     if (!que.length) {
-      faltan.push(`En ${de} no se ve ningún cambio: título, H1 y texto siguen como antes del encargo. ¿Falta publicarlo?`);
+      if (siempreSeVe) faltan.push(`En ${de} no se ve ningún cambio: título, H1 y texto siguen como antes del encargo. ¿Falta publicarlo?`);
+      else sinVer.push(`En ${de} el título, el H1 y el texto siguen igual. Si has cambiado otra cosa, Brain no lo ve.`);
       continue;
     }
     cambios.push(`${paginas.length > 1 ? `${de}: ` : ''}${que.join(', ')}`);
@@ -222,6 +231,8 @@ export function comprobarCambio(paginas: { leida: Leida; antes: Foto | null }[],
     }
   }
   if (faltan.length) return { estado: 'falta', resumen: cambios.length ? `Cambiado: ${cambios.join(' · ')}.` : '', faltan };
+  if (sinLeer.length) return { estado: 'sin_leer', resumen: `No se ha podido leer ${lista(sinLeer)}.`, faltan };
+  if (sinVer.length) return { estado: 'sin_ver', resumen: `${cambios.length ? `Cambiado: ${cambios.join(' · ')}. ` : ''}${sinVer.slice(0, 3).join(' ')}`, faltan };
   return { estado: 'bien', resumen: `Cambios publicados: ${cambios.join(' · ')}.${avisos.length ? ` Ojo: ${avisos.join(' ')}` : ''}`, faltan };
 }
 

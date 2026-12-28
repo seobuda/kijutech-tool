@@ -109,7 +109,7 @@ export function EstaSemana({ projectId, a, tareas, enCurso, foco }: { projectId:
         <div className="space-y-1">
           <h3 className="flex items-center gap-2 text-sm font-semibold">En espera <Chip>{esperan.length}</Chip></h3>
           <ul className="text-sm">
-            {esperan.slice(0, 3).map((x, i) => <li key={x.slotId ?? i} className="flex flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">{x.href ? <Ir href={x.href} nombre={x.title}>{x.title}</Ir> : <span className="inline-flex min-h-11 items-center font-semibold">{x.title}</span>}<span className="text-muted-foreground">{x.espera}</span></li>)}
+            {esperan.slice(0, 3).map((x, i) => <li key={x.slotId ?? i} className="flex flex-wrap items-center gap-x-2 [overflow-wrap:anywhere]">{x.href || x.comprobar ? <Ir href={x.href ?? `${base}/estrategia/seguimiento`} nombre={x.title}>{x.title}</Ir> : <span className="inline-flex min-h-11 items-center font-semibold">{x.title}</span>}<span className="text-muted-foreground">{x.espera}</span></li>)}
           </ul>
           {esperan.length > 3 && <Link href={`${base}/estrategia/seguimiento`} className={`text-sm ${ENLACE}`}>Ver {esperan.length - 3} más</Link>}
         </div>

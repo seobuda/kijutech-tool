@@ -19,16 +19,16 @@ export const hrefTarea = (t: Pick<TaskView, 'id' | 'projectId'>) => `/dashboard/
 export const comprobandose = (t: Pick<TaskView, 'status' | 'check' | 'doneAt'>) => t.status === 'hecha' && !t.check && Boolean(t.doneAt) && Date.now() - Date.parse(t.doneAt!) < 10 * 60_000;
 export const leFalta = (t: Pick<TaskView, 'status' | 'check'>) => t.status === 'pendiente' && t.check?.kind === 'falta';
 const resultado = (t: TaskView): { l: string; t: Tono } | undefined =>
-  t.status !== 'hecha' ? (t.status === 'verificada' && t.end?.kind === 'dada_por_buena' ? { l: 'Dada por buena', t: 'bien' } : RESULTADO[t.status])
+  t.status !== 'hecha' ? (t.status === 'verificada' && t.end?.kind === 'dada_por_buena' ? { l: 'Dada por buena', t: 'neutro' } : RESULTADO[t.status])
   : comprobandose(t) ? { l: 'Comprobando', t: 'info' }
-  : t.check?.kind === 'sin_leer' ? { l: 'La web no respondió', t: 'aviso' }
-  : { l: t.verifyOn ? `Se comprueba el ${dia(t.verifyOn)}` : 'Hecha', t: 'info' };
+  : t.check?.kind === 'sin_leer' ? { l: 'Sin respuesta', t: 'aviso' }
+  : { l: 'Hecha', t: 'info' };
 /** Quién la terminó y cuándo. */
 const FIN: Record<string, (quien: string) => string> = { hecha: (q) => `La hizo ${q}`, encargo_cerrado: () => 'Su encargo se cerró en ClickUp', cerrada_sola: () => 'Brain dejó de ver el problema', no_problema: (q) => `${q} dijo que no era un problema`, dada_por_buena: (q) => `${q} la dio por buena`, verificada: (q) => `${q} la dio por buena`, apuesta_retirada: () => 'Salió de la estrategia', pasa_estrategia: () => 'Pasó a la estrategia', programa_parado: () => 'Se pausó el programa de reseñas', sin_comprobacion: () => 'Cerrada: Brain no puede comprobarla' };
-export function Fin({ t }: { t: TaskView }) {
+export function Fin({ t, completo }: { t: TaskView; /** Con el motivo y el tiempo, en la tarea abierta. */ completo?: boolean }) {
   const f = t.end && FIN[t.end.kind];
   if (!t.end || !f) return null;
-  return <span className="block text-sm text-muted-foreground">{f(t.end.byName)} · {new Date(t.end.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}</span>;
+  return <span className="block text-sm text-muted-foreground">{f(t.end.byName)} · {new Date(t.end.at).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'Europe/Madrid' })}{completo && t.actualMinutes ? ` · tardó ${minutos(t.actualMinutes)}` : ''}{completo && t.end.note ? `: «${t.end.note}»` : ''}</span>;
 }
 
 const RESULTADO: Record<string, { l: string; t: Tono }> = { verificada: { l: 'Comprobada', t: 'bien' }, no_problema: { l: 'No era un problema', t: 'neutro' }, cerrada: { l: 'Cerrada', t: 'neutro' } };
@@ -38,7 +38,7 @@ export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinClient
   const r = resultado(t);
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      {leFalta(t) && <Chip tono="mal">Le falta algo</Chip>}
+      {leFalta(t) && <Chip tono="mal">Falta algo</Chip>}
       {!r && <Chip tono={TONO[t.confidence as Confidence] ?? 'neutro'}>{CONFIDENCE_LABEL[t.confidence as Confidence] ?? t.confidence}</Chip>}
       {!sinCliente && <span className="font-semibold text-foreground">{t.projectName}</span>}
       <ChipBorde>{LEVEL_LABEL[t.level as Level] ?? t.level}</ChipBorde>
@@ -48,6 +48,7 @@ export function Meta({ t, sinCliente, conResponsable }: { t: TaskView; sinClient
       {!t.assigneeId ? <Chip tono="aviso">Sin asignar</Chip> : conResponsable && t.assigneeName ? <span>{t.assigneeName}</span> : null}
       {t.status === 'esperando' && <Chip tono={t.waitReason === 'atascado' ? 'mal' : 'info'}>{espera(t)}</Chip>}
       {r && <Chip tono={r.t}>{r.l}</Chip>}
+      {t.status === 'hecha' && !t.check && !comprobandose(t) && t.verifyOn && <span>Se comprueba el {dia(t.verifyOn)}</span>}
     </p>
   );
 }
@@ -123,19 +124,24 @@ function Preparado({ t }: { t: TaskView }) {
   );
 }
 
+const tituloDe = (kind: string) => (kind === 'falta' ? 'Todavía falta algo' : kind === 'verificada' ? 'Comprobada: está bien' : kind === 'sin_leer' ? 'La web no respondió' : 'Brain no puede verlo');
+/** Para el lector de pantalla: va fuera del panel, que se rehace con cada resultado. */
+export const anuncio = (t: TaskView) => (comprobandose(t) ? 'Brain lo está comprobando' : t.check ? `${tituloDe(t.check.kind)}. ${partesDeNota(t.check.note).resumen}` : '');
+
 /** Lo que Brain ha visto en la web, con lo que falta una cosa debajo de otra. */
 function Comprobacion({ t, canEdit }: { t: TaskView; canEdit: boolean }) {
-  if (comprobandose(t)) return <Bloque foco titulo="Comprobando"><Comprobando /></Bloque>;
+  if (comprobandose(t)) return <Bloque foco titulo="Brain lo está comprobando"><Comprobando enfocar /></Bloque>;
   if (!t.check) return null;
   const { resumen, faltan } = partesDeNota(t.check.note);
   const falta = t.check.kind === 'falta';
-  const titulo = falta ? 'Todavía falta algo' : t.check.kind === 'verificada' ? 'Comprobada: está bien' : t.check.kind === 'sin_leer' ? 'La web no respondió' : 'Brain no puede verlo todavía';
+  const titulo = tituloDe(t.check.kind);
   return (
     <Bloque foco={falta} titulo={titulo}>
       <p className="text-sm text-muted-foreground">{new Date(t.check.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Madrid' })}</p>
       {resumen && <p className="text-sm [overflow-wrap:anywhere]">{resumen}</p>}
       {faltan.length > 0 && <ul className="list-disc space-y-1.5 pl-5 text-base [overflow-wrap:anywhere]">{faltan.map((f, i) => <li key={i}>{f}</li>)}</ul>}
-      {canEdit && (falta || t.check.kind !== 'verificada') && <TrasComprobar key={t.check.at} taskId={t.id} status={t.status} aceptar={t.origin !== 'articulo'} />}
+      {canEdit && (falta || t.check.kind !== 'verificada') && <TrasComprobar key={t.check.at} taskId={t.id} status={t.status} aceptar={t.origin !== 'articulo'} repetir={t.check.kind !== 'sin_ver'} quedarse={hrefTarea(t)} />}
+      {t.status !== 'pendiente' && <Link href={`/dashboard/projects/${t.projectId}/tareas`} className={boton(t.check.kind === 'sin_leer' ? 'secundario' : 'principal')}>Seguir con la siguiente</Link>}
     </Bloque>
   );
 }
@@ -152,8 +158,8 @@ export function TareaPanel({ t, eventos, personas, canEdit }: { t: TaskView; eve
         <Meta t={t} sinCliente />
         <h2 className="text-xl leading-snug font-bold text-pretty [overflow-wrap:anywhere]">{t.title}</h2>
         <ParaQue t={t} />
-        {!abierta && <p className="text-sm text-muted-foreground">{CIERRE[t.status]}{t.actualMinutes ? ` · tardó ${minutos(t.actualMinutes)}` : ''}</p>}
-        <Fin t={t} />
+        {!abierta && !(t.end && FIN[t.end.kind]) && <p className="text-sm text-muted-foreground">{CIERRE[t.status]}{t.actualMinutes ? ` · tardó ${minutos(t.actualMinutes)}` : ''}</p>}
+        <Fin t={t} completo />
       </div>
       <Comprobacion t={t} canEdit={canEdit} />
       {atascada && (
@@ -172,7 +178,7 @@ export function TareaPanel({ t, eventos, personas, canEdit }: { t: TaskView; eve
       <Bloque titulo="4 · Cómo sabes que está bien"><p className="text-sm">{t.doneWhen}</p></Bloque>
       {canEdit ? (
         <div className="space-y-4 border-t pt-4">
-          <Respuestas taskId={t.id} status={t.status} conEncargo={Boolean(t.requestRef)} minutes={t.minutes} />
+          <Respuestas taskId={t.id} status={t.status} conEncargo={Boolean(t.requestRef)} minutes={t.minutes} quedarse={hrefTarea(t)} falta={leFalta(t)} />
           <Responsable taskId={t.id} actual={t.assigneeId} personas={personas} />
         </div>
       ) : (

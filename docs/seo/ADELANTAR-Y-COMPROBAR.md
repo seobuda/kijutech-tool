@@ -122,4 +122,6 @@ Veredicto: apta con cambios. **Lo de esta sección manda sobre lo anterior.**
     no se tocan aún: haría falta más de una persona y más muestra.
 11. **«Está bien así»** lleva su propio nombre en el historial. Un «falta» inmediato no cuenta como «ha vuelto». Una página pintada con
     JavaScript no se puede ver y se dice.
-12. Reasignar también en ClickUp al cambiar Ajustes queda fuera de esta entrega y la pantalla lo dice.
+12. Si los enlaces ya los puso una tarea suelta, el trabajo de la estrategia se salta con su motivo; no cuenta como hecho. El encargo de lo
+    marcado hace más de 48 h se comprueba, pero no se cierra solo.
+13. Reasignar también en ClickUp al cambiar Ajustes queda fuera de esta entrega y la pantalla lo dice.

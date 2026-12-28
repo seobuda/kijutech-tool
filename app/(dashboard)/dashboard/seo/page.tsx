@@ -56,12 +56,12 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
           })}
         </nav>
       )}
-      {mirando && <Comprobando texto="Brain está comprobando lo que acabas de terminar." />}
-      {falta.length > 0 && <Aviso titulo={falta.length === 1 ? 'A una tarea le falta algo.' : `A ${falta.length} tareas les falta algo.`}><Link href={hrefTarea(falta[0])} className="font-semibold underline underline-offset-2">Ver qué falta</Link></Aviso>}
+      {mirando && <Comprobando texto={elegida && elegida.id === me?.id ? 'Brain está comprobando lo que acabas de terminar.' : 'Brain está comprobando lo recién terminado.'} />}
+      {falta.length > 0 && <Aviso titulo={falta.length === 1 ? 'A una tarea le falta algo.' : `A ${falta.length} tareas les falta algo.`}><Link href={hrefTarea(falta[0])} className="font-semibold underline underline-offset-2">{falta.length === 1 ? 'Ver qué falta' : 'Ver la primera'}</Link></Aviso>}
       {vuelto > 0 && <Aviso titulo={vuelto === 1 ? 'Una tarea ha vuelto.' : `${vuelto} tareas han vuelto.`}>Brain lo comprobó y sigue mal.</Aviso>}
       {hoy.length === 0 ? (
-        <Vacio titulo={hechasHoy.length ? (elegida && elegida.id === me?.id ? 'Has terminado lo de hoy' : 'Lo de hoy está terminado') : !elegida ? 'Nadie tiene tareas de SEO' : elegida.id === me?.id ? 'No tienes tareas de SEO' : `${elegida.name} no tiene tareas de SEO`} accion={<Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
-          {hechasHoy.length ? 'También puedes adelantar trabajo de la estrategia, en «Qué hacer» de cada cliente.' : 'Aparecen al aprobar la estrategia o los arreglos de un cliente asignado.'}
+        <Vacio titulo={hechasHoy.length ? (elegida && elegida.id === me?.id ? 'Has terminado lo de hoy' : 'Lo de hoy está terminado') : !elegida ? 'Nadie tiene tareas de SEO' : elegida.id === me?.id ? 'No tienes tareas de SEO' : `${elegida.name} no tiene tareas de SEO`} accion={hechasHoy.length && later.length ? undefined : hechasHoy.length ? <Link href={`/dashboard/projects/${hechasHoy[0].projectId}/tareas#siguiente`} className={boton()}>Seguir con {hechasHoy[0].projectName}</Link> : <Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
+          {hechasHoy.length ? (later.length ? 'Debajo tienes lo de otro día, por si te da tiempo.' : 'Puedes adelantar trabajo de la estrategia, en «Qué hacer» de cada cliente.') : 'Aparecen al aprobar la estrategia o los arreglos de un cliente asignado.'}
         </Vacio>
       ) : (
         <>

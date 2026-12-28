@@ -10,7 +10,7 @@
 - `lib/core/interventions.ts` (`reopenIntervention`) y `lib/core/capabilities.ts` (`WorkSource.closeTask`): dos piezas pequeñas del núcleo.
 - `lib/seo/tareas/tareas.ts` y `rules.ts`: quién terminó cada tarea, última comprobación, día corto y tiempos reales.
 - Pantallas: `seo/_ui/comprobacion.tsx`, `seo/_ui/tarea.tsx`, `seo/page.tsx`, `projects/[projectId]/tareas/` (`page.tsx`, `adelantar.tsx`), `estrategia/trabajo.ts`.
-- `tests/seo-adelantar.test.ts`: 18 pruebas.
+- `tests/seo-adelantar.test.ts`: 20 pruebas.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -20,6 +20,16 @@ Diseño, alternativas y auditoría independiente (Fable 5.2, «apta con cambios�
 - Si los enlaces ya estaban puestos por una tarea suelta, el trabajo de la estrategia se salta con su motivo en vez de contar como hecho: no infla el avance.
 - Un artículo no se puede «dar por bueno»: se termina en su ficha.
 - El ritmo real no se enseña en Seguimiento; solo corrige los minutos de las tareas.
+
+- Lo que se puede hacer sin tocar título, H1 ni texto (un botón, enlaces internos) no se suspende si no se ve el cambio: se dice que Brain no lo ve.
+- Una tarea marcada hecha hace más de 48 horas se comprueba, pero su encargo de ClickUp no se cierra solo. Así publicar no cierra encargos antiguos.
+- Coger varios trabajos a la vez pide confirmar en la misma pantalla. Uno solo, no.
+
+## Revisión independiente
+- `revisor-codigo` (Sonnet 5.6) sobre `297fb2a3`: aprobar con cambios, sin graves. Corregidos los diez hallazgos y las sospechas de repetición sin fin; si ClickUp no deja cerrar un encargo no se reintenta.
+- `auditor-ux` (Fable 5.2) sobre `297fb2a3`: bloquear, por un fallo alto (al marcar hecha la primera tarea, la pantalla saltaba a otra). Corregidos ese y los demás; la escala de títulos queda en `docs/diseno/APLICAR-AL-RESTO.md`.
+- En el navegador, con clientes inventados: además, un encargo que fallaba se anunciaba como «espera a otra tarea». Corregido con prueba.
+- Segunda vuelta: PENDIENTE
 
 ## Qué verificar manualmente
 - En RFserveis, «Hecho y su resultado»: las tareas del 28 dic deben comprobarse solas en la media hora siguiente a publicar.

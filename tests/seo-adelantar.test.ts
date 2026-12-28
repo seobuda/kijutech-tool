@@ -33,7 +33,7 @@ describe('Comprobar (reglas)', () => {
     expect(comprobarEnlaces(to, [e('a')], mapa(leida(`${W}/a`, con('', 'otro texto')))).resumen).toMatch(/texto distinto/);
     const r = comprobarEnlaces(to, [e('a'), e('b'), e('c')], mapa(leida(`${W}/a`, con()), leida(`${W}/b`, html()), leida(`${W}/c`, con('rel="nofollow"'))));
     expect(r).toMatchObject({ estado: 'falta', puestos: [`${W}/a`] });
-    expect(r.faltan[0]).toBe('En /b no está el enlace hacia /servicio/. Texto propuesto: «nuestro servicio».');
+    expect(r.faltan[0]).toBe('En /b, con el texto «nuestro servicio».');
     expect(r.faltan[1]).toMatch(/nofollow/);
     expect(comprobarEnlaces(to, [e('a')], mapa(leida(`${W}/a`, null, { status: 503 }))).estado).toBe('sin_leer');
     expect(comprobarEnlaces(to, [e('a')], mapa(leida(`${W}/a`, null, { status: 404 }))).estado).toBe('falta');
@@ -64,12 +64,18 @@ describe('Comprobar (reglas)', () => {
   it('reforzar: sin cambios falta; con cambios, bien; sin copia anterior no se juzga', () => {
     const viejo = html();
     const e = extractPage(viejo, `${W}/a`);
-    const antes = { title: e.title, h1: e.h1, words: e.wordCount, simhash: e.simhash, contentHash: e.contentHash };
+    const antes = { title: e.title, h1: e.h1, meta: null as string | null, words: e.wordCount, simhash: e.simhash, contentHash: e.contentHash };
     const ver = (body: string, a: typeof antes | null = antes) => comprobarCambio([{ leida: leida(`${W}/a`, body), antes: a }], 'casa rural');
     expect(ver(viejo)).toMatchObject({ estado: 'falta' });
     expect(ver(html({ title: 'Casas rurales', h1: 'Una casa rural' }))).toMatchObject({ estado: 'bien', resumen: 'Cambios publicados: título, H1.' });
     expect(ver(html({ body: `${'texto '.repeat(260)}${'nuevo '.repeat(60)}` })).resumen).toMatch(/60 palabras más.*Ojo: «casa rural» no sale en el título ni en el H1/);
     expect(ver(html({ title: 'Otro' }), null).estado).toBe('sin_ver');
+    expect(ver(html({ head: '<meta name="description" content="Casa rural con encanto">' })).resumen).toMatch(/meta descripción/);
+    // Lo que falta en una página se dice aunque otra no se pueda ver, en cualquier orden.
+    const dos = [{ leida: leida(`${W}/b`, html()), antes: null }, { leida: leida(`${W}/a`, viejo), antes }];
+    for (const ps of [dos, [...dos].reverse()]) expect(comprobarCambio(ps, null)).toMatchObject({ estado: 'falta', faltan: [expect.stringContaining('En /a')] });
+    // Un botón o un formulario no se ven aquí: no se suspende.
+    expect(comprobarCambio([{ leida: leida(`${W}/a`, viejo), antes }], null, false).estado).toBe('sin_ver');
   });
   it('unir: vale en cualquiera de los dos sentidos y nada más', () => {
     const [a, b] = [`${W}/a`, `${W}/b`];
@@ -118,6 +124,7 @@ const fetcher: Fetcher = async (u) => {
 const source = {
   createTask: async (_t: string, i: NewTaskInput) => (orders.push(i), { ok: true, ref: randomUUID(), url: null, message: 'ok' }),
   taskOptions: async () => ({ defaults: { listId: 'lista-seo', assigneeId: 'otra', dueDays: 3 } }),
+  requestStatus: async (_t: string, refs: string[]) => refs.map((ref) => ({ ref, doneAt: closed.includes(ref) ? new Date().toISOString() : null, cancelled: false })),
   closeTask: async (_t: string, ref: string) => (closed.push(ref), true)
 } as unknown as WorkSource;
 
@@ -173,6 +180,10 @@ describe('Encargos y adelantar', () => {
     const friday = new Date(Date.parse(`${near.dueWeek}T00:00:00Z`) + 4 * 86_400_000).toISOString().slice(0, 10);
     expect(orders[0]).toMatchObject({ assigneeId: 'cu-jesus', listId: 'lista-seo', dueDate: friday });
     expect((await upcomingWork(T, s.P))[0].items.map((i) => i.id)).toEqual([far.id]);
+    // Si ClickUp falla se dice, no se confunde con «espera a otra tarea».
+    const { createTask } = source;
+    source.createTask = async () => ({ ok: false, ref: null as unknown as string, url: null, message: 'ClickUp no responde' });
+    try { expect(await bringForward(T, s.P, [far.id], 'Jesus')).toMatchObject({ ready: 0, failed: 1, waiting: 0 }); } finally { source.createTask = createTask; }
     expect(await bringForward(T, s.P, [far.id], 'Jesus')).toMatchObject({ ready: 1, failed: 0, skipped: [] });
     const now = await slotOf(far.id);
     expect(now).toMatchObject({ status: 'encargado', dueWeek: far.dueWeek });
@@ -251,7 +262,7 @@ describe('Comprobar al momento', () => {
     await db.update(seoPlanItems).set({ status: 'hecha' }).where(eq(seoPlanItems.id, s.item));
     await db.update(interventions).set({ status: 'hecha', doneAt: new Date() }).where(eq(interventions.sourceRef, s.item));
     await db.update(seoCycleSlots).set({ status: 'hecho' }).where(eq(seoCycleSlots.id, s.slotId));
-    expect(await checkTask(T, s.task.id, fetcher)).toMatchObject({ estado: 'falta', faltan: [expect.stringContaining('En /b no está')] });
+    expect(await checkTask(T, s.task.id, fetcher)).toMatchObject({ estado: 'falta', faltan: [expect.stringContaining('En /b, con el texto')] });
     // Antes de decir que falta, se lee otra vez sin caché.
     expect(reads.filter((u) => u.includes('?v=')).length).toBe(2);
     for (let i = 0; i < 2; i++) await syncTasks(T, s.P);
@@ -303,8 +314,28 @@ describe('Comprobar al momento', () => {
     expect(await acceptTask(randomUUID(), s.task.id, 'Está bien', by)).toMatchObject({ ok: false });
     expect(await acceptTask(T, s.task.id, 'Los he visto yo', by)).toMatchObject({ ok: true });
     expect((await slotOf(s.slotId)).status).toBe('hecho');
+    expect((await db.select().from(seoLinkSuggestions).where(eq(seoLinkSuggestions.projectId, s.P))).map((l) => l.status)).toEqual(['descartado', 'descartado']);
     expect((await listTasks(T, { projectId: s.P })).find((t) => t.id === s.task.id)?.end).toMatchObject({ kind: 'dada_por_buena', byName: 'Jesus' });
     expect((await db.select().from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, s.task.id), eq(seoTaskEvents.kind, 'dada_por_buena'))))[0]).toMatchObject({ note: 'Los he visto yo', userId: U });
+  });
+  it('lo que Brain no ve cierra su encargo; si se reabre, ese encargo cerrado no la da otra vez por hecha', async () => {
+    const s = await pedido();
+    await db.update(seoPlanItems).set({ description: 'Un botón', findingIds: [] }).where(eq(seoPlanItems.id, s.item));
+    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
+    expect(closed).toHaveLength(1);
+    await answerTask(T, s.task.id, { kind: 'reabrir' }, by);
+    expect((await db.select().from(interventions).where(eq(interventions.sourceRef, s.item)))[0]).toMatchObject({ status: 'prevista', requestRef: null });
+    // Marcada hace días: se comprueba, pero su encargo no se cierra solo.
+    closed.length = 0;
+    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    await db.update(seoTasks).set({ doneAt: new Date(Date.now() - 72 * 3_600_000) }).where(eq(seoTasks.id, s.task.id));
+    expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
+    expect(closed).toEqual([]);
+  });
+  it('la tarea de enlaces enseña los enlaces concretos, no la receta', async () => {
+    const s = await pedido();
+    expect(s.task.steps).toEqual(expect.arrayContaining(['En /a, enlaza hacia /d con el texto «ver»', 'En /b, enlaza hacia /d con el texto «ver»']));
   });
   it('reforzar compara con el rastreo anterior al encargo y no sale de la web del cliente', async () => {
     const s = await seed();

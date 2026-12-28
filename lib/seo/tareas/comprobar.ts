@@ -25,6 +25,10 @@ const MAX_RETRIES = 3;
 const BUDGET_MS = 90_000;
 /** Trabajos que se ven porque la página cambia. */
 const CHANGES = new Set(['optimizar_al_alcance', 'web_cambio', 'recuperar_pagina', 'contenido_actualizado']);
+/** Pueden hacerse sin tocar título, H1 ni texto. */
+const MAYBE_UNSEEN = new Set(['web_cambio', 'recuperar_pagina']);
+/** Lo marcado hecho hace más tiempo se comprueba, pero su encargo no se cierra solo. */
+const CLOSE_WITHIN_MS = 48 * 3_600_000;
 
 type Lector = (urls: string[], fresh?: boolean) => Promise<Map<string, Leida>>;
 /** Lee páginas de la web del proyecto, de dos en dos y con tope. `fresh`: con un parámetro que se salta la caché de la web. */
@@ -65,8 +69,9 @@ async function twice<R extends Resultado>(read: Lector, urls: string[], judge: (
   const r = judge(first);
   if (r.estado === 'bien' || r.estado === 'sin_ver') return r;
   const again = await read(urls, true);
-  // Una segunda lectura fallida no borra lo que ya se había leído.
-  for (const [u, p] of again) if (!p.error && p.status > 0 && p.status < 500) first.set(u, p);
+  // Una segunda lectura rechazada (hay webs que no admiten el parámetro) no borra lo que ya se había leído.
+  const good = (p?: Leida) => Boolean(p && !p.error && p.status > 0 && p.status < 400);
+  for (const [u, p] of again) if (good(p) || !good(first.get(u))) first.set(u, p);
   return judge(first);
 }
 
@@ -74,7 +79,7 @@ async function twice<R extends Resultado>(read: Lector, urls: string[], judge: (
 async function photoOf(projectId: string, url: string, before: Date): Promise<Foto | null> {
   const bare = url.replace(/\/+$/, '');
   const [p] = await db
-    .select({ title: crawlPages.title, h1: crawlPages.h1, words: crawlPages.wordCount, simhash: crawlPages.simhash, contentHash: crawlPages.contentHash })
+    .select({ title: crawlPages.title, h1: crawlPages.h1, meta: crawlPages.metaDescription, words: crawlPages.wordCount, simhash: crawlPages.simhash, contentHash: crawlPages.contentHash })
     .from(crawlPages)
     .innerJoin(crawlRuns, eq(crawlRuns.id, crawlPages.runId))
     .where(and(eq(crawlRuns.projectId, projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'), lte(crawlRuns.finishedAt, before), inArray(crawlPages.url, [bare, `${bare}/`]), gte(crawlPages.statusCode, 200), lte(crawlPages.statusCode, 299)))
@@ -83,7 +88,9 @@ async function photoOf(projectId: string, url: string, before: Date): Promise<Fo
   return p ?? null;
 }
 
-type Vista = Resultado & { destino?: string; puestos?: string[] };
+type Vista = Resultado & { destino?: string; puestos?: string[]; /** Hay más páginas de las que se miran de una vez. */ parcial?: boolean };
+/** Con parte de las páginas sin mirar no hay «bien» ni se cierra el encargo. */
+const partial = (r: Resultado, total: number): Vista => (total <= MAX_PAGES || r.estado === 'falta' ? r : { ...r, estado: r.estado === 'bien' ? 'sin_ver' : r.estado, resumen: `Son ${total} páginas y se han mirado ${MAX_PAGES}. ${r.resumen}`, parcial: true });
 const noSeVe = (resumen: string): Vista => ({ estado: 'sin_ver', resumen, faltan: [] });
 
 /** Los enlaces de una tarea suelta: los que se enseñaron y, en las antiguas, los que falten por poner. */
@@ -94,8 +101,10 @@ async function looseLinks(t: SeoTask): Promise<{ to: string; links: Enlace[] } |
     .innerJoin(seoContentPages, eq(seoContentPages.id, seoLinkSuggestions.toPage))
     .where(and(eq(seoLinkSuggestions.tenantId, t.tenantId), eq(seoLinkSuggestions.projectId, t.projectId), inArray(seoLinkSuggestions.status, ['propuesto', 'hecho']), sql`left('enlaces:' || ${seoContentPages.url}, 200) = ${t.dedupeKey}`));
   if (!rows.length) return null;
+  // Solo se exige lo que la tarea enseñaba.
   const shown = new Set(t.evidence.map((e) => e.text));
-  return { to: rows[0].to, links: rows.filter((r) => r.status === 'propuesto' || shown.has(r.url)).map((r) => ({ url: r.url, anchor: r.anchor })) };
+  const seen = rows.filter((r) => shown.has(r.url));
+  return { to: rows[0].to, links: (seen.length ? seen : rows.filter((r) => r.status === 'propuesto')).map((r) => ({ url: r.url, anchor: r.anchor })) };
 }
 
 async function look(t: SeoTask, read: Lector): Promise<Vista> {
@@ -122,13 +131,13 @@ async function look(t: SeoTask, read: Lector): Promise<Vista> {
   if (CHANGES.has(item.technique) && item.urls.length) {
     const urls = item.urls.slice(0, MAX_PAGES);
     const before = new Map(await Promise.all(urls.map(async (u) => [u, await photoOf(t.projectId, u, item.decidedAt ?? item.createdAt)] as const)));
-    return twice(read, urls, (m) => comprobarCambio(urls.map((u) => ({ leida: m.get(u)!, antes: before.get(u) ?? null })), busquedaDelTexto(item.description)));
+    return partial(await twice(read, urls, (m) => comprobarCambio(urls.map((u) => ({ leida: m.get(u)!, antes: before.get(u) ?? null })), busquedaDelTexto(item.description), !MAYBE_UNSEEN.has(item.technique))), item.urls.length);
   }
   if (!item.findingIds.length) return noSeVe('Este trabajo no se ve desde la web.');
   const fs = (await db.select({ kind: findings.kind, url: findings.url, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, t.tenantId), inArray(findings.id, item.findingIds)))) as Hallazgo[];
   if (!fs.length) return noSeVe('Este trabajo no se ve desde la web.');
-  const urls = fs.flatMap(paginasDe);
-  return urls.length ? twice(read, urls, (m) => comprobarHallazgos(fs, m)) : noSeVe('Esto depende de toda la web. Se comprueba en el próximo repaso.');
+  const urls = [...new Set(fs.flatMap(paginasDe))];
+  return urls.length ? partial(await twice(read, urls, (m) => comprobarHallazgos(fs, m)), urls.length) : noSeVe('Esto depende de toda la web. Se comprueba en el próximo repaso.');
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -148,8 +157,14 @@ export async function unsettle(tx: Tx, t: Pick<SeoTask, 'tenantId' | 'origin' | 
 }
 
 /** Una tarea vuelve a estar por hacer: lo que hay detrás también, y sin el encargo ya cerrado. */
-export async function settleBack(t: Pick<SeoTask, 'tenantId' | 'origin' | 'originRef'>, now = new Date()): Promise<void> {
-  if (await db.transaction((tx) => unsettle(tx, t, now))) await reopenIntervention(t.tenantId, PLAN_SOURCE, t.originRef!);
+export async function settleBack(t: Pick<SeoTask, 'tenantId' | 'origin' | 'originRef' | 'requestRef'>, now = new Date()): Promise<void> {
+  await detach(t, await db.transaction((tx) => unsettle(tx, t, now)));
+}
+/** Un encargo ya cerrado volvería a darla por hecha en la pasada horaria: se suelta. Si sigue abierto, se conserva. */
+async function detach(t: Pick<SeoTask, 'tenantId' | 'origin' | 'originRef' | 'requestRef'>, wasDone: boolean): Promise<void> {
+  if (t.origin !== 'plan' || !t.originRef) return;
+  const st = !wasDone && t.requestRef ? (await workSource()?.requestStatus?.(t.tenantId, [t.requestRef]).catch(() => []))?.[0] : null;
+  if (wasDone || st?.doneAt) await reopenIntervention(t.tenantId, PLAN_SOURCE, t.originRef);
 }
 
 /** Cierra el encargo donde esté, si la fuente de trabajo sabe. Un fallo no deshace la comprobación. */
@@ -182,12 +197,12 @@ export async function checkTask(tenantId: string, taskId: string, fetcher: Fetch
   });
   if (!saved) return null;
   if (r.estado === 'falta') {
-    if (saved.reopened) await reopenIntervention(tenantId, PLAN_SOURCE, t.originRef!);
+    await detach(t, saved.reopened);
     return r;
   }
   if (r.estado === 'bien' && t.origin === 'plan' && t.originRef) await markInterventionDone(tenantId, PLAN_SOURCE, t.originRef, t.doneAt ?? now);
   // Lo que Brain no puede ver lo da por terminado la persona: su encargo tampoco se queda abierto.
-  if (r.estado !== 'sin_leer') {
+  if (r.estado !== 'sin_leer' && !r.parcial && now.getTime() - (t.doneAt ?? now).getTime() < CLOSE_WITHIN_MS) {
     const [who] = await db.select({ name: seoTaskEvents.byName }).from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, t.id), eq(seoTaskEvents.kind, 'hecha'))).orderBy(desc(seoTaskEvents.createdAt)).limit(1);
     if (who) await closeRequest(t, who.name, r.estado === 'bien' ? `Brain lo ha comprobado: ${r.resumen}` : 'Marcada como hecha en Brain.');
   }
@@ -201,10 +216,16 @@ export async function acceptTask(tenantId: string, taskId: string, note: string,
   const t = await db.transaction(async (tx) => {
     const [row] = await tx.update(seoTasks).set({ status: 'verificada', verifyOn: null, waitUntil: null, waitReason: null, doneAt: sql`coalesce(${seoTasks.doneAt}, ${now.toISOString()}::timestamp)`, updatedAt: now })
       // Solo tras una comprobación: no es un atajo para saltársela.
-      .where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), ne(seoTasks.origin, 'articulo'), inArray(seoTasks.status, ['pendiente', 'hecha']), sql`EXISTS (SELECT 1 FROM seo_task_events e WHERE e.task_id = ${seoTasks.id} AND e.kind IN ('falta', 'sin_ver', 'sin_leer', 'sigue_mal'))`))
+      .where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), ne(seoTasks.origin, 'articulo'), inArray(seoTasks.status, ['pendiente', 'esperando', 'hecha']), sql`EXISTS (SELECT 1 FROM seo_task_events e WHERE e.task_id = ${seoTasks.id} AND e.kind IN ('falta', 'sin_ver', 'sin_leer', 'sigue_mal'))`))
       .returning();
     if (!row) return null;
     await tx.insert(seoTaskEvents).values({ tenantId, taskId, kind: 'dada_por_buena', byName: by.name.slice(0, 120), userId: by.userId, note: text.slice(0, 1000), createdAt: now });
+    // Lo que se da por bueno no se vuelve a pedir, ni suelto ni en la estrategia.
+    if (row.origin === 'plan' && row.originRef) {
+      const [it] = await tx.select({ d: seoPlanItems.description, urls: seoPlanItems.urls }).from(seoPlanItems).where(and(eq(seoPlanItems.id, row.originRef), eq(seoPlanItems.tenantId, tenantId))).limit(1);
+      const from = it ? enlacesDelTexto(it.d).map((e) => e.url) : [];
+      if (from.length && it.urls[0]) await tx.update(seoLinkSuggestions).set({ status: 'descartado', updatedAt: now }).where(and(eq(seoLinkSuggestions.projectId, row.projectId), eq(seoLinkSuggestions.status, 'propuesto'), inArray(seoLinkSuggestions.toPage, tx.select({ id: seoContentPages.id }).from(seoContentPages).where(and(eq(seoContentPages.projectId, row.projectId), eq(seoContentPages.url, it.urls[0])))), inArray(seoLinkSuggestions.fromPage, tx.select({ id: seoContentPages.id }).from(seoContentPages).where(and(eq(seoContentPages.projectId, row.projectId), inArray(seoContentPages.url, from))))));
+    }
     if (row.origin === 'enlaces') await tx.update(seoLinkSuggestions).set({ status: 'descartado', updatedAt: now }).where(and(eq(seoLinkSuggestions.projectId, row.projectId), eq(seoLinkSuggestions.status, 'propuesto'), sql`${seoLinkSuggestions.toPage} IN (SELECT id FROM seo_content_pages WHERE project_id = ${row.projectId} AND left('enlaces:' || url, 200) = ${row.dedupeKey})`));
     await settle(tx, row, now);
     return row;
@@ -231,9 +252,20 @@ export async function enqueueMissingChecks(tenantId: string, projectId?: string)
   return rows.length;
 }
 
+async function runCheck(tenantId: string, taskId: string): Promise<{ estado: string }> {
+  try {
+    // Si la reabrieron y la volvieron a marcar mientras se leía, la segunda vuelta mira la de ahora.
+    return { estado: ((await checkTask(tenantId, taskId)) ?? (await checkTask(tenantId, taskId)))?.estado ?? 'nada' };
+  } catch (e) {
+    // Cuenta como intento: si falla siempre, no se repite cada media hora sin fin.
+    await db.insert(seoTaskEvents).values({ tenantId, taskId, kind: 'sin_leer', byName: 'Brain', note: 'La comprobación ha fallado. Se intentará otra vez.' }).catch(() => undefined);
+    throw e;
+  }
+}
+
 let registered = false;
 export function registerTaskChecks(): void {
   if (registered) return;
   registered = true;
-  registerJobKind({ kind: CHECK_JOB, timeoutS: 240, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, payload) => ({ estado: (await checkTask(ctx.tenantId, String(payload.taskId ?? '')))?.estado ?? 'nada' }) });
+  registerJobKind({ kind: CHECK_JOB, timeoutS: 240, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, payload) => runCheck(ctx.tenantId, String(payload.taskId ?? '')) });
 }

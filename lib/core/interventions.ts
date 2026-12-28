@@ -96,14 +96,14 @@ export async function markInterventionDone(tenantId: string, source: string, sou
 }
 
 /**
- * Se dio por hecha y no lo estaba (28 dic 2026): vuelve a «prevista», sin fecha y sin su encargo, que ya está cerrado (si lo
+ * Se dio por hecha y no lo estaba, o su encargo se cerró sin estarlo (28 dic 2026): queda «prevista», sin fecha y sin su encargo, que ya está cerrado (si lo
  * conservara, la pasada horaria la fecharía otra vez). La cierra quien compruebe el trabajo, con `markInterventionDone`.
  */
 export async function reopenIntervention(tenantId: string, source: string, sourceRef: string): Promise<void> {
   await db
     .update(interventions)
     .set({ status: 'prevista', doneAt: null, requestRef: null, updatedAt: new Date() })
-    .where(and(eq(interventions.tenantId, tenantId), eq(interventions.source, source), eq(interventions.sourceRef, sourceRef), eq(interventions.status, 'hecha')));
+    .where(and(eq(interventions.tenantId, tenantId), eq(interventions.source, source), eq(interventions.sourceRef, sourceRef), inArray(interventions.status, ['prevista', 'hecha'])));
 }
 
 /** Se descartó el trabajo antes de hacerse (p. ej. se borró el encargo o se deshizo la aprobación). */

@@ -9,7 +9,9 @@ import { StrategyError } from '@/lib/seo/estrategia/contrato';
 import { materialize } from '@/lib/seo/estrategia/ciclos';
 import { CONTENT_PLAYBOOKS, PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { currentDoc } from '@/lib/seo/estrategia/versiones';
-import { syncTasks } from '@/lib/seo/tareas/tareas';
+import { madridToday, syncTasks } from '@/lib/seo/tareas/tareas';
+
+const G = globalThis as unknown as { __kijuBriefTried?: Map<string, string> };
 
 export const MAX_AHEAD = 10;
 /** Cada contenido gasta una consulta de datos y horas de redacción. */
@@ -50,11 +52,11 @@ export async function bringForward(tenantId: string, projectId: string, slotIds:
   const ids = chosen.map((c) => c.id);
   await materialize(tenantId, projectId, by, ids);
   await syncTasks(tenantId, projectId);
-  const after = await db.select({ status: seoCycleSlots.status, brief: seoCycleSlots.briefId, reason: seoCycleSlots.skipReason, title: seoCycleSlots.title, content: seoCycleLines.playbook }).from(seoCycleSlots).innerJoin(seoCycleLines, eq(seoCycleLines.id, seoCycleSlots.lineId)).where(and(eq(seoCycleSlots.tenantId, tenantId), inArray(seoCycleSlots.id, ids)));
+  const after = await db.select({ status: seoCycleSlots.status, brief: seoCycleSlots.briefId, item: seoCycleSlots.planItemId, reason: seoCycleSlots.skipReason, title: seoCycleSlots.title, content: seoCycleLines.playbook }).from(seoCycleSlots).innerJoin(seoCycleLines, eq(seoCycleLines.id, seoCycleSlots.lineId)).where(and(eq(seoCycleSlots.tenantId, tenantId), inArray(seoCycleSlots.id, ids)));
   const pending = after.filter((s) => s.status === 'aprobado');
   const preparing = pending.filter((s) => s.brief).length;
-  // Lo que no es contenido y no ha salido espera a la comprobación de una tarea del mismo sitio, o ha fallado.
-  const waiting = pending.filter((s) => !s.brief && s.content === 'enlazado_interno').length;
+  // Los enlaces que esperan a otra tarea del mismo sitio no llegan a tener propuesta; si la tienen y siguen aquí, su encargo ha fallado.
+  const waiting = pending.filter((s) => !s.brief && !s.item && s.content === 'enlazado_interno').length;
   return { ready: after.filter((s) => s.status === 'encargado' || s.status === 'hecho').length, preparing, waiting, failed: pending.length - preparing - waiting, skipped: after.filter((s) => s.status === 'saltado').map((s) => `${s.title}: ${s.reason ?? 'ya no hace falta'}`) };
 }
 
@@ -67,5 +69,11 @@ export async function orderReadyBriefs(tenantId: string): Promise<void> {
     JOIN seo_briefs b ON b.id = s.brief_id AND b.status IN ('borrador', 'listo')
     JOIN projects p ON p.id = s.project_id AND p.status = 'active'
     WHERE s.tenant_id = ${tenantId} AND s.status = 'aprobado' GROUP BY s.project_id`)) as unknown as { project_id: string; ids: string[] }[];
-  for (const r of rows) await materialize(tenantId, r.project_id, 'estrategia', r.ids).catch((e) => console.error('[seo] encargar contenidos listos:', r.project_id, e instanceof Error ? e.message : e));
+  // Un intento al día por trabajo: si falla, lo reintenta la pasada diaria, no esta cada media hora.
+  const day = madridToday();
+  const tried = (G.__kijuBriefTried ??= new Map());
+  for (const [id, d] of tried) if (d !== day) tried.delete(id);
+  const next = rows.map((r) => ({ ...r, ids: r.ids.filter((id) => !tried.has(id)) })).filter((r) => r.ids.length);
+  for (const r of next) for (const id of r.ids) tried.set(id, day);
+  for (const r of next) await materialize(tenantId, r.project_id, 'estrategia', r.ids).catch((e) => console.error('[seo] encargar contenidos listos:', r.project_id, e instanceof Error ? e.message : e));
 }

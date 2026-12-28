@@ -211,9 +211,9 @@ export async function bringForwardAction(projectId: string, slotIds: string[]): 
     const parts = [
       r.ready ? `${r.ready === 1 ? 'Una tarea' : `${r.ready} tareas`} más en «Por hacer».` : '',
       r.preparing ? `Brain prepara ${r.preparing === 1 ? 'el guion' : `${r.preparing} guiones`}: la tarea sale al terminar.` : '',
-      r.waiting ? 'Uno espera a que se compruebe otra tarea de la misma página.' : ''
+      r.waiting ? `${r.waiting === 1 ? 'Un trabajo espera' : `${r.waiting} trabajos esperan`} a que se compruebe otra tarea de la misma página.` : ''
     ].filter(Boolean);
-    const aviso = [...r.skipped, r.failed ? 'Algún trabajo no se ha podido encargar. Prueba otra vez.' : ''].filter(Boolean).join(' ');
+    const aviso = [r.failed ? `${r.failed === 1 ? 'Un trabajo no se ha' : `${r.failed} trabajos no se han`} podido encargar en ClickUp. Prueba otra vez.` : '', ...r.skipped.map((x) => `${x}.`)].filter(Boolean).join(' ');
     return { ok: true, message: parts.join(' ') || 'Nada que añadir.', ...(aviso ? { aviso } : {}) };
   } catch (e) {
     return oops(e);
