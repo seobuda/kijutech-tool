@@ -1,7 +1,7 @@
 # Estrategia SEO: adelantar trabajo y comprobarlo al momento
 **Fecha:** 2026-12-28  
 **Rama:** feature/estrategia-adelantar  
-**Commit:** PENDIENTE
+**Commit:** 134207fd
 
 ## Qué se construyó
 - `lib/seo/tareas/comprobar-rules.ts` y `comprobar.ts`: comprobación al marcar «Ya está hecha».
@@ -29,7 +29,7 @@ Diseño, alternativas y auditoría independiente (Fable 5.2, «apta con cambios�
 - `revisor-codigo` (Sonnet 5.6) sobre `297fb2a3`: aprobar con cambios, sin graves. Corregidos los diez hallazgos y las sospechas de repetición sin fin; si ClickUp no deja cerrar un encargo no se reintenta.
 - `auditor-ux` (Fable 5.2) sobre `297fb2a3`: bloquear, por un fallo alto (al marcar hecha la primera tarea, la pantalla saltaba a otra). Corregidos ese y los demás; la escala de títulos queda en `docs/diseno/APLICAR-AL-RESTO.md`.
 - En el navegador, con clientes inventados: además, un encargo que fallaba se anunciaba como «espera a otra tarea». Corregido con prueba.
-- Segunda vuelta: PENDIENTE
+- Segunda vuelta sobre `1a6346fd`: `revisor-codigo`, aprobar con cambios, sin altos; corregidos sus tres puntos, que no tocan pantallas. `auditor-ux`, aprobar con cambios, sin nada que bloquee; sus mejoras menores van a «Pendientes».
 
 ## Qué verificar manualmente
 - En RFserveis, «Hecho y su resultado»: las tareas del 28 dic deben comprobarse solas en la media hora siguiente a publicar.
@@ -37,6 +37,7 @@ Diseño, alternativas y auditoría independiente (Fable 5.2, «apta con cambios�
 - Marcar hecha una tarea: el resultado sale en la misma pantalla.
 
 ## Pendientes detectados
+- Mejoras menores de pantalla (`auditor-ux`, 28 dic): tras «Darla por buena» falta el bloque con «Seguir con la siguiente» y su anuncio; si todos los encargos fallan se lee «Nada que añadir» antes del fallo; el lector de pantalla no oye la lista de lo que falta; el foco se pierde al cancelar y al llegar el resultado; dos botones principales en una tarea en espera a la que le falta algo; el mensaje de adelantar se queda al cambiar de pestaña; no hay enlace para seguir durante la comprobación; una frase repetida en Mi día; etiquetas largas; «Seguir con» puede llevar a un cliente sin trabajo.
 - Publicar necesita la autorización de Enric.
 - Cambiar el responsable en Ajustes mueve las tareas en Brain, no los encargos ya creados en ClickUp. La pantalla lo dice.
 - Las propuestas de estrategia siguientes aún no usan los tiempos reales.
