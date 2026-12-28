@@ -8,7 +8,7 @@ Encargo ESTRATEGIA-OBJETIVO. Base: `a7753611`. Origen: Enric probó Rfserveis co
 ## Qué se construyó
 - `lib/seo/estrategia/objetivo.ts`: `goalNow`, lo que mide hoy la cifra del objetivo; `saveGoal` usa la misma lectura de 28 días.
 - `estrategia/vista.ts`: `partidaVieja`, `metaPrevista` y recuentos sin decimales (`cifraDe`).
-- `estrategia/objetivo-form.tsx`, `estrategia-panel.tsx`, `page.tsx`: aviso «Parte de una cifra antigua» con «Actualizar y revisar la meta»; «Pendiente de dirección» para quien no decide; aviso en marcha si el cliente se queda sin objetivo.
+- `estrategia/objetivo-form.tsx`, `estrategia-panel.tsx`, `page.tsx`: aviso «Parte de una cifra antigua» con «Revisar la meta»; «Pendiente de dirección» para quien no decide; aviso en marcha si el cliente se queda sin objetivo.
 - `lib/seo/metodologia/rules.ts`, `metodologia-panel.tsx`, `resumen/page.tsx`: «espera a dirección» en vez de «te toca» (Estrategia y Rumbo del año).
 - `components/app-shell/nav.ts`, `seo-nav.tsx`: nombres de Briefs, Asistentes de IA, Autoridad y Editar en la ruta; cliente visible en proyectos archivados o recién creados.
 - `tests/seo-estrategia-c.test.ts`: pruebas de todo lo anterior.

@@ -40,7 +40,7 @@ function Horas({ p, isAdmin }: { p: ProposalView; isAdmin: boolean }) {
   );
 }
 
-export function Propuesta({ projectId, p, vigente, ahora, kpis, isAdmin, hayActiva }: { projectId: string; p: ProposalView; ahora?: { value: number; asOf: string } | null; vigente: StrategyGoal | null | undefined; kpis: { key: string; label: string }[]; isAdmin: boolean; hayActiva: boolean }) {
+export function Propuesta({ projectId, p, vigente, ahora, kpis, canEdit, isAdmin, hayActiva }: { projectId: string; p: ProposalView; ahora?: { value: number; asOf: string } | null; vigente: StrategyGoal | null | undefined; kpis: { key: string; label: string }[]; canEdit: boolean; isAdmin: boolean; hayActiva: boolean }) {
   const d = p.doc;
   // Se enseña el objetivo que se aprueba: el de la propuesta, no el que tenga ahora el cliente.
   const goal = d.goal;
@@ -48,7 +48,7 @@ export function Propuesta({ projectId, p, vigente, ahora, kpis, isAdmin, hayActi
   return (
     <>
       {!abierta && <Aviso titulo={`Aprobada. Empieza el ${fecha(d.startsOn)}.`}>Hasta entonces, sigue con <Link href={`/dashboard/projects/${projectId}/plan`} className="font-semibold underline underline-offset-2">Arreglos</Link>.</Aviso>}
-      {abierta && !isAdmin && <Aviso titulo="Pendiente de dirección.">Al aprobarla se encargan las tareas. Si algo no te cuadra, <a href="#dudas" className="font-semibold underline underline-offset-2">deja una duda</a>.</Aviso>}
+      {abierta && !isAdmin && <Aviso titulo="Pendiente de dirección.">Al aprobarla se encargan las tareas.{canEdit && <> Si algo no te cuadra, <a href="#dudas" className="font-semibold underline underline-offset-2">deja una duda</a>.</>}</Aviso>}
       {abierta && p.decisionReason && <Aviso titulo="Se pidieron cambios:">{p.decisionReason}</Aviso>}
       {/* La `key` rehace el formulario cuando llega un objetivo guardado. */}
       <Objetivo key={JSON.stringify([goal, vigente])} projectId={projectId} goal={goal} vigente={vigente} ahora={ahora} bets={d.bets} kpis={kpis} finPrevisto={d.endsOn} canEdit={isAdmin && abierta} />

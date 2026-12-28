@@ -26,7 +26,7 @@ export function CambioApuesta({ projectId, p, isAdmin, foco }: { projectId: stri
         ))}
         <div className="grid gap-x-4 gap-y-1 py-3 text-sm sm:grid-cols-[7rem_1fr]"><dt className="font-semibold">Qué cuesta</dt><dd>{c.costHours > 0 ? `${horas(c.costHours)} de trabajo` : 'Sin horas de más'}</dd></div>
       </dl>
-      {isAdmin ? <DecidirCambio projectId={projectId} proposalId={p.id} /> : <p className="text-sm text-muted-foreground">Lo decide un administrador. Mientras tanto, sigue igual.</p>}
+      {isAdmin ? <DecidirCambio projectId={projectId} proposalId={p.id} /> : <p className="text-sm text-muted-foreground">Lo decide dirección. Mientras tanto, sigue igual.</p>}
       {c.reason && c.reason !== c.what && <Plegado plano titulo="Qué pasaría"><p className="max-w-prose">{c.what}</p></Plegado>}
       <Plegado plano titulo="Qué se ha descartado antes" n={c.discarded.length}><ul className="space-y-1.5">{c.discarded.map((d, i) => <li key={i}><strong>{d.cause}:</strong> {d.result}</li>)}</ul></Plegado>
       <Plegado plano titulo="Tareas ya encargadas" n={c.tasksToFinish.length + c.tasksToCancel.length}>

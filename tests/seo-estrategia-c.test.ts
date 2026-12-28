@@ -37,7 +37,7 @@ import { ParaQue } from '@/app/(dashboard)/dashboard/seo/_ui/tarea';
 import type { TaskView } from '@/lib/seo/tareas/tareas';
 import { breadcrumbs } from '@/components/app-shell/nav';
 import { registerKpiProvider, kpiProvider } from '@/lib/core/capabilities';
-import { phasesFor } from '@/lib/seo/metodologia/rules';
+import { nowLines, phasesFor } from '@/lib/seo/metodologia/rules';
 import { listClients, listPending, openQuestions } from '@/lib/seo/cartera/cartera';
 import { clientState, strategyNow, strategyPhase, strategyState, weekOf, type StrategyFacts } from '@/lib/seo/cartera/rules';
 import type { ActiveStrategy, Answer3, ProposalView } from '@/lib/seo/estrategia/contrato';
@@ -132,7 +132,10 @@ describe('la pantalla, según quién mira', () => {
   });
   it('por decidir: a un editor se le dice arriba que decide dirección; a un administrador, no', async () => {
     Object.assign(h, { perms: EDITOR, abierta: propuesta({ doc: doc({ goal: META }) }), meta: META });
+    expect(await ver()).toMatch(/Pendiente de dirección\..*deja una duda/);
+    h.perms = ['view'];
     expect(await ver()).toContain('Pendiente de dirección.');
+    expect(await ver()).not.toContain('deja una duda');
     h.perms = ADMIN;
     expect(await ver()).not.toContain('Pendiente de dirección.');
   });
@@ -146,11 +149,18 @@ describe('la pantalla, según quién mira', () => {
     try {
       Object.assign(h, { perms: ADMIN, abierta: propuesta({ doc: doc({ goal }) }), meta: goal });
       const html = await ver();
-      for (const si of ['Parte de una cifra antigua.', 'Dice 1.404 y ahora son 883', 'Actualizar y revisar la meta', 'De 1.404 a entre 1.544 y 1.895 clics al mes']) expect(html, si).toContain(si);
+      for (const si of ['Parte de una cifra antigua.', 'Dice 1.404 y ahora son 883', '>Revisar la meta<', 'De 1.404 a entre 1.544 y 1.895 clics al mes']) expect(html, si).toContain(si);
       expect(new Set(pedidos)).toEqual(new Set([A]));
       const no = async (x: object) => { Object.assign(h, x); expect(await ver()).not.toContain('Parte de una cifra antigua'); };
       await no({ perms: EDITOR });
       await no({ perms: ADMIN, abierta: propuesta({ status: 'aprobada', waitingStart: true, doc: doc({ goal }) }) });
+      // El mismo objetivo que la que está en marcha: su partida no se puede cambiar, así que no se ofrece.
+      const enMarcha = { ...activa(), doc: doc({ goal }) };
+      Object.assign(h, { activa: enMarcha, abierta: propuesta({ kind: 'siguiente', doc: doc({ goal }) }) });
+      expect(await ver({ ver: 'propuesta' })).not.toContain('Parte de una cifra antigua');
+      h.activa = { ...enMarcha, doc: doc({ goal: { ...goal, objectiveId: randomUUID() } }) };
+      expect(await ver({ ver: 'propuesta' })).toContain('Parte de una cifra antigua');
+      h.activa = null;
       h.abierta = propuesta({ doc: doc({ goal }) });
       dia = dias(hoy(), -40); // con un dato viejo no se dice «ahora»
       await no({});
@@ -166,6 +176,10 @@ describe('la pantalla, según quién mira', () => {
     expect(await ver()).toContain('El cliente ya no tiene este objetivo.');
     h.perms = EDITOR;
     expect(await ver()).not.toContain('El cliente ya no tiene este objetivo.');
+    Object.assign(h, { perms: ADMIN, activa: { ...activa(), doc: doc({ goal: { ...META, dueOn: '2026-12-01' } }) } });
+    const html = await ver();
+    expect(html).toContain('Este objetivo venció el 1 dic 2026.');
+    expect(html).not.toContain('El cliente ya no tiene este objetivo.');
   });
   it('un proyecto archivado también dice de qué cliente es', async () => {
     await db.update(projects).set({ status: 'archived' }).where(eq(projects.id, ids[0]));
@@ -597,6 +611,11 @@ describe('estado de la estrategia de cada cliente', () => {
     const filas = [fase, { ...fase, key: 'plan' as const }, { ...fase, key: 'negocio' as const }, { ...fase, status: 'hecho' as const }];
     expect(phasesFor(filas, false).map((x) => Boolean(x.espera))).toEqual([true, true, false, false]);
     expect(phasesFor(filas, true)).toEqual(filas);
+    const ahora = (key: 'plan' | 'contenido', status: 'te_toca' | 'pendiente', admin: boolean) => nowLines({ facts: { skipped: [], web: {} } as unknown as Parameters<typeof nowLines>[0]['facts'], phases: phasesFor([{ key, status, note: 'Pide el rumbo del año' }], admin), started: true, criticos: 0, mesPropuestas: 0, mesHoras: 0, base: '/b' }).find((x) => x.key === `fase:${key}`);
+    expect(ahora('plan', 'pendiente', false)).toMatchObject({ tone: 'info', text: 'Sin rumbo del año; lo pide dirección' });
+    expect(ahora('plan', 'te_toca', false)).toMatchObject({ tone: 'info', text: 'Rumbo del año, pendiente de dirección' });
+    expect(ahora('contenido', 'te_toca', false)).toMatchObject({ tone: 'info', text: 'Estrategia propuesta, pendiente de dirección' });
+    expect(ahora('plan', 'pendiente', true)).toMatchObject({ tone: 'accion', text: 'Pide el rumbo del año' });
     const l = [{ key: 'fase:contenido', text: fase.note, tone: 'accion' as const, href: '/x' }];
     expect(strategyNow(s, true, '/b', l)[0]).toMatchObject({ text: 'Decide la estrategia propuesta', href: '/b/estrategia?ver=propuesta' });
     expect(strategyNow(s, false, '/b', l)[0]).toMatchObject({ tone: 'info', text: 'Estrategia propuesta, pendiente de dirección' });

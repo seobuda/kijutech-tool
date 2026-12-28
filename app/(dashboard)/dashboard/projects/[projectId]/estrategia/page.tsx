@@ -76,7 +76,9 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
   const antiguo = vacio && ['activa', 'prorroga'].includes(estados.get(projectId)?.key ?? '');
 
   // Solo para quien puede corregirlo. Si no se puede medir, no se avisa: no es un fallo de la pantalla.
-  const aRevisar = !isAdmin ? null : verPropuesta && porDecidir ? propuesta!.doc.goal : vacio ? goal : null;
+  // Tampoco si es el objetivo de la que está en marcha: su cifra de partida es la de cuando empezó y no se cambia.
+  const propio = !activa || Boolean(activa.doc.goal && activa.doc.goal.objectiveId !== propuesta?.doc.goal?.objectiveId);
+  const aRevisar = !isAdmin ? null : verPropuesta && porDecidir ? (propio ? propuesta!.doc.goal : null) : vacio ? goal : null;
   const ahora = aRevisar?.kpiKey ? await goalNow(t, projectId, aRevisar.kpiKey).catch(() => null) : null;
 
   return (
@@ -104,7 +106,7 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
             <div className="flex flex-col items-center gap-3">
               {isAdmin && falta.length > 0 && <p className="max-w-md text-sm"><strong>{loQueFalta(falta.map((f) => f.text))}.</strong> <Link href={`${base}/edit`} className="font-semibold underline underline-offset-2">Editar proyecto</Link></p>}
               {rechazada?.decisionReason && <p className="max-w-md text-sm text-muted-foreground">La anterior se rechazó: {rechazada.decisionReason}</p>}
-              {isAdmin ? <Proponer projectId={projectId} /> : <p className="text-sm">La propone un administrador.</p>}
+              {isAdmin ? <Proponer projectId={projectId} /> : <p className="text-sm">La propone dirección.</p>}
               <Link href={`${base}/${antiguo ? 'tareas' : 'plan'}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2">{antiguo ? 'Ver sus tareas' : 'Seguir con Arreglos'}</Link>
             </div>
           }
@@ -116,14 +118,14 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
       {/* El objetivo va antes que la propuesta: se puede poner sin tenerla. */}
       {vacio && isAdmin && !fallos.has('el objetivo') && <Objetivo key={goal ? `${goal.objectiveId}:${goal.title}:${goal.baseline}:${goal.target}:${goal.dueOn}` : 'sin'} projectId={projectId} goal={goal} ahora={ahora} kpis={kpis} finPrevisto={addDays(madridToday(), 91)} canEdit cerrado />}
 
-      {verPropuesta && propuesta && <Propuesta projectId={projectId} p={propuesta} ahora={ahora} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} hayActiva={Boolean(activa)} />}
+      {verPropuesta && propuesta && <Propuesta projectId={projectId} p={propuesta} ahora={ahora} canEdit={canEdit} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} hayActiva={Boolean(activa)} />}
 
       {activa && !verPropuesta && (
         <>
           <Tira projectId={projectId} a={activa} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} />
           {activa.pendingApproval > 0 && (
             <Caja tono={foco === 'aprobar' ? 'foco' : 'normal'} aria-label="Trabajos sin aprobar" className="space-y-3">
-              <div className="space-y-1"><h2 className="font-semibold">{activa.pendingApproval === 1 ? 'Queda 1 trabajo sin aprobar' : `Quedan ${activa.pendingApproval} trabajos sin aprobar`}</h2><p className="text-sm text-muted-foreground">{isAdmin ? 'Hasta entonces no se encargan.' : 'Los aprueba un administrador. Hasta entonces no se encargan.'}</p></div>
+              <div className="space-y-1"><h2 className="font-semibold">{activa.pendingApproval === 1 ? 'Queda 1 trabajo sin aprobar' : `Quedan ${activa.pendingApproval} trabajos sin aprobar`}</h2><p className="text-sm text-muted-foreground">{isAdmin ? 'Hasta entonces no se encargan.' : 'Los aprueba dirección. Hasta entonces no se encargan.'}</p></div>
               {isAdmin && <AprobarPendiente projectId={projectId} cycleId={activa.cycleId} n={activa.pendingApproval} />}
             </Caja>
           )}

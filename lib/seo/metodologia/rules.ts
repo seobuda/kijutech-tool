@@ -32,6 +32,12 @@ export const PHASE_SECTION: Record<PhaseKey, string> = {
 };
 
 export type PhaseStatus = 'hecho' | 'te_toca' | 'en_curso' | 'pendiente' | 'sin_datos' | 'sin_web' | 'bloqueado';
+/** Lo que lee en «Ahora» quien no puede decidir la fase. */
+const nowText = (p: PhaseRow): string => {
+  if (!p.espera) return p.note;
+  if (p.key === 'plan') return p.status === 'te_toca' ? 'Rumbo del año, pendiente de dirección' : 'Sin rumbo del año; lo pide dirección';
+  return p.status === 'te_toca' ? 'Estrategia propuesta, pendiente de dirección' : 'Sin estrategia; la propone dirección';
+};
 export const PHASE_DONE: PhaseStatus[] = ['hecho', 'sin_datos', 'sin_web'];
 
 export type PhaseExtras = {
@@ -49,7 +55,7 @@ export type PhaseExtras = {
 export type PhaseRow = { key: PhaseKey; status: PhaseStatus; note: string; espera?: boolean };
 /** Fases que solo decide un administrador. */
 export const PHASE_ADMIN: PhaseKey[] = ['contenido', 'plan'];
-export const phasesFor = (rows: PhaseRow[], isAdmin: boolean): PhaseRow[] => (isAdmin ? rows : rows.map((r) => (r.status === 'te_toca' && PHASE_ADMIN.includes(r.key) ? { ...r, espera: true } : r)));
+export const phasesFor = (rows: PhaseRow[], isAdmin: boolean): PhaseRow[] => (isAdmin ? rows : rows.map((r) => (['te_toca', 'pendiente'].includes(r.status) && PHASE_ADMIN.includes(r.key) ? { ...r, espera: true } : r)));
 
 export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   const out: PhaseRow[] = [];
@@ -148,12 +154,12 @@ export function nowLines(i: NowInput): NowLine[] {
     if (b.key === 'search_console' && b.status === 'error') out.push({ key: `conn:${b.key}`, text: 'Search Console sin permiso', tone: 'accion', href: i.clientBase ? `${i.clientBase}?tab=webs` : `${i.base}/edit` });
     else out.push({ key: `conn:${b.key}`, text: `Falta: ${CONN_LABEL[b.key]}`, tone: 'accion', href: `${i.base}/edit` }); // web, Search Console y horas se ponen en Editar proyecto
   }
-  for (const p of i.phases.filter((r) => r.status === 'te_toca')) out.push({ key: `fase:${p.key}`, text: p.espera && p.key === 'plan' ? 'Rumbo del año, pendiente de dirección' : p.note, tone: p.espera ? 'info' : 'accion', href: `${i.base}/${PHASE_SECTION[p.key]}` });
+  for (const p of i.phases.filter((r) => r.status === 'te_toca')) out.push({ key: `fase:${p.key}`, text: nowText(p), tone: p.espera ? 'info' : 'accion', href: `${i.base}/${PHASE_SECTION[p.key]}` });
   // La primera fase sin resolver, si nada de lo anterior la nombra: lo que espera a una persona (pendiente o bloqueada) o, si
   // el sistema trabaja, «En marcha». Así «Nada pendiente» solo sale con las 7 fases resueltas (auditoría UX A1).
   const cur = analysed ? i.phases.find((r) => !PHASE_DONE.includes(r.status)) : undefined;
   if (cur && !out.some((l) => l.key === `fase:${cur.key}`) && !(cur.key === 'datos' && out.some((l) => l.key === 'conn:search_console')) && !(cur.key === 'web' && out.some((l) => l.key === 'conn:web')))
-    out.push(cur.status === 'en_curso' ? { key: `fase:${cur.key}`, text: `En marcha: ${cur.note}`, tone: 'info', href: `${i.base}/${PHASE_SECTION[cur.key]}` } : { key: `fase:${cur.key}`, text: cur.note, tone: 'accion', href: `${i.base}/${PHASE_SECTION[cur.key]}` });
+    out.push(cur.status === 'en_curso' ? { key: `fase:${cur.key}`, text: `En marcha: ${cur.note}`, tone: 'info', href: `${i.base}/${PHASE_SECTION[cur.key]}` } : { key: `fase:${cur.key}`, text: nowText(cur), tone: cur.espera ? 'info' : 'accion', href: `${i.base}/${PHASE_SECTION[cur.key]}` });
   if (i.criticos > 0) out.push({ key: 'criticos', text: `${i.criticos} problema${i.criticos === 1 ? '' : 's'} grave${i.criticos === 1 ? '' : 's'} en la web`, tone: 'grave', href: `${i.base}/salud` });
   if (i.mesPropuestas > 0) out.push({ key: 'mes', text: `${i.mesPropuestas} propuesta${i.mesPropuestas === 1 ? '' : 's'} este mes · ${String(Math.round(i.mesHoras * 10) / 10).replace('.', ',')} h`, tone: 'info', href: `${i.base}/plan` });
   return out.length ? out.slice(0, 3) : [{ key: 'nada', text: 'Nada pendiente', tone: 'info' }];
