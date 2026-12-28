@@ -1,7 +1,7 @@
 # Estrategia SEO: objetivo al día y quién decide
 **Fecha:** 2026-12-28  
 **Rama:** fix/estrategia-objetivo-y-avisos  
-**Commit:** PENDIENTE
+**Commit:** 030c514c
 
 Encargo ESTRATEGIA-OBJETIVO. Base: `a7753611`. Origen: Enric probó Rfserveis con la sesión de Jesús y no encontraba «Ajustes» ni el botón de aprobar (son de administrador). Al mirarlo, el objetivo partía de 1.403,7 clics y el cliente tenía 888.
 
@@ -33,4 +33,8 @@ Ninguna.
 - Coste estimado de la consulta en directo de DataForSEO: el código usa 0,002 $.
 
 ## Revisiones
-PENDIENTE
+Construye Opus 5.6. Rango `a7753611..030c514c`.
+- `revisor-codigo` (Sonnet 5.6): primera vuelta, no aprobar. El aviso salía también con una estrategia en marcha del mismo objetivo: descartaba la partida nueva y cambiaba la meta de la que estaba en curso. Arreglado, con prueba. Segunda vuelta: **aprobar**.
+- `auditor-ux` (Fable 5.2): primera vuelta, no aprobar (lo mismo, más diez hallazgos menores, todos arreglados). Segunda vuelta: **aprobar**.
+- Navegador, con datos inventados: administrador y editor a 1440 px; administrador a 390 px, claro y oscuro. Actualizar, cancelar y guardar funcionan; sin desbordes.
+- Queda, menor: si falla la lectura de la estrategia en marcha, el aviso podría ofrecerse de más. «Editar objetivo» no lleva el foco al formulario. Un lector lee «te toca» en fases que piden permiso de edición.
