@@ -510,7 +510,11 @@ describe('ads paso 2: evaluación completa en modo simulado (base de datos real,
     // conversiones se miran hasta anteayer (`lastConvDay`), que ya está cerrado.
     const med = by('medicion_rota', acc2);
     expect(med).toHaveLength(1);
-    expect(med[0].causeKey).toContain('conversionActions/1');
+    // El azar simulado cambia con el calendario: si esos días tampoco hubo llamadas, el aviso es de la cuenta entera y absorbe el
+    // del formulario (28 dic 2026). Los dos son correctos; el de la cuenta tiene que nombrar el formulario entre sus acciones.
+    const entera = med[0].causeKey === `medicion:${acc2}:cuenta`;
+    if (entera) expect((med[0].evidence as { data?: { actions?: string[] } }).data?.actions).toContainEqual(expect.stringContaining('conversionActions/1'));
+    else expect(med[0].causeKey).toContain('conversionActions/1');
     // Ninguna otra cosa: sin fuentes caídas, sin ritmo, sin pausas, sin páginas caídas.
     // (Los casos del paso 5 en Academia, cierre sin pausar y formulario caído, los comprueba tests/ads-senales.test.ts.)
     expect(f.filter((x) => ['fuente_sin_datos', 'ritmo_gasto', 'pausado_aportaba', 'landing_caida', 'cuenta_no_sirve'].includes(x.kind) && !/^(cierre|formulario):/.test(x.causeKey))).toEqual([]);

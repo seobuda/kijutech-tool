@@ -244,7 +244,9 @@ describe('Google Ads · lote de términos con la base de datos (modo simulado, s
     expect(ref.some((p) => p.termNorms.includes('presupuesto gratis reforma baño') || p.termNorms.includes('reformas calle madrid valencia'))).toBe(false);
     expect(ref.find((p) => p.text === 'madrid' && p.matchType === 'PHRASE')?.risk).toBe('R2');
     expect((await of('9990000003')).some((p) => p.termNorms.some((t) => t.includes('primera consulta gratuita') || t.includes('salario impagado')))).toBe(false);
-    expect(ref.some((p) => p.motive === 'ngrama' && p.text === 'ikea' && p.risk === 'R2')).toBe(true);
+    // Hacen falta tres búsquedas con «ikea» sin proponer. Según el gasto simulado del día, alguna ya se propone sola (28 dic 2026).
+    const sueltas = ref.filter((p) => p.motive === 'sin_resultado' && p.matchType === 'EXACT' && p.text.includes('ikea'));
+    expect(ref.some((p) => p.motive === 'ngrama' && p.text === 'ikea' && p.risk === 'R2')).toBe(sueltas.length === 0);
     // Hallazgo 9 en Fontanería («electricista urgente madrid») y hallazgo 10 en las cuentas con algo por decidir.
     // El hallazgo 9 es observación operativa: se conserva aunque el término todavía no entre en el lote maduro.
     const f = await db.select().from(adsFindings).where(eq(adsFindings.tenantId, tid));

@@ -23,6 +23,8 @@ Ninguna.
 - La meta sugerida solo sale si el objetivo se mide en clics y alguna apuesta los prevé: hoy más la suma de sus previsiones.
 - Los permisos no cambian: Ajustes, Supervisión y aprobar siguen siendo de administrador.
 
+- Dos pruebas de Google Ads (`ads-hallazgos`, `ads-terminos`) fallaban hoy también en `a7753611`: el simulador sortea según el día del calendario y daba otro resultado, también correcto (aviso de la cuenta entera; una búsqueda de «ikea» que ya se propone sola). Se corrigen las pruebas; el código de Google Ads no cambia.
+
 ## Qué verificar manualmente
 - Rfserveis → Estrategia, como administrador: sale el aviso y el botón rellena el formulario.
 - La misma pantalla con Jesús: «Pendiente de dirección».
