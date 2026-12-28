@@ -163,7 +163,8 @@ export function MetodologiaPanel({
 
       <ol className="mt-3 flex flex-col" aria-label="Fases del trabajo SEO">
         {phases.map((p, i) => {
-          const m = ST[p.status];
+          // A quien no puede decidirla no se le dice «te toca».
+          const m = p.espera ? { label: 'espera a dirección', icon: Clock, cls: 'text-muted-foreground' } : ST[p.status];
           const Icon = m.icon;
           return (
             <li key={p.key} aria-current={i === index ? 'step' : undefined} className={cn('flex items-center gap-3 rounded-md px-2 py-1.5 text-sm', i === index && 'bg-muted font-medium')}>

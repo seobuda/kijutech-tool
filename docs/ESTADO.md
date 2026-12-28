@@ -1,6 +1,8 @@
 # ESTADO — kijutech-tool
 
-> **26 dic 2026 · [Estrategia SEO por cliente](sessions/2026-12-26-17-estrategia-seo.md).** Rama `feature/estrategia-seo`, migración aditiva `0125_seo_estrategia.sql`; el registro de Brain indica si ya está desplegada (base: `c8ad8a86`). Pestaña Estrategia en cada cliente: propuesta con una a tres apuestas, previsión y motivos; una sola aprobación; seguimiento en tres preguntas; cambio de una apuesta; cierre, historial y aprendizaje; programa de reseñas aparte. Corrige además el rumbo del año, que fallaba con Search Console conectado.
+> **28 dic 2026 · [Estrategia SEO: objetivo al día y quién decide](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md).** Rama `fix/estrategia-objetivo-y-avisos`, sin migración; el registro de Brain indica si ya está desplegada (base: `a7753611`). Avisa si el objetivo parte de una cifra antigua y propone la de hoy, con la meta que prevén las apuestas. A quien no es administrador se le dice que decide dirección. Detalle en §6.134.
+
+> **26 dic 2026 · [Estrategia SEO por cliente](sessions/2026-12-26-17-estrategia-seo.md).** **Desplegada** el 26 dic, 16:51 UTC (`a7753611`), con la migración aditiva `0125_seo_estrategia.sql`. Pestaña Estrategia en cada cliente: propuesta con una a tres apuestas, previsión y motivos; una sola aprobación; seguimiento en tres preguntas; cambio de una apuesta; cierre, historial y aprendizaje; programa de reseñas aparte. Corrige además el rumbo del año, que fallaba con Search Console conectado.
 
 > **26 dic 2026 · [SEO v2](sessions/2026-12-26-10-seo-v2.md).** **Desplegado** 26 dic, 11:06 UTC (`c8ad8a86`), con la migración aditiva `0124_seo_v2.sql`. SEO pasa a ser un espacio como Google Ads: Mi día, Clientes, Artículos, Novedades, Supervisión y Ajustes. Cada tarea explica qué pasa, qué se gana y cómo se hace. Mapa de contenidos con pilares, satélites, páginas que se pisan y enlaces. Artículos con imágenes hasta el borrador en WordPress, con responsable. Cuenta DEMO para no depender del saldo de DataForSEO ([guía](seo/SEO-V2-DEMO.md)). Detalle en §6.133.
 
@@ -969,7 +971,9 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
 
-### 6.134 Estrategia SEO por cliente (26 dic 2026, rama `feature/estrategia-seo`, migración aditiva 0125)
+### 6.134 Estrategia SEO por cliente (26 dic 2026, desplegada `a7753611`, migración aditiva 0125)
+
+**28 dic, primer uso real (Rfserveis):** el objetivo guardado partía de 1.403,7 clics y el cliente tenía 888. Ahora la propuesta compara la cifra de partida con los últimos 28 días (`goalNow`, `partidaVieja`: desde un 10 % y 10 unidades; con datos de más de 10 días no avisa) y ofrece actualizarla. En clics, sugiere además la meta que sale de la previsión de las apuestas (`metaPrevista`). Solo rellena el formulario: guarda una persona. Los recuentos se enseñan sin decimales. A quien no es administrador, la propuesta le dice «Pendiente de dirección» y la metodología, «espera a dirección» en vez de «te toca» (`phasesFor`). En marcha, se avisa si el cliente se queda sin objetivo.
 
 Reglas y reparto: `docs/seo/ESTRATEGIA-ESPECIFICACION.md`. Todo por reglas, sin llamadas nuevas a la IA (0 $).
 

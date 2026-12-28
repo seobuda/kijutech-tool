@@ -80,6 +80,10 @@ const seoProjectsOf = (tenantId: string) =>
     { revalidate: 60 }
   )();
 
+/** Un proyecto archivado, o creado hace menos de un minuto, no está en la lista en caché: se lee por su id para decir de quién es. */
+const projectOf = async (tenantId: string, id: string) =>
+  (await db.select({ id: projects.id, name: projects.name, clientName: clients.name }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.tenantId, tenantId), eq(projects.id, id))).limit(1))[0];
+
 const firstOf = (g: GroupKey) => (Object.keys(SECTIONS) as SeoSection[]).find((k) => SECTIONS[k].group === g)!;
 
 export async function ProjectSeoNav({ projectId, active }: { projectId: string; active: SeoSection }) {
@@ -88,7 +92,7 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
   const base = `/dashboard/projects/${projectId}`;
   const [list, canEdit, demo] = user ? await Promise.all([seoProjectsOf(user.tenantId).catch(() => []), checkPermission('edit').then((r) => r.ok), isDemoTenant(user.tenantId).catch(() => false)]) : [[], false, false];
   if (user) logPageView(user.tenantId, user.id, 'seo', active, projectId);
-  const current = list.find((p) => p.id === projectId);
+  const current = list.find((p) => p.id === projectId) ?? (user ? await projectOf(user.tenantId, projectId).catch(() => undefined) : undefined);
   const siblings = (Object.keys(SECTIONS) as SeoSection[]).filter((k) => SECTIONS[k].group === group && !seccion(k).oculta);
 
   return (

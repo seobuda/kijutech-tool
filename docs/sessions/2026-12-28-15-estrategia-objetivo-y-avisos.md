@@ -1,0 +1,36 @@
+# Estrategia SEO: objetivo al día y quién decide
+**Fecha:** 2026-12-28  
+**Rama:** fix/estrategia-objetivo-y-avisos  
+**Commit:** PENDIENTE
+
+Encargo ESTRATEGIA-OBJETIVO. Base: `a7753611`. Origen: Enric probó Rfserveis con la sesión de Jesús y no encontraba «Ajustes» ni el botón de aprobar (son de administrador). Al mirarlo, el objetivo partía de 1.403,7 clics y el cliente tenía 888.
+
+## Qué se construyó
+- `lib/seo/estrategia/objetivo.ts`: `goalNow`, lo que mide hoy la cifra del objetivo; `saveGoal` usa la misma lectura de 28 días.
+- `estrategia/vista.ts`: `partidaVieja`, `metaPrevista` y recuentos sin decimales (`cifraDe`).
+- `estrategia/objetivo-form.tsx`, `estrategia-panel.tsx`, `page.tsx`: aviso «Parte de una cifra antigua» con «Actualizar y revisar la meta»; «Pendiente de dirección» para quien no decide; aviso en marcha si el cliente se queda sin objetivo.
+- `lib/seo/metodologia/rules.ts`, `metodologia-panel.tsx`, `resumen/page.tsx`: «espera a dirección» en vez de «te toca» (Estrategia y Rumbo del año).
+- `components/app-shell/nav.ts`, `seo-nav.tsx`: nombres de Briefs, Asistentes de IA, Autoridad y Editar en la ruta; cliente visible en proyectos archivados o recién creados.
+- `tests/seo-estrategia-c.test.ts`: pruebas de todo lo anterior.
+- ESTADO, SEGUIMIENTO y PENDIENTES-ENRIC, con la publicación del 26 dic.
+
+## Migraciones aplicadas
+Ninguna.
+
+## Decisiones técnicas tomadas en auto mode
+- El aviso no cambia nada solo: rellena el formulario y guarda una persona, porque la meta se acuerda con el cliente.
+- Avisa desde un 10 % y 10 unidades de diferencia (una unidad en posición y porcentajes). Con datos de más de 10 días no se dice «ahora».
+- La meta sugerida solo sale si el objetivo se mide en clics y alguna apuesta los prevé: hoy más la suma de sus previsiones.
+- Los permisos no cambian: Ajustes, Supervisión y aprobar siguen siendo de administrador.
+
+## Qué verificar manualmente
+- Rfserveis → Estrategia, como administrador: sale el aviso y el botón rellena el formulario.
+- La misma pantalla con Jesús: «Pendiente de dirección».
+
+## Pendientes detectados
+- Sin comprobar: encargos reales en ClickUp al aprobar.
+- Tres archivos vacíos por borrar con permiso de Enric (ver la sesión del 26 dic).
+- Coste estimado de la consulta en directo de DataForSEO: el código usa 0,002 $.
+
+## Revisiones
+PENDIENTE

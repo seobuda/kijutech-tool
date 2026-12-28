@@ -60,12 +60,33 @@ export function resumenActiva(a: Pick<ActiveStrategy, 'bets' | 'doc'>): string {
 
 /** Qué cuenta cada cifra, dicho con la meta. */
 const MIDE: Record<string, string> = { gsc_clicks: 'clics al mes', gsc_impressions: 'impresiones al mes', gsc_ctr: '% de CTR', gsc_position: 'de posición media', ga4_organic: 'visitas orgánicas al mes', ga4_sessions: 'visitas al mes', ga4_keyEvents: 'contactos al mes', ga4_engagement: '% de interacción', ga4_ai: 'visitas al mes desde asistentes de IA', ga4_users: 'usuarios al mes', gbp_views: 'vistas de la ficha al mes', gbp_calls: 'llamadas al mes', gbp_website: 'clics a la web al mes', gbp_directions: 'rutas pedidas al mes', gbp_messages: 'mensajes al mes', gbp_bookings: 'reservas al mes' };
+/** Cifras que no son un recuento: llevan decimales y cambian en unidades pequeñas. */
+const PROPORCION = ['gsc_ctr', 'gsc_position', 'ga4_engagement'];
+/** Un recuento se enseña sin decimales («1.404 clics», no «1.403,7»). */
+export const cifraDe = (kpiKey: string | null, v: number): string => nf(kpiKey && !PROPORCION.includes(kpiKey) ? Math.round(v) : v);
+
+/** ¿La cifra de partida ya no es la de hoy? Cuenta desde un 10 %, y desde 10 unidades para no avisar por casualidades. */
+export function partidaVieja(g: StrategyGoal | null | undefined, ahora: { value: number } | null | undefined): boolean {
+  if (!g?.kpiKey || g.baseline == null || !ahora) return false;
+  const d = Math.abs(ahora.value - g.baseline);
+  return d >= Math.abs(g.baseline) * 0.1 && d >= (PROPORCION.includes(g.kpiKey) ? 1 : 10);
+}
+
+/** Meta que sale de lo que prevén las apuestas, solo cuando se mide en clics y alguna los prevé. */
+export function metaPrevista(kpiKey: string | null | undefined, hoy: number, bets: Pick<StrategyBet, 'expect'>[]): { low: number; target: number; high: number } | null {
+  const xs = bets.map((b) => b.expect).filter((e) => e.mode === 'clics' && e.low != null && e.high != null);
+  if (kpiKey !== 'gsc_clicks' || !xs.length) return null;
+  const con = (f: (e: (typeof xs)[number]) => number) => Math.round(hoy + xs.reduce((a, e) => a + f(e), 0));
+  return { low: con((e) => e.low!), target: con((e) => e.mid ?? (e.low! + e.high!) / 2), high: con((e) => e.high!) };
+}
+
 /** «De 9 a entre 11 y 16 contactos al mes». Sin cifra de partida, solo la meta. */
 export function metaTexto(g: StrategyGoal): string | null {
   if (g.target == null) return null;
-  const meta = g.low != null && g.high != null && g.low !== g.high ? `entre ${nf(Math.min(g.low, g.high))} y ${nf(Math.max(g.low, g.high))}` : nf(g.target);
+  const n = (v: number) => cifraDe(g.kpiKey, v);
+  const meta = g.low != null && g.high != null && g.low !== g.high ? `entre ${n(Math.min(g.low, g.high))} y ${n(Math.max(g.low, g.high))}` : n(g.target);
   const que = g.kpiKey && MIDE[g.kpiKey] ? ` ${MIDE[g.kpiKey]}` : '';
-  return g.baseline == null ? `Meta: ${meta}${que}` : `De ${nf(g.baseline)} a ${meta}${que}`;
+  return g.baseline == null ? `Meta: ${meta}${que}` : `De ${n(g.baseline)} a ${meta}${que}`;
 }
 
 /** Por debajo de esto, un cambio puede ser casualidad y no se colorea. */

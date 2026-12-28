@@ -40,7 +40,7 @@ function Horas({ p, isAdmin }: { p: ProposalView; isAdmin: boolean }) {
   );
 }
 
-export function Propuesta({ projectId, p, vigente, kpis, isAdmin, hayActiva }: { projectId: string; p: ProposalView; vigente: StrategyGoal | null | undefined; kpis: { key: string; label: string }[]; isAdmin: boolean; hayActiva: boolean }) {
+export function Propuesta({ projectId, p, vigente, ahora, kpis, isAdmin, hayActiva }: { projectId: string; p: ProposalView; ahora?: { value: number; asOf: string } | null; vigente: StrategyGoal | null | undefined; kpis: { key: string; label: string }[]; isAdmin: boolean; hayActiva: boolean }) {
   const d = p.doc;
   // Se enseña el objetivo que se aprueba: el de la propuesta, no el que tenga ahora el cliente.
   const goal = d.goal;
@@ -48,18 +48,19 @@ export function Propuesta({ projectId, p, vigente, kpis, isAdmin, hayActiva }: {
   return (
     <>
       {!abierta && <Aviso titulo={`Aprobada. Empieza el ${fecha(d.startsOn)}.`}>Hasta entonces, sigue con <Link href={`/dashboard/projects/${projectId}/plan`} className="font-semibold underline underline-offset-2">Arreglos</Link>.</Aviso>}
+      {abierta && !isAdmin && <Aviso titulo="Pendiente de dirección.">Al aprobarla se encargan las tareas. Si algo no te cuadra, <a href="#dudas" className="font-semibold underline underline-offset-2">deja una duda</a>.</Aviso>}
       {abierta && p.decisionReason && <Aviso titulo="Se pidieron cambios:">{p.decisionReason}</Aviso>}
       {/* La `key` rehace el formulario cuando llega un objetivo guardado. */}
-      <Objetivo key={JSON.stringify([goal, vigente])} projectId={projectId} goal={goal} vigente={vigente} kpis={kpis} finPrevisto={d.endsOn} canEdit={isAdmin && abierta} />
+      <Objetivo key={JSON.stringify([goal, vigente])} projectId={projectId} goal={goal} vigente={vigente} ahora={ahora} bets={d.bets} kpis={kpis} finPrevisto={d.endsOn} canEdit={isAdmin && abierta} />
       <section aria-label="Punto de partida" className="space-y-3"><TituloSeccion nota={d.caseWhy}>De dónde partimos</TituloSeccion><Partida figures={d.baseline} /></section>
       <section aria-label="Apuestas" className="space-y-3">
         <TituloSeccion>{d.bets.length === 1 ? 'La apuesta' : 'Las apuestas'}</TituloSeccion>
         {d.bets.length ? d.bets.map((b, i) => <Apuesta key={b.key} bet={b} n={i + 1}>{abierta && isAdmin && <Ajustar projectId={projectId} proposalId={p.id} version={p.updatedAt} bet={b} />}</Apuesta>) : <p className="text-sm text-muted-foreground">Esta propuesta no trae ninguna apuesta.</p>}
       </section>
       <Caja id="decidir" tono={abierta && isAdmin && goal ? 'foco' : 'normal'} aria-labelledby="decidir-t" className="scroll-mt-20 space-y-4">
-        <h2 id="decidir-t" className="text-lg font-semibold">{abierta ? 'Horas y decisión' : 'Horas'}</h2>
+        <h2 id="decidir-t" className="text-lg font-semibold">{abierta && isAdmin ? 'Horas y decisión' : 'Horas'}</h2>
         <Horas p={p} isAdmin={isAdmin} />
-        {abierta && (isAdmin ? <Decidir projectId={projectId} proposalId={p.id} version={p.updatedAt} bets={d.bets} falta={p.falta ?? (goal ? [] : ['objetivo'])} espera={hayActiva} /> : <p className="text-sm text-muted-foreground">La decide un administrador. Si algo no te cuadra, deja una duda.</p>)}
+        {abierta && isAdmin && <Decidir projectId={projectId} proposalId={p.id} version={p.updatedAt} bets={d.bets} falta={p.falta ?? (goal ? [] : ['objetivo'])} espera={hayActiva} />}
         {isAdmin && p.waitingStart && <RechazarAprobada projectId={projectId} proposalId={p.id} />}
       </Caja>
       <Recomendado doc={d} base={`/dashboard/projects/${projectId}`} />

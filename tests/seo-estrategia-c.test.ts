@@ -30,12 +30,14 @@ import EstrategiaPage from '@/app/(dashboard)/dashboard/projects/[projectId]/est
 import SeguimientoPage from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/seguimiento/page';
 import RumboPage from '@/app/(dashboard)/dashboard/projects/[projectId]/rumbo/page';
 import { SECTIONS, SEO_GROUPS, sectionPath, type SeoSection } from '@/app/(dashboard)/dashboard/projects/[projectId]/seo-nav';
-import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaTexto, mismoObjetivo, objetivoAEditar, loQueFalta, resumeTemas, resumenActiva, sinRepartir, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
+import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaPrevista, metaTexto, mismoObjetivo, objetivoAEditar, partidaVieja, loQueFalta, resumeTemas, resumenActiva, sinRepartir, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
 import { trabajosEnCurso } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/trabajo';
 import { Mensaje } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/accion';
 import { ParaQue } from '@/app/(dashboard)/dashboard/seo/_ui/tarea';
 import type { TaskView } from '@/lib/seo/tareas/tareas';
 import { breadcrumbs } from '@/components/app-shell/nav';
+import { registerKpiProvider, kpiProvider } from '@/lib/core/capabilities';
+import { phasesFor } from '@/lib/seo/metodologia/rules';
 import { listClients, listPending, openQuestions } from '@/lib/seo/cartera/cartera';
 import { clientState, strategyNow, strategyPhase, strategyState, weekOf, type StrategyFacts } from '@/lib/seo/cartera/rules';
 import type { ActiveStrategy, Answer3, ProposalView } from '@/lib/seo/estrategia/contrato';
@@ -102,7 +104,7 @@ describe('navegación', () => {
   });
   it('las migas dicen lo mismo que las pestañas', () => {
     const miga = (r: string) => breadcrumbs(`/dashboard/projects/${ids[0]}/${r}`).at(-1)?.label;
-    for (const k of ['plan', 'servicio', 'seguimiento', 'historial', 'resenas'] as SeoSection[]) expect(miga(sectionPath(k)), k).toBe(SECTIONS[k].label);
+    for (const k of ['plan', 'servicio', 'seguimiento', 'historial', 'resenas', 'briefs', 'ia', 'autoridad'] as SeoSection[]) expect(miga(sectionPath(k)), k).toBe(SECTIONS[k].label);
   });
   it('nada de la interfaz usa ya la autonomía de editores', () => {
     for (const f of [join(P, 'servicio', 'page.tsx'), join(P, 'servicio', 'servicio-panel.tsx'), 'app/(dashboard)/dashboard/seo/jefe/page.tsx']) expect(readFileSync(f, 'utf8'), f).not.toMatch(/autonom/i);
@@ -127,6 +129,52 @@ describe('la pantalla, según quién mira', () => {
     expect(html).toContain('Cuatro páginas de servicio');
     expect(html).toContain('Dejar una duda');
     for (const no of ['7,77', '1,23', '6,54', 'Coste', 'secreto', '>Aprobar<', 'Pedir cambios', '>Rechazar<', 'Ajustar temas', 'Editar objetivo']) expect(html, no).not.toContain(no);
+  });
+  it('por decidir: a un editor se le dice arriba que decide dirección; a un administrador, no', async () => {
+    Object.assign(h, { perms: EDITOR, abierta: propuesta({ doc: doc({ goal: META }) }), meta: META });
+    expect(await ver()).toContain('Pendiente de dirección.');
+    h.perms = ADMIN;
+    expect(await ver()).not.toContain('Pendiente de dirección.');
+  });
+  it('objetivo que parte de una cifra antigua: avisa a quien puede corregirlo y solo mientras se decide', async () => {
+    const antes = kpiProvider();
+    const goal = { ...META, kpiKey: 'gsc_clicks', baseline: 1403.7, low: 1544.1, target: 1700, high: 1895 };
+    let dia = dias(hoy(), -2);
+    let valor = 883;
+    const pedidos: string[] = [];
+    registerKpiProvider({ list: () => [], lastDay: async (t) => { pedidos.push(t); return dia; }, values: async () => [valor] });
+    try {
+      Object.assign(h, { perms: ADMIN, abierta: propuesta({ doc: doc({ goal }) }), meta: goal });
+      const html = await ver();
+      for (const si of ['Parte de una cifra antigua.', 'Dice 1.404 y ahora son 883', 'Actualizar y revisar la meta', 'De 1.404 a entre 1.544 y 1.895 clics al mes']) expect(html, si).toContain(si);
+      expect(new Set(pedidos)).toEqual(new Set([A]));
+      const no = async (x: object) => { Object.assign(h, x); expect(await ver()).not.toContain('Parte de una cifra antigua'); };
+      await no({ perms: EDITOR });
+      await no({ perms: ADMIN, abierta: propuesta({ status: 'aprobada', waitingStart: true, doc: doc({ goal }) }) });
+      h.abierta = propuesta({ doc: doc({ goal }) });
+      dia = dias(hoy(), -40); // con un dato viejo no se dice «ahora»
+      await no({});
+      dia = dias(hoy(), -2);
+      valor = 1380;
+      await no({});
+    } finally {
+      registerKpiProvider(antes!);
+    }
+  });
+  it('en marcha y sin objetivo vigente en el cliente: se avisa a quien puede arreglarlo', async () => {
+    Object.assign(h, { perms: ADMIN, activa: activa(), meta: null });
+    expect(await ver()).toContain('El cliente ya no tiene este objetivo.');
+    h.perms = EDITOR;
+    expect(await ver()).not.toContain('El cliente ya no tiene este objetivo.');
+  });
+  it('un proyecto archivado también dice de qué cliente es', async () => {
+    await db.update(projects).set({ status: 'archived' }).where(eq(projects.id, ids[0]));
+    try {
+      h.perms = ADMIN;
+      expect(await ver()).toContain('>Uno<');
+    } finally {
+      await db.update(projects).set({ status: 'active' }).where(eq(projects.id, ids[0]));
+    }
   });
   it('sin objetivo no se puede aprobar y se dice por qué', async () => {
     Object.assign(h, { perms: ADMIN, abierta: propuesta() });
@@ -485,6 +533,21 @@ describe('reglas de presentación', () => {
     expect(faltaPara({ client: false, monthlyHours: null, web: false, searchConsole: false }).map((x) => x.key)).toEqual(['cliente', 'horas', 'web', 'search_console']);
     expect(faltaPara({ client: true, monthlyHours: 10, web: true, searchConsole: true })).toEqual([]);
   });
+  it('cifra de partida antigua y meta que sale de la previsión', () => {
+    const g = { ...META, kpiKey: 'gsc_clicks', baseline: 1403.7 };
+    expect(partidaVieja(g, { value: 888 })).toBe(true);
+    expect(partidaVieja(g, { value: 1300 })).toBe(false);
+    expect(partidaVieja({ ...g, baseline: 4 }, { value: 9 })).toBe(false); // pocos: puede ser casualidad
+    expect(partidaVieja({ ...g, kpiKey: 'gsc_position', baseline: 12.3 }, { value: 9 })).toBe(true);
+    for (const x of [null, { ...g, baseline: null }, { ...g, kpiKey: null }]) expect(partidaVieja(x, { value: 1 })).toBe(false);
+    expect(partidaVieja(g, null)).toBe(false);
+    const clics = (low: number, mid: number | null, high: number) => ({ expect: { ...bet().expect, mode: 'clics' as const, low, mid, high } });
+    const puestos = { expect: { ...bet().expect, mode: 'posiciones' as const, low: 12, mid: 18, high: 24 } };
+    expect(metaPrevista('gsc_clicks', 883, [clics(118, null, 680), puestos])).toEqual({ low: 1001, target: 1282, high: 1563 });
+    expect(metaPrevista('gsc_clicks', 883, [clics(118, 300, 680), clics(10, 20, 30)])).toEqual({ low: 1011, target: 1203, high: 1593 });
+    expect(metaPrevista('gsc_clicks', 883, [puestos])).toBeNull();
+    expect(metaPrevista('ga4_keyEvents', 14, [clics(1, 2, 3)])).toBeNull();
+  });
   it('antes y después: solo lo que cambia; si se retira, lo dice', () => {
     expect(antesDespues(bet(), bet({ hours: 6 })).map((x) => x.label)).toEqual(['Horas']);
     expect(antesDespues(bet(), null)[0].despues).toBe('Se retira');
@@ -531,6 +594,9 @@ describe('estado de la estrategia de cada cliente', () => {
     const s = strategyState({ ...f, proposal: 'inicial', cycle: null }, '2027-01-20');
     const fase = strategyPhase({ key: 'contenido', status: 'pendiente', note: 'x' } as Parameters<typeof strategyPhase>[0], s);
     expect(fase).toMatchObject({ status: 'te_toca', note: 'Decide la estrategia propuesta' });
+    const filas = [fase, { ...fase, key: 'plan' as const }, { ...fase, key: 'negocio' as const }, { ...fase, status: 'hecho' as const }];
+    expect(phasesFor(filas, false).map((x) => Boolean(x.espera))).toEqual([true, true, false, false]);
+    expect(phasesFor(filas, true)).toEqual(filas);
     const l = [{ key: 'fase:contenido', text: fase.note, tone: 'accion' as const, href: '/x' }];
     expect(strategyNow(s, true, '/b', l)[0]).toMatchObject({ text: 'Decide la estrategia propuesta', href: '/b/estrategia?ver=propuesta' });
     expect(strategyNow(s, false, '/b', l)[0]).toMatchObject({ tone: 'info', text: 'Estrategia propuesta, pendiente de dirección' });

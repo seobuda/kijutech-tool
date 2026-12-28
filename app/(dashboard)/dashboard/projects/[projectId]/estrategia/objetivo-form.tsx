@@ -3,10 +3,10 @@
 // Estrategia SEO · el objetivo del cliente, editable en la propia página. Vale uno provisional.
 import { useState } from 'react';
 import { Caja, Chip, boton } from '@/components/ui/piezas';
-import type { StrategyGoal } from '@/lib/seo/estrategia/contrato';
+import type { StrategyBet, StrategyGoal } from '@/lib/seo/estrategia/contrato';
 import { saveGoalAction } from '@/lib/seo/estrategia-actions';
 import { CAMPO, Etiqueta, Mensaje, useAccion } from './accion';
-import { fecha, metaTexto, mismoObjetivo, objetivoAEditar } from './vista';
+import { cifraDe, fecha, metaPrevista, metaTexto, mismoObjetivo, objetivoAEditar, partidaVieja } from './vista';
 
 type Kpi = { key: string; label: string };
 const aTexto = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
@@ -16,7 +16,7 @@ const aNumero = (s: string): number | null => {
 };
 
 /** `goal`: el que se enseña y se aprueba. `vigente`: el del cliente ahora mismo (sin pasar = no se sabe o no hace falta compararlo). */
-export function Objetivo({ projectId, goal, vigente, kpis, finPrevisto, canEdit, enMarcha, cerrado }: { projectId: string; goal: StrategyGoal | null; vigente?: StrategyGoal | null; kpis: Kpi[]; finPrevisto: string; canEdit: boolean; /** Ya en marcha: en una línea, dentro de la tira de arriba. */ enMarcha?: boolean; /** Sin objetivo, el formulario espera a que se pida: todavía no hay nada que aprobar. */ cerrado?: boolean }) {
+export function Objetivo({ projectId, goal, vigente, ahora, bets, kpis, finPrevisto, canEdit, enMarcha, cerrado }: { projectId: string; /** Lo que mide hoy su cifra, para avisar si parte de una antigua. */ ahora?: { value: number; asOf: string } | null; /** Apuestas de la propuesta: de su previsión sale la meta que se sugiere. */ bets?: Pick<StrategyBet, 'expect'>[]; goal: StrategyGoal | null; vigente?: StrategyGoal | null; kpis: Kpi[]; finPrevisto: string; canEdit: boolean; /** Ya en marcha: en una línea, dentro de la tira de arriba. */ enMarcha?: boolean; /** Sin objetivo, el formulario espera a que se pida: todavía no hay nada que aprobar. */ cerrado?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const { pendiente, msg, ir } = useAccion();
   const de = objetivoAEditar(goal, vigente, enMarcha);
@@ -24,6 +24,16 @@ export function Objetivo({ projectId, goal, vigente, kpis, finPrevisto, canEdit,
   const [f, setF] = useState({ title: de?.title ?? '', kpiKey: de?.kpiKey ?? '', baseline: aTexto(de?.baseline), low: aTexto(de?.low), target: aTexto(de?.target), high: aTexto(de?.high), dueOn: de?.dueOn ?? finPrevisto, provisional: enMarcha ? false : (de?.provisional ?? !de) });
   const pon = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const mide = Boolean(f.kpiKey);
+  const vieja = canEdit && !enMarcha && !cambiado && partidaVieja(goal, ahora);
+  const [sugerida, setSugerida] = useState(false);
+  // Solo rellena el formulario: la meta es de una persona y no cambia hasta que la guarde.
+  const actualizar = () => {
+    const m = metaPrevista(goal!.kpiKey, ahora!.value, bets ?? []);
+    const hoy = Math.round(ahora!.value * 10) / 10;
+    setF((x) => ({ ...x, kpiKey: goal!.kpiKey!, baseline: aTexto(hoy), ...(m ? { low: aTexto(m.low), target: aTexto(m.target), high: aTexto(m.high) } : {}) }));
+    setSugerida(Boolean(m));
+    setAbierto(true);
+  };
   const guardar = () =>
     ir(
       () => saveGoalAction(projectId, { objectiveId: vigente === null ? null : (de?.objectiveId ?? null), title: f.title.trim(), kpiKey: f.kpiKey || null, baseline: mide ? aNumero(f.baseline) : null, low: mide ? aNumero(f.low) : null, target: mide ? aNumero(f.target) : null, high: mide ? aNumero(f.high) : null, dueOn: f.dueOn, provisional: f.provisional }),
@@ -44,6 +54,7 @@ export function Objetivo({ projectId, goal, vigente, kpis, finPrevisto, canEdit,
           <Etiqueta texto="Si va muy bien" opcional><input inputMode="decimal" value={f.high} onChange={pon('high')} className={CAMPO} /></Etiqueta>
         </>
       )}
+      {sugerida && mide && <p className="text-sm text-muted-foreground sm:col-span-2">Meta calculada con lo que prevén las apuestas. Cámbiala si no encaja.</p>}
       <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={f.provisional} onChange={(e) => setF((x) => ({ ...x, provisional: e.target.checked }))} className="size-5" />Provisional: falta hablarlo con el cliente</label>
       <div className="flex flex-wrap gap-2 sm:col-span-2">
         <button type="submit" disabled={pendiente} className={boton('principal')}>{pendiente ? 'Guardando…' : 'Guardar objetivo'}</button>
@@ -58,6 +69,7 @@ export function Objetivo({ projectId, goal, vigente, kpis, finPrevisto, canEdit,
           <p className="min-w-0 text-pretty [overflow-wrap:anywhere]"><span className="text-sm text-muted-foreground">Objetivo: </span><strong className="font-semibold">{goal?.title ?? 'sin objetivo'}</strong>{goal && metaTexto(goal) && <span className="text-sm tabular-nums"> · {metaTexto(goal)}</span>}{goal?.provisional && <> <Chip tono="aviso">Provisional</Chip></>}</p>
           {canEdit && vigente !== undefined && !abierto && <button type="button" onClick={() => setAbierto(true)} className={boton('borde')}>{!goal ? 'Poner el objetivo' : goal.provisional ? 'Confirmar objetivo' : 'Editar objetivo'}</button>}
         </div>
+        {cambiado && vigente === null && !abierto && <p className="text-sm"><strong>El cliente ya no tiene este objetivo.</strong> Edítalo y guárdalo para volver a crearlo.</p>}
         {cambiado && vigente && <p className="text-sm [overflow-wrap:anywhere]"><strong>El objetivo del cliente ha cambiado:</strong> {[vigente.title, metaTexto(vigente), vigente.dueOn ? `antes del ${fecha(vigente.dueOn)}` : null].filter(Boolean).join(' · ')}</p>}
         {formulario}
         <Mensaje msg={msg} projectId={projectId} />
@@ -77,6 +89,12 @@ export function Objetivo({ projectId, goal, vigente, kpis, finPrevisto, canEdit,
         <div className="flex flex-wrap items-center gap-3 border-t border-warning pt-3 text-sm">
           <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">{vigente ? <><strong>El objetivo del cliente ha cambiado:</strong> {[vigente.title, metaTexto(vigente), vigente.dueOn ? `antes del ${fecha(vigente.dueOn)}` : null].filter(Boolean).join(' · ')}</> : <><strong>El cliente ya no tiene este objetivo.</strong> Edítalo y guárdalo para volver a crearlo.</>}</p>
           {vigente && <button type="button" disabled={pendiente} onClick={() => ir(() => saveGoalAction(projectId, { ...vigente, dueOn: vigente.dueOn ?? finPrevisto }), undefined, true)} className={boton()}>{pendiente ? 'Guardando…' : 'Usarlo en la propuesta'}</button>}
+        </div>
+      )}
+      {vieja && !abierto && (
+        <div className="flex flex-wrap items-center gap-3 border-t border-warning pt-3 text-sm">
+          <p className="min-w-0 flex-1"><strong>Parte de una cifra antigua.</strong> Dice {cifraDe(goal!.kpiKey, goal!.baseline!)} y ahora son {cifraDe(goal!.kpiKey, ahora!.value)} (28 días hasta el {fecha(ahora!.asOf)}).</p>
+          <button type="button" onClick={actualizar} className={boton()}>Actualizar y revisar la meta</button>
         </div>
       )}
       {formulario}

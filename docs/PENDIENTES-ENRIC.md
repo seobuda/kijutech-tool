@@ -19,12 +19,13 @@ Detalle paso a paso de la activación en `docs/PRUEBAS-EN-VIVO.md`.
 - [ ] Usuario de WordPress que suba imágenes sin poder publicar (hoy se suben a mano).
 
 **Falta, de Claude:**
-- [ ] Nombres de la ruta de arriba (Briefs, Asistentes de IA, Autoridad, Trimestre) y cliente visible en proyectos archivados o recién creados.
+- [x] Nombres de la ruta de arriba (Briefs, Asistentes de IA, Autoridad) y cliente visible en proyectos archivados o recién creados (28 dic, rama `fix/estrategia-objetivo-y-avisos`).
 - [ ] Bajas de la última auditoría (documento de sesión de SEO v2) y estimación de la consulta en directo de DataForSEO (0,004 $, el código usa 0,002 $).
 - [ ] Primer borrador real en WordPress: CentrosDym.
 - [ ] Borrar la DEMO local cuando Enric lo confirme (`docs/seo/SEO-V2-DEMO.md`).
 
-**Estrategia SEO, cuando esté publicada (detalle en ESTADO §6.134):**
+**Estrategia SEO, publicada el 26 dic (detalle en ESTADO §6.134). Ajustes y aprobar solo salen con usuario administrador:**
+- [ ] Rfserveis → Estrategia: actualizar el objetivo (partía de 1.404 clics; el 28 dic tenía 888) y decidir la propuesta.
 - [ ] SEO → Clientes → CentrosDym → Estrategia: poner las horas al mes y el objetivo, y pedir la propuesta. Mirarla sin aprobar: aprobar crea encargos reales.
 - [ ] Que Jesús lea la propuesta y deje una duda antes de aprobarla.
 - [ ] Ver si a Jesús le cuesta apuntar el tiempo real al terminar cada tarea.

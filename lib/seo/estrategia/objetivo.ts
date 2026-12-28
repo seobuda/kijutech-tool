@@ -9,6 +9,8 @@ import { clientGoals, kpiProvider, type ClientGoal, type KpiInfo } from '@/lib/c
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
 import { addVersion, currentDoc, docOfCycle, type StrategyTx } from '@/lib/seo/estrategia/versiones';
 
+/** Lo que da hoy la cifra de un objetivo: 28 días hasta `asOf`. */
+export type GoalNow = { value: number; asOf: string };
 export type GoalInput = { objectiveId?: string | null; title: string; kpiKey: string | null; baseline: number | null; low: number | null; target: number | null; high: number | null; dueOn: string; provisional: boolean };
 
 const MARK = '[Estrategia SEO]';
@@ -46,6 +48,23 @@ export async function getGoal(tenantId: string, projectId: string): Promise<Stra
   return (await listGoals(tenantId, projectId))[0] ?? null;
 }
 
+/** Cifra de los 28 días que acaban en el último día con datos (o en `until`, si es anterior). */
+async function last28(tenantId: string, clientId: string, kpiKey: string, until: string | null = null): Promise<GoalNow | null> {
+  const kpi = kpiProvider();
+  let last = await kpi?.lastDay(tenantId, clientId, kpiKey).catch(() => null);
+  if (!kpi || !last) return null;
+  if (until && last > until) last = until;
+  const [value] = await kpi.values(tenantId, clientId, kpiKey, [{ from: ymd(new Date(Date.parse(last) - 27 * 86_400_000)), to: last }]).catch(() => [null]);
+  return value == null ? null : { value, asOf: last };
+}
+
+/** Lo que mide hoy un objetivo, para compararlo con su cifra de partida. Nulo si no se mide o si el dato tiene más de 10 días. */
+export async function goalNow(tenantId: string, projectId: string, kpiKey: string | null | undefined, now = new Date()): Promise<GoalNow | null> {
+  const clientId = kpiKey ? await clientOf(tenantId, projectId) : null;
+  const x = clientId ? await last28(tenantId, clientId, kpiKey!) : null;
+  return x && Date.parse(ymd(now)) - Date.parse(x.asOf) <= 10 * 86_400_000 ? x : null;
+}
+
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 const sameGoal = (a: StrategyGoal, b: StrategyGoal) => (Object.keys(b) as (keyof StrategyGoal)[]).every((k) => a[k] === b[k]);
@@ -81,11 +100,9 @@ export async function saveGoal(tenantId: string, projectId: string, input: GoalI
   const fixed = before && before.kpiKey === kpiKey ? before.baseline : null;
   let baseline = fixed ?? num(input.baseline);
   if (baseline == null && kpiKey) {
-    let last = await kpiProvider()?.lastDay(tenantId, clientId, kpiKey).catch(() => null);
     // Si ya está en marcha, el punto de partida es el de antes de empezar, no el de hoy.
     const eve = inCourse ? ymd(new Date(Date.parse(active!.cycle.startsOn) - 86_400_000)) : null;
-    if (last && eve && last > eve) last = eve;
-    if (last) baseline = (await kpiProvider()!.values(tenantId, clientId, kpiKey, [{ from: ymd(new Date(Date.parse(last) - 27 * 86_400_000)), to: last }]).catch(() => [null]))[0] ?? null;
+    baseline = (await last28(tenantId, clientId, kpiKey, eve))?.value ?? null;
   }
   const notes = [(old?.notes ?? '').replace(PROVISIONAL, '').replace(MARK, '').trim(), input.provisional ? PROVISIONAL : MARK].filter(Boolean).join('\n');
   // Provisional sin meta = hito (un objetivo con cifra exige meta); la cifra elegida se conserva.

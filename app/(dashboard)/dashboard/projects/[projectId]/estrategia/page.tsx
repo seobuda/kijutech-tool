@@ -14,7 +14,7 @@ import { cuandoVa } from '@/lib/seo/cartera/rules';
 import { listAlerts } from '@/lib/seo/estrategia/avisos';
 import { openChange } from '@/lib/seo/estrategia/cambio';
 import { listNotes } from '@/lib/seo/estrategia/notas';
-import { getGoal } from '@/lib/seo/estrategia/objetivo';
+import { getGoal, goalNow } from '@/lib/seo/estrategia/objetivo';
 import { lastProposals, openProposal } from '@/lib/seo/estrategia/propuesta';
 import { getActive } from '@/lib/seo/estrategia/seguimiento';
 import { listTasks, madridToday } from '@/lib/seo/tareas/tareas';
@@ -75,6 +75,10 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
   // Trimestre creado con el método anterior: sigue en marcha, pero no tiene documento que enseñar.
   const antiguo = vacio && ['activa', 'prorroga'].includes(estados.get(projectId)?.key ?? '');
 
+  // Solo para quien puede corregirlo. Si no se puede medir, no se avisa: no es un fallo de la pantalla.
+  const aRevisar = !isAdmin ? null : verPropuesta && porDecidir ? propuesta!.doc.goal : vacio ? goal : null;
+  const ahora = aRevisar?.kpiKey ? await goalNow(t, projectId, aRevisar.kpiKey).catch(() => null) : null;
+
   return (
     <ConResultado>
     <Pantalla>
@@ -110,9 +114,9 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
       )}
 
       {/* El objetivo va antes que la propuesta: se puede poner sin tenerla. */}
-      {vacio && isAdmin && !fallos.has('el objetivo') && <Objetivo key={goal ? `${goal.objectiveId}:${goal.title}:${goal.target}:${goal.dueOn}` : 'sin'} projectId={projectId} goal={goal} kpis={kpis} finPrevisto={addDays(madridToday(), 91)} canEdit cerrado />}
+      {vacio && isAdmin && !fallos.has('el objetivo') && <Objetivo key={goal ? `${goal.objectiveId}:${goal.title}:${goal.baseline}:${goal.target}:${goal.dueOn}` : 'sin'} projectId={projectId} goal={goal} ahora={ahora} kpis={kpis} finPrevisto={addDays(madridToday(), 91)} canEdit cerrado />}
 
-      {verPropuesta && propuesta && <Propuesta projectId={projectId} p={propuesta} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} hayActiva={Boolean(activa)} />}
+      {verPropuesta && propuesta && <Propuesta projectId={projectId} p={propuesta} ahora={ahora} vigente={fallos.has('el objetivo') ? undefined : goal} kpis={kpis} isAdmin={isAdmin} hayActiva={Boolean(activa)} />}
 
       {activa && !verPropuesta && (
         <>

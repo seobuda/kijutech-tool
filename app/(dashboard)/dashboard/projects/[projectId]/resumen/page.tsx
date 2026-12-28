@@ -25,7 +25,7 @@ import { GSC_CLASS_LABEL } from '@/lib/seo/arranque/rules';
 import { strategyStates } from '@/lib/seo/cartera/cartera';
 import { strategyNow, strategyPhase, type StrategyState } from '@/lib/seo/cartera/rules';
 import { getActive } from '@/lib/seo/estrategia/seguimiento';
-import { nowLines, PHASE_LABEL, PHASE_SECTION, phaseProgress, type PhaseKey } from '@/lib/seo/metodologia/rules';
+import { nowLines, PHASE_LABEL, PHASE_SECTION, phaseProgress, phasesFor, type PhaseKey } from '@/lib/seo/metodologia/rules';
 
 const num = (n: number) => n.toLocaleString('es-ES');
 const day = (s: string) => new Date(`${s}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' });
@@ -113,7 +113,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
   ];
 
   // Una sola voz sobre la estrategia: su fase y «Ahora» salen de su estado real, no del trimestre antiguo.
-  const phases = meth ? (estrategia ? meth.phases.map((x) => (x.key === 'contenido' ? strategyPhase(x, estrategia) : x)) : meth.phases) : [];
+  const phases = meth ? phasesFor(estrategia ? meth.phases.map((x) => (x.key === 'contenido' ? strategyPhase(x, estrategia) : x)) : meth.phases, isAdmin) : [];
   const lines = meth ? strategyNow(estrategia, isAdmin, base, nowLines({ facts: meth.facts, phases, started: meth.started, criticos: crit, mesPropuestas: thisMonth.length, mesHoras: monthHours, base, clientBase: p.clientId ? `/dashboard/clientes/${p.clientId}` : null })) : [];
   const phase = (k: PhaseKey) => meth?.phases.find((x) => x.key === k);
   const share = pos?.share.find((s) => s.isClient)?.share;
