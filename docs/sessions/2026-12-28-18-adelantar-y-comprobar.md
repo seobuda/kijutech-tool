@@ -1,7 +1,7 @@
 # Estrategia SEO: adelantar trabajo y comprobarlo al momento
 **Fecha:** 2026-12-28  
 **Rama:** feature/estrategia-adelantar  
-**Commit:** 134207fd
+**Commit:** c7b284e4
 
 ## Qué se construyó
 - `lib/seo/tareas/comprobar-rules.ts` y `comprobar.ts`: comprobación al marcar «Ya está hecha».
@@ -10,7 +10,7 @@
 - `lib/core/interventions.ts` (`reopenIntervention`) y `lib/core/capabilities.ts` (`WorkSource.closeTask`): dos piezas pequeñas del núcleo.
 - `lib/seo/tareas/tareas.ts` y `rules.ts`: quién terminó cada tarea, última comprobación, día corto y tiempos reales.
 - Pantallas: `seo/_ui/comprobacion.tsx`, `seo/_ui/tarea.tsx`, `seo/page.tsx`, `projects/[projectId]/tareas/` (`page.tsx`, `adelantar.tsx`), `estrategia/trabajo.ts`.
-- `tests/seo-adelantar.test.ts`: 20 pruebas.
+- `tests/seo-adelantar.test.ts`: 21 pruebas.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -30,6 +30,7 @@ Diseño, alternativas y auditoría independiente (Fable 5.2, «apta con cambios�
 - `auditor-ux` (Fable 5.2) sobre `297fb2a3`: bloquear, por un fallo alto (al marcar hecha la primera tarea, la pantalla saltaba a otra). Corregidos ese y los demás; la escala de títulos queda en `docs/diseno/APLICAR-AL-RESTO.md`.
 - En el navegador, con clientes inventados: además, un encargo que fallaba se anunciaba como «espera a otra tarea». Corregido con prueba.
 - Segunda vuelta sobre `1a6346fd`: `revisor-codigo`, aprobar con cambios, sin altos; corregidos sus tres puntos, que no tocan pantallas. `auditor-ux`, aprobar con cambios, sin nada que bloquee; sus mejoras menores van a «Pendientes».
+- Confirmación sobre `b274d67f`: `auditor-ux` mantiene su visto bueno; `revisor-codigo` encontró un caso más (reabrir con el encargo sin cerrar), corregido con prueba.
 
 ## Qué verificar manualmente
 - En RFserveis, «Hecho y su resultado»: las tareas del 28 dic deben comprobarse solas en la media hora siguiente a publicar.
@@ -37,7 +38,7 @@ Diseño, alternativas y auditoría independiente (Fable 5.2, «apta con cambios�
 - Marcar hecha una tarea: el resultado sale en la misma pantalla.
 
 ## Pendientes detectados
-- Mejoras menores de pantalla (`auditor-ux`, 28 dic): tras «Darla por buena» falta el bloque con «Seguir con la siguiente» y su anuncio; si todos los encargos fallan se lee «Nada que añadir» antes del fallo; el lector de pantalla no oye la lista de lo que falta; el foco se pierde al cancelar y al llegar el resultado; dos botones principales en una tarea en espera a la que le falta algo; el mensaje de adelantar se queda al cambiar de pestaña; no hay enlace para seguir durante la comprobación; una frase repetida en Mi día; etiquetas largas; «Seguir con» puede llevar a un cliente sin trabajo.
+- Mejoras menores de pantalla (`auditor-ux`, 28 dic): tras «Darla por buena» falta el bloque con «Seguir con la siguiente» y su anuncio; si todos los encargos fallan se lee «Nada que añadir» antes del fallo; el lector de pantalla no oye la lista de lo que falta; el foco se pierde al cancelar y al llegar el resultado; dos botones principales en una tarea en espera a la que le falta algo; el mensaje de adelantar se queda al cambiar de pestaña; no hay enlace para seguir durante la comprobación; una frase repetida en Mi día; etiquetas largas; un fallo interno de la comprobación se titula «La web no respondió»; «Seguir con» puede llevar a un cliente sin trabajo.
 - Publicar necesita la autorización de Enric.
 - Cambiar el responsable en Ajustes mueve las tareas en Brain, no los encargos ya creados en ClickUp. La pantalla lo dice.
 - Las propuestas de estrategia siguientes aún no usan los tiempos reales.
