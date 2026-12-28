@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **28 dic 2026 · [Estrategia SEO: objetivo al día y quién decide](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md).** Rama `fix/estrategia-objetivo-y-avisos`, sin migración; el registro de Brain indica si ya está desplegada (base: `a7753611`). Avisa si el objetivo parte de una cifra antigua y propone la de hoy, con la meta que prevén las apuestas. A quien no es administrador se le dice que decide dirección. Detalle en §6.134.
+> **28 dic 2026 · [Estrategia SEO: objetivo al día y quién decide](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md).** **Desplegada** el 28 dic, 14:48 UTC (`25a96601`, sin migración). Avisa si el objetivo parte de una cifra antigua y propone la de hoy, con la meta que prevén las apuestas. A quien no es administrador se le dice que decide dirección. Detalle en §6.134.
 
 > **26 dic 2026 · [Estrategia SEO por cliente](sessions/2026-12-26-17-estrategia-seo.md).** **Desplegada** el 26 dic, 16:51 UTC (`a7753611`), con la migración aditiva `0125_seo_estrategia.sql`. Pestaña Estrategia en cada cliente: propuesta con una a tres apuestas, previsión y motivos; una sola aprobación; seguimiento en tres preguntas; cambio de una apuesta; cierre, historial y aprendizaje; programa de reseñas aparte. Corrige además el rumbo del año, que fallaba con Search Console conectado.
 

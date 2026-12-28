@@ -1,7 +1,7 @@
 # Estrategia SEO: objetivo al día y quién decide
 **Fecha:** 2026-12-28  
 **Rama:** fix/estrategia-objetivo-y-avisos  
-**Commit:** 030c514c
+**Commit:** 25a96601
 
 Encargo ESTRATEGIA-OBJETIVO. Base: `a7753611`. Origen: Enric probó Rfserveis con la sesión de Jesús y no encontraba «Ajustes» ni el botón de aprobar (son de administrador). Al mirarlo, el objetivo partía de 1.403,7 clics y el cliente tenía 888.
 
@@ -24,6 +24,17 @@ Ninguna.
 - Los permisos no cambian: Ajustes, Supervisión y aprobar siguen siendo de administrador.
 
 - Dos pruebas de Google Ads (`ads-hallazgos`, `ads-terminos`) fallaban hoy también en `a7753611`: el simulador sortea según el día del calendario y daba otro resultado, también correcto (aviso de la cuenta entera; una búsqueda de «ikea» que ya se propone sola). Se corrigen las pruebas; el código de Google Ads no cambia.
+
+- Versión final `a7753611..25a96601`: `revisor-codigo` (tercera vuelta) y `auditor-ux` (otra auditoría, con contexto limpio) **aprueban**. Batería completa: 5.424 bien, 218 omitidas, ningún fallo.
+- Desplegada el 28 dic, 14:48 UTC, con permiso de Enric («publica cuando termine la bateria completa»). 16 de 16 pruebas del servidor bien, 124 migraciones. Vuelta atrás: `bash scripts/rollback.sh`.
+
+### Notas menores para otra tanda
+- Pruebas de Ads: falta una prueba con datos fijos del fragmento repetido (`buildProposals`, parte 3), y en el aviso de cuenta entera comprobar que no hubo conversiones entre `from` y `to`.
+- Para quien lleve Ads: si una de tres búsquedas con el mismo fragmento ya se propone sola, la frase que cubría las tres no sale.
+- «Editar proyecto» muestra «Cliente» en la miga en vez del nombre.
+- «Revisar la meta» desaparece si se entra por «Editar objetivo».
+- «Administrador» y «dirección» nombran lo mismo en Rumbo del año y en Resumen.
+- Un proyecto archivado no dice que lo está. Sin objetivo, la caja resalta también para quien no puede ponerlo.
 
 ## Qué verificar manualmente
 - Rfserveis → Estrategia, como administrador: sale el aviso y el botón rellena el formulario.
