@@ -869,6 +869,13 @@
       "when": 1800060840000,
       "tag": "0125_seo_estrategia",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1800060900000,
+      "tag": "0126_seo_tareas_checklist",
+      "breakpoints": true
     }
   ]
 }

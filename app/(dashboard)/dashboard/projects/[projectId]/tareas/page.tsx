@@ -1,4 +1,4 @@
-// SEO v2 · «Qué hacer» de un cliente: la tarea abierta y la lista numerada a su derecha (docs/seo/SEO-V2-ESPECIFICACION.md §4).
+// SEO · «Qué hacer» de un cliente: la misma lista y ficha que Mi día, lo siguiente de la estrategia y su historial.
 import { notFound } from 'next/navigation';
 import { and, eq } from 'drizzle-orm';
 import { Pantalla, Titulo, Vacio, Vistas, boton } from '@/components/ui/piezas';
@@ -6,68 +6,59 @@ import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { teamPeople } from '@/lib/seo/equipo/equipo';
-import { listTasks, taskEvents } from '@/lib/seo/tareas/tareas';
-import { TareaFila, TareaPanel, anuncio } from '../../../seo/_ui/tarea';
+import { ABIERTAS, listTasks, madridToday, recentDone } from '@/lib/seo/tareas/tareas';
 import { upcomingWork } from '@/lib/seo/estrategia/adelantar';
+import { Comprobando } from '../../../seo/_ui/comprobacion';
+import { Historial, Tareas, type Consulta } from '../../../seo/_ui/lista';
+import { comprobandose, leFalta } from '../../../seo/_ui/tarea';
 import { ActualizarTareas } from './actualizar';
 import { Adelantar } from './adelantar';
 import { ProjectSeoNav } from '../seo-nav';
 
 export const metadata = { title: 'Qué hacer' };
-const PARTES = { hacer: ['pendiente'], esperando: ['esperando'], hecho: ['hecha', 'verificada', 'no_problema', 'cerrada'] } as const;
-type Parte = keyof typeof PARTES;
 
-export default async function TareasPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<{ tarea?: string; parte?: string; repartir?: string }> }) {
+export default async function TareasPage({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<Consulta> }) {
   const user = await requirePagePermission('view');
   const [{ projectId }, q] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
   const [p] = await db.select({ name: projects.name }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, user.tenantId))).limit(1);
   if (!p) notFound();
-  const [all, people, canEdit] = await Promise.all([listTasks(user.tenantId, { projectId }), teamPeople(user.tenantId), checkPermission('edit').then((r) => r.ok)]);
-  const pedida = all.find((t) => t.id === q.tarea);
-  const parteDe = (status: string) => (Object.keys(PARTES) as Parte[]).find((k) => (PARTES[k] as readonly string[]).includes(status)) ?? 'hacer';
-  // «Repartir» (Supervisión): las que no tienen responsable van primero, en la parte donde estén.
-  const repartir = q.repartir === '1';
-  const sinNadie = repartir ? all.find((t) => !t.assigneeId && parteDe(t.status) !== 'hecho') : undefined;
-  const parte: Parte = pedida ? parteDe(pedida.status) : sinNadie ? parteDe((all.find((t) => !t.assigneeId && t.status === 'pendiente') ?? sinNadie).status) : q.parte && Object.hasOwn(PARTES, q.parte) ? (q.parte as Parte) : 'hacer';
-  const lista = all.filter((t) => parteDe(t.status) === parte);
-  if (repartir) lista.sort((a, b) => Number(Boolean(a.assigneeId)) - Number(Boolean(b.assigneeId)));
-  if (parte === 'hecho') lista.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const activa = pedida ?? lista[0] ?? null;
-  const siguiente = parte === 'hacer' ? await upcomingWork(user.tenantId, projectId) : [];
-  const eventos = activa ? await taskEvents(user.tenantId, activa.id) : [];
+  const [people, canEdit] = await Promise.all([teamPeople(user.tenantId), checkPermission('edit').then((r) => r.ok)]);
   const base = `/dashboard/projects/${projectId}/tareas`;
-  const n = (k: Parte) => all.filter((t) => parteDe(t.status) === k).length;
+  // «hecho» era el nombre anterior: los enlaces guardados siguen valiendo.
+  const historial = q.parte === 'historial' || q.parte === 'hecho';
+  const comun = { tenantId: user.tenantId, base, tarea: q.tarea, terminar: q.terminar === '1', canEdit, personas: people, today: madridToday(), projectId };
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="tareas" />
-      <Titulo acciones={canEdit ? <ActualizarTareas projectId={projectId} /> : undefined}>Qué hacer</Titulo>
-      <Vistas
-        etiqueta="Partes de Qué hacer"
-        activa={parte}
-        items={[
-          { key: 'hacer', label: 'Por hacer', href: base, n: n('hacer') },
-          { key: 'esperando', label: 'Esperando', href: `${base}?parte=esperando`, n: n('esperando') },
-          { key: 'hecho', label: 'Hecho y su resultado', href: `${base}?parte=hecho`, n: n('hecho') }
-        ]}
-      />
-      <p aria-live="polite" className="sr-only">{activa ? anuncio(activa) : ''}</p>
-      {activa && siguiente.length > 0 && <a href="#siguiente" className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline underline-offset-2">Adelantar trabajo de la estrategia · {siguiente.reduce((a, b) => a + b.items.length, 0)}</a>}
-      {!activa ? (
-        parte === 'hacer' && siguiente.length ? (
-          <p className="text-base">No queda nada por hacer ahora en este cliente.</p>
-        ) : parte === 'hacer' ? (
-          <Vacio titulo="Nada por hacer en este cliente" accion={<a href={`/dashboard/projects/${projectId}/estrategia`} className={boton()}>Ver la estrategia</a>}>Las tareas nacen de la estrategia, los arreglos y los artículos.</Vacio>
-        ) : (
-          <Vacio titulo={parte === 'esperando' ? 'No hay nada esperando' : 'Todavía no hay tareas terminadas'} />
-        )
-      ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          <div className="min-w-0"><TareaPanel key={`${activa.id}:${activa.status}`} t={activa} eventos={eventos} personas={people} canEdit={canEdit} /></div>
-          <nav aria-label="Tareas" className="min-w-0 space-y-2.5">{lista.slice(0, 60).map((t, i) => <TareaFila key={t.id} t={t} n={i + 1} activa={t.id === activa.id} sinCliente />)}{lista.length > 60 && <p className="text-sm text-muted-foreground">y {lista.length - 60} más</p>}</nav>
-        </div>
-      )}
-      <Adelantar projectId={projectId} bets={siguiente} canEdit={canEdit} sinTareas={!activa} />
+      <Titulo acciones={canEdit && !historial ? <ActualizarTareas projectId={projectId} /> : undefined}>Qué hacer</Titulo>
+      <Vistas etiqueta="Vistas de las tareas" activa={historial ? 'historial' : 'tareas'} items={[{ key: 'tareas', label: 'Tareas', href: base }, { key: 'historial', label: 'Historial', href: `${base}?parte=historial` }]} />
+      {historial ? <Historial c={{ ...comun, q: { parte: 'historial', quien: q.quien, tipo: q.tipo, texto: q.texto, pagina: q.pagina } }} /> : <Abiertas c={comun} repartir={q.repartir === '1'} />}
     </Pantalla>
+  );
+}
+
+async function Abiertas({ c, repartir }: { c: Omit<Parameters<typeof Tareas>[0]['c'], 'q'> & { projectId: string }; repartir: boolean }) {
+  const [open, listo, siguiente] = await Promise.all([listTasks(c.tenantId, { projectId: c.projectId, status: ABIERTAS }), recentDone(c.tenantId, 7, { projectId: c.projectId }), upcomingWork(c.tenantId, c.projectId)]);
+  // «Repartir» (Supervisión): las que no tienen responsable van primero. Si no, lo que Brain vio que falta.
+  open.sort((a, b) => (repartir ? Number(Boolean(a.assigneeId)) - Number(Boolean(b.assigneeId)) : Number(leFalta(b)) - Number(leFalta(a))));
+  const pendientes = open.filter((t) => t.status === 'pendiente');
+  return (
+    <>
+      {listo.some(comprobandose) && <Comprobando texto="Brain está comprobando lo recién terminado." />}
+      {pendientes.length > 0 && siguiente.length > 0 && <a href="#siguiente" className="inline-flex min-h-11 items-center self-start text-sm font-semibold underline underline-offset-2">Adelantar trabajo de la estrategia · {siguiente.reduce((a, b) => a + b.items.length, 0)}</a>}
+      <Tareas
+        c={{ ...c, q: { repartir: repartir ? '1' : undefined } }}
+        sinCliente
+        conQuien
+        grupos={[
+          { clave: 'pendiente', titulo: 'Pendiente', tono: 'neutro', tareas: pendientes },
+          { clave: 'esperando', titulo: 'Esperando', tono: 'aviso', tareas: open.filter((t) => t.status === 'esperando') },
+          { clave: 'listo', titulo: 'Listo', tono: 'bien', nota: 'Últimos 7 días', plegado: true, tareas: listo }
+        ]}
+        vacio={siguiente.length ? <p className="text-base">No queda nada por hacer ahora en este cliente.</p> : <Vacio titulo="Nada por hacer en este cliente" accion={<a href={`/dashboard/projects/${c.projectId}/estrategia`} className={boton()}>Ver la estrategia</a>}>Las tareas nacen de la estrategia, los arreglos y los artículos.</Vacio>}
+      />
+      <Adelantar projectId={c.projectId} bets={siguiente} canEdit={c.canEdit} sinTareas={!pendientes.length} />
+    </>
   );
 }

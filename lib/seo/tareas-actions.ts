@@ -9,9 +9,9 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { saveProjectSettings, type SettingsInput } from '@/lib/seo/equipo/equipo';
 import { acceptTask, enqueueCheck } from '@/lib/seo/tareas/comprobar';
-import { answerTask, assignTask, syncTasks, type Answer } from '@/lib/seo/tareas/tareas';
+import { answerTask, assignTask, commentTask, logMinutes, markPoint, syncTasks, type Answer } from '@/lib/seo/tareas/tareas';
 
-type Res = { ok: true; message: string } | { ok: false; error: string };
+type Res = { ok: true; message: string } | { ok: false; error: string; faltanPuntos?: number };
 const UUID = /^[0-9a-f-]{36}$/i;
 const refresh = (projectId?: string) => {
   revalidatePath('/dashboard/seo', 'layout');
@@ -25,13 +25,60 @@ export async function answerTaskAction(taskId: string, answer: Answer): Promise<
     if (!UUID.test(taskId) || !Object.hasOwn(DONE, answer?.kind)) return { ok: false, error: 'Tarea no encontrada' };
     if (answer.kind === 'esperar' && !['hoy_no', 'cliente', 'atascado'].includes(answer.reason)) return { ok: false, error: 'Motivo no válido' };
     const r = await answerTask(user.tenantId, taskId, answer, { name: user.name ?? user.email, userId: user.id });
-    if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
+    if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar', ...(r.faltanPuntos ? { faltanPuntos: r.faltanPuntos } : {}) };
     // Si no se puede encolar, lo recoge la pasada de cada media hora.
     if (answer.kind === 'hecha' && !r.closed && r.projectId) await enqueueCheck(user.tenantId, taskId, r.projectId).catch((e) => console.error('[seo] comprobar tarea:', e instanceof Error ? e.message : e));
     refresh(r.projectId);
     return { ok: true, message: r.closed ? 'Hecho y apuntado.' : DONE[answer.kind] };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo guardar la respuesta') };
+  }
+}
+
+// Las usa la lista común, que no conoce las respuestas de SEO.
+export async function doneTaskAction(taskId: string): Promise<Res> {
+  return answerTaskAction(taskId, { kind: 'hecha' });
+}
+export async function undoTaskAction(taskId: string): Promise<Res> {
+  return answerTaskAction(taskId, { kind: 'reabrir' });
+}
+
+export async function logMinutesAction(taskId: string, minutes: number): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!UUID.test(taskId)) return { ok: false, error: 'Tarea no encontrada' };
+    const r = await logMinutes(user.tenantId, taskId, minutes, { name: user.name ?? user.email, userId: user.id });
+    if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
+    refresh(r.projectId);
+    return { ok: true, message: 'Tiempo apuntado.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo guardar el tiempo') };
+  }
+}
+
+export async function markPointAction(taskId: string, key: string, done: boolean): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!UUID.test(taskId) || typeof key !== 'string' || !key) return { ok: false, error: 'Tarea no encontrada' };
+    const r = await markPoint(user.tenantId, taskId, key, done === true, { name: user.name ?? user.email });
+    if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
+    refresh(r.projectId);
+    return { ok: true, message: done === true ? 'Punto marcado.' : 'Punto desmarcado.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo guardar el punto') };
+  }
+}
+
+export async function commentTaskAction(taskId: string, id: string, text: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!UUID.test(taskId) || !UUID.test(id)) return { ok: false, error: 'Tarea no encontrada' };
+    const r = await commentTask(user.tenantId, taskId, id, String(text ?? ''), { name: user.name ?? user.email, userId: user.id });
+    if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
+    refresh(r.projectId);
+    return { ok: true, message: 'Comentario guardado.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo guardar el comentario') };
   }
 }
 

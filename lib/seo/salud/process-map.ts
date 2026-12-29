@@ -597,19 +597,19 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     id: 'v2-tareas',
     lane: 'SEO v2 · el sistema dirige',
     name: 'Tareas explicadas y Mi día',
-    description: 'Convierte lo aprobado en tareas con porqué, beneficio, pasos y cómo saber que está bien. Cada persona ve las suyas por orden en Mi día y en Qué hacer de cada cliente.',
+    description: 'Convierte lo aprobado en tareas con su explicación, su checklist con porcentaje y sus comentarios. Se ven en Mi día, en el departamento y en Qué hacer de cada cliente; lo terminado queda en el historial.',
     status: 'built',
     file: 'lib/seo/tareas/tareas.ts',
     when: 'Cada 30 minutos (tarea del planificador «seo: tareas explicadas») y con «Actualizar tareas».',
     ai: 'Nada.',
-    code: 'Lee mejoras aprobadas, solapes decididos, enlaces, artículos aprobados, novedades y ensayos. Asigna al responsable del proyecto. Lo marcado como hecho se comprueba al momento (pieza siguiente); lo que solo se ve en un rastreo entero, días después. El tiempo previsto se corrige con la mediana del real (8 tareas o más en 90 días). No crea encargos.',
-    tables: ['seo_tasks', 'seo_task_events', 'seo_project_settings', 'seo_plan_items']
+    code: 'Lee mejoras aprobadas, solapes decididos, enlaces, artículos aprobados, novedades y ensayos. Asigna al responsable del proyecto. Lo marcado como hecho se comprueba al momento (pieza siguiente); lo que solo se ve en un rastreo entero, días después. El tiempo previsto se corrige con la mediana del real (8 tareas o más en 90 días). No crea encargos. La explicación sale de plantillas por técnica (guia.ts) y lo marcado del checklist se guarda por página, para que recalcular no lo borre.',
+    tables: ['seo_tasks', 'seo_task_events', 'seo_project_settings', 'seo_plan_items', 'seo_content_pages']
   },
   {
     id: 'v2-comprobar',
     lane: 'SEO v2 · el sistema dirige',
     name: 'Comprobar una tarea al marcarla hecha',
-    description: 'Abre las páginas del trabajo y dice en el momento si está bien o qué falta exactamente. Si falta algo, la tarea vuelve a su lista con el detalle; si está bien, cierra el trabajo y su encargo.',
+    description: 'Abre las páginas del trabajo y dice en el momento si está bien o qué falta exactamente. Si falta algo, desmarca solo ese punto y la tarea vuelve a Pendiente; si está bien, cierra el trabajo y su encargo.',
     status: 'built',
     file: 'lib/seo/tareas/comprobar.ts',
     when: 'Al pulsar «Ya está hecha» (trabajo de cola «seo.tarea.comprobar») y cada 30 minutos para lo cerrado en ClickUp o lo que la web no dejó leer (tres intentos).',

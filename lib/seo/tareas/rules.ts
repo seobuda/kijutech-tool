@@ -1,7 +1,8 @@
 // SEO v2 · tareas explicadas (26 dic 2026; docs/seo/SEO-V2-ESPECIFICACION.md §4). PURO: sin base de datos ni IA.
 // Cada origen (plan, hallazgo, solape, enlaces, artículo, novedad, ensayo) se traduce a la misma tarea: qué pasa, qué se gana,
 // cómo se hace y cómo se sabe que está bien.
-import type { SeoEvidence } from '@/lib/db/schema';
+import type { SeoEvidence, SeoTaskMark, SeoTaskPoint } from '@/lib/db/schema';
+import { tituloEnlaces, tituloPlan } from '@/lib/seo/tareas/guia';
 
 export type TaskOrigin = 'plan' | 'hallazgo' | 'solape' | 'enlaces' | 'articulo' | 'novedad' | 'ensayo';
 export type Confidence = 'confirmado' | 'probable' | 'por_comprobar';
@@ -38,7 +39,52 @@ export type TaskDraft = {
   verifyDays?: number;
   /** Apuesta de la estrategia a la que sirve. Nulo = Arreglos. */
   cycleLineId?: string | null;
+  /** Lo que hay que entregar, punto a punto. Sin puntos, es una sola acción. */
+  points?: SeoTaskPoint[];
+  /** Página hacia la que van los enlaces: su título cuenta los puntos. */
+  target?: { url: string; titulo: string | null };
 };
+
+// --- Checklist ---------------------------------------------------------------------------------------------------------
+/** Clave estable de una página: sin protocolo, «www.» ni barra final. */
+export function claveUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.hostname.toLowerCase().replace(/^www\./, '')}${decodeURI(u.pathname).replace(/\/+$/, '')}${u.search}`;
+  } catch {
+    return url;
+  }
+}
+type Checklist = { status: string; points: SeoTaskPoint[]; marks: Record<string, SeoTaskMark> };
+const TERMINADA = new Set(['hecha', 'verificada']);
+export const puntoHecho = (t: Checklist, key: string): boolean => TERMINADA.has(t.status) || Boolean(t.marks[key] && !t.marks[key].falta);
+/** Puntos sin marcar. */
+export const sinMarcar = (t: Checklist): SeoTaskPoint[] => t.points.filter((p) => !puntoHecho(t, p.key));
+/** El mismo avance en la lista y en la ficha. Una sola acción no tiene porcentaje hasta que está hecha. */
+export function avanceDe(t: Checklist): { hechos: number; total: number } | null {
+  if (!t.points.length) return TERMINADA.has(t.status) ? { hechos: 1, total: 1 } : null;
+  return { hechos: t.points.length - sinMarcar(t).length, total: t.points.length };
+}
+/** Al recalcular, un enlace ya puesto deja de pedirse, pero sigue contando en el avance. */
+export function mergePoints(prev: SeoTaskPoint[], marks: Record<string, SeoTaskMark>, next: SeoTaskPoint[]): SeoTaskPoint[] {
+  const keys = new Set(next.map((p) => p.key));
+  const kept = prev.filter((p) => !keys.has(p.key) && marks[p.key] && !marks[p.key].falta);
+  const order = new Map(prev.map((p, i) => [p.key, i]));
+  return [...kept, ...next].sort((a, b) => (order.get(a.key) ?? 999) - (order.get(b.key) ?? 999));
+}
+/** Un punto por enlace. Dos enlaces desde la misma página son dos puntos. */
+export function linkPoints(links: { url: string; anchor: string }[], tituloDe: TituloDe = () => null): SeoTaskPoint[] {
+  const seen = new Map<string, number>();
+  return links.map((l) => {
+    const k = claveUrl(l.url);
+    const n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    return { key: n > 1 ? `${k}#${n}` : k, text: `En «${tituloDe(l.url) ?? path(l.url)}»`, detail: `Texto del enlace: «${l.anchor}»`, url: l.url };
+  });
+}
+export type TituloDe = (url: string) => string | null;
+/** Con más páginas, una lista de casillas deja de ayudar. */
+const MAX_POINTS = 60;
 
 /** Hoy en Madrid (AAAA-MM-DD). */
 export const madridToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(now);
@@ -93,12 +139,14 @@ export type PlanSource = {
   requestUrl?: string | null;
   dueOn?: string | null;
   cycleLineId?: string | null;
+  /** El trabajo se repite en cada página. */
+  perPage?: boolean;
 };
 
 const REVIEW = new Set(['canibalizacion_resuelta', 'unificar_o_diferenciar', 'canonical_corregido', 'redireccion_corregida', 'nueva_landing_servicio', 'pagina_zona']);
 const OWNER = new Set(['limpiar_hackeo', 'https', 'quitar_staging', 'denunciar_spam']);
 
-export function planTask(p: PlanSource, projectId: string): TaskDraft {
+export function planTask(p: PlanSource, projectId: string, tituloDe: TituloDe = () => null): TaskDraft {
   const ev = p.evidence ?? {};
   const h = p.hypothesis ?? {};
   const evidence: SeoEvidence[] = [];
@@ -115,7 +163,9 @@ export function planTask(p: PlanSource, projectId: string): TaskDraft {
     dedupeKey: `plan:${p.id}`,
     origin: 'plan',
     originRef: p.id,
-    title: pl(p.title),
+    ...(enlaces.length && p.urls[0]
+      ? { title: tituloEnlaces(enlaces.length, { url: p.urls[0], titulo: tituloDe(p.urls[0]) }), target: { url: p.urls[0], titulo: tituloDe(p.urls[0]) }, points: linkPoints(enlaces, tituloDe) }
+      : { title: tituloPlan(p.technique, pl(p.title), p.urls, tituloDe), points: p.perPage && p.urls.length > 1 && p.urls.length <= MAX_POINTS ? p.urls.map((u) => ({ key: claveUrl(u), text: tituloDe(u) ?? path(u), url: u })) : [] }),
     why: `${sev}${caso}${ev.valor ? ' Toca un servicio que el cliente quiere vender.' : ''}`,
     gain: ev.gainPerMonth ? `Unos ${nf(ev.gainPerMonth)} clics más al mes, si sale bien.` : h.metric ? `Deberían mejorar ${METRIC[h.metric] ?? h.metric}${h.windowDays ? ` en ${h.windowDays} días` : ''}.` : 'Quita un freno. No se puede estimar en clics.',
     // Los enlaces concretos, no la receta general: es lo que se comprueba.
@@ -137,17 +187,28 @@ export function planTask(p: PlanSource, projectId: string): TaskDraft {
 
 export type ArticleSource = { id: string; title: string; keyword: string; kind: string; step: string; why: string; assigneeId: string | null; plannedOn: string | null; cycleLineId?: string | null };
 /** Lo que le toca a una persona en cada paso del artículo; los demás pasos los hace Brain. */
-const ARTICLE_STEP: Record<string, { title: string; steps: string[]; done: string; minutes: number; level: Level } | undefined> = {
+const ARTICLE_STEP: Record<string, { title: string; steps: string[]; points: SeoTaskPoint[]; done: string; minutes: number; level: Level } | undefined> = {
   control: {
     title: 'Revisa el artículo',
     steps: ['Lee el texto entero', 'Corrige los datos marcados como «sin confirmar»', 'Comprueba los enlaces y las imágenes', 'Pulsa «Crear borrador en WordPress»'],
+    points: [
+      { key: 'leer', text: 'Leer el texto entero', detail: 'Una vez, sin corregir' },
+      { key: 'datos', text: 'Comprobar lo «sin confirmar»', detail: 'Datos, precios y nombres' },
+      { key: 'enlaces', text: 'Revisar enlaces e imágenes', detail: 'Que abran y se vean bien' },
+      { key: 'borrador', text: 'Crear el borrador en WordPress', detail: 'Con el botón de la ficha del artículo' }
+    ],
     done: 'Los controles salen en verde y existe el borrador.',
     minutes: 30,
     level: 'tu'
   },
   borrador: {
     title: 'Publica el artículo',
-    steps: ['Abre el borrador en WordPress', 'Pon la portada y las imágenes si aún no están', 'Mira la vista previa en el móvil', 'Publícalo y pega aquí su dirección'],
+    steps: ['Abre el borrador en WordPress', 'Pon la portada y las imágenes si aún no están', 'Mira la vista previa en el móvil', 'Publícalo y apunta su dirección en la ficha del artículo'],
+    points: [
+      { key: 'imagenes', text: 'Poner la portada y las imágenes', detail: 'Si aún no están en el borrador' },
+      { key: 'movil', text: 'Mirar la vista previa en el móvil', detail: 'Que el texto y las imágenes se vean bien' },
+      { key: 'publicar', text: 'Publicarlo y apuntar su dirección', detail: 'En la ficha del artículo' }
+    ],
     done: 'Brain encuentra la página publicada y empieza a medirla.',
     minutes: 20,
     level: 'tu'
@@ -164,6 +225,7 @@ export function articleTask(a: ArticleSource, projectId: string): TaskDraft | nu
     why: a.why,
     gain: a.kind === 'nuevo' ? `Salir en Google cuando buscan «${a.keyword}».` : `Recuperar visitas de «${a.keyword}».`,
     steps: s.steps,
+    points: s.points,
     doneWhen: s.done,
     evidence: [],
     prepared: [{ label: 'Texto, enlaces e imágenes', href: `/dashboard/projects/${projectId}/articulos/${a.id}` }],
@@ -193,6 +255,19 @@ export function overlapTask(o: OverlapSource, projectId: string): TaskDraft | nu
     steps: unir
       ? ['Haz una copia de las dos páginas', 'Pasa a la página buena lo que solo tenga la otra', 'Redirige la otra con un 301', 'Cambia los enlaces internos hacia la buena']
       : ['Elige una búsqueda distinta para cada página', 'Cambia título, H1 y primer apartado de cada una', 'Quita los bloques repetidos', 'Enlaza una con otra'],
+    points: unir
+      ? [
+          { key: 'copia', text: 'Guardar una copia de las dos páginas' },
+          { key: 'pasar', text: 'Pasar a la página buena lo que solo tenga la otra' },
+          { key: 'redirigir', text: 'Redirigir la otra con un 301', detail: 'Es lo que Brain comprueba' },
+          { key: 'enlaces', text: 'Cambiar los enlaces internos hacia la buena' }
+        ]
+      : [
+          { key: 'busqueda', text: 'Elegir una búsqueda distinta para cada página' },
+          { key: 'titulos', text: 'Cambiar título, H1 y primer apartado', detail: 'En las dos páginas' },
+          { key: 'bloques', text: 'Quitar los bloques repetidos' },
+          { key: 'enlazar', text: 'Enlazar una con otra' }
+        ],
     doneWhen: unir ? 'La página que sobra redirige a la buena.' : 'Dejan de salir juntas en las mismas búsquedas.',
     evidence: [{ text: o.urlA, confirmed: true }, { text: o.urlB, confirmed: true }, ...o.queries.slice(0, 3).map((q) => ({ text: `Comparten «${q}»`, confirmed: true }))],
     prepared: [{ label: 'Comparación de las dos páginas', href: `/dashboard/projects/${projectId}/contenidos?vista=solapes` }],
@@ -207,7 +282,7 @@ export function overlapTask(o: OverlapSource, projectId: string): TaskDraft | nu
 export type LinkSource = { id: string; from: string; to: string; anchor: string; reason: string; priority: number };
 /** Los enlaces se agrupan por página de destino: una tarea, varios enlaces. */
 /** Todos los destinos con enlaces por poner, por orden. Cuántos se abren a la vez lo decide quien llama. */
-export function linkTasks(links: LinkSource[], projectId: string): TaskDraft[] {
+export function linkTasks(links: LinkSource[], projectId: string, tituloDe: TituloDe = () => null): TaskDraft[] {
   const by = new Map<string, LinkSource[]>();
   for (const l of links) by.set(l.to, [...(by.get(l.to) ?? []), l]);
   return [...by.entries()]
@@ -216,7 +291,9 @@ export function linkTasks(links: LinkSource[], projectId: string): TaskDraft[] {
       dedupeKey: `enlaces:${to}`.slice(0, 200),
       origin: 'enlaces' as const,
       originRef: null,
-      title: `Añade ${ls.length === 1 ? 'un enlace' : `${ls.length} enlaces`} hacia ${path(to)}`,
+      title: tituloEnlaces(ls.length, { url: to, titulo: tituloDe(to) }),
+      target: { url: to, titulo: tituloDe(to) },
+      points: linkPoints(ls.map((l) => ({ url: l.from, anchor: l.anchor })), tituloDe),
       why: ls[0].reason,
       gain: 'Google entiende mejor qué página es la importante.',
       steps: ls.map((l) => `En ${path(l.from)}, enlaza con el texto «${l.anchor}»`),
@@ -289,18 +366,13 @@ export function paceFactor(rows: { real: number; planned: number }[]): number {
 }
 export const pacedMinutes = (planned: number, factor: number): number => (factor === 1 ? planned : Math.max(10, Math.round((planned * factor) / 5) * 5));
 
-/** Minutos que se ofrecen al terminar: lo previsto primero y, después, otras opciones cercanas. */
-export function minuteOptions(estimate: number): number[] {
-  const others = [10, 15, 30, 45, 60, 90, 120, 180, 240, 360].filter((m) => m !== estimate).sort((a, b) => Math.abs(Math.log(a / estimate)) - Math.abs(Math.log(b / estimate)));
-  return [estimate, ...others.slice(0, 4).sort((a, b) => a - b)];
-}
 /** Tiempo real apuntado: entero entre 1 minuto y 24 horas. */
 export const validMinutes = (m: unknown): m is number => typeof m === 'number' && Number.isInteger(m) && m >= 1 && m <= 1440;
 
 /** ¿Se ha empezado? Alguien la trabajó o pidió algo por ella. Aplazarla o cambiar de responsable no es empezar. */
-export function isStarted(t: { origin: string; status: string; waitReason: string | null; returns: number; actualMinutes: number | null }, events: string[]): boolean {
+export function isStarted(t: { origin: string; status: string; waitReason: string | null; returns: number; actualMinutes: number | null; marks?: Record<string, SeoTaskMark> }, events: string[]): boolean {
   // El texto de un artículo ya está escrito cuando nace su tarea.
-  if (t.origin === 'articulo' || t.status === 'hecha' || t.returns > 0 || t.actualMinutes) return true;
+  if (t.origin === 'articulo' || t.status === 'hecha' || t.returns > 0 || t.actualMinutes || Object.keys(t.marks ?? {}).length) return true;
   if (t.status === 'esperando' && t.waitReason !== 'hoy_no') return true;
   return events.some((e) => ['hecha', 'cliente', 'atascado', 'respondida', 'reabierta'].includes(e));
 }
@@ -356,6 +428,8 @@ export const EVENT_LABEL: Record<string, string> = {
   cliente: 'Espera al cliente',
   atascado: 'Pidió ayuda',
   respondida: 'Contestó a la duda',
+  tiempo: 'Apuntó el tiempo',
+  comentario: 'Comentó',
   no_problema: 'Marcada como «no es un problema»',
   reabierta: 'Reabierta',
   asignada: 'Cambió de responsable',

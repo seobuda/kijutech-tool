@@ -14,6 +14,7 @@ import { markInterventionDone, reopenIntervention } from '@/lib/core/interventio
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { PLAN_SOURCE } from '@/lib/seo/plan/plan';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
+import { claveUrl } from '@/lib/seo/tareas/rules';
 import { articlePending } from '@/lib/seo/tareas/tareas';
 import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarUnion, enlacesDelTexto, mismaPagina, notaDe, paginasDe, sameSite, type Enlace, type Foto, type Hallazgo, type Leida, type Resultado } from '@/lib/seo/tareas/comprobar-rules';
 
@@ -121,7 +122,7 @@ async function look(t: SeoTask, read: Lector): Promise<Vista> {
   }
   if (t.origin === 'articulo') {
     if (!(await articlePending(t.tenantId, t.projectId, t.dedupeKey))) return { estado: 'bien', resumen: 'El artículo ya ha pasado al siguiente paso.', faltan: [] };
-    return { estado: 'falta', resumen: '', faltan: [t.dedupeKey.endsWith(':control') ? 'Falta crear el borrador en WordPress. Está en la ficha del artículo.' : 'Falta apuntar en la ficha del artículo la dirección donde se ha publicado.'] };
+    return { estado: 'falta', resumen: '', faltan: [t.dedupeKey.endsWith(':control') ? 'Falta crear el borrador en WordPress. Está en la ficha del artículo.' : 'Falta apuntar en la ficha del artículo la dirección donde se ha publicado.'], mal: [t.dedupeKey.endsWith(':control') ? { key: 'borrador', nota: 'El borrador todavía no existe.' } : { key: 'publicar', nota: 'Falta apuntar su dirección.' }] };
   }
   if (t.origin !== 'plan' || !t.originRef) return noSeVe('Este trabajo no se ve desde la web.');
   const [item] = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId))).limit(1);
@@ -173,6 +174,22 @@ async function closeRequest(t: SeoTask, by: string, note: string): Promise<void>
   await workSource()?.closeTask?.(t.tenantId, t.requestRef, by, note).catch((e) => console.error('[seo] cerrar encargo:', t.id, e instanceof Error ? e.message : e));
 }
 
+/** Lo marcado tras comprobar: bien, todo; falta algo, solo se quitan los puntos que se han visto mal. Sin leer la web no se toca nada. */
+function marksAfter(t: SeoTask, r: Vista, now: Date): SeoTask['marks'] | null {
+  if (!t.points.length || (r.estado !== 'bien' && !(r.estado === 'falta' && r.mal?.length))) return null;
+  const out = { ...t.marks };
+  const visto = { by: 'Brain', at: now.toISOString() };
+  const mal = new Map((r.mal ?? []).map((m) => [m.key, m.nota]));
+  const puestos = new Set((r.puestos ?? []).map(claveUrl));
+  for (const p of t.points) {
+    // «#2»: segundo enlace desde la misma página.
+    const nota = mal.get(p.key) ?? mal.get(p.key.replace(/#\d+$/, ''));
+    if (nota) out[p.key] = { ...visto, falta: nota };
+    else if ((r.estado === 'bien' || puestos.has(p.key)) && (!out[p.key] || out[p.key].falta)) out[p.key] = visto;
+  }
+  return out;
+}
+
 /** Comprueba una tarea marcada como hecha. Nulo: ya no está hecha (alguien la reabrió o ya se comprobó). */
 export async function checkTask(tenantId: string, taskId: string, fetcher: Fetcher = safeFetcher, now = new Date()): Promise<Resultado | null> {
   const [t] = await db.select().from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
@@ -181,9 +198,10 @@ export async function checkTask(tenantId: string, taskId: string, fetcher: Fetch
   const r: Vista = web ? await look(t, reader(web, fetcher)) : noSeVe('El proyecto no tiene web en su ficha.');
   const kind = r.estado === 'bien' ? 'verificada' : r.estado;
   const saved = await db.transaction(async (tx) => {
+    const marks = marksAfter(t, r, now);
     const set = r.estado === 'bien' ? { status: 'verificada', verifyOn: null } : r.estado === 'falta' ? { status: 'pendiente', verifyOn: null, doneAt: null } : {};
     // Solo si sigue hecha y es la misma vez: dos comprobaciones a la vez no repiten nada.
-    const [row] = await tx.update(seoTasks).set({ ...set, updatedAt: now }).where(and(eq(seoTasks.id, t.id), eq(seoTasks.status, 'hecha'), sql`date_trunc('milliseconds', ${seoTasks.doneAt}) IS NOT DISTINCT FROM ${t.doneAt?.toISOString() ?? null}::timestamp`)).returning({ id: seoTasks.id });
+    const [row] = await tx.update(seoTasks).set({ ...set, ...(marks ? { marks } : {}), updatedAt: now }).where(and(eq(seoTasks.id, t.id), eq(seoTasks.status, 'hecha'), sql`date_trunc('milliseconds', ${seoTasks.doneAt}) IS NOT DISTINCT FROM ${t.doneAt?.toISOString() ?? null}::timestamp`)).returning({ id: seoTasks.id });
     if (!row) return null;
     await tx.insert(seoTaskEvents).values({ tenantId, taskId: t.id, kind, byName: 'Brain', note: notaDe(r).replace(/^Falta algo\.$/m, '').trim() || null, createdAt: now });
     if (r.puestos?.length && r.destino) {

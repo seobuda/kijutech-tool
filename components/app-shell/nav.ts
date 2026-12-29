@@ -225,7 +225,7 @@ export const NAV: NavGroup[] = [
         keywords: 'seo google posiciones artículos contenidos tareas plan proyectos buscador',
         countsUrl: '/api/seo/menu',
         children: [
-          { href: '/dashboard/seo', label: 'Mi día', icon: Sun, keep: ['de'], count: { key: 'todayTasks', label: 'Mis tareas de SEO', hot: true }, keywords: 'seo hoy tareas' },
+          { href: '/dashboard/seo', label: 'Mi día', icon: Sun, also: ['/dashboard/seo/historial'], keep: ['de'], count: { key: 'todayTasks', label: 'Mis tareas de SEO', hot: true }, keywords: 'seo hoy tareas historial hechas' },
           { href: '/dashboard/seo/clientes', label: 'Clientes', icon: Briefcase, also: ['/dashboard/projects'], keywords: 'seo proyectos seo keywords clusters prioridad' },
           { href: '/dashboard/seo/articulos', label: 'Artículos', icon: FileText, prefix: true, keywords: 'seo blog contenidos redactar calendario imágenes' },
           { href: '/dashboard/seo/novedades', label: 'Novedades', icon: Newspaper, keywords: 'seo google noticias cambios ensayos investigador' },

@@ -1,94 +1,92 @@
-// SEO v2 · Mi día: la lista de quien ha entrado. Primero lo urgente, después las apuestas activas y luego los arreglos.
+// SEO · Mi día y el departamento: una sola lista de tareas y su ficha (docs/tareas/ESPECIFICACION-TAREAS.md).
 import Link from 'next/link';
-import { Aviso, Chip, EtiquetaDemo, Pantalla, Titulo, TituloSeccion, Vacio, boton } from '@/components/ui/piezas';
+import { EtiquetaDemo, Pantalla, Titulo, Vacio, boton } from '@/components/ui/piezas';
+import { Filtros } from '@/components/tareas/filtros';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { isDemoTenant } from '@/lib/core/demo';
 import { personOfUser, teamPeople } from '@/lib/seo/equipo/equipo';
 import { shortDay } from '@/lib/seo/tareas/rules';
-import { listTasks, madridToday, type TaskView } from '@/lib/seo/tareas/tareas';
-import { cn } from '@/lib/utils';
+import { ABIERTAS, listTasks, madridToday, recentDone, type TaskView } from '@/lib/seo/tareas/tareas';
 import { Comprobando } from './_ui/comprobacion';
-import { TareaFila, TareaFoco, comprobandose, leFalta, espera as textoEspera, hrefTarea, minutos } from './_ui/tarea';
+import { Tareas, UUID, campoCliente, campoPersona, direccion, type Consulta, type Grupo } from './_ui/lista';
+import { comprobandose, leFalta, minutos, terminadaEl } from './_ui/tarea';
+import { VistasSeo } from './_ui/vistas';
 
 export const metadata = { title: 'Mi día · SEO' };
+const BASE = '/dashboard/seo';
+/** Lo que Brain vio que falta va arriba: ya está empezado. */
+const primeroFalta = (ts: TaskView[]) => [...ts.filter(leFalta), ...ts.filter((t) => !leFalta(t))];
 
-export default async function MiDiaSeoPage({ searchParams }: { searchParams: Promise<{ de?: string }> }) {
+export default async function MiDiaSeoPage({ searchParams }: { searchParams: Promise<Consulta> }) {
   const user = await requirePagePermission('view');
-  const { de } = await searchParams;
+  const p = await searchParams;
   const [people, me, canEdit, demo] = await Promise.all([teamPeople(user.tenantId), personOfUser(user.tenantId, user.id), checkPermission('edit').then((r) => r.ok), isDemoTenant(user.tenantId)]);
-  const elegida = de === 'todos' ? null : (people.find((p) => p.id === de) ?? me);
+  // Quien no está en el equipo no tiene día propio: ve el departamento.
+  const elegida = p.vista === 'departamento' || p.de === 'todos' ? null : (people.find((x) => x.id === p.de) ?? me);
+  const quien = !elegida && p.quien && UUID.test(p.quien) ? p.quien : undefined;
+  const cliente = p.cliente && UUID.test(p.cliente) ? p.cliente : undefined;
   const today = madridToday();
-  const all = await listTasks(user.tenantId, elegida ? { assigneeId: elegida.id } : {});
-  const abiertas = all.filter((t) => t.status === 'pendiente');
-  const espera = all.filter((t) => t.status === 'esperando');
-  const hechasHoy = all.filter((t) => t.doneAt && madridToday(new Date(t.doneAt)) === today);
-  // Tres por cliente y día, contando lo ya hecho; lo demás se ofrece al terminar.
-  const { today: hoy, later } = elegida ? shortDay(abiertas, today, hechasHoy) : shortDay(abiertas, today, [], Infinity);
-  const falta = abiertas.filter(leFalta);
-  const mirando = hechasHoy.some(comprobandose);
+  const f = elegida ? { assigneeId: elegida.id } : {};
+  const [open, done] = await Promise.all([listTasks(user.tenantId, { ...f, status: ABIERTAS }), recentDone(user.tenantId, elegida ? 2 : 7, f)]);
+  const listo = elegida ? done.filter((t) => terminadaEl(t) === today) : done;
+  // El avance del día cuenta lo que hizo la persona, no lo que cerró Brain.
+  const hechasHoy = listo.filter((t) => t.doneAt && terminadaEl(t) === today);
+  const pendientes = open.filter((t) => t.status === 'pendiente');
+  // Tres por cliente y día, contando lo ya hecho; lo demás espera en «Otro día».
+  const { today: hoy, later } = elegida ? shortDay(pendientes, today, hechasHoy) : { today: pendientes, later: [] };
+  const mio = (t: TaskView) => (!cliente || t.projectId === cliente) && (!quien || t.assigneeId === quien);
+  const grupos: Grupo[] = [
+    { clave: 'pendiente', titulo: 'Pendiente', tono: 'neutro', tareas: primeroFalta(hoy).filter(mio) },
+    { clave: 'esperando', titulo: 'Esperando', tono: 'aviso', tareas: open.filter((t) => t.status === 'esperando' && mio(t)) },
+    { clave: 'otro', titulo: 'Otro día', tono: 'neutro', nota: 'Por si te da tiempo a más', plegado: hoy.length > 0, tareas: later.filter(mio) },
+    { clave: 'listo', titulo: 'Listo', tono: 'bien', nota: elegida ? 'Hoy' : 'Últimos 7 días', plegado: true, tareas: listo.filter(mio) }
+  ];
+  const visibles = [...open, ...listo];
+  const clientes = [...new Map(visibles.map((t) => [t.projectId, { id: t.projectId, name: t.projectName }])).values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const conTareas = new Set(visibles.map((t) => t.assigneeId));
+  const yo = Boolean(elegida && elegida.id === me?.id);
+  const q: Consulta = elegida ? { de: yo ? undefined : elegida.id, cliente } : { vista: 'departamento', cliente, quien };
   const total = hoy.length + hechasHoy.length;
   const quedan = hoy.reduce((a, t) => a + t.minutes, 0);
-  const vuelto = abiertas.filter((t) => t.returns > 0).length;
-  // Quien tiene tareas, y siempre yo: el selector no enseña a toda la agencia.
-  const conTareas = new Set((elegida ? await listTasks(user.tenantId, { status: ['pendiente', 'esperando'] }) : all).map((t) => t.assigneeId));
-  const opciones = people.filter((p) => conTareas.has(p.id) || p.id === me?.id);
+  const deQuien = quien ? people.find((x) => x.id === quien) : null;
   return (
     <Pantalla>
       <Titulo
         contexto={<span className="flex flex-wrap items-center gap-2 font-semibold">{new Date(`${today}T12:00:00Z`).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}{demo && <EtiquetaDemo />}</span>}
-        bajada={hoy.length ? `${hoy.length === 1 ? '1 tarea' : `${hoy.length} tareas`}, primero lo urgente y después la estrategia.` : 'No queda nada por hacer hoy.'}
         acciones={
-          total > 0 ? (
+          elegida && total > 0 ? (
             <div className="w-80 max-w-full">
-              <p className="flex flex-wrap justify-between gap-x-3 text-sm"><span className="text-muted-foreground">Progreso de hoy</span><strong className="tabular-nums">{hechasHoy.length} de {total}{quedan ? ` · quedan ${minutos(quedan)}` : ''}</strong></p>
+              <p className="flex flex-wrap justify-between gap-x-3 text-sm"><span className="text-muted-foreground">Hoy</span><strong className="tabular-nums">{hechasHoy.length} de {total} hechas{quedan ? ` · quedan ${minutos(quedan)}` : ''}</strong></p>
               <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-secondary" aria-hidden><div className="h-full rounded-full bg-brand" style={{ width: `${(hechasHoy.length / total) * 100}%` }} /></div>
             </div>
           ) : undefined
         }
       >
-        {elegida && elegida.id !== me?.id ? `El día de ${elegida.name}` : elegida ? 'Mi día' : 'El día de todo el equipo'}
+        {!elegida ? 'Tareas de SEO' : yo ? 'Mi día' : `El día de ${elegida.name}`}
       </Titulo>
-      {opciones.length > 0 && (
-        <nav aria-label="De quién" className="flex flex-wrap gap-1.5">
-          {[...opciones.map((p) => ({ id: p.id, name: p.id === me?.id ? 'Lo mío' : p.name })), { id: 'todos', name: 'Todo el equipo' }].map((o) => {
-            const on = o.id === (elegida?.id ?? 'todos');
-            return <Link key={o.id} href={`/dashboard/seo?de=${o.id}`} aria-current={on ? 'true' : undefined} className={cn('inline-flex min-h-11 items-center rounded-full border px-4 text-sm', on ? 'border-brand bg-brand-soft font-semibold text-brand' : 'text-muted-foreground hover:bg-secondary')}>{o.name}</Link>;
-          })}
-        </nav>
-      )}
-      {mirando && <Comprobando texto={elegida && elegida.id === me?.id ? 'Brain está comprobando lo que acabas de terminar.' : 'Brain está comprobando lo recién terminado.'} />}
-      {falta.length > 0 && <Aviso titulo={falta.length === 1 ? 'A una tarea le falta algo.' : `A ${falta.length} tareas les falta algo.`}><Link href={hrefTarea(falta[0])} className="font-semibold underline underline-offset-2">{falta.length === 1 ? 'Ver qué falta' : 'Ver la primera'}</Link></Aviso>}
-      {vuelto > 0 && <Aviso titulo={vuelto === 1 ? 'Una tarea ha vuelto.' : `${vuelto} tareas han vuelto.`}>Brain lo comprobó y sigue mal.</Aviso>}
-      {hoy.length === 0 ? (
-        <Vacio titulo={hechasHoy.length ? (elegida && elegida.id === me?.id ? 'Has terminado lo de hoy' : 'Lo de hoy está terminado') : !elegida ? 'Nadie tiene tareas de SEO' : elegida.id === me?.id ? 'No tienes tareas de SEO' : `${elegida.name} no tiene tareas de SEO`} accion={hechasHoy.length && later.length ? undefined : hechasHoy.length ? <Link href={`/dashboard/projects/${hechasHoy[0].projectId}/tareas#siguiente`} className={boton()}>Seguir con {hechasHoy[0].projectName}</Link> : <Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
-          {hechasHoy.length ? (later.length ? 'Debajo tienes lo de otro día, por si te da tiempo.' : 'Puedes adelantar trabajo de la estrategia, en «Qué hacer» de cada cliente.') : 'Aparecen al aprobar la estrategia o los arreglos de un cliente asignado.'}
-        </Vacio>
-      ) : (
-        <>
-          <TituloSeccion>Empieza por aquí</TituloSeccion>
-          <TareaFoco key={hoy[0].id} t={hoy[0]} canEdit={canEdit} />
-          {hoy.length > 1 && <><TituloSeccion>Después</TituloSeccion><div className="grid gap-2.5">{hoy.slice(1).map((t, i) => <TareaFila key={t.id} t={t} n={i + 2} />)}</div></>}
-        </>
-      )}
-      {hoy.length === 0 && later.length > 0 && <><TituloSeccion>¿Te da tiempo a más?</TituloSeccion><div className="grid gap-2.5">{later.slice(0, 3).map((t) => <TareaFila key={t.id} t={t} />)}</div></>}
-      <Lista titulo="Otro día" tareas={hoy.length ? later : later.slice(3)} />
-      <Lista titulo="Esperando" tareas={espera} extra={textoEspera} />
-      <Lista titulo="Hecho hoy" tareas={hechasHoy} />
+      <VistasSeo activa={!elegida ? 'departamento' : yo ? 'dia' : ''} sinDia={!me} />
+      {listo.some(comprobandose) && <Comprobando texto="Brain está comprobando lo recién terminado." />}
+      <Tareas
+        c={{ tenantId: user.tenantId, base: BASE, q, tarea: p.tarea, terminar: p.terminar === '1', canEdit, personas: people, today }}
+        grupos={grupos}
+        conQuien={!elegida}
+        arriba={
+          (clientes.length > 1 || !elegida) && (
+            <div className="flex flex-wrap items-end gap-3">
+              <Filtros campos={[campoCliente(cliente, clientes), ...(elegida ? [] : [campoPersona(quien, people.filter((x) => conTareas.has(x.id)))])]} limpiar={direccion(BASE, { ...q, cliente: undefined, quien: undefined })} />
+              {deQuien && <Link href={direccion(BASE, { de: deQuien.id })} className={boton('borde')}>Ver el día de {deQuien.name}</Link>}
+            </div>
+          )
+        }
+        vacio={
+          cliente || quien ? <Vacio titulo="Nada con esos filtros" /> : (
+            <Vacio titulo={!elegida ? 'Nadie tiene tareas de SEO' : yo ? 'No tienes tareas de SEO' : `${elegida.name} no tiene tareas de SEO`} accion={<Link href="/dashboard/seo/clientes" className={boton()}>Ver los clientes</Link>}>
+              Aparecen al aprobar la estrategia o los arreglos de un cliente.
+            </Vacio>
+          )
+        }
+      />
+      {elegida && !open.length && hechasHoy.length > 0 && <Vacio titulo="Lo de hoy está terminado" accion={<Link href={`/dashboard/projects/${hechasHoy[0].projectId}/tareas#siguiente`} className={boton()}>Seguir con {hechasHoy[0].projectName}</Link>}>Puedes adelantar trabajo de la estrategia.</Vacio>}
     </Pantalla>
-  );
-}
-
-function Lista({ titulo, tareas, extra }: { titulo: string; tareas: TaskView[]; extra?: (t: TaskView) => string }) {
-  if (!tareas.length) return null;
-  return (
-    <details className="rounded-xl border bg-card px-4">
-      <summary className="flex min-h-12 cursor-pointer items-center gap-2 font-semibold">{titulo} <Chip>{tareas.length}</Chip></summary>
-      <ul className="divide-y pb-2">
-        {tareas.slice(0, 40).map((t) => (
-          <li key={t.id}><Link href={hrefTarea(t)} className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 py-2 text-sm hover:underline"><span className="min-w-0 [overflow-wrap:anywhere]">{t.title}</span><span className="text-muted-foreground">{t.projectName} · {extra ? extra(t) : minutos(t.minutes)}</span></Link></li>
-        ))}
-        {tareas.length > 40 && <li className="py-2 text-sm text-muted-foreground">y {tareas.length - 40} más</li>}
-      </ul>
-    </details>
   );
 }

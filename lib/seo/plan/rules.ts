@@ -117,6 +117,8 @@ export function techniqueWorkType(technique: string): string {
 export function techniqueRecipe(technique: string): string | null {
   return RECIPES[technique]?.how ?? null;
 }
+/** El trabajo se repite página a página: cada una es un punto del checklist. */
+export const techniquePerPage = (technique: string): boolean => (RECIPES[technique]?.minutesPerUrl ?? 0) > 0;
 
 export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.http_5xx': 'error_servidor_corregido',

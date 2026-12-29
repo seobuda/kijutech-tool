@@ -2,11 +2,11 @@ import 'server-only';
 
 // SEO v2 · tareas explicadas contra la base (26 dic 2026; docs/seo/SEO-V2-ESPECIFICACION.md §4). Lee solo tablas propias y
 // del núcleo: ni IA ni llamadas externas. No crea encargos: si el trabajo ya tiene uno, guarda su referencia.
-import { and, asc, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
-import { techniqueRecipe } from '@/lib/seo/plan/rules';
+import { techniquePerPage, techniqueRecipe } from '@/lib/seo/plan/rules';
 import { articleStep } from '@/lib/seo/articulos/rules';
 import { projectSettings, responsibles, teamPeople } from '@/lib/seo/equipo/equipo';
 import type { TaskPurpose } from '@/lib/seo/estrategia/contrato';
@@ -14,7 +14,9 @@ import { PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 import { reminderAnswered } from '@/lib/seo/resenas/programa';
 import { isReminder, reminderTask } from '@/lib/seo/resenas/programa-rules';
 import { settleBack } from '@/lib/seo/tareas/comprobar';
-import { addDays, articleTask, isStarted, linkTasks, madridToday, nextMove, overlapTask, paceFactor, pacedMinutes, planTask, sortTasks, validMinutes, verifyDaysOf, type TaskDraft, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
+import { origenesDe, tecnicasDe, tituloEnlaces, tituloLimpio } from '@/lib/seo/tareas/guia';
+import type { TipoTarea } from '@/components/tareas/tipos';
+import { addDays, articleTask, claveUrl, isStarted, linkTasks, madridToday, mergePoints, nextMove, overlapTask, paceFactor, pacedMinutes, planTask, sinMarcar, sortTasks, validMinutes, verifyDaysOf, type TaskDraft, type TituloDe, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
 
 export { madridToday };
 export type TaskTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -24,7 +26,14 @@ type Source = { draft: TaskDraft; requestDone?: boolean };
 const LINK_KEY = (url: string) => `enlaces:${url}`.slice(0, 200);
 const MAX_LINK_TASKS = 5;
 
-async function planSources(tenantId: string, projectId: string): Promise<Source[]> {
+/** El nombre de cada página de la web, para no hablar de direcciones. */
+async function pageTitles(tenantId: string, projectId: string): Promise<TituloDe> {
+  const rows = await db.select({ url: seoContentPages.url, title: seoContentPages.title }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId)));
+  const by = new Map(rows.map((r) => [claveUrl(r.url), r.title?.trim() || null]));
+  return (url) => tituloLimpio(by.get(claveUrl(url)) ?? null);
+}
+
+async function planSources(tenantId: string, projectId: string, titulo: TituloDe): Promise<Source[]> {
   const rows = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'hecha']))).limit(400);
   return rows.map((p) => ({
     requestDone: p.status === 'hecha',
@@ -43,9 +52,11 @@ async function planSources(tenantId: string, projectId: string): Promise<Source[
         hypothesis: p.hypothesis as Parameters<typeof planTask>[0]['hypothesis'],
         requestRef: p.requestRef,
         requestUrl: p.requestUrl,
-        cycleLineId: p.cycleLineId
+        cycleLineId: p.cycleLineId,
+        perPage: techniquePerPage(p.technique)
       },
-      projectId
+      projectId,
+      titulo
     )
   }));
 }
@@ -91,7 +102,7 @@ async function overlapSources(tenantId: string, projectId: string): Promise<Sour
   });
 }
 
-async function linkSources(tenantId: string, projectId: string): Promise<Source[]> {
+async function linkSources(tenantId: string, projectId: string, titulo: TituloDe): Promise<Source[]> {
   const rows = await db
     .select({ l: seoLinkSuggestions, from: pageA.url, to: pageB.url })
     .from(seoLinkSuggestions)
@@ -116,7 +127,7 @@ async function linkSources(tenantId: string, projectId: string): Promise<Source[
   const coveredKeys = new Set(covered.map((c) => `enlaces:${c.url}`.slice(0, 200)));
   const openKeys = new Set(open.map((t) => t.key));
   // Todos cuentan como vivos (si no, el sexto se daría por resuelto); cuántas tareas hay abiertas a la vez lo limita syncTasks.
-  return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId)
+  return linkTasks(rows.map(({ l, from, to }) => ({ id: l.id, from, to, anchor: l.anchor, reason: l.reason, priority: l.priority })), projectId, titulo)
     .filter((d) => openKeys.has(d.dedupeKey) || !coveredKeys.has(d.dedupeKey))
     .map((draft) => ({ draft }));
 }
@@ -204,8 +215,9 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
   const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) throw new Error('Proyecto no encontrado');
   const today = madridToday(now);
+  const titulo = await pageTitles(tenantId, projectId);
   const [sources, who, existing, retiredBy, pace] = await Promise.all([
-    Promise.all([planSources(tenantId, projectId), articleSources(tenantId, projectId), overlapSources(tenantId, projectId), linkSources(tenantId, projectId)]).then((x) => x.flat()),
+    Promise.all([planSources(tenantId, projectId, titulo), articleSources(tenantId, projectId), overlapSources(tenantId, projectId), linkSources(tenantId, projectId, titulo)]).then((x) => x.flat()),
     responsibles(tenantId, projectId),
     db.select().from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId))),
     retiredReasons(tenantId, projectId),
@@ -240,7 +252,7 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
     } else if (cur.status === 'pendiente' || cur.status === 'esperando') {
       // Lo que decidió una persona no se pisa, tampoco «sin asignar». Si nadie la tocó, sigue al responsable del artículo.
       const assigneeId = cur.assignedBy ? cur.assigneeId : (d.assigneeId ?? cur.assigneeId ?? (d.origin === 'articulo' ? who.articles : who.seo));
-      await db.update(seoTasks).set({ ...content(d), dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
+      await db.update(seoTasks).set({ ...content(d, cur), dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
         // Solo si nadie la cambió desde que se leyó; si no, se pone al día en la próxima pasada.
         .where(and(eq(seoTasks.id, cur.id), eq(seoTasks.status, cur.status), sql`${seoTasks.assigneeId} IS NOT DISTINCT FROM ${cur.assigneeId}::uuid`, sql`${seoTasks.assignedBy} IS NOT DISTINCT FROM ${cur.assignedBy}::varchar`));
     } else if (d.cycleLineId && !cur.cycleLineId) await db.update(seoTasks).set({ cycleLineId: d.cycleLineId }).where(eq(seoTasks.id, cur.id));
@@ -269,7 +281,9 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
         updatedAt: now,
         ...(m.status === 'pendiente' ? { waitUntil: null, waitReason: null, verifyOn: null, doneAt: null } : {}),
         ...(m.status === 'hecha' ? { verifyOn: m.verifyOn ?? addDays(today, await verifyDays(tenantId, t)), doneAt: t.doneAt ?? now } : {}),
-        ...(m.returned ? { returns: sql`${seoTasks.returns} + 1` } : {})
+        ...(m.returned ? { returns: sql`${seoTasks.returns} + 1` } : {}),
+        // Vuelve a tocar: checklist nuevo. Sigue mal: se desmarca lo que se vuelve a pedir.
+        ...(m.event === 'reaparece' || m.event === 'toca_otra_vez' ? { points: src?.draft.points ?? [], marks: {} } : m.event === 'sigue_mal' ? { marks: Object.fromEntries(Object.entries(t.marks).filter(([k]) => !src?.draft.points?.some((p) => p.key === k))) } : {})
       })
       .where(and(eq(seoTasks.id, t.id), eq(seoTasks.status, t.status)))
       .returning();
@@ -280,8 +294,11 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
   }
   return { created, moved };
 }
-function content(d: TaskDraft) {
-  return { title: d.title.slice(0, 300), why: d.why, gain: d.gain, steps: d.steps, doneWhen: d.doneWhen, evidence: d.evidence, prepared: d.prepared, confidence: d.confidence, level: d.level, priority: d.priority, minutes: d.minutes, requestRef: d.requestRef ?? null, requestUrl: d.requestUrl ?? null, cycleLineId: d.cycleLineId ?? null };
+function content(d: TaskDraft, cur?: SeoTask) {
+  // Los enlaces ya puestos dejan de pedirse, pero siguen en el checklist: el avance no vuelve a empezar.
+  const points = cur && d.origin === 'enlaces' ? mergePoints(cur.points, cur.marks, d.points ?? []) : (d.points ?? []);
+  const title = d.target ? tituloEnlaces(points.length, d.target) : d.title;
+  return { points, title: title.slice(0, 300), why: d.why, gain: d.gain, steps: d.steps, doneWhen: d.doneWhen, evidence: d.evidence, prepared: d.prepared, confidence: d.confidence, level: d.level, priority: d.priority, minutes: d.minutes, requestRef: d.requestRef ?? null, requestUrl: d.requestUrl ?? null, cycleLineId: d.cycleLineId ?? null };
 }
 
 /** Pasada de toda la cuenta (planificador). Un proyecto que falla no para a los demás. */
@@ -304,8 +321,12 @@ export async function syncAllTasks(tenantId: string): Promise<{ projects: number
 /** Lo último que se comprobó de lo que está a la vista, y quién la terminó. */
 export type TaskCheck = { kind: string; note: string | null; at: string };
 export type TaskEnd = { kind: string; byName: string; at: string; /** El motivo, si lo dio una persona al cerrarla. */ note: string | null };
-export type TaskView = Omit<SeoTask, 'createdAt' | 'updatedAt' | 'doneAt'> & { check: TaskCheck | null; end: TaskEnd | null; createdAt: string; updatedAt: string; doneAt: string | null; projectName: string; assigneeName: string | null; /** Técnica de su propuesta del plan, si viene de una. */ technique?: string | null; purpose: TaskPurpose; /** Su apuesta sigue activa en la estrategia vigente. */ betActive: boolean };
-export type TaskFilter = { projectId?: string; assigneeId?: string | null; status?: string[]; limit?: number };
+export type TaskView = Omit<SeoTask, 'createdAt' | 'updatedAt' | 'doneAt'> & { check: TaskCheck | null; end: TaskEnd | null; createdAt: string; updatedAt: string; doneAt: string | null; projectName: string; assigneeName: string | null; /** Técnica de su propuesta del plan, si viene de una. */ technique?: string | null; /** Páginas de su propuesta del plan. */ urls: string[]; purpose: TaskPurpose; /** Su apuesta sigue activa en la estrategia vigente. */ betActive: boolean };
+export type TaskFilter = { projectId?: string; assigneeId?: string | null; status?: string[] };
+export const ABIERTAS = ['pendiente', 'esperando'];
+export const TERMINADAS = ['hecha', 'verificada', 'no_problema', 'cerrada'];
+/** Cuándo se terminó: al marcarla o, si se cerró de otra forma, su último cambio. */
+const FIN_SQL = sql<Date>`coalesce(${seoTasks.doneAt}, ${seoTasks.updatedAt})`;
 
 /** Para qué sirve cada apuesta: una sola consulta para toda la lista. */
 async function purposes(tenantId: string, lineIds: string[]): Promise<Map<string, { purpose: NonNullable<TaskPurpose>; active: boolean }>> {
@@ -358,45 +379,82 @@ export async function closeForStrategy(tenantId: string, projectId: string, url:
   if (t && !t.busy) await db.transaction((tx) => closeTasks(tx, tenantId, [t.id], 'Estos enlaces los lleva la tarea de la estrategia', SYSTEM, 'pasa_estrategia'));
 }
 
-export async function listTasks(tenantId: string, f: TaskFilter = {}): Promise<TaskView[]> {
-  const [rows, people] = await Promise.all([
-    db
-      .select({ t: seoTasks, project: projects.name, client: clients.name, technique: seoPlanItems.technique })
-      .from(seoTasks)
-      .innerJoin(projects, eq(projects.id, seoTasks.projectId))
-      .leftJoin(clients, eq(clients.id, projects.clientId))
-      .leftJoin(seoPlanItems, and(eq(seoPlanItems.tenantId, seoTasks.tenantId), sql`${seoPlanItems.id} = CASE WHEN ${seoTasks.origin} = 'plan' AND ${seoTasks.originRef} ~ '^[0-9a-f-]{36}$' THEN ${seoTasks.originRef}::uuid END`))
-      .where(
-        and(
-          eq(seoTasks.tenantId, tenantId),
-          // Fuera de su ficha, un cliente en pausa o archivado no pide trabajo.
-          f.projectId ? eq(seoTasks.projectId, f.projectId) : eq(projects.status, 'active'),
-          f.assigneeId === undefined ? undefined : f.assigneeId === null ? sql`${seoTasks.assigneeId} IS NULL` : eq(seoTasks.assigneeId, f.assigneeId),
-          f.status?.length ? inArray(seoTasks.status, f.status) : undefined
-        )
-      )
-      .orderBy(desc(seoTasks.updatedAt))
-      .limit(f.limit ?? 500),
-    teamPeople(tenantId)
-  ]);
+const ofFilter = (tenantId: string, f: TaskFilter) =>
+  and(
+    eq(seoTasks.tenantId, tenantId),
+    // Fuera de su ficha, un cliente en pausa o archivado no pide trabajo.
+    f.projectId ? eq(seoTasks.projectId, f.projectId) : eq(projects.status, 'active'),
+    f.assigneeId === undefined ? undefined : f.assigneeId === null ? isNull(seoTasks.assigneeId) : eq(seoTasks.assigneeId, f.assigneeId),
+    f.status?.length ? inArray(seoTasks.status, f.status) : undefined
+  );
+
+async function views(tenantId: string, where: SQL | undefined, page?: { limit: number; offset: number }): Promise<TaskView[]> {
+  const q = db
+    .select({ t: seoTasks, project: projects.name, client: clients.name, technique: seoPlanItems.technique, urls: seoPlanItems.urls })
+    .from(seoTasks)
+    .innerJoin(projects, eq(projects.id, seoTasks.projectId))
+    .leftJoin(clients, eq(clients.id, projects.clientId))
+    .leftJoin(seoPlanItems, PLAN_ITEM)
+    .where(where)
+    .orderBy(desc(FIN_SQL), desc(seoTasks.id));
+  const [rows, people] = await Promise.all([page ? q.limit(page.limit).offset(page.offset) : q, teamPeople(tenantId)]);
   const names = new Map(people.map((p) => [p.id, p.name]));
   const [why, marks] = await Promise.all([purposes(tenantId, [...new Set(rows.flatMap(({ t }) => t.cycleLineId ?? []))]), marksOf(tenantId, rows.map(({ t }) => t))]);
   const of = (id: string | null) => (id ? why.get(id) : undefined);
-  return sortTasks(
-    rows.map(({ t, project, client, technique }) => ({ ...t, ...marks(t), technique, purpose: of(t.cycleLineId)?.purpose ?? null, betActive: of(t.cycleLineId)?.active ?? false, createdAt: t.createdAt.toISOString(), updatedAt: t.updatedAt.toISOString(), doneAt: t.doneAt?.toISOString() ?? null, projectName: client ?? project, assigneeName: t.assigneeId ? (names.get(t.assigneeId) ?? null) : null })),
-    madridToday()
+  return rows.map(({ t, project, client, technique, urls }) => ({ ...t, ...marks(t), technique, urls: urls ?? [], purpose: of(t.cycleLineId)?.purpose ?? null, betActive: of(t.cycleLineId)?.active ?? false, createdAt: t.createdAt.toISOString(), updatedAt: t.updatedAt.toISOString(), doneAt: t.doneAt?.toISOString() ?? null, projectName: client ?? project, assigneeName: t.assigneeId ? (names.get(t.assigneeId) ?? null) : null }));
+}
+const PLAN_ITEM = and(eq(seoPlanItems.tenantId, seoTasks.tenantId), sql`${seoPlanItems.id} = CASE WHEN ${seoTasks.origin} = 'plan' AND ${seoTasks.originRef} ~ '^[0-9a-f-]{36}$' THEN ${seoTasks.originRef}::uuid END`);
+
+/** Las tareas que cumplen el filtro, por orden de trabajo y SIN tope: una pendiente antigua nunca deja de verse. */
+export async function listTasks(tenantId: string, f: TaskFilter = {}): Promise<TaskView[]> {
+  return sortTasks(await views(tenantId, ofFilter(tenantId, f)), madridToday());
+}
+export async function getTask(tenantId: string, id: string): Promise<TaskView | null> {
+  return (await views(tenantId, and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.id, id))))[0] ?? null;
+}
+
+/** Terminadas de los últimos días, lo último primero. */
+export async function recentDone(tenantId: string, days: number, f: Pick<TaskFilter, 'projectId' | 'assigneeId'> = {}): Promise<TaskView[]> {
+  return views(tenantId, and(ofFilter(tenantId, { ...f, status: TERMINADAS }), sql`${FIN_SQL} >= now() - make_interval(days => ${days}::int)`));
+}
+
+export const HISTORY_PAGE = 50;
+export type HistoryFilter = { projectId?: string; assigneeId?: string; tipo?: TipoTarea; texto?: string; pagina?: number };
+const llana = (x: SQL | typeof seoTasks.title | typeof clients.name) => sql`translate(lower(${x}), 'áéíóúàèìòùäëïöüâêîôûñç', 'aeiouaeiouaeiouaeiounc')`;
+/** Todo lo terminado, también de clientes en pausa: de 50 en 50 y con buscador. */
+export async function historyTasks(tenantId: string, f: HistoryFilter): Promise<{ rows: TaskView[]; total: number }> {
+  const texto = (f.texto ?? '').trim().slice(0, 100).replace(/[\\%_]/g, '\\$&');
+  const como = llana(sql`${`%${texto}%`}::text`);
+  const tipos = f.tipo ? { plan: tecnicasDe(f.tipo), resto: origenesDe(f.tipo) } : null;
+  const where = and(
+    eq(seoTasks.tenantId, tenantId),
+    inArray(seoTasks.status, TERMINADAS),
+    f.projectId ? eq(seoTasks.projectId, f.projectId) : undefined,
+    f.assigneeId ? eq(seoTasks.assigneeId, f.assigneeId) : undefined,
+    texto ? sql`(${llana(seoTasks.title)} LIKE ${como} OR ${llana(clients.name)} LIKE ${como})` : undefined,
+    tipos ? or(tipos.resto.length ? inArray(seoTasks.origin, tipos.resto) : undefined, tipos.plan.length ? and(eq(seoTasks.origin, 'plan'), inArray(seoPlanItems.technique, tipos.plan)) : undefined, f.tipo === 'otro' ? and(eq(seoTasks.origin, 'plan'), sql`(${seoPlanItems.technique} IS NULL OR ${seoPlanItems.technique} <> ALL(${sql.param(CON_TIPO)}::text[]))`) : undefined) : undefined
   );
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(seoTasks).innerJoin(projects, eq(projects.id, seoTasks.projectId)).leftJoin(clients, eq(clients.id, projects.clientId)).leftJoin(seoPlanItems, PLAN_ITEM).where(where);
+  const pagina = Math.min(Math.max(1, Math.floor(f.pagina ?? 1) || 1), Math.max(1, Math.ceil(n / HISTORY_PAGE)));
+  return { rows: await views(tenantId, where, { limit: HISTORY_PAGE, offset: (pagina - 1) * HISTORY_PAGE }), total: n };
 }
+/** Clientes con algo terminado, también en pausa. */
+export async function historyClients(tenantId: string): Promise<{ id: string; name: string }[]> {
+  const rows = await db.selectDistinct({ id: projects.id, name: sql<string>`coalesce(${clients.name}, ${projects.name})` }).from(seoTasks).innerJoin(projects, eq(projects.id, seoTasks.projectId)).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, TERMINADAS)));
+  return rows.sort((a, b) => a.name.localeCompare(b.name, 'es'));
+}
+/** Técnicas que ya tienen un tipo: lo demás es «Otra». */
+const CON_TIPO = (['enlaces', 'contenido', 'error', 'estructura', 'diseno'] as TipoTarea[]).flatMap(tecnicasDe);
 
-export type TaskEventView = { kind: string; byName: string; note: string | null; at: string };
+export type TaskEventView = { id: string; kind: string; byName: string; note: string | null; at: string };
 export async function taskEvents(tenantId: string, taskId: string): Promise<TaskEventView[]> {
-  const rows = await db.select().from(seoTaskEvents).where(and(eq(seoTaskEvents.tenantId, tenantId), eq(seoTaskEvents.taskId, taskId))).orderBy(desc(seoTaskEvents.createdAt)).limit(50);
-  return rows.map((e) => ({ kind: e.kind, byName: e.byName, note: e.note, at: e.createdAt.toISOString() }));
+  const rows = await db.select().from(seoTaskEvents).where(and(eq(seoTaskEvents.tenantId, tenantId), eq(seoTaskEvents.taskId, taskId))).orderBy(desc(seoTaskEvents.createdAt)).limit(300);
+  return rows.map((e) => ({ id: e.id, kind: e.kind, byName: e.byName, note: e.note, at: e.createdAt.toISOString() }));
 }
 
-export type Answer = { kind: 'hecha'; /** Tiempo real, si lo apunta. */ minutes?: number | null } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' } | { kind: 'responder'; note: string };
+export type Answer = { kind: 'hecha'; /** Tiempo real, si lo apunta. */ minutes?: number | null; /** Da por hechos los puntos sin marcar. */ completar?: boolean } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' } | { kind: 'responder'; note: string };
 /** Respuesta de una persona. Con encargo, «hecha» no lo cierra: se dice en la pantalla y se cierra donde está. */
-export async function answerTask(tenantId: string, taskId: string, a: Answer, by: { name: string; userId: number }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string; /** No hay nada que comprobar después. */ closed?: boolean }> {
+export async function answerTask(tenantId: string, taskId: string, a: Answer, by: { name: string; userId: number }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string; /** No hay nada que comprobar después. */ closed?: boolean; /** Puntos del checklist sin marcar: hay que decidir antes de terminar. */ faltanPuntos?: number }> {
   const today = madridToday(now);
   const open = ['pendiente', 'esperando'];
   let set: Partial<Omit<typeof seoTasks.$inferInsert, 'actualMinutes'>> & { actualMinutes?: number | null | ReturnType<typeof sql> };
@@ -405,9 +463,12 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
   let note: string | null = null;
   if (a.kind === 'hecha') {
     if (a.minutes != null && !validMinutes(a.minutes)) return { ok: false, error: 'Pon el tiempo en minutos, entre 1 y 1440' };
-    const [t] = await db.select({ origin: seoTasks.origin, originRef: seoTasks.originRef, dedupeKey: seoTasks.dedupeKey }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
+    const [t] = await db.select({ origin: seoTasks.origin, originRef: seoTasks.originRef, dedupeKey: seoTasks.dedupeKey, status: seoTasks.status, points: seoTasks.points, marks: seoTasks.marks }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
+    const faltan = t && open.includes(t.status) ? sinMarcar(t) : [];
+    if (faltan.length && !a.completar) return { ok: false, faltanPuntos: faltan.length, error: faltan.length === 1 ? 'Falta un punto por marcar.' : `Faltan ${faltan.length} puntos por marcar.` };
     const days = t ? await verifyDays(tenantId, t) : 7;
-    set = { status: 'hecha', doneAt: now, verifyOn: addDays(today, days), waitUntil: null, waitReason: null, // Si volvió, el tiempo se suma: es trabajo de más.
+    const marca = { by: by.name.slice(0, 120), at: now.toISOString() };
+    set = { status: 'hecha', doneAt: now, ...(faltan.length ? { marks: sql`${seoTasks.marks} || ${JSON.stringify(Object.fromEntries(faltan.map((p) => [p.key, marca])))}::jsonb` as never } : {}), verifyOn: addDays(today, days), waitUntil: null, waitReason: null, // Si volvió, el tiempo se suma: es trabajo de más.
       ...(a.minutes ? { actualMinutes: sql`coalesce(${seoTasks.actualMinutes}, 0) + ${a.minutes}::int` } : {}) };
     kind = 'hecha';
     if (a.minutes) note = `Tardó ${a.minutes} min`;
@@ -444,6 +505,38 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
   });
   if ('row' in res && res.row) await settleBack(res.row, now);
   return { ok: res.ok, ...('error' in res ? { error: res.error } : { projectId: res.projectId, closed: res.closed }) };
+}
+
+/** Marca o desmarca un punto. Solo con la tarea abierta: lo terminado se reabre antes. */
+export async function markPoint(tenantId: string, taskId: string, key: string, on: boolean, by: { name: string }): Promise<{ ok: boolean; error?: string; projectId?: string }> {
+  const marca = JSON.stringify({ [key]: { by: by.name.slice(0, 120), at: new Date().toISOString() } });
+  // En una sola orden: dos personas marcando a la vez no se pisan.
+  const [row] = await db
+    .update(seoTasks)
+    .set({ marks: on ? sql`${seoTasks.marks} || ${marca}::jsonb` : sql`${seoTasks.marks} - ${key}::text` })
+    .where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, ABIERTAS), sql`${seoTasks.points} @> ${JSON.stringify([{ key }])}::jsonb`))
+    .returning({ projectId: seoTasks.projectId });
+  return row ? { ok: true, projectId: row.projectId } : { ok: false, error: 'Este punto ha cambiado. Hemos actualizado la tarea.' };
+}
+
+/** Comentario de una persona. `id` lo pone quien escribe: enviarlo dos veces no lo duplica. */
+export async function commentTask(tenantId: string, taskId: string, id: string, text: string, by: { name: string; userId: number }): Promise<{ ok: boolean; error?: string; projectId?: string }> {
+  const note = text.trim();
+  if (!note) return { ok: false, error: 'Escribe el comentario' };
+  if (note.length > 2000) return { ok: false, error: 'El comentario pasa de 2000 letras' };
+  const [t] = await db.select({ projectId: seoTasks.projectId }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
+  if (!t) return { ok: false, error: 'Tarea no encontrada' };
+  await db.insert(seoTaskEvents).values({ id, tenantId, taskId, kind: 'comentario', byName: by.name.slice(0, 120), userId: by.userId, note }).onConflictDoNothing({ target: seoTaskEvents.id });
+  return { ok: true, projectId: t.projectId };
+}
+
+/** El tiempo real de una tarea que se marcó desde la lista. Solo una vez. */
+export async function logMinutes(tenantId: string, taskId: string, minutes: number, by: { name: string; userId: number }): Promise<{ ok: boolean; error?: string; projectId?: string }> {
+  if (!validMinutes(minutes)) return { ok: false, error: 'Pon el tiempo en minutos, entre 1 y 1440' };
+  const [row] = await db.update(seoTasks).set({ actualMinutes: minutes }).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, ['hecha', 'verificada']), isNull(seoTasks.actualMinutes))).returning();
+  if (!row) return { ok: false, error: 'El tiempo ya estaba apuntado o la tarea se ha reabierto.' };
+  await db.insert(seoTaskEvents).values(event(row, 'tiempo', by.name, by.userId, `Tardó ${minutes} min`));
+  return { ok: true, projectId: row.projectId };
 }
 
 export async function assignTask(tenantId: string, taskId: string, personId: string | null, by: { name: string; userId: number }): Promise<{ ok: boolean; error?: string; projectId?: string }> {

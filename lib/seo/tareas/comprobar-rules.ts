@@ -2,13 +2,13 @@
 // bien, qué falta exactamente o por qué no se puede saber. Nunca da por malo lo que no se puede ver.
 import { extractPage, hamming, sameSite } from '@/lib/core/crawl-extract';
 import { auditCrawl, isIndexable, isOrgNode, jsonldNodes, sameUrl, type AuditPage } from '@/lib/seo/salud/audit-rules';
-import { enlacesDelTexto, path } from '@/lib/seo/tareas/rules';
+import { claveUrl, enlacesDelTexto, path } from '@/lib/seo/tareas/rules';
 
 /** Una página recién leída. `error`: no respondió o no se pudo leer. */
 export type Leida = { url: string; finalUrl: string; status: number; html: string | null; contentType: string | null; xRobots: string | null; error: string | null };
 export type Enlace = { url: string; anchor: string };
 /** `bien` todo visto y correcto · `falta` algo no está · `sin_ver` Brain no puede saberlo ahora · `sin_leer` la web no respondió. */
-export type Resultado = { estado: 'bien' | 'falta' | 'sin_ver' | 'sin_leer'; resumen: string; faltan: string[] };
+export type Resultado = { estado: 'bien' | 'falta' | 'sin_ver' | 'sin_leer'; resumen: string; faltan: string[]; /** Puntos del checklist que no están bien: solo esos se desmarcan. */ mal?: { key: string; nota: string }[] };
 
 const n = (x: number, uno: string, varios: string) => (x === 1 ? uno : `${x} ${varios}`);
 const lista = (xs: string[], max = 3) => `${xs.slice(0, max).join(', ')}${xs.length > max ? ` y ${xs.length - max} más` : ''}`;
@@ -37,6 +37,7 @@ export function comprobarEnlaces(destino: string, enlaces: Enlace[], leidas: Map
   const faltan: string[] = [];
   const sinLeer: string[] = [];
   const puestos: string[] = [];
+  const mal: { key: string; nota: string }[] = [];
   let otroTexto = 0;
   const hacia = path(destino);
   for (const e of enlaces) {
@@ -48,6 +49,7 @@ export function comprobarEnlaces(destino: string, enlaces: Enlace[], leidas: Map
     }
     if (p.status >= 400 || !p.html) {
       faltan.push(`${de} ${p.status >= 400 ? `no se abre (responde ${p.status})` : 'ya no es una página de la web'}. Ahí no se puede poner el enlace: elige otra página.`);
+      mal.push({ key: claveUrl(e.url), nota: 'Esta página ya no se abre: elige otra.' });
       continue;
     }
     const page = extractPage(p.html, p.finalUrl);
@@ -56,13 +58,18 @@ export function comprobarEnlaces(destino: string, enlaces: Enlace[], leidas: Map
     if (buenos.length) {
       puestos.push(e.url);
       if (!buenos.some((l) => llana(l.anchor) === llana(e.anchor))) otroTexto++;
-    } else if (suyos.length) faltan.push(`En ${de}, quítale el «nofollow» al enlace: así Google no lo cuenta.`);
-    else if (page.maybeJsRendered) sinLeer.push(de);
-    else faltan.push(`En ${de}, con el texto «${e.anchor}».`);
+    } else if (suyos.length) {
+      faltan.push(`En ${de}, quítale el «nofollow» al enlace: así Google no lo cuenta.`);
+      mal.push({ key: claveUrl(e.url), nota: 'El enlace está, pero lleva «nofollow»: quítaselo.' });
+    } else if (page.maybeJsRendered) sinLeer.push(de);
+    else {
+      faltan.push(`En ${de}, con el texto «${e.anchor}».`);
+      mal.push({ key: claveUrl(e.url), nota: 'Brain no encuentra este enlace en la página.' });
+    }
   }
   const total = enlaces.length;
   const vistos = `${puestos.length} de ${n(total, '1 enlace', 'enlaces')}`;
-  if (faltan.length) return { estado: 'falta', resumen: `Están ${vistos} hacia ${hacia}. Falta:`, faltan, puestos };
+  if (faltan.length) return { estado: 'falta', resumen: `Están ${vistos} hacia ${hacia}. Falta:`, faltan, puestos, mal };
   if (sinLeer.length) return { estado: 'sin_leer', resumen: `Están ${vistos}. No se ha podido leer ${lista(sinLeer)}.`, faltan, puestos };
   return { estado: 'bien', resumen: `${total === 1 ? 'El enlace está puesto' : `Los ${total} enlaces están puestos`}.${otroTexto ? ` ${n(otroTexto, 'Uno lleva', 'llevan')} un texto distinto del propuesto; también vale.` : ''}`, faltan, puestos };
 }
@@ -109,6 +116,8 @@ export function paginasDe(h: Hallazgo): string[] {
 /** ¿Siguen los problemas? Solo hay «bien» si se ha visto todo y las páginas siguen sirviendo para Google. */
 export function comprobarHallazgos(hallazgos: Hallazgo[], leidas: Map<string, Leida>): Resultado {
   const faltan = new Set<string>();
+  const mal = new Map<string, string>();
+  const malo = (url: string, nota: string) => void mal.set(claveUrl(url), nota);
   const sinLeer = new Set<string>();
   const luego = new Set<string>();
   let bien = 0;
@@ -127,13 +136,16 @@ export function comprobarHallazgos(hallazgos: Hallazgo[], leidas: Map<string, Le
     if (RESPUESTA.has(h.kind)) {
       const p = ps[0];
       if (p.status < 400) bien++;
-      else if (p.status >= 500) faltan.add(`${path(p.url)} sigue dando error (${p.status}).`);
-      else luego.add(path(p.url)); // puede estar bien que no exista si ya nadie la enlaza
+      else if (p.status >= 500) {
+        faltan.add(`${path(p.url)} sigue dando error (${p.status}).`);
+        malo(p.url, `Sigue dando error (${p.status}).`);
+      } else luego.add(path(p.url)); // puede estar bien que no exista si ya nadie la enlaza
       continue;
     }
     const roto = ps.find((p) => p.status >= 400);
     if (roto) {
       faltan.add(`${path(roto.url)} no se abre (responde ${roto.status}).`);
+      malo(roto.url, `No se abre (responde ${roto.status}).`);
       continue;
     }
     const as = ps.map(comoAuditada);
@@ -141,7 +153,10 @@ export function comprobarHallazgos(hallazgos: Hallazgo[], leidas: Map<string, Le
       const p = as[0];
       if (p.redirectTo) luego.add(path(p.url));
       else if (!p.canonical || sameUrl(p.canonical, p.url)) bien++;
-      else faltan.add(`${path(p.url)}: su canonical apunta a ${path(p.canonical)}. Debe apuntar a sí misma.`);
+      else {
+        faltan.add(`${path(p.url)}: su canonical apunta a ${path(p.canonical)}. Debe apuntar a sí misma.`);
+        malo(p.url, `Su canonical apunta a ${path(p.canonical)}.`);
+      }
       continue;
     }
     if (h.kind in REPETIDO) {
@@ -152,7 +167,9 @@ export function comprobarHallazgos(hallazgos: Hallazgo[], leidas: Map<string, Le
       else if (!f) bien++;
       else {
         const e = (f.evidence ?? {}) as { urls?: string[]; other?: string };
-        faltan.add(`${lista((e.urls ?? [f.url, e.other].filter((u): u is string => Boolean(u))).map(path))} siguen con ${REPETIDO[h.kind]}.`);
+        const suyas = e.urls ?? [f.url, e.other].filter((u): u is string => Boolean(u));
+        faltan.add(`${lista(suyas.map(path))} siguen con ${REPETIDO[h.kind]}.`);
+        suyas.forEach((u) => malo(u, `Sigue con ${REPETIDO[h.kind]} que otra página.`));
       }
       continue;
     }
@@ -163,17 +180,20 @@ export function comprobarHallazgos(hallazgos: Hallazgo[], leidas: Map<string, Le
     }
     if (h.kind === 'seo.schema_fields_missing' && !jsonldNodes(p.jsonld).some(isOrgNode)) {
       faltan.add(`${path(p.url)}: ya no están los datos estructurados del negocio.`);
+      malo(p.url, 'Ya no están los datos estructurados del negocio.');
       continue;
     }
     const sigue = auditCrawl({ rootUrl: p.url, pages: [p], inlinks: new Map(), truncated: true }).find((x) => x.kind === h.kind);
     if (!sigue) bien++;
     else {
       const campos = (sigue.evidence as { missing?: string[] } | undefined)?.missing;
-      faltan.add(`${path(p.url)}: ${PROPIA[h.kind](p)}${campos?.length ? ` (${campos.join(', ')})` : ''}.`);
+      const que = `${PROPIA[h.kind](p)}${campos?.length ? ` (${campos.join(', ')})` : ''}.`;
+      faltan.add(`${path(p.url)}: ${que}`);
+      malo(p.url, que.charAt(0).toUpperCase() + que.slice(1));
     }
   }
   const vistos = `${bien} de ${hallazgos.length} ${hallazgos.length === 1 ? 'arreglo está' : 'arreglos están'} bien.`;
-  if (faltan.size) return { estado: 'falta', resumen: vistos, faltan: [...faltan] };
+  if (faltan.size) return { estado: 'falta', resumen: vistos, faltan: [...faltan], mal: [...mal].map(([key, nota]) => ({ key, nota })) };
   if (sinLeer.size) return { estado: 'sin_leer', resumen: `${bien ? `${vistos} ` : ''}No se ha podido leer ${lista([...sinLeer])}.`, faltan: [] };
   if (luego.size || !bien) return { estado: 'sin_ver', resumen: `${bien ? `${vistos} El resto se comprueba` : 'Esto se comprueba'} en el próximo repaso de la web.`, faltan: [] };
   return { estado: 'bien', resumen: hallazgos.length === 1 ? 'El problema ya no está.' : `Los ${hallazgos.length} problemas ya no están.`, faltan: [] };
@@ -191,6 +211,7 @@ export function comprobarCambio(paginas: { leida: Leida; antes: Foto | null }[],
   const sinVer: string[] = [];
   const cambios: string[] = [];
   const avisos: string[] = [];
+  const mal: { key: string; nota: string }[] = [];
   for (const { leida: p, antes } of paginas) {
     const de = path(p.url);
     if (p.error || p.status === 0 || p.status === 429 || p.status >= 500 || p.status === 401 || p.status === 403) {
@@ -199,11 +220,13 @@ export function comprobarCambio(paginas: { leida: Leida; antes: Foto | null }[],
     }
     if (p.status >= 400) {
       faltan.push(`${de} no se abre (responde ${p.status}).`);
+      mal.push({ key: claveUrl(p.url), nota: `No se abre (responde ${p.status}).` });
       continue;
     }
     const a = comoAuditada(p);
     if (!isIndexable(a) && !a.redirectTo) {
       faltan.push(`${de} no puede salir en Google: lleva «noindex» o cede a otra página.`);
+      mal.push({ key: claveUrl(p.url), nota: 'No puede salir en Google: lleva «noindex» o cede a otra página.' });
       continue;
     }
     if (a.js || a.redirectTo || !antes) {
@@ -219,8 +242,10 @@ export function comprobarCambio(paginas: { leida: Leida; antes: Foto | null }[],
     const texto = Math.abs(palabras) >= 30 || (a.contentHash !== antes.contentHash && Boolean(a.simhash && antes.simhash) && hamming(a.simhash!, antes.simhash!) > 3);
     if (texto) que.push(palabras > 0 ? `texto (${palabras} palabras más)` : 'texto');
     if (!que.length) {
-      if (siempreSeVe) faltan.push(`En ${de} no se ve ningún cambio: título, H1 y texto siguen como antes del encargo. ¿Falta publicarlo?`);
-      else sinVer.push(`En ${de} el título, el H1 y el texto siguen igual. Si has cambiado otra cosa, Brain no lo ve.`);
+      if (siempreSeVe) {
+        faltan.push(`En ${de} no se ve ningún cambio: título, H1 y texto siguen como antes del encargo. ¿Falta publicarlo?`);
+        mal.push({ key: claveUrl(p.url), nota: 'No se ve ningún cambio. ¿Falta publicarlo?' });
+      } else sinVer.push(`En ${de} el título, el H1 y el texto siguen igual. Si has cambiado otra cosa, Brain no lo ve.`);
       continue;
     }
     cambios.push(`${paginas.length > 1 ? `${de}: ` : ''}${que.join(', ')}`);
@@ -230,7 +255,7 @@ export function comprobarCambio(paginas: { leida: Leida; antes: Foto | null }[],
       if (no.length) avisos.push(`«${busqueda}» no sale en ${no.join(' ni en ')}.`);
     }
   }
-  if (faltan.length) return { estado: 'falta', resumen: cambios.length ? `Cambiado: ${cambios.join(' · ')}.` : '', faltan };
+  if (faltan.length) return { estado: 'falta', resumen: cambios.length ? `Cambiado: ${cambios.join(' · ')}.` : '', faltan, mal };
   if (sinLeer.length) return { estado: 'sin_leer', resumen: `No se ha podido leer ${lista(sinLeer)}.`, faltan };
   if (sinVer.length) return { estado: 'sin_ver', resumen: `${cambios.length ? `Cambiado: ${cambios.join(' · ')}. ` : ''}${sinVer.slice(0, 3).join(' ')}`, faltan };
   return { estado: 'bien', resumen: `Cambios publicados: ${cambios.join(' · ')}.${avisos.length ? ` Ojo: ${avisos.join(' ')}` : ''}`, faltan };
@@ -243,7 +268,7 @@ export function comprobarUnion(a: Leida, b: Leida): Resultado {
     if (buena.status >= 200 && buena.status < 300) return { estado: 'bien', resumen: `La página que sobraba ya lleva a ${path(buena.url)}.`, faltan: [] };
   }
   if ([a, b].some((p) => p.error || p.status === 0 || p.status === 429 || p.status >= 500 || p.status === 401 || p.status === 403)) return { estado: 'sin_leer', resumen: 'No se ha podido leer una de las dos páginas.', faltan: [] };
-  return { estado: 'falta', resumen: '', faltan: [`Ni ${path(a.url)} ni ${path(b.url)} redirigen a la otra. Falta el 301 de la que sobra.`] };
+  return { estado: 'falta', resumen: '', faltan: [`Ni ${path(a.url)} ni ${path(b.url)} redirigen a la otra. Falta el 301 de la que sobra.`], mal: [{ key: 'redirigir', nota: 'Ninguna de las dos redirige a la otra todavía.' }] };
 }
 
 /** Texto que queda en el historial: resumen y, debajo, una línea por cada cosa que falta. */

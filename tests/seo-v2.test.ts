@@ -164,7 +164,7 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
   it('responder deja historial, y otra cuenta no puede tocarla', async () => {
     const [t] = (await listTasks(tenantId, { projectId: pid(1), status: ['pendiente'] }));
     const by = { name: 'Prueba', userId: (await db.select({ id: users.id }).from(users).where(eq(users.tenantId, tenantId)).limit(1))[0].id };
-    expect((await answerTask(otherTenant, t.id, { kind: 'hecha' }, by)).ok).toBe(false);
+    expect((await answerTask(otherTenant, t.id, { kind: 'hecha', completar: true }, by)).ok).toBe(false);
     expect((await answerTask(tenantId, t.id, { kind: 'esperar', reason: 'hoy_no' }, by)).ok).toBe(true);
     const w = (await listTasks(tenantId, { projectId: pid(1) })).find((x) => x.id === t.id)!;
     expect(w.status).toBe('esperando');
@@ -179,7 +179,7 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect((await answerTask(tenantId, t.id, { kind: 'responder', note: 'Usa la portada' }, by)).ok).toBe(true);
     expect((await listTasks(tenantId)).find((x) => x.id === t.id)?.status).toBe('pendiente');
     expect((await taskEvents(tenantId, t.id))[0]).toMatchObject({ kind: 'respondida', note: 'Usa la portada' });
-    expect((await answerTask(tenantId, t.id, { kind: 'hecha' }, by)).ok).toBe(true);
+    expect((await answerTask(tenantId, t.id, { kind: 'hecha', completar: true }, by)).ok).toBe(true);
     expect((await taskEvents(tenantId, t.id)).length).toBeGreaterThanOrEqual(3);
     expect(await taskEvents(otherTenant, t.id)).toEqual([]);
     expect((await assignTask(tenantId, t.id, randomUUID(), by)).ok).toBe(false);

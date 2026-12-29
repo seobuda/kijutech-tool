@@ -8871,6 +8871,9 @@ export const seoArticleImages = pgTable(
 );
 export type SeoArticleImage = typeof seoArticleImages.$inferSelect;
 
+export type SeoTaskPoint = { key: string; text: string; detail?: string | null; url?: string | null };
+/** `falta`: Brain lo miró y no estaba bien; el punto cuenta como sin hacer. */
+export type SeoTaskMark = { by: string; at: string; falta?: string };
 export const seoTasks = pgTable(
   'seo_tasks',
   {
@@ -8905,6 +8908,9 @@ export const seoTasks = pgTable(
     // Estrategia SEO (0125): apuesta a la que sirve (null = Arreglos) y tiempo real que apunta la persona.
     cycleLineId: uuid('cycle_line_id'),
     actualMinutes: integer('actual_minutes'),
+    // Checklist (0126): los puntos los recalcula Brain; lo marcado se guarda aparte, por clave estable.
+    points: jsonb('points').$type<SeoTaskPoint[]>().notNull().default([]),
+    marks: jsonb('marks').$type<Record<string, SeoTaskMark>>().notNull().default({}),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },

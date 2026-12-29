@@ -7,7 +7,9 @@ import { listClients, listPending, openQuestions, type Pending } from '@/lib/seo
 import { isStale } from '@/lib/seo/cartera/rules';
 import { listAlerts } from '@/lib/seo/estrategia/avisos';
 import { listTasks, madridToday, teamLoad } from '@/lib/seo/tareas/tareas';
-import { TareaFila, dia, minutos } from '../_ui/tarea';
+import { ListaTareas } from '@/components/tareas/lista';
+import { doneTaskAction, logMinutesAction, undoTaskAction } from '@/lib/seo/tareas-actions';
+import { dia, filaDe, hrefTarea, minutos } from '../_ui/tarea';
 
 export const metadata = { title: 'Supervisión · SEO' };
 const TIPO: Record<Pending['kind'], { t: (n: number) => string; accion: string; tono: Tono }> = {
@@ -44,7 +46,7 @@ export default async function SupervisionSeoPage() {
         <Cifra etiqueta="Trabajo abierto" valor={minutos(load.reduce((a, l) => a + l.minutes, 0))} nota={load.length === 1 ? '1 persona' : `${load.length} personas`} />
         <Cifra etiqueta="Clientes a ciegas" valor={ciegos.length} tono={ciegos.length ? 'mal' : 'bien'} nota={`de ${clientsList.length}`} />
       </Cifras>
-      {stuck.length > 0 && <section className="space-y-3"><TituloSeccion>Piden ayuda</TituloSeccion><div className="grid gap-2.5">{stuck.map((t) => <TareaFila key={t.id} t={t} conResponsable />)}</div></section>}
+      {stuck.length > 0 && <ListaTareas conQuien puedeMarcar={false} marcar={doneTaskAction} deshacer={undoTaskAction} tiempo={logMinutesAction} grupos={[{ clave: 'ayuda', titulo: 'Piden ayuda', tono: 'aviso', filas: stuck.map((t) => filaDe(t, hrefTarea(t), today)) }]} />}
       {dudas.length > 0 && (
         <section className="space-y-3">
           <TituloSeccion>Dudas sobre estrategias</TituloSeccion>
@@ -85,7 +87,7 @@ export default async function SupervisionSeoPage() {
           </ul>
         </section>
       )}
-      {back.length > 0 && <section className="space-y-3"><TituloSeccion nota="Se dieron por hechas y siguen mal.">Vuelven una y otra vez</TituloSeccion><div className="grid gap-2.5">{back.map((t) => <TareaFila key={t.id} t={t} conResponsable />)}</div></section>}
+      {back.length > 0 && <ListaTareas conQuien puedeMarcar={false} marcar={doneTaskAction} deshacer={undoTaskAction} tiempo={logMinutesAction} grupos={[{ clave: 'vuelven', titulo: 'Vuelven una y otra vez', tono: 'aviso', nota: 'Se dieron por hechas y siguen mal', filas: back.map((t) => filaDe(t, hrefTarea(t), today)) }]} />}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Caja className="space-y-3">
           <TituloSeccion>Quién lleva qué</TituloSeccion>

@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **30 dic 2026 · [Tareas en Brain: lista, ficha y checklist](sessions/2026-12-30-00-tareas-brain.md).** **Sin desplegar**: rama `feature/tareas-brain`, migración aditiva `0126_seo_tareas_checklist.sql` (dos columnas en `seo_tasks`, 125 en total). Las tareas de SEO pasan a lista con ficha, como en ClickUp pero básico: checklist con porcentaje, explicación para quien empieza, comentarios, vista de departamento e historial con buscador. Detalle en §6.136.
+
 > **28 dic 2026 · [Estrategia SEO: adelantar y comprobar al momento](sessions/2026-12-28-18-adelantar-y-comprobar.md).** **Desplegado el 29 dic** (`7d7229ee`, sin migración, 124 en total). Al marcar una tarea hecha, Brain abre las páginas y dice en el momento si está bien o qué falta. Quien ejecuta adelanta trabajo de la estrategia. Los encargos van al responsable de Ajustes con la fecha de su semana. Detalle en §6.135.
 
 > **28 dic 2026 · [Estrategia SEO: objetivo al día y quién decide](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md).** **Desplegada** el 28 dic, 14:48 UTC (`25a96601`, sin migración). Avisa si el objetivo parte de una cifra antigua y propone la de hoy, con la meta que prevén las apuestas. A quien no es administrador se le dice que decide dirección. Detalle en §6.134.
@@ -972,6 +974,19 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 **Sus webs frente a la del cliente (24 nov, rama `feature/seo-competencia-webs`, sin migración).** `lib/seo/competencia/compare.ts` (reglas puras) y `crawlCompetitors` / `competitorComparison` en `competencia.ts`. Al confirmar un competidor (o con «Rastrear sus webs» en Proyectos → Palabras) se rastrean 50 páginas de su web con el rastreador del núcleo (objetivo `competidor`), hasta 5 competidores directos y como mucho una vez por web cada 30 días. Se compara con el último rastreo de la web del cliente: servicios de la ficha con página propia (sin contar etiquetas, categorías ni autores), datos estructurados (los subtipos de LocalBusiness cuentan como LocalBusiness), mediana de respuesta del servidor y de palabras. Salen frases con lo que le falta al cliente. La búsqueda de competencia guarda además, por competidor, los **huecos**: búsquedas donde sale él y la web del cliente no (top 20); se ven en la lista de competidores. **Núcleo:** el rastreador ordena las URLs del sitemap por longitud de ruta (portada y secciones antes que el blog), para que un rastreo con tope vea primero las páginas principales.
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
+
+### 6.136 Tareas en Brain: lista, ficha y checklist (30 dic 2026, migración aditiva 0126)
+
+Diseño fijado con Enric en [ESPECIFICACION-TAREAS](tareas/ESPECIFICACION-TAREAS.md). Construidas T1 a T4, solo en SEO.
+
+- **Lista** (`/dashboard/seo`, `?vista=departamento` y «Qué hacer» del cliente): grupos Pendiente, Esperando, Otro día y Listo. El círculo da por hecha la tarea y ofrece «Deshacer» y el tiempo empleado.
+- **Ficha**: se abre con `?tarea=id` en la misma página, en ventana, al lado o completa; se recuerda la elección. Propiedades, explicación, checklist, comprobación, respuestas y comentarios.
+- **Checklist** (`seo_tasks.points` y `seo_tasks.marks`): cada punto vale lo mismo. Lo marcado se guarda por página, así que recalcular no lo borra. Brain solo desmarca el punto que ve mal; si la web no responde, no toca nada.
+- **Explicación** (`lib/seo/tareas/guia.ts`): plantillas por técnica y origen, sin IA y sin guardar. Un texto nuevo se escribe ahí.
+- **Historial** (`/dashboard/seo/historial` y `?parte=historial` del cliente): todo lo terminado, por meses, de 50 en 50, con buscador y filtros. Antes la lista se cortaba en 500 y podía esconder pendientes.
+- **Piezas comunes** en `components/tareas/`: no importan ningún módulo; el siguiente departamento las usa tal cual.
+- Comentarios en `seo_task_events` (`kind='comentario'`), con el identificador del navegador para no duplicarlos al reintentar.
+- Pruebas: `tests/seo-tareas-checklist.test.ts`, `tests/seo-tareas-guia.test.ts`, `tests/tareas-piezas.test.ts` y permisos en `tests/seo-jefe-d6-permisos.test.ts`.
 
 ### 6.134 Estrategia SEO por cliente (26 dic 2026, desplegada `a7753611`, migración aditiva 0125)
 

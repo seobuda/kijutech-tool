@@ -19,6 +19,8 @@ vi.mock('next/cache', () => ({ revalidatePath: () => undefined }));
 
 import { approvePendingAction, approveStrategyAction, cancelCycleAction, editProposalAction, moveTopicAction, proposeStrategyAction, rejectStrategyAction, requestChangesAction, saveGoalAction, setTopicAction } from '@/lib/seo/estrategia-actions';
 
+import { commentTaskAction, doneTaskAction, logMinutesAction, markPointAction, undoTaskAction } from '@/lib/seo/tareas-actions';
+
 const P = '00000000-0000-4000-8000-0000000000bb';
 const X = '00000000-0000-4000-8000-0000000000cc';
 
@@ -58,5 +60,17 @@ describe('Estrategia SEO: quién decide', () => {
   it('un administrador pasa siempre el permiso y se para en el proyecto, que no es suyo', async () => {
     h.perms = ['view', 'edit', 'admin'];
     for (const r of await Promise.all(decide())) expect(r).toEqual({ ok: false, error: expect.stringMatching(NOT_FOUND) });
+  });
+});
+
+describe('Tareas: un lector no marca, ni comenta, ni reabre', () => {
+  const todas = () => [doneTaskAction(X), undoTaskAction(X), markPointAction(X, 'a', true), commentTaskAction(X, P, 'hola'), logMinutesAction(X, 30)];
+  it('lo para el servidor, no la pantalla', async () => {
+    h.perms = ['view'];
+    for (const r of await Promise.all(todas())) expect(r).toEqual({ ok: false, error: expect.not.stringMatching(/no encontrada|ha cambiado|ya no está|ya estaba/) });
+  });
+  it('un editor pasa el permiso y se para en la tarea, que no es suya', async () => {
+    h.perms = ['view', 'edit'];
+    for (const r of await Promise.all(todas())) expect(r).toEqual({ ok: false, error: expect.stringMatching(/no encontrada|ha cambiado|ya no está|ya estaba/) });
   });
 });

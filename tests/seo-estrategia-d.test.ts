@@ -15,7 +15,7 @@ import { buildPlan, techniqueRecipe } from '@/lib/seo/plan/rules';
 import { regeneratePlan } from '@/lib/seo/plan/plan';
 import { nextWork } from '@/lib/seo/vivo/vivo';
 import '@/lib/seo/salud/audit';
-import { isStarted, minuteOptions, nextMove, sortTasks } from '@/lib/seo/tareas/rules';
+import { isStarted, nextMove, sortTasks } from '@/lib/seo/tareas/rules';
 import { answerTask, closeTasks, listTasks, syncTasks, taskEvents, tasksOfLine } from '@/lib/seo/tareas/tareas';
 
 const r = (takenOn: string, votes: number, source: ReviewReading['source'] = 'automatica'): ReviewReading => ({ takenOn, votes, rating: 4.5, source });
@@ -129,10 +129,6 @@ describe('tareas (reglas)', () => {
     expect(isStarted({ ...t, origin: 'articulo' }, [])).toBe(true);
     expect(nextMove({ ...t, verifyOn: null, waitUntil: null }, { alive: true, retired: true }, '2026-12-26')).toEqual({ status: 'cerrada', event: 'apuesta_retirada' });
   });
-  it('los minutos ofrecidos empiezan por lo previsto', () => {
-    expect(minuteOptions(30)).toEqual([30, 15, 45, 60, 90].sort((a, b) => (a === 30 ? -1 : b === 30 ? 1 : a - b)));
-    expect(new Set(minuteOptions(25)).size).toBe(5);
-  });
 });
 
 describe('contra la base, con dos cuentas', () => {
@@ -226,7 +222,7 @@ describe('contra la base, con dos cuentas', () => {
     expect(i).toMatchObject({ status: 'aprobada', requestRef: null, cycleId: null, decidedAt: null });
     const k = (await tarea(i.id))!;
     expect(k).toMatchObject({ title: 'Reseñas de Google: entregar el material', purpose: null, status: 'pendiente' });
-    expect((await answerTask(t, k.id, { kind: 'hecha', minutes: 20 }, by, dia('2026-09-03'))).ok).toBe(true);
+    expect((await answerTask(t, k.id, { kind: 'hecha', completar: true, minutes: 20 }, by, dia('2026-09-03'))).ok).toBe(true);
     expect(await tarea(i.id)).toMatchObject({ status: 'cerrada', actualMinutes: 20, verifyOn: null });
     expect(await getReviewProgram(t, p, dia('2026-09-04'))).toMatchObject({ deliveredOn: '2026-09-03', reminderDue: false });
     await syncTasks(t, p, dia('2026-09-04'));
@@ -289,16 +285,16 @@ describe('contra la base, con dos cuentas', () => {
     const id = await item('regla#2');
     await syncTasks(t, p);
     const k = (await tarea(id))!;
-    expect((await answerTask(t, k.id, { kind: 'hecha', minutes: 0 }, by)).ok).toBe(false);
-    expect((await answerTask(otra, k.id, { kind: 'hecha', minutes: 30 }, by)).ok).toBe(false);
-    expect((await answerTask(t, k.id, { kind: 'hecha', minutes: 30 }, by)).ok).toBe(true);
+    expect((await answerTask(t, k.id, { kind: 'hecha', completar: true, minutes: 0 }, by)).ok).toBe(false);
+    expect((await answerTask(otra, k.id, { kind: 'hecha', completar: true, minutes: 30 }, by)).ok).toBe(false);
+    expect((await answerTask(t, k.id, { kind: 'hecha', completar: true, minutes: 30 }, by)).ok).toBe(true);
     expect((await taskEvents(t, k.id))[0]).toMatchObject({ kind: 'hecha', note: 'Tardó 30 min' });
     await db.update(seoTasks).set({ status: 'pendiente', returns: 1 }).where(eq(seoTasks.id, k.id));
-    await answerTask(t, k.id, { kind: 'hecha', minutes: 15 }, by);
+    await answerTask(t, k.id, { kind: 'hecha', completar: true, minutes: 15 }, by);
     expect((await tarea(id))?.actualMinutes).toBe(45);
     await answerTask(t, k.id, { kind: 'reabrir' }, by);
     expect((await tarea(id))?.actualMinutes).toBe(45);
-    expect((await answerTask(t, k.id, { kind: 'hecha' }, by)).ok).toBe(true);
+    expect((await answerTask(t, k.id, { kind: 'hecha', completar: true }, by)).ok).toBe(true);
     expect((await tarea(id))?.actualMinutes).toBe(45);
   });
 

@@ -214,7 +214,7 @@ describe('Encargos y adelantar', () => {
     await s.link(o.id, d2.id);
     await syncTasks(T, s.P);
     const hecha = await taskOf(s.P, `enlaces:${d1.url}`);
-    await answerTask(T, hecha.id, { kind: 'hecha' }, by);
+    await answerTask(T, hecha.id, { kind: 'hecha', completar: true }, by);
     const [a, b] = [await s.slot(1, 0, d1.url), await s.slot(2, 0, d2.url)];
     await materialize(T, s.P);
     expect([(await slotOf(a.id)).status, (await slotOf(b.id)).status]).toEqual(['aprobado', 'encargado']);
@@ -257,7 +257,7 @@ describe('Comprobar al momento', () => {
     const s = await pedido();
     pages.set(s.a.url, enlace('d'));
     pages.set(s.b.url, { body: html() });
-    await answerTask(T, s.task.id, { kind: 'hecha', minutes: 12 }, by);
+    await answerTask(T, s.task.id, { kind: 'hecha', completar: true, minutes: 12 }, by);
     // El encargo se cerró en ClickUp mientras tanto: aun así manda lo que se ve en la web.
     await db.update(seoPlanItems).set({ status: 'hecha' }).where(eq(seoPlanItems.id, s.item));
     await db.update(interventions).set({ status: 'hecha', doneAt: new Date() }).where(eq(interventions.sourceRef, s.item));
@@ -276,7 +276,7 @@ describe('Comprobar al momento', () => {
     expect(closed).toEqual([]);
 
     pages.set(s.b.url, enlace('d'));
-    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    await answerTask(T, s.task.id, { kind: 'hecha', completar: true }, by);
     expect((await listTasks(T, { projectId: s.P })).find((t) => t.id === s.task.id)?.check).toBeNull();
     const r = await Promise.all([checkTask(T, s.task.id, fetcher), checkTask(T, s.task.id, fetcher)]);
     expect(r.filter((x) => x?.estado === 'bien')).toHaveLength(1);
@@ -291,7 +291,7 @@ describe('Comprobar al momento', () => {
     const s = await pedido();
     pages.set(s.a.url, enlace('d'));
     pages.set(s.b.url, enlace('d'));
-    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    await answerTask(T, s.task.id, { kind: 'hecha', completar: true }, by);
     await checkTask(T, s.task.id, fetcher);
     await answerTask(T, s.task.id, { kind: 'reabrir' }, by);
     await syncTasks(T, s.P);
@@ -303,7 +303,7 @@ describe('Comprobar al momento', () => {
     pages.set(s.a.url, { status: 503 });
     pages.set(s.b.url, { status: 503 });
     expect((await acceptTask(T, s.task.id, 'Porque sí', by)).ok).toBe(false); // sin comprobar antes, no
-    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    await answerTask(T, s.task.id, { kind: 'hecha', completar: true }, by);
     for (let i = 0; i < 3; i++) {
       expect(await enqueueMissingChecks(T, s.P)).toBe(1);
       expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_leer');
@@ -321,14 +321,14 @@ describe('Comprobar al momento', () => {
   it('lo que Brain no ve cierra su encargo; si se reabre, ese encargo cerrado no la da otra vez por hecha', async () => {
     const s = await pedido();
     await db.update(seoPlanItems).set({ description: 'Un botón', findingIds: [] }).where(eq(seoPlanItems.id, s.item));
-    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    await answerTask(T, s.task.id, { kind: 'hecha', completar: true }, by);
     expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
     expect(closed).toHaveLength(1);
     await answerTask(T, s.task.id, { kind: 'reabrir' }, by);
     expect((await db.select().from(interventions).where(eq(interventions.sourceRef, s.item)))[0]).toMatchObject({ status: 'prevista', requestRef: null });
     // Marcada hace días: se comprueba, pero su encargo no se cierra solo.
     closed.length = 0;
-    await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+    await answerTask(T, s.task.id, { kind: 'hecha', completar: true }, by);
     // Recién marcada otra vez, sin encargo que la feche: se empieza a medir igualmente.
     expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
     expect((await db.select().from(interventions).where(eq(interventions.sourceRef, s.item)))[0]).toMatchObject({ status: 'hecha' });
@@ -345,7 +345,7 @@ describe('Comprobar al momento', () => {
     const { closeTask } = source;
     source.closeTask = async () => false;
     try {
-      await answerTask(T, s.task.id, { kind: 'hecha' }, by);
+      await answerTask(T, s.task.id, { kind: 'hecha', completar: true }, by);
       expect((await checkTask(T, s.task.id, fetcher))?.estado).toBe('sin_ver');
       expect((await iv()).status).toBe('hecha');
       await answerTask(T, s.task.id, { kind: 'reabrir' }, by);
@@ -369,7 +369,7 @@ describe('Comprobar al momento', () => {
       const [it] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: s.P, planKey: randomUUID(), title: 'Refuerza', description: 'Búsqueda: «una página»', technique, estHours: '1', status: 'aprobada', decidedAt: new Date(), urls, findingIds } as never).returning();
       await syncTasks(T, s.P);
       const t = await taskOf(s.P, `plan:${it.id}`);
-      await answerTask(T, t.id, { kind: 'hecha' }, by);
+      await answerTask(T, t.id, { kind: 'hecha', completar: true }, by);
       return checkTask(T, t.id, fetcher);
     };
     pages.set(url, { body: html() });
@@ -393,7 +393,7 @@ describe('Comprobar al momento', () => {
     const t = await taskOf(s.P, `solape:${o.id}:unir`);
     pages.set(a.url, { status: 301, location: b.url });
     pages.set(b.url, { body: html() });
-    await answerTask(T, t.id, { kind: 'hecha' }, by);
+    await answerTask(T, t.id, { kind: 'hecha', completar: true }, by);
     expect((await checkTask(T, t.id, fetcher))?.estado).toBe('bien');
     expect((await db.select().from(seoContentOverlaps).where(eq(seoContentOverlaps.id, o.id)))[0].status).toBe('resuelto');
     await syncTasks(T, s.P);
