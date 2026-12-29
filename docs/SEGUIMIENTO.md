@@ -5,7 +5,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
 | [ESTRATEGIA-OBJETIVO](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md) | Claude. En producción desde el 28 dic (`25a96601`, sin migración). | Notas menores de las revisiones, en el documento de sesión. |
-| [ESTRATEGIA-ADELANTAR](sessions/2026-12-28-18-adelantar-y-comprobar.md) | Claude. Construido en `feature/estrategia-adelantar`, sin migración. | Enric autoriza publicarlo. Después, comprobar las tareas hechas de RFserveis. |
+| [ESTRATEGIA-ADELANTAR](sessions/2026-12-28-18-adelantar-y-comprobar.md) | Claude. Desplegado el 29 dic (`7d7229ee`), sin migración. | Las cinco tareas repetidas de RFserveis siguen abiertas en Brain (ver Pendientes de la sesión). |
 | [ESTRATEGIA-SEO](sessions/2026-12-26-17-estrategia-seo.md) | Claude. En producción desde el 26 dic (`a7753611`, migración aditiva 0125). | Enric corrige el objetivo de Rfserveis y decide la propuesta. Primeros encargos reales en ClickUp sin comprobar. |
 | [SEO-V2](sessions/2026-12-26-10-seo-v2.md) | Claude. Construido en `feature/seo-v2` con la migración aditiva 0124. Mirado en una copia aislada con clientes inventados. En producción desde el 26 dic (`c8ad8a86`). | Enric y Jesús lo prueban. Clave de imágenes y saldo de DataForSEO (Enric). Primer borrador real: CentrosDym. |
 | [COLUMNA-UNICA](sessions/2026-12-24-18-columna-unica.md) | Claude. Publicado el 24 dic (`8a65cbe1`) con autorización de Enric y sus siete excepciones aceptadas. [Retoques](sessions/2026-12-24-20-columna-pendientes-menores.md) publicados el mismo día (`f79343dc`) y mirados en producción. | Ninguna. |

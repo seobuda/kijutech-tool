@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **28 dic 2026 · [Estrategia SEO: adelantar y comprobar al momento](sessions/2026-12-28-18-adelantar-y-comprobar.md).** **Sin desplegar** (rama `feature/estrategia-adelantar`, sin migración). Al marcar una tarea hecha, Brain abre las páginas y dice en el momento si está bien o qué falta. Quien ejecuta adelanta trabajo de la estrategia. Los encargos van al responsable de Ajustes con la fecha de su semana. Detalle en §6.135.
+> **28 dic 2026 · [Estrategia SEO: adelantar y comprobar al momento](sessions/2026-12-28-18-adelantar-y-comprobar.md).** **Desplegado el 29 dic** (`7d7229ee`, sin migración, 124 en total). Al marcar una tarea hecha, Brain abre las páginas y dice en el momento si está bien o qué falta. Quien ejecuta adelanta trabajo de la estrategia. Los encargos van al responsable de Ajustes con la fecha de su semana. Detalle en §6.135.
 
 > **28 dic 2026 · [Estrategia SEO: objetivo al día y quién decide](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md).** **Desplegada** el 28 dic, 14:48 UTC (`25a96601`, sin migración). Avisa si el objetivo parte de una cifra antigua y propone la de hoy, con la meta que prevén las apuestas. A quien no es administrador se le dice que decide dirección. Detalle en §6.134.
 

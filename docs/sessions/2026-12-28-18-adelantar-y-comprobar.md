@@ -39,6 +39,12 @@ Diseño, alternativas y auditoría independiente (Fable 5.2, «apta con cambios�
 
 ## Pendientes detectados
 - Mejoras menores de pantalla (`auditor-ux`, 28 dic): tras «Darla por buena» falta el bloque con «Seguir con la siguiente» y su anuncio; si todos los encargos fallan se lee «Nada que añadir» antes del fallo; el lector de pantalla no oye la lista de lo que falta; el foco se pierde al cancelar y al llegar el resultado; dos botones principales en una tarea en espera a la que le falta algo; el mensaje de adelantar se queda al cambiar de pestaña; no hay enlace para seguir durante la comprobación; una frase repetida en Mi día; etiquetas largas; un fallo interno de la comprobación se titula «La web no respondió»; «Seguir con» puede llevar a un cliente sin trabajo.
-- Publicar necesita la autorización de Enric.
+- **Desplegado el 29 dic, 12:09 UTC** (`7d7229ee`), autorizado por Enric. Web 200, 16 de 16 pruebas del servidor, sin errores nuevos. Las cinco tareas de enlaces hechas en RFserveis se comprobaron solas y están bien.
+- **Tareas repetidas de RFserveis:** los cinco «Enlaces hacia…» de la estrategia piden lo mismo que ya se hizo suelto y siguen en «Por hacer». Se cerraron en ClickUp a mano, pero «Vigilar ClickUp» está desactivada en Ajustes y Brain los tiene como «Asignado». Activarla no recupera cierres anteriores. Se resuelven con «Ya está hecha» en cada una.
+- Mejora: al dar por buena una tarea suelta de enlaces, comprobar y cerrar también la de la estrategia con el mismo destino.
+- Mejora: Salud dice «Vigilancia de ClickUp: bien» aunque esté desactivada.
+- Fallo: `missingLinks` usa la dirección de la página como texto del enlace, sin tildes (`decodeSlug`).
+- `tests/seo-hito1.test.ts` falló una vez en una batería completa y no se ha repetido. Causa sin determinar.
+- Aplazado por Enric (29 dic): que Brain ponga los enlaces en WordPress y Jesús lo autorice.
 - Cambiar el responsable en Ajustes mueve las tareas en Brain, no los encargos ya creados en ClickUp. La pantalla lo dice.
 - Las propuestas de estrategia siguientes aún no usan los tiempos reales.
