@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [TAREAS-BRAIN](tareas/ESPECIFICACION-TAREAS.md) | Claude. Diseño fijado con Enric el 29 dic: lista, detalle, checklist con porcentaje e historial. Sin construir. | Construir T1 cuando Enric lo diga. |
 | [ESTRATEGIA-OBJETIVO](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md) | Claude. En producción desde el 28 dic (`25a96601`, sin migración). | Notas menores de las revisiones, en el documento de sesión. |
 | [ESTRATEGIA-ADELANTAR](sessions/2026-12-28-18-adelantar-y-comprobar.md) | Claude. Desplegado el 29 dic (`7d7229ee`), sin migración. | Las cinco tareas repetidas de RFserveis siguen abiertas en Brain (ver Pendientes de la sesión). |
 | [ESTRATEGIA-SEO](sessions/2026-12-26-17-estrategia-seo.md) | Claude. En producción desde el 26 dic (`a7753611`, migración aditiva 0125). | Enric corrige el objetivo de Rfserveis y decide la propuesta. Primeros encargos reales en ClickUp sin comprobar. |

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Tareas en Brain: maqueta</title>
+<meta name="claude:search" content="Maqueta interactiva de las tareas de Brain al estilo ClickUp. Lista por departamento con filtro de cliente, estados, prioridad y columna de avance de 0 a 100 %; al pulsar una tarea se abre su detalle con explicación guiada, checklist y comentarios. Incluye qué usa el equipo hoy en ClickUp y qué se copia o se deja fuera. Prototipo, mockup, gestor de tareas.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(oklch(.985 .002 260),oklch(.16 .008 265));--ink:light-dark(oklch(.21 .012 265),oklch(.95 .004 260));
+--card:light-dark(#fff,oklch(.2 .01 265));--mut:light-dark(oklch(.5 .016 265),oklch(.72 .014 265));--soft:light-dark(oklch(.955 .004 260),oklch(.26 .01 265));
+--line:light-dark(oklch(.9 .005 260),oklch(.32 .011 265));--brand:light-dark(oklch(.54 .19 44),oklch(.72 .18 46));--onb:light-dark(#fff,oklch(.18 .02 50));
+--bs:light-dark(oklch(.96 .035 55),oklch(.3 .06 45));--ok:light-dark(oklch(.47 .14 155),oklch(.75 .15 155));--oks:light-dark(oklch(.96 .04 155),oklch(.29 .05 155));
+--am:light-dark(oklch(.47 .12 60),oklch(.86 .12 85));--ams:light-dark(oklch(.97 .05 85),oklch(.31 .055 80));
+--az:light-dark(oklch(.48 .15 250),oklch(.76 .13 250));--ro:light-dark(oklch(.52 .21 25),oklch(.74 .16 25))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,ui-sans-serif,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:28px 16px 64px}
+h1{font-size:32px;line-height:1.1;margin:0 0 6px;letter-spacing:-.02em}h2{font-size:24px;line-height:1.2;margin:56px 0 14px;letter-spacing:-.01em}h3{font-size:16px;margin:0 0 6px}
+p{margin:0}button,select,textarea{font:inherit;color:inherit}button,select{cursor:pointer}a{color:inherit;text-underline-offset:3px;overflow-wrap:anywhere}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.mut{color:var(--mut)}.sm{font-size:14px}.n{font-variant-numeric:tabular-nums}
+svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.app{border:1px solid var(--line);border-radius:16px;background:var(--bg);padding:22px;margin-top:20px;box-shadow:0 12px 40px -20px #0005}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;overflow-x:auto}.tabs button{border:0;background:none;min-height:44px;padding:0 14px;color:var(--mut);font-weight:500;white-space:nowrap;border-bottom:2px solid transparent}.tabs [aria-pressed=true]{color:var(--ink);border-color:var(--brand);font-weight:600}
+.fil{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:14px;font-size:14px}.fil label{display:flex;gap:8px;align-items:center;color:var(--mut)}
+select{border:1px solid var(--line);border-radius:9px;background:var(--card);min-height:44px;padding:0 10px;font-size:16px;color:var(--ink)}
+.fil .rs{margin-left:auto}
+.work{display:grid;gap:16px;align-items:start}.work.lado{grid-template-columns:minmax(0,1fr) minmax(0,480px)}
+.list{container-type:inline-size;display:grid;gap:18px}
+.g h3{display:flex;gap:8px;align-items:center;font-size:14px;margin:0 0 6px}.g h3 b{border-radius:6px;padding:2px 9px;background:var(--soft)}.g.lis h3 b{background:var(--oks);color:var(--ok)}.g.esp h3 b{background:var(--ams);color:var(--am)}
+.box{border:1px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.r{display:grid;grid-template-columns:44px minmax(0,1fr) 118px 138px 82px 76px 84px 118px;align-items:center;gap:0 10px;padding-right:14px}
+.h{font-size:13px;color:var(--mut);min-height:36px}.it{border-top:1px solid var(--line);min-height:52px;font-size:14px}.it{cursor:pointer}.it:hover{background:var(--soft)}.it.on{background:var(--bs)}
+.t{border:0;background:none;text-align:left;font-weight:500;font-size:15px;line-height:1.35;padding:9px 0;min-height:44px}.t:hover{text-decoration:underline;text-underline-offset:3px}.t small{display:none;color:var(--mut);font-size:13px;font-weight:400}.t small svg{width:14px;height:14px;vertical-align:-2px;margin-right:3px}
+.ck{border:0;background:none;width:44px;height:44px;display:grid;place-items:center;color:var(--mut);flex:none}
+.ck span{width:20px;height:20px;border:2px solid currentColor;border-radius:50%;display:grid;place-items:center}.ck.q span{border-radius:5px}.ck svg{width:12px;height:12px;stroke-width:4;opacity:0}.ck[aria-pressed=true] span{background:var(--ok);border-color:var(--ok);color:var(--card)}.ck[aria-pressed=true] svg{opacity:1}
+.ty,.pr{display:flex;gap:6px;align-items:center}.ty span{color:var(--ink)}.ty svg,.pr svg{width:16px;height:16px}.p1{color:var(--ro)}.p2{color:var(--am)}.p3{color:var(--mut)}
+.av{display:grid;grid-template-columns:1fr 42px;gap:8px;align-items:center}.av i{display:block;height:7px;border-radius:9px;background:var(--soft);overflow:hidden}.it .av i{box-shadow:inset 0 0 0 1px var(--line)}.av i u{display:block;height:100%;background:var(--brand)}.av.f i u{background:var(--ok)}.av b{text-align:right;font-weight:500}
+.k-enl{color:var(--az)}.k-con{color:var(--ok)}.k-err{color:var(--ro)}.k-est{color:var(--am)}
+.mia .r{grid-template-columns:44px minmax(0,1fr) 118px 138px 76px 84px 118px}.mia .quien{display:none}
+@container(max-width:860px){.r,.mia .r{grid-template-columns:44px minmax(0,1fr) 112px}.r>.x{display:none}.t small{display:block}}
+html:has(dialog[open]){overflow:hidden}
+/* detalle */
+.det{background:var(--card);display:grid;grid-template-columns:minmax(0,1fr) 330px}.lado .det,.est .det{grid-template-columns:1fr}
+.izq{padding:22px 24px;display:grid;gap:20px;align-content:start}.der{border-left:1px solid var(--line);background:var(--bg);padding:20px;display:grid;gap:14px;align-content:start}.lado .der,.est .der{border-left:0;border-top:1px solid var(--line)}
+.cab{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 12px 8px 24px;position:sticky;top:0;background:var(--card);z-index:4;font-size:14px}
+.vis{display:flex;gap:2px;align-items:center}.vis button{border:0;background:none;min-height:44px;padding:0 10px;border-radius:8px;color:var(--mut);display:flex;align-items:center;gap:6px}.vis button:hover{background:var(--soft)}.vis [aria-pressed=true]{color:var(--brand);font-weight:600}
+.det h3.tt{font-size:24px;line-height:1.2;letter-spacing:-.01em;margin:0}
+.pps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 16px;font-size:14px;margin:0}.pps dt{color:var(--mut);font-size:13px}.pps dd{margin:2px 0 0;font-weight:500}.lado .pps,.est .pps{grid-template-columns:repeat(2,1fr)}
+.izq h4{margin:0 0 4px;font-size:16px}.izq section p{font-size:15px;max-width:68ch}
+.wt{border:0;background:var(--ams);color:var(--am);border-radius:7px;padding:3px 8px;font-weight:600;font-size:14px;display:inline-flex;gap:5px;align-items:center;min-height:28px}.wt svg{width:15px;height:15px}.tp{font-size:14px;margin-top:6px}
+.chk{border:1px solid var(--line);border-radius:12px;overflow:hidden}.chk header{padding:12px 14px;display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center;background:var(--soft)}.chk header i{background:var(--card)}
+.ci{display:grid;grid-template-columns:44px 1fr;border-top:1px solid var(--line);padding:6px 14px 12px 4px}.ci>div{padding-top:10px;font-size:15px;display:grid;gap:4px}.ci.ya strong{text-decoration:line-through;color:var(--mut);font-weight:500}.ci p{font-size:14px}
+.falta{color:var(--ro);font-weight:500}.vi{color:var(--ok);font-weight:500}
+.lk{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:14px}.cp{border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:44px;padding:0 12px;font-size:14px;font-weight:500}
+ol.ps{margin:0;padding-left:22px;font-size:15px;display:grid;gap:6px;max-width:68ch}
+details summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600;font-size:15px}
+.act{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);margin:0 -24px -22px;padding:14px 24px;display:flex;flex-wrap:wrap;gap:8px}
+.bt{border-radius:10px;min-height:44px;padding:0 16px;font-weight:600;font-size:15px;border:1px solid var(--line);background:var(--card)}.bt.p{background:var(--brand);color:var(--onb);border-color:var(--brand)}
+.com{font-size:14px;display:grid;gap:2px}.com.a{color:var(--mut)}.com p{overflow-wrap:anywhere}textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px;font-size:16px;resize:vertical}
+.aviso{border-radius:10px;padding:10px 14px;background:var(--oks);font-size:15px}.aviso.m{background:var(--ams)}
+aside{border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:min(760px,86vh);position:sticky;top:12px}.full{border:1px solid var(--line);border-radius:12px;overflow:clip}
+dialog{border:1px solid var(--line);border-radius:16px;padding:0;color:inherit;background:var(--card);width:min(1120px,calc(100vw - 24px));max-width:none;max-height:90vh}dialog::backdrop{background:#0008}
+/* abajo */
+.uso{display:grid;gap:9px;max-width:820px;font-size:15px}.uso div{display:grid;grid-template-columns:200px 1fr 48px;gap:12px;align-items:center}.uso i{display:block;height:14px;border-radius:4px;background:var(--soft)}.uso i u{display:block;height:100%;border-radius:4px;background:var(--az)}.uso .no i u{background:var(--mut)}.uso b{text-align:right}
+.tres{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}.tres>div{border-top:2px solid var(--line);padding-top:12px}.tres>div:first-child{border-color:var(--brand)}.tres ul{margin:0;padding-left:18px;font-size:15px;display:grid;gap:5px}
+@media(max-width:900px){.tres{grid-template-columns:1fr}.det{grid-template-columns:1fr}.der{border-left:0;border-top:1px solid var(--line)}.pps{grid-template-columns:repeat(2,1fr)}.solo{display:none!important}}
+@media(max-width:600px){.app{padding:12px}.izq{padding:16px}.act{margin:0 -16px -16px;padding:12px 16px}.uso div{grid-template-columns:120px 1fr 44px}.fil .rs{margin-left:0}.cab{padding-left:16px}}
+</style></head><body><main>
+<h1>Las tareas en Brain, al estilo ClickUp</h1>
+<p class="mut">Pulsa una tarea para abrirla. Marca puntos del checklist y mira cómo sube el avance en la lista.</p>
+<div class="app" id="app"></div>
+<p class="sm mut" style="margin-top:10px">Maqueta con datos de ejemplo, salvo la primera tarea: su página de destino y su primer enlace son los reales de Rfserveis.</p>
+
+<h2>Qué usa el equipo hoy en ClickUp</h2>
+<p class="mut" style="margin-bottom:14px">252 tareas creadas en 90 días en los espacios de trabajo (Mantenimiento, Desarrollo, SEO, Ads y Marca personal).</p>
+<div class="uso" id="uso"></div>
+<p class="sm mut" style="margin-top:12px;max-width:75ch">Casi todos los comentarios (43 de 49 tareas) están en Mantenimiento Web. De los estados, casi todo es «pendiente» o «listo». El uso de checklists no se puede contar en conjunto.</p>
+
+<h2>Qué copiaría y qué no</h2>
+<div class="tres">
+<div><h3>Primera versión</h3><ul><li>Lista por departamento y «Mi día»</li><li>Filtro por cliente y por persona</li><li>Tres estados: Pendiente, Esperando y Listo</li><li>Responsable, fecha, prioridad y tipo</li><li>Detalle en ventana, al lado o a pantalla completa</li><li>Checklist con porcentaje</li><li>Comentarios y actividad juntos</li></ul></div>
+<div><h3>Más adelante, si hace falta</h3><ul><li>Tareas que se repiten: 1 de cada 10, sobre todo en SEO</li><li>Archivos adjuntos</li><li>Menciones con aviso por Telegram</li><li>Tablero y calendario</li></ul></div>
+<div><h3>No lo copiaría</h3><ul><li>Subtareas: el checklist lo resuelve</li><li>Etiquetas, estimaciones y tareas en varias listas: nadie las usa</li><li>Carpetas y listas dentro de cada departamento</li><li>Campos y vistas a medida</li></ul></div>
+</div>
+
+<h2>Cómo cuenta el porcentaje</h2>
+<ul style="max-width:72ch;padding-left:20px;margin:0;display:grid;gap:8px">
+<li>Cada punto vale lo mismo: 1 de 3 enlaces es un 33 %.</li>
+<li>El checklist lleva acciones que se entregan, como «poner este enlace». Los pasos de cómo se hace van aparte y no cuentan.</li>
+<li>Al marcar la tarea como hecha, Brain mira la web. Si falta un enlace, desmarca ese punto, baja el porcentaje y dice cuál es.</li>
+<li>Una tarea de una sola acción no lleva checklist: muestra «–» hasta que está lista.</li>
+</ul>
+</main><dialog id="dlg" aria-label="Detalle de la tarea"></dialog>
+<script>{
+const P={link:'<path d="M10 13a5 5 0 0 0 7.500.500l3-3a5 5 0 0 0-7-7l-1.700 1.700"/><path d="M14 11a5 5 0 0 0-7.500-.500l-3 3a5 5 0 0 0 7 7l1.700-1.700"/>',doc:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>',err:'<path d="M12 3 2 20h20zM12 10v4M12 17h.01"/>',est:'<rect x="9" y="2" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="16" y="16" width="6" height="6" rx="1"/><path d="M5 16v-4h14v4M12 8v4"/>',info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',x:'<path d="M18 6 6 18M6 6l12 12"/>',ok:'<path d="M20 6 9 17l-5-5"/>',flag:'<path d="M5 22V4h13l-2.500 4.500L18 13H5"/>'};
+const ic=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`,esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const K={enl:['Enlaces internos','link'],con:['Contenido','doc'],err:['Error de la web','err'],est:['Estructura','est']},PR={1:'Alta',2:'Normal',3:'Baja'},W='rfserveis.com';
+const T=[
+{id:1,k:'enl',cl:'Rfserveis',q:'Jesús',f:'29 dic',p:2,min:30,e:'pen',t:'Añadir 3 enlaces internos hacia «Cómo elegir la mejor escalera para espacios exteriores»',
+ para:'Para reforzar esa página dentro de la web y ayudarla a subir en Google.',que:'Hay 3 artículos de la misma web que podrían enlazar a esta página, y no lo hacen. Sin esos enlaces, a Google y a los lectores les cuesta más encontrarla y ver que es importante.',
+ gana:'Que la página tenga más opciones de subir en Google y reciba lectores de otros artículos. No podemos prometer una cifra de visitas.',
+ cert:'Brain ha visto que faltan los enlaces, pero no tiene datos de Google de esta página. Hacerlo es seguro; cuánto ayudará, no se sabe.',
+ bas:['¿Qué es un enlace interno?','Un enlace de una página de la web a otra de la misma web. Google los sigue para descubrir páginas, y sus palabras le dicen de qué trata el destino.'],
+ url:W+'/como-elegir-la-mejor-escalera-para-espacios-exteriores/',
+ pasos:['Abre el artículo en WordPress y pulsa Editar.','Busca un párrafo donde el tema encaje. Si no lo hay, añade una frase corta.','Selecciona el texto del enlace, pulsa Ctrl + K y pega la dirección de destino.','Pulsa Actualizar, prueba el enlace en la web y marca el punto.'],
+ c:[['En «Qué son las puertas pivotantes y por qué usarlas»','Texto del enlace: «escaleras para exteriores de casas»',W+'/que-son-las-puertas-pivotantes-y-por-que-usarlas/',1],['En «Artículo de ejemplo sobre barandillas»','Texto del enlace: «cómo elegir una escalera exterior»',W+'/articulo-de-ejemplo-1/'],['En «Artículo de ejemplo sobre terrazas»','Texto del enlace: «escalera para exterior»',W+'/articulo-de-ejemplo-2/']],
+ bien:'Cada artículo tiene su enlace y abre la página correcta.',error:'Poner «haz clic aquí» como texto, o meter el enlace en una frase que no tiene que ver.',com:[['Brain','Creó la tarea · 28 dic',1]]},
+{id:2,k:'err',cl:'Clínica Ejemplo',q:'Jesús',f:'29 dic',p:1,min:25,e:'pen',t:'Arreglar 4 enlaces que llevan a páginas que ya no existen',para:'Para que nadie acabe en una página de error.',que:'Hay 4 enlaces en la web que abren una página de «no encontrado» (error 404). El visitante se va, y Google pierde el tiempo en páginas vacías.',gana:'Una visita sin cortes. No esperes más visitas solo por esto.',
+ bas:['¿Qué es un error 404?','El aviso que da una web cuando la dirección no existe, porque la página se borró o cambió de nombre.'],pasos:['Abre la página que contiene el enlace roto.','Busca la página actual que trata lo mismo.','Cambia la dirección del enlace y pulsa Actualizar.'],
+ c:[['En la portada','El botón «Pedir cita»','clinica.example/',1],['En «Tratamientos»','El enlace «Fisioterapia»','clinica.example/tratamientos/',1],['En «Equipo»','El enlace «Conócenos»','clinica.example/equipo/'],['En «Contacto»','El enlace «Cómo llegar»','clinica.example/contacto/']],bien:'Los 4 enlaces abren una página que existe.',error:'Mandar todos los enlaces a la portada.',com:[['Enric','El de «Pedir cita» es el más urgente.'],['Brain','Creó la tarea · 27 dic',1]]},
+{id:3,k:'con',cl:'Tienda Ejemplo',q:'Jesús',f:'30 dic',p:2,min:30,e:'pen',t:'Revisar el artículo «Cómo elegir tu primera bicicleta» antes de publicarlo',para:'Para publicar un texto correcto y con la voz del cliente.',que:'Brain ha escrito el artículo y espera tu revisión. Un dato equivocado daña la confianza en el cliente.',gana:'Un artículo nuevo para aparecer cuando buscan «primera bicicleta».',
+ bas:['¿Qué tengo que revisar?','Los datos, precios y nombres, que suene al cliente y que los enlaces funcionen.'],
+ c:[['Leer el texto entero','Una vez, sin corregir'],['Comprobar lo «sin confirmar»','Datos, precios y nombres'],['Revisar enlaces e imágenes','Que abran y se vean bien'],['Crear el borrador en WordPress','Con el botón del artículo']],bien:'No queda nada «sin confirmar» y el borrador existe.',error:'Dar por bueno un precio sin preguntar al cliente.',com:[['Brain','Creó la tarea · 28 dic',1]]},
+{id:4,k:'est',cl:'Clínica Ejemplo',q:'Mayi',f:'2 ene',p:3,min:15,e:'pen',t:'Cambiar el título de la página de precios',para:'Para que en Google se entienda qué se ofrece.',que:'El título actual es «Página 2» y no dice nada a quien busca.',gana:'Que más gente entre al ver la página en Google.',bas:['¿Qué título es?','El que sale en azul en los resultados de Google.'],pasos:['Abre la página en WordPress.','Cambia el título SEO por el propuesto y pulsa Actualizar.'],bien:'El título nuevo se ve en la web.',error:'Cambiar también la dirección de la página.',com:[['Brain','Creó la tarea · 28 dic',1]]},
+{id:5,k:'con',cl:'Rfserveis',q:'Jesús',f:'5 ene',p:2,min:20,e:'esp',t:'Poner fotos reales en la página de barandillas',para:'Para que el cliente vea trabajos de verdad.',que:'La página usa fotos de catálogo. Esperamos las fotos del cliente.',gana:'Más confianza en quien visita la página.',bas:['¿Qué fotos valen?','Trabajos terminados, con luz y sin caras.'],c:[['Pedir las fotos','Al cliente','',1],['Subirlas a la página','Al menos cuatro'],['Escribir su texto alternativo','Qué se ve en cada una']],bien:'Hay cuatro fotos reales con su texto.',error:'Subir fotos sin reducir su peso.',com:[['Jesús','Fotos pedidas al cliente.'],['Brain','Creó la tarea · 22 dic',1]]}];
+for(const t of T){t.hs=new Set();(t.c||[]).forEach((c,i)=>c[3]&&t.hs.add(i));t.av=''}
+let vista='dia',cl='',qn='',lay='ven',op=null,tip=false,bas=false,nota='',mal=null;
+const $=i=>document.getElementById(i),dlg=$('dlg'),est=()=>innerWidth<=900,pct=t=>t.e=='lis'?100:t.c?Math.round(t.hs.size/t.c.length*100):null;
+const av=t=>{const p=pct(t);return p===null?'<span class="mut" title="Una sola acción">–</span>':`<span class="av n ${p==100?'f':''}" role="img" aria-label="Avance: ${p} %"><i><u style="width:${p}%"></u></i><b>${p} %</b></span>`};
+const fila=t=>`<div class="r it ${op===t.id?'on':''}"><button type="button" class="ck" data-f="h${t.id}" data-h="${t.id}" aria-pressed="${t.e=='lis'}" aria-label="Marcar como hecha: ${esc(t.t)}"><span>${ic('ok')}</span></button>
+<button type="button" class="t" data-f="o${t.id}" data-o="${t.id}">${t.t}<small><span class="k-${t.k}">${ic(K[t.k][1])}</span>${K[t.k][0]} · ${t.cl} · ${t.f}</small></button><span class="x">${t.cl}</span><span class="x ty k-${t.k}">${ic(K[t.k][1])}<span>${K[t.k][0]}</span></span><span class="x quien">${t.q}</span><span class="x n">${t.f}</span><span class="x pr p${t.p}">${ic('flag')}${PR[t.p]}</span>${av(t)}</div>`;
+const G=[['pen','Pendiente'],['esp','Esperando'],['lis','Listo']];
+function lista(){const v=T.filter(t=>(vista=='dia'?t.q=='Jesús':!qn||t.q==qn)&&(!cl||t.cl==cl));
+return G.map(([e,n])=>{const x=v.filter(t=>t.e==e);return x.length?`<div class="g ${e}"><h3><b>${n}</b><span class="mut n">${x.length}</span></h3><div class="box"><div class="r h"><span></span><span>Tarea</span><span class="x">Cliente</span><span class="x">Tipo</span><span class="x quien">Quién</span><span class="x">Fecha</span><span class="x">Prioridad</span><span>Avance</span></div>${x.map(fila).join('')}</div></div>`:''}).join('')||'<p class="mut">No hay tareas con este filtro.</p>'}
+function det(t){const p=pct(t),n=t.hs.size;
+return `<div class="det"><div class="cab"><span class="mut">SEO · ${t.cl}</span><span class="vis"><button type="button" class="solo" data-l="ven" data-f="lv" aria-pressed="${lay=='ven'}">Ventana</button><button type="button" class="solo" data-l="lado" data-f="ll" aria-pressed="${lay=='lado'}">Al lado</button><button type="button" class="solo" data-l="full" data-f="lf" aria-pressed="${lay=='full'}">Completa</button><button type="button" data-x data-f="x" aria-label="Cerrar">${ic('x')}</button></span></div>
+<div class="izq"><h3 class="tt">${t.t}</h3>
+<dl class="pps"><div><dt>Estado</dt><dd>${G.find(g=>g[0]==t.e)[1]}</dd></div><div><dt>Responsable</dt><dd>${t.q}</dd></div><div><dt>Fecha</dt><dd>${t.f}</dd></div><div><dt>Prioridad</dt><dd class="pr p${t.p}">${ic('flag')}${PR[t.p]}</dd></div><div><dt>Tipo</dt><dd class="ty k-${t.k}">${ic(K[t.k][1])}<span>${K[t.k][0]}</span></dd></div><div><dt>Tiempo previsto</dt><dd>${t.min} min</dd></div>${t.cert?`<div><dt>Certeza</dt><dd><button type="button" class="wt" data-tip data-f="tip" aria-expanded="${tip}">Media ${ic('info')}</button></dd></div>`:''}</dl>
+${tip&&t.cert?`<p class="tp">${t.cert}</p>`:''}${t.av?`<p class="aviso ${mal!==null?'m':''}" role="status">${t.av}</p>`:''}
+<section><p>${t.para}</p></section><section><h4>Qué pasa y por qué importa</h4><p>${t.que}</p></section><section><h4>Qué ganamos</h4><p>${t.gana}</p></section>
+<details ${bas?'open':''}><summary data-bas>${ic('info')}${t.bas[0]}</summary><p>${t.bas[1]}</p></details>
+${t.pasos?`<section><h4>Cómo se hace${t.c?' cada uno':''}</h4><ol class="ps">${t.pasos.map(s=>`<li>${s}</li>`).join('')}</ol></section>`:''}
+${t.url?`<section><h4>Dirección de destino</h4><div class="lk"><span>${t.url}</span><button type="button" class="cp" data-cp="https://${t.url}">Copiar</button></div></section>`:''}
+${t.c?`<div class="chk"><header><strong>Checklist · ${n} de ${t.c.length}</strong>${av(t)}</header>${t.c.map((c,i)=>{const y=t.hs.has(i);return `<div class="ci ${y?'ya':''}"><button type="button" class="ck q" data-c="${i}" data-f="c${i}" aria-pressed="${y}" aria-label="${esc(c[0])}"><span>${ic('ok')}</span></button><div><strong>${c[0]}</strong><p>${c[1]}</p>${c[2]?`<p class="mut">${c[2]}</p>`:''}${mal===i&&!y?'<p class="falta">Brain no encuentra este enlace en la página.</p>':t.e=='lis'&&t.k=='enl'?'<p class="vi">Comprobado por Brain</p>':''}</div></div>`}).join('')}</div>`:''}
+<section><h4>Cómo sé que está bien</h4><p>${t.bien}</p></section><section><h4>Error típico</h4><p>${t.error}</p></section>
+<div class="act">${t.e=='lis'?`<button type="button" class="bt" data-h="${t.id}" data-f="ok">Reabrir la tarea</button>`:`<button type="button" class="bt p" data-h="${t.id}" data-f="ok">Ya está hecha</button><button type="button" class="bt" data-ay data-f="ay">Necesito ayuda</button><button type="button" class="bt" data-es data-f="es">${t.e=='esp'?'Volver a pendiente':'Poner en espera'}</button>`}</div></div>
+<div class="der"><h4 style="margin:0">Comentarios y actividad</h4><form id="fc" style="display:grid;gap:8px"><label class="sm mut" for="nt">Escribe un comentario</label><textarea id="nt" rows="2" data-f="nt">${esc(nota)}</textarea><button class="bt" style="justify-self:start">Comentar</button></form>${t.com.map(c=>`<div class="com ${c[2]?'a':''}"><b>${esc(c[0])}</b><p>${esc(c[1])}</p></div>`).join('')}</div></div>`}
+function pinta(){const fk=document.activeElement?.dataset?.f,sc=(dlg.open?dlg:document.querySelector('aside'))?.scrollTop||0,t=T.find(t=>t.id===op),l=est()?'ven':lay;
+const mias=T.filter(t=>t.q=='Jesús'),listas=mias.filter(t=>t.e=='lis').length;
+$('app').innerHTML=`<div class="tabs"><button type="button" data-v="dia" data-f="vd" aria-pressed="${vista=='dia'}">Mi día · Jesús</button><button type="button" data-v="dep" data-f="vs" aria-pressed="${vista=='dep'}">Departamento SEO</button></div>
+${t&&l=='full'?`<div class="full">${det(t)}</div>`:`<div class="fil"><label>Cliente <select id="scl">${['',...new Set(T.map(t=>t.cl))].map(c=>`<option value="${c}" ${c==cl?'selected':''}>${c||'Todos'}</option>`).join('')}</select></label>${vista=='dep'?`<label>Persona <select id="sq">${['',...new Set(T.map(t=>t.q))].map(c=>`<option value="${c}" ${c==qn?'selected':''}>${c||'Todas'}</option>`).join('')}</select></label>`:''}<span class="rs mut n">${listas} de ${mias.length} listas</span></div>
+<div class="work ${t&&l=='lado'?'lado':''}"><div class="list ${vista=='dia'?'mia':''}">${lista()}</div>${t&&l=='lado'?`<aside aria-label="Detalle de la tarea">${det(t)}</aside>`:''}</div>`}`;
+if(t&&l=='ven'){dlg.className=est()?'est':'';dlg.innerHTML=det(t);if(!dlg.open)dlg.showModal();dlg.scrollTop=sc}else{if(dlg.open)dlg.close();dlg.innerHTML='';const a=document.querySelector('aside');if(a)a.scrollTop=sc}
+if(fk)((dlg.open?dlg:$('app')).querySelector(`[data-f="${fk}"]`))?.focus({preventScroll:true})}
+const cerrar=()=>{op=null;mal=null;tip=bas=false;nota='';pinta()};
+const registra=(t,s)=>t.com.unshift(['Jesús',s+' · ahora',1]);
+function hecha(t){if(t.e=='lis'){t.e='pen';t.av='';registra(t,'Reabrió la tarea');return}
+ if(t.c&&t.hs.size<t.c.length){op=t.id;mal=null;t.av=`Aún faltan ${t.c.length-t.hs.size} puntos del checklist. Márcalos o di por qué no hacen falta.`;mal=-1;return}
+ if(t.id==1&&!t.pr){t.pr=1;mal=2;t.hs.delete(2);t.av='Brain lo ha mirado: están 2 de 3 enlaces. Falta el último, marcado abajo.';op=t.id;t.com.unshift(['Brain','Comprobó la web: falta 1 enlace · ahora',1]);return}
+ t.e='lis';mal=null;t.av=t.k=='enl'?'Brain lo ha comprobado: está bien.':'Tarea terminada.';registra(t,'Marcó la tarea como hecha')}
+document.addEventListener('click',e=>{if(e.target===dlg)return cerrar();if(e.target.closest('[data-bas]')){bas=!bas;return}const b=e.target.closest('button')||e.target.closest('.it')?.querySelector('.t');if(!b)return;const d=b.dataset,t=T.find(t=>t.id===op);
+if(d.o){op=+d.o;mal=null;tip=bas=false;nota='';pinta()}else if('x' in d)cerrar();else if(d.l){lay=d.l;pinta();$('app').scrollIntoView({block:'start'})}else if(d.v){vista=d.v;op=null;pinta()}else if('tip' in d){tip=!tip;pinta()}
+else if(d.h){hecha(T.find(t=>t.id==d.h));pinta();document.querySelector('.det .aviso')?.scrollIntoView({block:'center'})}
+else if(d.c){const i=+d.c;t.hs.has(i)?t.hs.delete(i):t.hs.add(i);if(t.e=='lis')t.e='pen';if(mal===i||mal===-1)mal=null;t.av=t.hs.size==t.c.length?'Checklist completo. Pulsa «Ya está hecha» y Brain lo comprueba.':'';pinta()}
+else if('es' in d){t.e=t.e=='esp'?'pen':'esp';registra(t,t.e=='esp'?'La puso en espera':'La volvió a pendiente');pinta()}
+else if('ay' in d){registra(t,'Pidió ayuda');t.av='Ayuda pedida. Llegará un aviso a quien lleva el SEO.';mal=null;pinta()}
+else if(d.cp){const a=b.textContent;navigator.clipboard.writeText(d.cp).then(()=>b.textContent='Copiado',()=>b.textContent='No se pudo copiar').then(()=>setTimeout(()=>b.textContent=a,1500))}});
+document.addEventListener('input',e=>{if(e.target.id=='nt')nota=e.target.value});
+document.addEventListener('change',e=>{if(e.target.id=='scl'){cl=e.target.value;op=null;pinta()}if(e.target.id=='sq'){qn=e.target.value;op=null;pinta()}});
+document.addEventListener('submit',e=>{e.preventDefault();const s=nota.trim();if(s){T.find(t=>t.id===op).com.unshift(['Jesús',s]);nota='';pinta()}});
+dlg.addEventListener('cancel',e=>{e.preventDefault();cerrar()});
+let an=est();addEventListener('resize',()=>{if(an!==est()){an=est();pinta()}});
+$('uso').innerHTML=[['Responsable',236],['Descripción',209],['Prioridad',205],['Fecha',166],['Cliente',121],['Comentarios',49],['Se repite',25,1],['Cronómetro',7,1],['Subtareas',6,1],['Etiquetas',0,1],['Estimación',0,1]].map(([n,v,no])=>{const p=Math.round(v/252*100);return `<div class="${no?'no':''}"><span>${n}</span><i><u style="width:${p}%"></u></i><b class="n">${p} %</b></div>`}).join('');
+pinta();
+}</script></body></html>
