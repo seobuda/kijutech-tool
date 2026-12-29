@@ -62,9 +62,10 @@ no visto y queda como pendiente con nombre.
 
 4. **Prueba de desenfoque**: con `javascript_tool`, `document.documentElement.style.filter='blur(6px)'`, captura, y quítalo
    (`=''`). ¿Lo que destaca es el punto focal declarado? ¿Se distinguen los grupos? Si destaca todo o nada, la jerarquía
-   falla (H, MEDIA).
+   falla (H, MEDIA). Repítela en **escala de grises** (`filter='grayscale(1)'`): si un estado deja de entenderse sin el
+   color, le falta palabra o icono.
 5. **Prueba de los 5 segundos**: mira solo la primera captura (sin código ni razonamiento) y responde en una línea cada
-   una: ¿qué pantalla es?, ¿qué va mal o qué pide atención?, ¿qué pulsaría primero? Si no salen claras, hallazgo.
+   una: ¿qué pantalla es?, ¿qué va mal o qué pide atención?, ¿qué pulsaría primero?, ¿dónde estoy y cómo vuelvo? Si no salen claras, hallazgo.
 6. **Comparación**: si hay una versión anterior o una referencia (`docs/ads/REFERENCIA-PANEL-2026-12-04.md`), compara
    cifras: palabras, alto, número de bloques sobre el pliegue.
 7. **Consola**: sin errores nuevos (`read_console_messages` con un patrón).
@@ -75,7 +76,8 @@ no visto y queda como pendiente con nombre.
 Pantalla · entorno · ancho real
 Cifras: <tabla de la medición con límite y cumple/no cumple>
 Desenfoque: <qué destaca>
-5 segundos: <tres respuestas>
+Grises: <qué deja de entenderse>
+5 segundos: <cuatro respuestas>
 Hallazgos: | Clase | Gravedad | Dónde (selector, texto o archivo:línea si se localiza) | Qué se ve | Cambio sugerido |
 No visto: <anchos, estados (vacío, error, lector) o pantallas que no se pudieron abrir, y por qué>
 ```

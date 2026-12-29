@@ -1,6 +1,6 @@
 # Tareas en Brain: lista, detalle, checklist e historial
 
-**ID:** TAREAS-BRAIN · **Fijado con Enric:** 29 dic 2026 · **Estado:** diseño fijado, SIN construir.
+**ID:** TAREAS-BRAIN · **Fijado con Enric:** 29 dic 2026 · **Estado:** en construcción (T1 a T4), autorizada por Enric el 29 dic 2026, con despliegue y prueba.
 **Maqueta:** [archivo](maqueta-tareas-v2.html) · [en línea](https://claude.ai/artifact/4KY7AANfULqJgLDU7RiL3X) (privada de Enric). El historial (punto 5) no está en la maqueta.
 
 ## Para qué
@@ -54,6 +54,27 @@ Una sola lista y una sola ficha de tarea para todos los departamentos. Se estren
   reabren: cada propuesta nueva es otra tarea (como hoy).
 - Las listas cargan **todas las abiertas** y piden las terminadas aparte.
 
+### 6. Cómo responden los botones y la explicación
+Fijado el 29 dic tras contrastar ocho guías públicas de UX con Fable 5.2. No se instala ninguna.
+
+| Momento | Qué se ve |
+|---|---|
+| Pulsado | El botón se apaga y dice «Guardando…». El punto del checklist se marca al instante |
+| Tarda (8 s) | «Está tardando más de lo normal» |
+| Hecho | Mensaje junto al botón |
+| Rechazado | El motivo. El punto vuelve a como estaba y la pantalla se actualiza |
+| Sin respuesta | «No sabemos si se guardó» y la pantalla se actualiza |
+
+- **Círculo de la lista:** marca la tarea sin abrirla y ofrece «Deshacer», a mano y sin límite de tiempo mientras se vea el
+  aviso. Reutiliza «reabrir». No promete deshacer lo que ya salió: un encargo cerrado en ClickUp sigue cerrado.
+- **Tiempo empleado:** en la ficha se pregunta al pulsar «Ya está hecha». Desde el círculo se pregunta después, en el aviso,
+  y se puede no contestar.
+- **Con puntos sin marcar,** el círculo abre la ficha en vez de terminar la tarea.
+- **Explicación:** se pliega a mano y se recuerda por tipo de tarea. Nunca se pliega sola.
+- **Reintentar no duplica:** un comentario enviado dos veces es uno. Lo mismo valdrá para las tareas creadas a mano.
+- **A las dos semanas de publicar** se mide por tipo, con una consulta y sin pantalla: ayudas pedidas, vueltas con «falta algo»
+  y minutos reales frente a previstos.
+
 ## Fuera de la primera versión
 
 - **Más adelante, si hace falta:** tareas que se repiten (10 % de las de ClickUp), adjuntos, menciones con aviso por Telegram,
@@ -81,7 +102,7 @@ resúmenes del buscador y no se vieron capturas.
 | **T1** | Carga separada de abiertas y terminadas. Lista, detalle y textos nuevos en Mi día y en el departamento | Sin migración |
 | **T2** | Historial con buscador, en SEO y en la ficha del cliente | Sin migración prevista; quizá un índice |
 | **T3** | Checklist con porcentaje y desmarcado automático | Migración aditiva |
-| **T4** | Comentarios en la ficha | Por decidir: reutilizar `seo_task_events` parece bastar |
+| **T4** | Comentarios en la ficha | Sin migración: `seo_task_events`, con la clave del envío como identificador |
 | **T5** | Los demás departamentos | Decisión grande aparte, con el protocolo y el visto bueno de Enric |
 
 Hasta T3 la columna Avance no se enseña: sin puntos guardados, el porcentaje no sería real.
@@ -98,11 +119,12 @@ puntos marcados se guardan con una clave estable (en enlaces, la página de orig
 5. Lo terminado ayer no está en Mi día y se encuentra en el historial por cliente, persona, tipo o texto.
 6. Un lector no puede marcar, comentar ni reabrir: se comprueba en el servidor.
 7. La ficha cumple los presupuestos de texto. Se mira en claro, oscuro, escritorio y móvil.
-8. Pasan `revisor-codigo`, `auditor-ux`, las pruebas y el mapa. Publicar lo autoriza Enric.
+8. Repetir el envío de un comentario no lo duplica.
+9. Pasan `revisor-codigo`, `auditor-ux`, las pruebas y el mapa. Publicar lo autoriza Enric.
 
 ## Por resolver al construir
 
-- Crear y editar una tarea a mano: ClickUp lo permite y la maqueta no lo enseña. Decidir en T1 si entra.
+- Crear y editar una tarea a mano: queda para T5. En SEO las tareas nacen de la estrategia, los arreglos y los artículos.
 - Color del tipo «Diseño» y de dónde sale: hoy ninguna tarea de SEO nace con él.
 - Detalles de la maqueta: «100 %» salta de línea. Sin mirar en móvil, oscuro, pantalla completa ni la pestaña del departamento.
 
