@@ -54,7 +54,7 @@ export function ListaTareas({ grupos, conQuien, sinCliente, puedeMarcar, abierta
         if (!r?.faltanPuntos) return;
         // La ficha dice qué puntos faltan y deja terminarla.
         marca.setAviso(null);
-        router.push(paraTerminar(f.href), { scroll: false });
+        router.push(paraTerminar(f.href, Date.now()), { scroll: false });
       }
     );
   const alDeshacer = (id: string) => respuesta.enviar(() => deshacer(id), () => setUltima((u) => (u?.fila.id === id ? null : u)));

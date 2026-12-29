@@ -18,7 +18,7 @@ export function direccion(base: string, q: Consulta): string {
   return s ? `${base}?${s}` : base;
 }
 
-type Contexto = { tenantId: string; base: string; /** Filtros vigentes, sin la tarea abierta. */ q: Consulta; tarea?: string; terminar?: boolean; canEdit: boolean; personas: { id: string; name: string }[]; today: string; /** Solo se abren tareas de este cliente. */ projectId?: string };
+type Contexto = { tenantId: string; base: string; /** Filtros vigentes, sin la tarea abierta. */ q: Consulta; tarea?: string; terminar?: string; canEdit: boolean; personas: { id: string; name: string }[]; today: string; /** Solo se abren tareas de este cliente. */ projectId?: string };
 export type Grupo = Omit<GrupoTareas, 'filas'> & { tareas: TaskView[] };
 
 /** La lista y, si hay una tarea en la dirección, su ficha. */

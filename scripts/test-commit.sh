@@ -17,8 +17,8 @@ LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 
 echo "→ Pruebas y Mapa Visual sobre $(git rev-parse --short "$SHA") (contenedor local kijutech_app)"
-if ! git archive "$SHA" | docker exec -i kijutech_app sh -c 'D=$(mktemp -d /tmp/kiju-ci.XXXXXX) && tar -x -C "$D" && ln -s /app/node_modules "$D/node_modules" && cd "$D" && node scripts/check-architecture-map.js && ./node_modules/.bin/vitest run' > "$LOG" 2>&1; then
-  grep -E 'FAIL|✗|×|Error:' "$LOG" | head -20 >&2
+if ! git archive "$SHA" | docker exec -i kijutech_app sh -c 'D=$(mktemp -d /tmp/kiju-ci.XXXXXX) && tar -x -C "$D" && ln -s /app/node_modules "$D/node_modules" && cd "$D" && node scripts/check-architecture-map.js && NODE_OPTIONS=--max-old-space-size=4096 ./node_modules/.bin/tsc --noEmit --incremental false && ./node_modules/.bin/vitest run' > "$LOG" 2>&1; then
+  grep -E 'FAIL|✗|×|Error:|error TS|heap' "$LOG" | head -20 >&2
   echo "✗ Fallan las pruebas o el Mapa Visual (o kijutech_app no está en marcha): sin marca." >&2
   exit 1
 fi

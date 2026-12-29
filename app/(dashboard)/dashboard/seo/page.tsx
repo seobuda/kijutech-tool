@@ -67,7 +67,7 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
       <VistasSeo activa={!elegida ? 'departamento' : yo ? 'dia' : ''} sinDia={!me} />
       {listo.some(comprobandose) && <Comprobando texto="Brain está comprobando lo recién terminado." />}
       <Tareas
-        c={{ tenantId: user.tenantId, base: BASE, q, tarea: p.tarea, terminar: p.terminar === '1', canEdit, personas: people, today }}
+        c={{ tenantId: user.tenantId, base: BASE, q, tarea: p.tarea, terminar: p.terminar, canEdit, personas: people, today }}
         grupos={grupos}
         conQuien={!elegida}
         arriba={

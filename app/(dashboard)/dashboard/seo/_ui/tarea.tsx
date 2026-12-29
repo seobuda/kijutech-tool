@@ -8,7 +8,7 @@ import { Checklist } from '@/components/tareas/checklist';
 import { FichaTarea } from '@/components/tareas/ficha';
 import { formatoFecha } from '@/components/tareas/formato';
 import { Prioridad, TipoIcono } from '@/components/tareas/iconos';
-import type { FilaTarea, PuntoTarea } from '@/components/tareas/tipos';
+import { TIPO_LABEL, type FilaTarea, type PuntoTarea } from '@/components/tareas/tipos';
 import { partesDeNota } from '@/lib/seo/tareas/comprobar-rules';
 import { guiaDe, tipoDe } from '@/lib/seo/tareas/guia';
 import { EVENT_LABEL, LEVEL_LABEL, WAIT_LABEL, avanceDe, madridToday, puntoHecho, sinMarcar, type Level, type TaskOrigin } from '@/lib/seo/tareas/rules';
@@ -54,11 +54,8 @@ function Fin({ t }: { t: TaskView }) {
 }
 
 export const ORIGEN: Record<TaskOrigin, string> = { plan: 'Arreglos', hallazgo: 'Arreglos', solape: 'Páginas que se pisan', enlaces: 'Enlaces', articulo: 'Artículo', novedad: 'Novedad de Google', ensayo: 'Ensayo' };
-/** Para qué sirve: su apuesta y el objetivo. Sin apuesta, de dónde sale. */
-export function ParaQue({ t, corto }: { t: TaskView; corto?: boolean }) {
-  if (!t.purpose) return <span className="block text-sm text-muted-foreground">{t.technique === 'campana_resenas' ? 'Reseñas' : (ORIGEN[t.origin as TaskOrigin] ?? 'Tarea suelta')}</span>;
-  return <span className="block text-sm text-pretty text-muted-foreground [overflow-wrap:anywhere]">Para <strong className="font-semibold text-foreground">{t.purpose.bet}</strong>{!corto && t.purpose.goal && <> y llegar a: {t.purpose.goal}</>}</span>;
-}
+/** Su apuesta. Sin apuesta, de dónde sale: no todo son «Arreglos». */
+export const sirvePara = (t: Pick<TaskView, 'origin' | 'purpose'> & { technique?: string | null }) => t.purpose?.bet ?? (t.technique === 'campana_resenas' ? 'Reseñas' : (ORIGEN[t.origin as TaskOrigin] ?? 'Tarea suelta'));
 
 const Bloque = ({ titulo, foco, children }: { titulo: string; foco?: boolean; children: ReactNode }) => (
   <section className={cn('space-y-2 rounded-xl border p-4', foco ? 'border-brand' : 'bg-muted/40')}>
@@ -125,7 +122,7 @@ const destinoDe = (t: TaskView) => {
   return url ? { url, titulo: null } : null;
 };
 
-export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }: { t: TaskView; eventos: TaskEventView[]; personas: { id: string; name: string }[]; canEdit: boolean; /** Dirección de la siguiente tarea pendiente. */ siguiente: string | null; /** Llega del círculo de la lista con puntos sin marcar. */ terminar?: boolean }) {
+export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }: { t: TaskView; eventos: TaskEventView[]; personas: { id: string; name: string }[]; canEdit: boolean; /** Dirección de la siguiente tarea pendiente. */ siguiente: string | null; /** Llega del círculo de la lista con puntos sin marcar. */ terminar?: string }) {
   const puntos: PuntoTarea[] = t.points.map((p) => ({ clave: p.key, texto: p.text, detalle: p.detail ?? null, url: p.url ?? null, hecho: puntoHecho(t, p.key), falta: abierta(t) ? (t.marks[p.key]?.falta ?? null) : null }));
   const tipo = tipoDe(t.origin, t.technique);
   const guia = guiaDe({ origin: t.origin, technique: t.technique ?? null, dedupeKey: t.dedupeKey, title: t.title, why: t.why, gain: t.gain, steps: t.steps, doneWhen: t.doneWhen, evidence: t.evidence, confidence: t.confidence, puntos: t.points.map((p) => ({ url: p.url ?? null })), destino: destinoDe(t), purpose: t.purpose ? { bet: t.purpose.bet, goal: t.purpose.goal } : null });
@@ -145,7 +142,7 @@ export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }:
         { etiqueta: 'Prioridad', valor: <Prioridad n={t.priority} /> },
         { etiqueta: 'Tipo', valor: <TipoIcono tipo={tipo} /> },
         { etiqueta: 'Tiempo previsto', valor: minutos(t.minutes) },
-        { etiqueta: 'Sirve para', valor: t.purpose ? t.purpose.bet : (ORIGEN[t.origin as TaskOrigin] ?? 'Tarea suelta') },
+        ...(sirvePara(t) !== TIPO_LABEL[tipo] ? [{ etiqueta: 'Sirve para', valor: sirvePara(t) }] : []),
         ...(t.level !== 'tu' ? [{ etiqueta: 'Quién decide', valor: LEVEL_LABEL[t.level as Level] ?? t.level }] : [])
       ]}
       avisos={
@@ -164,7 +161,7 @@ export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }:
       pruebas={<Pruebas t={t} />}
       checklist={puntos.length > 0 ? <Checklist puntos={puntos} avance={avanceDe(t)} puedeMarcar={canEdit && abierta(t)} marcar={markPointAction.bind(null, t.id)} /> : undefined}
       preparado={<Preparado t={t} />}
-      acciones={canEdit ? <Respuestas key={terminar ? 'terminar' : 'normal'} taskId={t.id} status={t.status} conEncargo={Boolean(t.requestRef)} minutes={t.minutes} faltan={abierta(t) ? sinMarcar(t).length : 0} terminar={terminar} /> : <p className="text-sm text-muted-foreground">Solo lectura: responder necesita permiso de edición.</p>}
+      acciones={canEdit ? <Respuestas key={terminar ?? 'normal'} taskId={t.id} status={t.status} conEncargo={Boolean(t.requestRef)} minutes={t.minutes} faltan={abierta(t) ? sinMarcar(t).length : 0} terminar={Boolean(terminar)} /> : <p className="text-sm text-muted-foreground">Solo lectura: responder necesita permiso de edición.</p>}
       actividad={<Actividad tareaId={t.id} puedeComentar={canEdit} comentar={commentTaskAction.bind(null, t.id)} entradas={eventos.map((e) => ({ id: e.id, quien: e.byName, cuando: e.at, comentario: CONVERSACION.has(e.kind) && Boolean(e.note), texto: e.kind === 'comentario' ? (e.note ?? '') : `${EVENT_LABEL[e.kind] ?? e.kind}${e.note ? `: ${e.note.replace(/\n- /g, ' ')}` : ''}` }))} />}
     />
   );

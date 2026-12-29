@@ -107,8 +107,8 @@ rm -f "$MARK" # revisor: si esta pasada falla, no queda una marca anterior que l
 echo "→ Pruebas y Mapa Visual sobre el commit que se sube (contenedor local)"
 # Copia exacta de main en una carpeta temporal del contenedor, con los node_modules de la imagen (vitest directo: pnpm
 # intentaría reinstalar). Así se prueba lo que se sube, no lo que haya en el contenedor.
-if ! git archive "$MAIN_SHA" | docker exec -i kijutech_app sh -c 'D=$(mktemp -d /tmp/kiju-ci.XXXXXX) && tar -x -C "$D" && ln -s /app/node_modules "$D/node_modules" && cd "$D" && node scripts/check-architecture-map.js && ./node_modules/.bin/vitest run' > "$TMP/tests.log" 2>&1; then
-  grep -E 'FAIL|✗|×|Error:' "$TMP/tests.log" | head -20 >&2
+if ! git archive "$MAIN_SHA" | docker exec -i kijutech_app sh -c 'D=$(mktemp -d /tmp/kiju-ci.XXXXXX) && tar -x -C "$D" && ln -s /app/node_modules "$D/node_modules" && cd "$D" && node scripts/check-architecture-map.js && NODE_OPTIONS=--max-old-space-size=4096 ./node_modules/.bin/tsc --noEmit --incremental false && ./node_modules/.bin/vitest run' > "$TMP/tests.log" 2>&1; then
+  grep -E 'FAIL|✗|×|Error:|error TS|heap' "$TMP/tests.log" | head -20 >&2
   echo "✗ Las pruebas o el Mapa Visual fallan (o el contenedor local kijutech_app no está en marcha): NO se despliega." >&2
   exit 1
 fi

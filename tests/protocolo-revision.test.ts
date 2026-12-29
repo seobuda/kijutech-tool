@@ -30,3 +30,10 @@ describe('Protocolo de revisión', () => {
     expect(read('scripts/brain.py')).toContain('{"validado": "revisor-codigo", "auditado-ux": "auditor-ux"}');
   });
 });
+
+describe('tipos: la imagen no mira las pruebas, así que se miran antes de publicar', () => {
+  it('las dos puertas comprueban el proyecto entero y solo se excluyen las pruebas', () => {
+    for (const f of ['scripts/test-commit.sh', 'scripts/deploy.sh']) expect(readFileSync(f, 'utf8')).toContain('tsc --noEmit --incremental false &&');
+    expect(JSON.parse(readFileSync('tsconfig.build.json', 'utf8'))).toEqual({ extends: './tsconfig.json', exclude: ['node_modules', 'tests'] });
+  });
+});

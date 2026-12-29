@@ -33,7 +33,7 @@ export function Checklist({ puntos, avance, puedeMarcar, marcar }: { puntos: Pun
     <section aria-labelledby={id} className="rounded-xl border">
       <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-t-xl border-b bg-muted px-4 py-3">
         <h3 id={id} className="text-base font-semibold tabular-nums">Checklist · {ahora.hechos} de {ahora.total}</h3>
-        <BarraAvance avance={ahora} />
+        {total > 1 && <BarraAvance avance={ahora} />}
       </div>
       {(aviso || lento) && <div className="border-b px-4 py-3"><AvisoAccion aviso={aviso} lento={lento} /></div>}
       <ul role="list" className="divide-y">

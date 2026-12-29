@@ -170,7 +170,7 @@ describe('SEO v2 · cuenta DEMO, de principio a fin', () => {
     expect(w.status).toBe('esperando');
     expect(w.waitUntil).toBe(addDays(madridToday(), 1));
     expect((await answerTask(tenantId, t.id, { kind: 'reabrir' }, by)).ok).toBe(true);
-    // Quien pide ayuda recibe la respuesta en la misma tarea, que vuelve a «Por hacer». Solo si la ha pedido.
+    // Quien pide ayuda recibe la respuesta en la misma tarea, que vuelve a «Pendiente». Solo si la ha pedido.
     expect((await answerTask(tenantId, t.id, { kind: 'responder', note: 'Usa la portada' }, by)).ok).toBe(false);
     expect((await answerTask(tenantId, t.id, { kind: 'esperar', reason: 'atascado', note: '¿Qué página?' }, by)).ok).toBe(true);
     expect((await teamLoad(tenantId)).reduce((n, l) => n + l.stuck, 0)).toBeGreaterThan(0);

@@ -33,8 +33,7 @@ import { SECTIONS, SEO_GROUPS, sectionPath, type SeoSection } from '@/app/(dashb
 import { antesDespues, cambio, SENAL, SEGURIDAD, costeTotal, docFor, enumera, faltaPara, fecha, hoy, lunes, metaPrevista, metaTexto, mismoObjetivo, objetivoAEditar, partidaVieja, loQueFalta, resumeTemas, resumenActiva, sinRepartir, tocaPreparar } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/vista';
 import { trabajosEnCurso } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/trabajo';
 import { Mensaje } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/accion';
-import { ParaQue } from '@/app/(dashboard)/dashboard/seo/_ui/tarea';
-import type { TaskView } from '@/lib/seo/tareas/tareas';
+import { sirvePara } from '@/app/(dashboard)/dashboard/seo/_ui/tarea';
 import { breadcrumbs } from '@/components/app-shell/nav';
 import { registerKpiProvider, kpiProvider } from '@/lib/core/capabilities';
 import { nowLines, phasesFor } from '@/lib/seo/metodologia/rules';
@@ -418,11 +417,11 @@ describe('arreglos de las revisiones de código y de diseño', () => {
     expect(fecha('2026-12-31')).not.toBe(fecha('2027-01-01'));
   });
   it('una tarea sin apuesta dice de dónde sale: no todo son «Arreglos»', () => {
-    const texto = (origin: string) => JSON.stringify(ParaQue({ t: { origin, purpose: null } as unknown as TaskView }));
+    const texto = (origin: string) => sirvePara({ origin, purpose: null });
     expect(texto('plan')).toContain('Arreglos');
     expect(texto('articulo')).toContain('Artículo');
     expect(texto('articulo')).not.toContain('Arreglos');
-    expect(JSON.stringify(ParaQue({ t: { origin: 'plan', technique: 'campana_resenas', purpose: null } as unknown as TaskView }))).toContain('Reseñas');
+    expect(sirvePara({ origin: 'plan', technique: 'campana_resenas', purpose: null })).toContain('Reseñas');
   });
   it('temas resumidos, horas que cuadran y meta con su unidad', () => {
     const tema = (title: string) => ({ ...bet().topics[0], key: title, title });

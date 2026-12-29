@@ -209,7 +209,7 @@ export async function bringForwardAction(projectId: string, slotIds: string[]): 
     const r = await bringForward(user.tenantId, projectId, slotIds, user.name || user.email);
     refresh(projectId);
     const parts = [
-      r.ready ? `${r.ready === 1 ? 'Una tarea' : `${r.ready} tareas`} más en «Por hacer».` : '',
+      r.ready ? `${r.ready === 1 ? 'Una tarea' : `${r.ready} tareas`} más en «Pendiente».` : '',
       r.preparing ? `Brain prepara ${r.preparing === 1 ? 'el guion' : `${r.preparing} guiones`}: la tarea sale al terminar.` : '',
       r.waiting ? `${r.waiting === 1 ? 'Un trabajo espera' : `${r.waiting} trabajos esperan`} a que se compruebe otra tarea de la misma página.` : ''
     ].filter(Boolean);

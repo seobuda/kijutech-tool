@@ -62,7 +62,7 @@ export const puntoHecho = (t: Checklist, key: string): boolean => TERMINADA.has(
 export const sinMarcar = (t: Checklist): SeoTaskPoint[] => t.points.filter((p) => !puntoHecho(t, p.key));
 /** El mismo avance en la lista y en la ficha. Una sola acción no tiene porcentaje hasta que está hecha. */
 export function avanceDe(t: Checklist): { hechos: number; total: number } | null {
-  if (!t.points.length) return TERMINADA.has(t.status) ? { hechos: 1, total: 1 } : null;
+  if (t.points.length < 2) return TERMINADA.has(t.status) ? { hechos: 1, total: 1 } : null;
   return { hechos: t.points.length - sinMarcar(t).length, total: t.points.length };
 }
 /** Al recalcular, un enlace ya puesto deja de pedirse, pero sigue contando en el avance. */

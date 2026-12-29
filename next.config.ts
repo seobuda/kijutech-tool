@@ -28,6 +28,9 @@ const nextConfig: NextConfig = {
   // El laboratorio escucha dentro de Docker, pero Chrome accede por la interfaz local.
   ...((process.env.ADS_TRIAL_TENANT && process.env.BASE_URL === 'http://127.0.0.1:3217') || isolatedPreview
     ? { allowedDevOrigins: ['127.0.0.1'] } : {}),
+  // La imagen comprueba los tipos de la aplicación, sin las pruebas: con ellas pasaba de los 3 GB del Dockerfile (30 dic 2026).
+  // El proyecto entero, pruebas incluidas, lo comprueban scripts/test-commit.sh y scripts/deploy.sh antes de publicar.
+  typescript: { tsconfigPath: 'tsconfig.build.json' },
   poweredByHeader: false,
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];

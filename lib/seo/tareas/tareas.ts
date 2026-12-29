@@ -420,7 +420,7 @@ export async function recentDone(tenantId: string, days: number, f: Pick<TaskFil
 
 export const HISTORY_PAGE = 50;
 export type HistoryFilter = { projectId?: string; assigneeId?: string; tipo?: TipoTarea; texto?: string; pagina?: number };
-const llana = (x: SQL | typeof seoTasks.title | typeof clients.name) => sql`translate(lower(${x}), 'áéíóúàèìòùäëïöüâêîôûñç', 'aeiouaeiouaeiouaeiounc')`;
+const llana = (x: SQL | typeof seoTasks.title) => sql`translate(lower(${x}), 'áéíóúàèìòùäëïöüâêîôûñç', 'aeiouaeiouaeiouaeiounc')`;
 /** Todo lo terminado, también de clientes en pausa: de 50 en 50 y con buscador. */
 export async function historyTasks(tenantId: string, f: HistoryFilter): Promise<{ rows: TaskView[]; total: number }> {
   const texto = (f.texto ?? '').trim().slice(0, 100).replace(/[\\%_]/g, '\\$&');
@@ -431,7 +431,7 @@ export async function historyTasks(tenantId: string, f: HistoryFilter): Promise<
     inArray(seoTasks.status, TERMINADAS),
     f.projectId ? eq(seoTasks.projectId, f.projectId) : undefined,
     f.assigneeId ? eq(seoTasks.assigneeId, f.assigneeId) : undefined,
-    texto ? sql`(${llana(seoTasks.title)} LIKE ${como} OR ${llana(clients.name)} LIKE ${como})` : undefined,
+    texto ? sql`(${llana(seoTasks.title)} LIKE ${como} OR ${llana(sql`coalesce(${clients.name}, ${projects.name})`)} LIKE ${como})` : undefined,
     tipos ? or(tipos.resto.length ? inArray(seoTasks.origin, tipos.resto) : undefined, tipos.plan.length ? and(eq(seoTasks.origin, 'plan'), inArray(seoPlanItems.technique, tipos.plan)) : undefined, f.tipo === 'otro' ? and(eq(seoTasks.origin, 'plan'), sql`(${seoPlanItems.technique} IS NULL OR ${seoPlanItems.technique} <> ALL(${sql.param(CON_TIPO)}::text[]))`) : undefined) : undefined
   );
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(seoTasks).innerJoin(projects, eq(projects.id, seoTasks.projectId)).leftJoin(clients, eq(clients.id, projects.clientId)).leftJoin(seoPlanItems, PLAN_ITEM).where(where);
@@ -485,7 +485,7 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
     set = { status: 'esperando', waitReason: a.reason, waitUntil: a.reason === 'atascado' ? null : until };
     kind = a.reason;
   } else if (a.kind === 'responder') {
-    // Quien ayuda contesta aquí: la respuesta queda en el historial y la tarea vuelve a «Por hacer».
+    // Quien ayuda contesta aquí: la respuesta queda en el historial y la tarea vuelve a «Pendiente».
     note = a.note.trim();
     if (note.length < 3) return { ok: false, error: 'Escribe la respuesta' };
     from = ['esperando'];
@@ -530,13 +530,19 @@ export async function commentTask(tenantId: string, taskId: string, id: string, 
   return { ok: true, projectId: t.projectId };
 }
 
-/** El tiempo real de una tarea que se marcó desde la lista. Solo una vez. */
+/** El tiempo de una tarea que se marcó desde la lista: una vez por cada vez que se hace. Si volvió, se suma, como en la ficha. */
 export async function logMinutes(tenantId: string, taskId: string, minutes: number, by: { name: string; userId: number }): Promise<{ ok: boolean; error?: string; projectId?: string }> {
   if (!validMinutes(minutes)) return { ok: false, error: 'Pon el tiempo en minutos, entre 1 y 1440' };
-  const [row] = await db.update(seoTasks).set({ actualMinutes: minutes }).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, ['hecha', 'verificada']), isNull(seoTasks.actualMinutes))).returning();
-  if (!row) return { ok: false, error: 'El tiempo ya estaba apuntado o la tarea se ha reabierto.' };
-  await db.insert(seoTaskEvents).values(event(row, 'tiempo', by.name, by.userId, `Tardó ${minutes} min`));
-  return { ok: true, projectId: row.projectId };
+  return db.transaction(async (tx) => {
+    const [t] = await tx.select().from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1).for('update');
+    if (!t) return { ok: false, error: 'Tarea no encontrada' };
+    // Manda la última vez que se dio por hecha, esté como esté ahora: Brain pudo devolverla antes de contestar.
+    const [ultimo] = await tx.select({ kind: seoTaskEvents.kind, note: seoTaskEvents.note }).from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, taskId), inArray(seoTaskEvents.kind, ['hecha', 'tiempo', 'reabierta']))).orderBy(desc(seoTaskEvents.createdAt)).limit(1);
+    if (ultimo?.kind !== 'hecha' || ultimo.note) return { ok: false, error: 'El tiempo ya estaba apuntado o la tarea se ha reabierto.' };
+    await tx.update(seoTasks).set({ actualMinutes: (t.actualMinutes ?? 0) + minutes }).where(eq(seoTasks.id, t.id));
+    await tx.insert(seoTaskEvents).values(event(t, 'tiempo', by.name, by.userId, `Tardó ${minutes} min`));
+    return { ok: true, projectId: t.projectId };
+  });
 }
 
 export async function assignTask(tenantId: string, taskId: string, personId: string | null, by: { name: string; userId: number }): Promise<{ ok: boolean; error?: string; projectId?: string }> {

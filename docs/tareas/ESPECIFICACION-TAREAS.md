@@ -125,8 +125,7 @@ puntos marcados se guardan con una clave estable (en enlaces, la página de orig
 ## Por resolver al construir
 
 - Crear y editar una tarea a mano: queda para T5. En SEO las tareas nacen de la estrategia, los arreglos y los artículos.
-- Color del tipo «Diseño» y de dónde sale: hoy ninguna tarea de SEO nace con él.
-- Detalles de la maqueta: «100 %» salta de línea. Sin mirar en móvil, oscuro, pantalla completa ni la pestaña del departamento.
+- Tipo «Diseño»: ninguna tarea de SEO nace con él, así que no sale en los filtros. Su color se decide al llevarlo a otro departamento.
 
 ## Relacionado, pendiente y no aprobado aquí
 

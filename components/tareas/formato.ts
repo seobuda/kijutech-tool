@@ -29,5 +29,6 @@ export function opcionesMinutos(previsto: number): number[] {
 /** Dirección que se puede abrir y pegar: con «https://» si no lo trae. */
 export const enlace = (url: string): string => (/^(https?:\/\/|\/(?!\/))/i.test(url) ? url : `https://${url}`);
 /** La ficha se abre ya en «Ya está hecha», con los puntos que faltan. */
-export const paraTerminar = (href: string): string => `${href}${href.includes('?') ? '&' : '?'}terminar=1`;
+/** `vez` distinto en cada pulsación: si no, volver a pulsar el círculo no cambia la dirección y no abre nada. */
+export const paraTerminar = (href: string, vez = 1): string => `${href}${href.includes('?') ? '&' : '?'}terminar=${vez}`;
 export const sinProtocolo = (url: string): string => url.replace(/^https?:\/\//i, '');

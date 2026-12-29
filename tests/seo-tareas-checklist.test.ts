@@ -63,6 +63,7 @@ describe('Checklist (reglas)', () => {
     expect(avanceDe({ status: 'pendiente', points, marks: { a: m, b: { ...m, falta: 'no está' } } })).toEqual({ hechos: 1, total: 3 });
     expect(sinMarcar({ status: 'pendiente', points, marks: { a: m } }).map((p) => p.key)).toEqual(['b', 'c']);
     expect(avanceDe({ status: 'verificada', points, marks: {} })).toEqual({ hechos: 3, total: 3 });
+    expect(avanceDe({ status: 'pendiente', points: points.slice(0, 1), marks: {} })).toBeNull();
     expect([avanceDe({ status: 'pendiente', points: [], marks: {} }), avanceDe({ status: 'hecha', points: [], marks: {} })]).toEqual([null, { hechos: 1, total: 1 }]);
   });
   it('lo ya puesto sigue contando aunque deje de pedirse; lo quitado sin hacer, no', () => {
@@ -124,6 +125,13 @@ describe('Checklist contra la base', () => {
     await answerTask(T, t.id, { kind: 'reabrir' }, by);
     const v = (await getTask(T, t.id))!;
     expect([v.status, v.actualMinutes, avanceDe(v)]).toEqual(['pendiente', 25, { hechos: 2, total: 2 }]);
+    // Reabierta no admite tiempo; hecha otra vez, se suma, aunque Brain ya la haya devuelto.
+    expect((await logMinutes(T, t.id, 10, by)).ok).toBe(false);
+    await answerTask(T, t.id, { kind: 'hecha' }, by);
+    await db.update(seoTasks).set({ status: 'pendiente' }).where(eq(seoTasks.id, t.id));
+    expect((await logMinutes(OTRA, t.id, 10, by)).ok).toBe(false);
+    expect((await Promise.all([logMinutes(T, t.id, 10, by), logMinutes(T, t.id, 10, by)])).filter((r) => r.ok)).toHaveLength(1);
+    expect((await getTask(T, t.id))!.actualMinutes).toBe(35);
   });
 });
 

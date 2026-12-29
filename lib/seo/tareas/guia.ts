@@ -224,8 +224,8 @@ function queDe(t: EntradaGuia, f: Ficha | null, d: Datos): string {
   const que = una ?? f?.que;
   const caso = fraseCaso(d, Boolean(una) && !d.resto);
   const servicio = d.servicio ? 'Toca un servicio prioritario del cliente.' : null;
-  // Un porqué escrito para este caso manda sobre la plantilla.
-  if (d.resto) return juntar([punto(d.resto), caso, servicio, que, apuesta], MAX_QUE);
+  // Un porqué escrito para este caso manda sobre la plantilla. Si ya lo explica, las dos juntas dirían lo mismo dos veces.
+  if (d.resto) return juntar([punto(d.resto), caso, servicio, cuentaPalabras(d.resto) < 10 ? que : null, apuesta], MAX_QUE);
   if (f) return juntar([que, caso, servicio, apuesta], MAX_QUE);
   return juntar([apuesta ?? 'Es un trabajo del plan de mejora de la web.', caso, servicio], MAX_QUE);
 }

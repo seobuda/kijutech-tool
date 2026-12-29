@@ -27,7 +27,7 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
   const base = `/dashboard/projects/${projectId}/tareas`;
   // «hecho» era el nombre anterior: los enlaces guardados siguen valiendo.
   const historial = q.parte === 'historial' || q.parte === 'hecho';
-  const comun = { tenantId: user.tenantId, base, tarea: q.tarea, terminar: q.terminar === '1', canEdit, personas: people, today: madridToday(), projectId };
+  const comun = { tenantId: user.tenantId, base, tarea: q.tarea, terminar: q.terminar, canEdit, personas: people, today: madridToday(), projectId };
   return (
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="tareas" />
