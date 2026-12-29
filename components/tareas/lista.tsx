@@ -165,10 +165,13 @@ function Fila({ f, conQuien, sinCliente, puedeMarcar, abierta, marcada, alMarcar
           <Cargando />
         </Link>
         {f.estado && <div className="mt-1"><Chip tono={f.estado.tono}>{f.estado.texto}</Chip></div>}
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground @5xl:hidden">
+        <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground @5xl:hidden">
           <TipoIcono tipo={f.tipo} />
-          {!sinCliente && <span>· {f.cliente}</span>}
-          <span className={cn(f.vencida && 'font-medium text-destructive')}>· {formatoFecha(f.fecha)}{f.vencida && ', vencida'}</span>
+          {f.prioridad === 1 && !f.lista && <Prioridad n={1} />}
+          <span className="[overflow-wrap:anywhere]">
+            {[!sinCliente && f.cliente, conQuien && (f.quien ?? 'Sin asignar')].filter(Boolean).map((x) => `${x} · `).join('')}
+            <span className={cn(f.vencida && 'font-medium text-destructive')}>{formatoFecha(f.fecha)}{f.vencida && ', vencida'}</span>
+          </span>
         </p>
       </div>
       {!sinCliente && <span className={cn(ANCHA, '[overflow-wrap:anywhere]')}>{dato('Cliente')}{f.cliente}</span>}

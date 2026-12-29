@@ -64,10 +64,11 @@ const Bloque = ({ titulo, foco, children }: { titulo: string; foco?: boolean; ch
   </section>
 );
 const esUrl = (s: string) => /^https?:\/\//i.test(s);
-/** Cómo lo sabe Brain. Las páginas que ya están en el checklist no se repiten. */
-function Pruebas({ t }: { t: TaskView }) {
+/** Cómo lo sabe Brain. Las páginas del checklist y lo que ya dicen el texto o la certeza no se repiten. */
+function Pruebas({ t, que }: { t: TaskView; que: string }) {
   const enPuntos = new Set(t.points.map((p) => p.url));
-  const pruebas = t.evidence.filter((e) => !enPuntos.has(e.text) && !(t.points.length && /^y \d+ páginas más$/.test(e.text)));
+  const yaDicho = (s: string) => { const n = s.match(/^([\d.,]+) impresiones en 90 días/)?.[1]; return Boolean(n && que.includes(n)); };
+  const pruebas = t.evidence.filter((e) => !enPuntos.has(e.text) && !(t.points.length && /^y \d+ páginas más$/.test(e.text)) && !/^Sin datos de Search Console/.test(e.text) && !yaDicho(e.text));
   if (!pruebas.length) return null;
   return (
     <ul aria-label="Cómo lo sabe Brain" className="list-disc space-y-1 pl-5 text-sm [overflow-wrap:anywhere]">
@@ -136,7 +137,7 @@ export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }:
       tipo={tipo}
       guia={guia}
       propiedades={[
-        { etiqueta: 'Estado', valor: <span className="flex flex-wrap items-center gap-1.5">{ESTADO[t.status] ?? 'Listo'}{estado && <Chip tono={estado.tono}>{estado.texto}</Chip>}</span> },
+        { etiqueta: 'Estado', valor: <span className="flex flex-wrap items-center gap-1.5">{ESTADO[t.status] ?? 'Listo'}{estado && <span className="[&>span]:whitespace-normal"><Chip tono={estado.tono}>{estado.texto}</Chip></span>}</span> },
         { etiqueta: 'Responsable', valor: canEdit ? <Responsable taskId={t.id} actual={t.assigneeId} personas={personas} /> : (t.assigneeName ?? 'Sin asignar') },
         { etiqueta: 'Fecha', valor: formatoFecha(t.dueOn) },
         { etiqueta: 'Prioridad', valor: <Prioridad n={t.priority} /> },
@@ -158,7 +159,7 @@ export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }:
           {t.status === 'pendiente' && duda?.kind === 'respondida' && <Bloque foco titulo={`Respuesta de ${duda.byName}`}><p className="text-sm whitespace-pre-line [overflow-wrap:anywhere]">{duda.note}</p></Bloque>}
         </div>
       }
-      pruebas={<Pruebas t={t} />}
+      pruebas={<Pruebas t={t} que={guia.que} />}
       checklist={puntos.length > 0 ? <Checklist puntos={puntos} avance={avanceDe(t)} puedeMarcar={canEdit && abierta(t)} marcar={markPointAction.bind(null, t.id)} /> : undefined}
       preparado={<Preparado t={t} />}
       acciones={canEdit ? <Respuestas key={terminar ?? 'normal'} taskId={t.id} status={t.status} conEncargo={Boolean(t.requestRef)} minutes={t.minutes} faltan={abierta(t) ? sinMarcar(t).length : 0} terminar={Boolean(terminar)} /> : <p className="text-sm text-muted-foreground">Solo lectura: responder necesita permiso de edición.</p>}
