@@ -2,7 +2,7 @@
 
 // Mapa de contenidos · vista «Revisar artículos»: qué artículos sobran, cuáles se reescriben y cuáles se dejan porque traen gente. Encargar es
 // de dirección y se hace aquí, con la lista delante. Nada se borra solo: sale una tarea.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown } from 'lucide-react';
 import { Aviso, Caja, Chip, Vacio, boton } from '@/components/ui/piezas';
@@ -20,6 +20,14 @@ export function RevisarVista({ projectId, v, canEdit, isAdmin, base }: { project
   const { lanzar, pendiente, mensaje } = useAccion();
   const [ultima, setUltima] = useState<Decidida | null>(null);
   const [donde, setDonde] = useState('');
+  // Tras deshacer, el foco va al título de su lista; si se había quedado vacía, cuando vuelva a pintarse.
+  const [volverA, setVolverA] = useState('');
+  useEffect(() => {
+    const titulo = volverA && document.getElementById(`rev-${volverA}`);
+    if (!titulo) return;
+    titulo.focus();
+    setVolverA('');
+  }, [volverA, v]);
   const decide = (lista: string, f: FilaPagina, d: 'si' | 'no', pos: number) => {
     setDonde(lista);
     lanzar(() => corregirPaginaAction(projectId, f.id, d), () => setUltima({ lista, f, d, pos }));
@@ -27,7 +35,7 @@ export function RevisarVista({ projectId, v, canEdit, isAdmin, base }: { project
   const deshace = (u: Decidida) =>
     lanzar(() => corregirPaginaAction(projectId, u.f.id, null), () => {
       setUltima(null);
-      document.getElementById(`rev-${u.lista}`)?.focus();
+      setVolverA(u.lista);
     });
   /** Lo que se acaba de decidir en una lista, en su mismo sitio, con «Deshacer». */
   const enLista = (lista: string): EnLista => {
@@ -118,7 +126,7 @@ function Quitar({ projectId, accion, titulo, nota, filas, isAdmin, foco, en }: {
         {isAdmin ? (
           <>
             {/* Siempre en su sitio: si apareciera donde estaba «Elegir», un doble clic encargaría sin querer. */}
-            <button type="button" disabled={pendiente || !elegidas.length} onClick={() => lanzar(() => encargarPaginasAction(projectId, accion, elegidas), () => setMarcadas([]))} className={boton('principal')}>{pendiente ? 'Encargando…' : ['Encargar', elegidas.length || '', NOMBRE[accion][elegidas.length === 1 ? 0 : 1]].filter(Boolean).join(' ')}</button>
+            <button type="button" disabled={pendiente || !elegidas.length} onClick={() => lanzar(() => encargarPaginasAction(projectId, accion, elegidas), () => setMarcadas([]))} className={boton('principal')}>{pendiente ? 'Encargando…' : ['Encargar', elegidas.length || '', NOMBRE[accion][(elegidas.length || filas.length) === 1 ? 0 : 1]].filter(Boolean).join(' ')}</button>
             {vistas.length > 1 && <button type="button" disabled={pendiente} onClick={() => setMarcadas(elegidas.length ? [] : vistas.slice(0, TOPE).map((f) => f.id))} className={boton('borde')}>{elegidas.length ? 'Quitar selección' : filas.length > Math.min(TOPE, vistas.length) ? `Elegir ${Math.min(TOPE, vistas.length)}` : 'Elegir todas'}</button>}
             <p className="text-sm text-muted-foreground">Sale una tarea para el equipo. Máximo {TOPE} cada vez.</p>
           </>

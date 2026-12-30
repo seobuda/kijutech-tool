@@ -156,6 +156,8 @@ export async function encargarPaginas(tenantId: string, projectId: string, accio
   const item = await db.transaction(async (tx) => {
     await candado(tx, projectId);
     const g = await leerGuardado(tenantId, projectId, tx);
+    // Puede pedir que no se toquen justo estas.
+    if (g.contexto && !g.contexto.entendido) throw new PaginasError('Brain aún no ha leído el contexto del proyecto. Pulsa «Leerlo ahora» en Estrategia.');
     const vigentes = pedidas.filter((id) => g.veredictos[id]?.a === accion && g.correcciones[id]?.d !== 'si');
     const destinos = vigentes.flatMap((id) => g.veredictos[id].to ?? []);
     const rows = vigentes.length ? await tx.select({ id: seoContentPages.id, url: seoContentPages.url, active: seoContentPages.active, indexable: seoContentPages.indexable }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), inArray(seoContentPages.id, [...vigentes, ...destinos]))) : [];

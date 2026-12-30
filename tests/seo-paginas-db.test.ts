@@ -276,6 +276,8 @@ describe('Encargar', () => {
     const g = await leerGuardado(T, P);
     expect(Object.values(g.veredictos).filter((v) => v.a === 'retirar' || v.a === 'redirigir')).toEqual([]);
     expect(g.contexto).toMatchObject({ entendido: null, vigente: { noVende: [{ texto: 'puertas pivotantes' }] } });
+    // Tampoco se encarga lo que decía el mapa anterior.
+    await expect(encargarPaginas(T, P, 'retirar', [randomUUID()], 'Ana')).rejects.toMatchObject({ userMessage: expect.stringContaining('aún no ha leído el contexto') });
     // Leído el texto, el mapa se rehace aunque ningún juicio cambie.
     await db.delete(jobs).where(eq(jobs.tenantId, T));
     await juzgarPaginas(T, P);

@@ -143,7 +143,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     : kase.key === 'en_caida'
       ? ['cimientos:caida']
       : [];
-  const contexto = guardado.contexto?.entendido ?? null;
+  const contexto = guardado.contexto?.vigente ?? null;
   const pools = withManual(aplicaContexto(await loadPools(tenantId, projectId, { services: ctx.services, zone: ctx.zone, profile, foundations, withPlanItems: starter || kase.key === 'en_caida', carryLines: opts.carry?.map((c) => c.lineId), excludeTopics: opts.excludeTopics }), contexto, (u) => sobran.has(urlKey(u))), opts.manual ?? []);
   if (starter && pools.cimientos) pools.cimientos.sort((a, b) => Number(a.key === 'cimientos:plan') - Number(b.key === 'cimientos:plan'));
 
