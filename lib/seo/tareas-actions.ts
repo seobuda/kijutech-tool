@@ -17,30 +17,42 @@ const refresh = (projectId?: string) => {
   revalidatePath('/dashboard/seo', 'layout');
   if (projectId) revalidatePath(`/dashboard/projects/${projectId}`, 'layout');
 };
-const DONE: Record<Answer['kind'], string> = { hecha: 'Hecho. Brain lo está comprobando.', no_problema: 'Apuntado. No vuelve en 90 días.', esperar: 'Pasa a «Esperando».', reabrir: 'Reabierta: vuelve a «Pendiente».', responder: 'Contestado. La tarea vuelve a «Por hacer».' };
+const DONE: Record<Answer['kind'], string> = { hecha: 'Hecho. Brain lo está comprobando.', no_problema: 'Apuntado. No vuelve en 90 días.', esperar: 'Pasa a «Esperando».', reabrir: 'Reabierta: vuelve a «Pendiente».', responder: 'Contestado. La tarea vuelve a «Pendiente».' };
 
+type Usuario = Awaited<ReturnType<typeof requirePermission>>;
+async function responde(user: Usuario, taskId: string, answer: Answer): Promise<Res> {
+  if (!UUID.test(taskId) || !Object.hasOwn(DONE, answer?.kind)) return { ok: false, error: 'Tarea no encontrada' };
+  if (answer.kind === 'esperar' && !['hoy_no', 'cliente', 'atascado'].includes(answer.reason)) return { ok: false, error: 'Motivo no válido' };
+  const r = await answerTask(user.tenantId, taskId, answer, { name: user.name ?? user.email, userId: user.id });
+  if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar', ...(r.faltanPuntos ? { faltanPuntos: r.faltanPuntos } : {}) };
+  // Si no se puede encolar, lo recoge la pasada de cada media hora.
+  if (answer.kind === 'hecha' && !r.closed && r.projectId) await enqueueCheck(user.tenantId, taskId, r.projectId).catch((e) => console.error('[seo] comprobar tarea:', e instanceof Error ? e.message : e));
+  refresh(r.projectId);
+  return { ok: true, message: r.closed ? 'Hecho y apuntado.' : DONE[answer.kind] };
+}
+
+const NO_GUARDADA = 'No se pudo guardar la respuesta';
 export async function answerTaskAction(taskId: string, answer: Answer): Promise<Res> {
   try {
-    const user = await requirePermission('edit');
-    if (!UUID.test(taskId) || !Object.hasOwn(DONE, answer?.kind)) return { ok: false, error: 'Tarea no encontrada' };
-    if (answer.kind === 'esperar' && !['hoy_no', 'cliente', 'atascado'].includes(answer.reason)) return { ok: false, error: 'Motivo no válido' };
-    const r = await answerTask(user.tenantId, taskId, answer, { name: user.name ?? user.email, userId: user.id });
-    if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar', ...(r.faltanPuntos ? { faltanPuntos: r.faltanPuntos } : {}) };
-    // Si no se puede encolar, lo recoge la pasada de cada media hora.
-    if (answer.kind === 'hecha' && !r.closed && r.projectId) await enqueueCheck(user.tenantId, taskId, r.projectId).catch((e) => console.error('[seo] comprobar tarea:', e instanceof Error ? e.message : e));
-    refresh(r.projectId);
-    return { ok: true, message: r.closed ? 'Hecho y apuntado.' : DONE[answer.kind] };
+    return await responde(await requirePermission('edit'), taskId, answer);
   } catch (e) {
-    return { ok: false, error: publicError(e, 'No se pudo guardar la respuesta') };
+    return { ok: false, error: publicError(e, NO_GUARDADA) };
   }
 }
-
 // Las usa la lista común, que no conoce las respuestas de SEO.
 export async function doneTaskAction(taskId: string): Promise<Res> {
-  return answerTaskAction(taskId, { kind: 'hecha' });
+  try {
+    return await responde(await requirePermission('edit'), taskId, { kind: 'hecha' });
+  } catch (e) {
+    return { ok: false, error: publicError(e, NO_GUARDADA) };
+  }
 }
 export async function undoTaskAction(taskId: string): Promise<Res> {
-  return answerTaskAction(taskId, { kind: 'reabrir' });
+  try {
+    return await responde(await requirePermission('edit'), taskId, { kind: 'reabrir' });
+  } catch (e) {
+    return { ok: false, error: publicError(e, NO_GUARDADA) };
+  }
 }
 
 export async function logMinutesAction(taskId: string, minutes: number): Promise<Res> {

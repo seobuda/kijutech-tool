@@ -62,7 +62,7 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
           ) : undefined
         }
       >
-        {!elegida ? 'Tareas de SEO' : yo ? 'Mi día' : `El día de ${elegida.name}`}
+        {!elegida ? 'Departamento de SEO' : yo ? 'Mi día' : `El día de ${elegida.name}`}
       </Titulo>
       <VistasSeo activa={!elegida ? 'departamento' : yo ? 'dia' : ''} sinDia={!me} />
       {listo.some(comprobandose) && <Comprobando texto="Brain está comprobando lo recién terminado." />}

@@ -97,7 +97,7 @@ const Entradas = ({ entradas }: { entradas: EntradaActividad[] }) => (
           <p className="mt-0.5 [overflow-wrap:anywhere] whitespace-pre-line">{e.texto}</p>
         </li>
       ) : (
-        <li key={e.id} className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{e.quien} · {e.texto} · {cuando}</li>
+        <li key={e.id} className="text-xs [overflow-wrap:anywhere] text-muted-foreground">{e.quien && `${e.quien} · `}{e.texto} · {cuando}</li>
       );
     })}
   </ul>

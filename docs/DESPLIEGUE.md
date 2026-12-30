@@ -39,7 +39,7 @@ El historial de revisión es una ayuda operativa local en el directorio Git com�
 
 - **`deploy.sh` se niega si:**
   - no estás en `main` o hay cambios sin commit;
-  - las pruebas (Vitest) o la comprobación del Mapa Visual fallan sobre el commit exacto que se sube. Se pasan en una copia temporal dentro del contenedor local `kijutech_app`, que tiene que estar en marcha;
+  - los tipos del proyecto entero, las pruebas (Vitest) o la comprobación del Mapa Visual fallan sobre el commit exacto que se sube. Se pasan en una copia temporal dentro del contenedor local `kijutech_app`, que tiene que estar en marcha;
   - hay migraciones pendientes en producción y no se pidió `--migrate`.
 - **Antes de compilar:** guarda la imagen en marcha como `kijutech-app:previous`, y la versión desplegada en `/opt/kijutech/DEPLOYED.previous`.
 - **Verificación con vuelta atrás:** espera hasta 60 s un 200 de la web y cuenta los errores de JavaScript del contenedor nuevo. Si algo falla y no hubo migración, ejecuta solo `scripts/rollback.sh`. Con migración no vuelve solo, porque la base ya cambió: lo decide Enric.
@@ -54,6 +54,7 @@ El historial de revisión es una ayuda operativa local en el directorio Git com�
   - En la configuración global de Enric (`~/.claude/settings.json`, `autoMode`) se quitaron los bloqueos del push a main y del `psql` local, y se describió este protocolo.
 
 Pasos a mano:
+0. En el PC: `bash scripts/test-commit.sh` (tipos del proyecto entero, pruebas y Mapa Visual). La imagen solo comprueba los tipos de la aplicación.
 1. En el PC: `git archive --format=tar.gz -o <ruta>/kijutech.tgz HEAD` (solo lo versionado, sin `.env`).
 2. `scp` al servidor y descomprimir en `/opt/kijutech/` (sin tocar `.env` ni `backups/`).
 3. En el servidor: `bash scripts/build-image.sh` (hace `docker compose -f docker-compose.prod.yml build app` con prioridad baja de CPU y disco para que la app en marcha siga respondiendo; al terminar devuelve la prioridad normal, y la verificación final comprueba que la app tenga prioridad 0).

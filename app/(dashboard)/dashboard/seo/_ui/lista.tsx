@@ -22,7 +22,7 @@ type Contexto = { tenantId: string; base: string; /** Filtros vigentes, sin la t
 export type Grupo = Omit<GrupoTareas, 'filas'> & { tareas: TaskView[] };
 
 /** La lista y, si hay una tarea en la dirección, su ficha. */
-export async function Tareas({ c, grupos, conQuien, sinCliente, arriba, vacio }: { c: Contexto; grupos: Grupo[]; conQuien?: boolean; sinCliente?: boolean; arriba?: ReactNode; vacio?: ReactNode }) {
+export async function Tareas({ c, grupos, conQuien, sinCliente, sinAvance, arriba, vacio }: { c: Contexto; grupos: Grupo[]; conQuien?: boolean; sinCliente?: boolean; sinAvance?: boolean; arriba?: ReactNode; vacio?: ReactNode }) {
   const pedida = c.tarea && UUID.test(c.tarea) ? await getTask(c.tenantId, c.tarea) : null;
   const t = pedida && (!c.projectId || pedida.projectId === c.projectId) ? pedida : null;
   const eventos = t ? await taskEvents(c.tenantId, t.id) : [];
@@ -39,7 +39,7 @@ export async function Tareas({ c, grupos, conQuien, sinCliente, arriba, vacio }:
         lista={
           <div className="space-y-4">
             {arriba}
-            <ListaTareas grupos={grupos.map(({ tareas, ...g }) => ({ ...g, filas: tareas.map((x) => filaDe(x, href(x.id), c.today)) }))} conQuien={conQuien} sinCliente={sinCliente} puedeMarcar={c.canEdit} abierta={t?.id ?? null} marcar={doneTaskAction} deshacer={undoTaskAction} tiempo={logMinutesAction} vacio={vacio} />
+            <ListaTareas grupos={grupos.map(({ tareas, ...g }) => ({ ...g, filas: tareas.map((x) => filaDe(x, href(x.id), c.today)) }))} conQuien={conQuien} sinCliente={sinCliente} sinAvance={sinAvance} puedeMarcar={c.canEdit} abierta={t?.id ?? null} marcar={doneTaskAction} deshacer={undoTaskAction} tiempo={logMinutesAction} vacio={vacio} />
           </div>
         }
       />
@@ -80,7 +80,8 @@ export async function Historial({ c, clientes }: { c: Contexto; clientes?: { id:
         grupos={grupos}
         conQuien
         sinCliente={!clientes}
-        arriba={
+        sinAvance
+        arriba={(total > 0 || filtrado) &&
           <>
             <Filtros
               campos={[...(clientes ? [campoCliente(cliente, clientes)] : []), campoPersona(quien, c.personas), { param: 'tipo', etiqueta: 'Tipo', valor: tipo ?? '', opciones: [{ valor: '', texto: 'Todos' }, ...Object.entries(TIPO_LABEL).filter(([k]) => k !== 'diseno').map(([valor, texto]) => ({ valor, texto }))] }]}

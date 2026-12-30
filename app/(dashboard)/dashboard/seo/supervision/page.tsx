@@ -46,7 +46,7 @@ export default async function SupervisionSeoPage() {
         <Cifra etiqueta="Trabajo abierto" valor={minutos(load.reduce((a, l) => a + l.minutes, 0))} nota={load.length === 1 ? '1 persona' : `${load.length} personas`} />
         <Cifra etiqueta="Clientes a ciegas" valor={ciegos.length} tono={ciegos.length ? 'mal' : 'bien'} nota={`de ${clientsList.length}`} />
       </Cifras>
-      {stuck.length > 0 && <ListaTareas conQuien puedeMarcar={false} marcar={doneTaskAction} deshacer={undoTaskAction} tiempo={logMinutesAction} grupos={[{ clave: 'ayuda', titulo: 'Piden ayuda', tono: 'aviso', filas: stuck.map((t) => filaDe(t, hrefTarea(t), today)) }]} />}
+      {stuck.length > 0 && <section className="space-y-3"><TituloSeccion>Piden ayuda</TituloSeccion><ListaTareas sinTitulo conQuien puedeMarcar={false} marcar={doneTaskAction} deshacer={undoTaskAction} tiempo={logMinutesAction} grupos={[{ clave: 'ayuda', titulo: 'Piden ayuda', tono: 'aviso', filas: stuck.map((t) => filaDe(t, hrefTarea(t), today)) }]} /></section>}
       {dudas.length > 0 && (
         <section className="space-y-3">
           <TituloSeccion>Dudas sobre estrategias</TituloSeccion>
@@ -87,7 +87,7 @@ export default async function SupervisionSeoPage() {
           </ul>
         </section>
       )}
-      {back.length > 0 && <ListaTareas conQuien puedeMarcar={false} marcar={doneTaskAction} deshacer={undoTaskAction} tiempo={logMinutesAction} grupos={[{ clave: 'vuelven', titulo: 'Vuelven una y otra vez', tono: 'aviso', nota: 'Se dieron por hechas y siguen mal', filas: back.map((t) => filaDe(t, hrefTarea(t), today)) }]} />}
+      {back.length > 0 && <section className="space-y-3"><TituloSeccion nota="Se dieron por hechas y siguen mal.">Vuelven una y otra vez</TituloSeccion><ListaTareas sinTitulo conQuien puedeMarcar={false} marcar={doneTaskAction} deshacer={undoTaskAction} tiempo={logMinutesAction} grupos={[{ clave: 'vuelven', titulo: 'Vuelven una y otra vez', tono: 'aviso', filas: back.map((t) => filaDe(t, hrefTarea(t), today)) }]} /></section>}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Caja className="space-y-3">
           <TituloSeccion>Quién lleva qué</TituloSeccion>

@@ -71,6 +71,7 @@ Fijado el 29 dic tras contrastar ocho guías públicas de UX con Fable 5.2. No s
   y se puede no contestar.
 - **Con puntos sin marcar,** el círculo abre la ficha en vez de terminar la tarea.
 - **Explicación:** se pliega a mano y se recuerda por tipo de tarea. Nunca se pliega sola.
+  Es una excepción al límite de 60 palabras sobre el pliegue (mide de 94 a 127): quien estrena la ficha es junior y viene a leerla. Se respeta el de 150 por vista. Se revisa cuando Jesús la use.
 - **Reintentar no duplica:** un comentario enviado dos veces es uno. Lo mismo valdrá para las tareas creadas a mano.
 - **A las dos semanas de publicar** se mide por tipo, con una consulta y sin pantalla: ayudas pedidas, vueltas con «falta algo»
   y minutos reales frente a previstos.

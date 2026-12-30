@@ -38,7 +38,7 @@ export function Respuestas({ taskId, status, conEncargo, minutes, faltan, termin
           <>
             <button type="button" disabled={pendiente} aria-expanded={abierto === 'hecha'} onClick={() => ver('hecha')} className={boton('principal')}>{pendiente ? 'Guardando…' : 'Ya está hecha'}</button>
             <button type="button" disabled={pendiente} aria-expanded={abierto === 'atascado'} onClick={() => ver('atascado')} className={boton()}>Necesito ayuda</button>
-            <button type="button" disabled={pendiente} aria-expanded={abierto === 'espera' || abierto === 'cliente'} onClick={() => ver(abierto === 'cliente' ? 'cliente' : 'espera')} className={boton()}>Poner en espera</button>
+            {status === 'pendiente' && <button type="button" disabled={pendiente} aria-expanded={abierto === 'espera' || abierto === 'cliente'} onClick={() => ver(abierto === 'cliente' ? 'cliente' : 'espera')} className={boton()}>Poner en espera</button>}
             <button type="button" disabled={pendiente} aria-expanded={abierto === 'no_problema'} onClick={() => ver('no_problema')} className={boton('borde')}>No es un problema</button>
           </>
         )}

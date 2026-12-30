@@ -15,15 +15,16 @@ import type { FilaTarea, GrupoTareas, RespuestaTarea } from './tipos';
 export { formatoFecha } from './formato';
 
 type Accion = (id: string) => Promise<RespuestaTarea>;
-type Props = { grupos: GrupoTareas[]; conQuien?: boolean; sinCliente?: boolean; puedeMarcar: boolean; abierta?: string | null; marcar: Accion; deshacer: Accion; tiempo: (id: string, minutos: number) => Promise<RespuestaTarea>; vacio?: ReactNode };
+type Props = { grupos: GrupoTareas[]; conQuien?: boolean; sinCliente?: boolean; /** Todo está terminado: el avance no dice nada. */ sinAvance?: boolean; /** La página ya pone el título de la sección. */ sinTitulo?: boolean; puedeMarcar: boolean; abierta?: string | null; marcar: Accion; deshacer: Accion; tiempo: (id: string, minutos: number) => Promise<RespuestaTarea>; vacio?: ReactNode };
 
 const NADIE: ReadonlySet<string> = new Set();
 const TONO = { neutro: 'bg-secondary text-foreground', aviso: 'bg-warning-soft text-warning-strong', bien: 'bg-success-soft text-success' };
 // En estrecho: círculo, título y avance. Con sitio, todas las columnas (--columnas).
-const REJILLA = 'grid grid-cols-[2.75rem_minmax(0,1fr)_5.5rem] items-center gap-x-2 pr-3 @5xl:grid-cols-(--columnas)';
+const REJILLA = 'grid items-center gap-x-2 pr-3 @5xl:grid-cols-(--columnas)';
+const estrecha = (sinAvance?: boolean) => (sinAvance ? 'grid-cols-[2.75rem_minmax(0,1fr)]' : 'grid-cols-[2.75rem_minmax(0,1fr)_5.5rem]');
 const ANCHA = 'relative hidden min-w-0 @5xl:block';
 
-export function ListaTareas({ grupos, conQuien, sinCliente, puedeMarcar, abierta, marcar, deshacer, tiempo, vacio }: Props) {
+export function ListaTareas({ grupos, conQuien, sinCliente, sinAvance, sinTitulo, puedeMarcar, abierta, marcar, deshacer, tiempo, vacio }: Props) {
   const router = useRouter();
   const marca = useAccionTarea();
   const respuesta = useAccionTarea();
@@ -31,7 +32,7 @@ export function ListaTareas({ grupos, conQuien, sinCliente, puedeMarcar, abierta
   const [ultima, setUltima] = useState<{ fila: FilaTarea; preguntar: boolean } | null>(null);
   const caja = useRef<HTMLDivElement>(null);
   const visibles = grupos.filter((g) => g.filas.length > 0);
-  const columnas = ['2.75rem', 'minmax(0,1fr)', !sinCliente && '7.5rem', '9rem', conQuien && '5.5rem', '5.5rem', '5.5rem', '7rem'].filter(Boolean).join(' ');
+  const columnas = ['2.75rem', 'minmax(0,1fr)', !sinCliente && '7.5rem', '9rem', conQuien && '5.5rem', '5.5rem', '5.5rem', !sinAvance && '7rem'].filter(Boolean).join(' ');
 
   // Al cambiar de grupo, la fila se lleva el foco del círculo: lo recoge el aviso.
   useEffect(() => {
@@ -95,7 +96,7 @@ export function ListaTareas({ grupos, conQuien, sinCliente, puedeMarcar, abierta
       </div>
       {visibles.length === 0 ? (vacio ?? <Vacio titulo="No hay tareas" />) : (
         <div className="space-y-6">
-          {visibles.map((g) => {
+          {visibles.map((g, i) => {
             const cabeza = (
               <>
                 <h2 className={cn('rounded-md px-2 py-0.5 text-sm font-semibold', TONO[g.tono])}>{g.titulo}</h2>
@@ -105,7 +106,8 @@ export function ListaTareas({ grupos, conQuien, sinCliente, puedeMarcar, abierta
             );
             const filas = (
               <div className="rounded-xl border bg-card">
-                <div aria-hidden className={cn(REJILLA, 'min-h-10 border-b text-xs font-medium text-muted-foreground')}>
+                {/* Los nombres de las columnas, una vez: en cada fila van para el lector de pantalla. */}
+                {i === 0 && <div aria-hidden className={cn(REJILLA, estrecha(sinAvance), 'min-h-10 border-b text-xs font-medium text-muted-foreground')}>
                   <span />
                   <span>Tarea</span>
                   {!sinCliente && <span className={ANCHA}>Cliente</span>}
@@ -113,10 +115,10 @@ export function ListaTareas({ grupos, conQuien, sinCliente, puedeMarcar, abierta
                   {conQuien && <span className={ANCHA}>Quién</span>}
                   <span className={ANCHA}>Fecha</span>
                   <span className={ANCHA}>Prioridad</span>
-                  <span className="text-right">Avance</span>
-                </div>
+                  {!sinAvance && <span className="text-right">Avance</span>}
+                </div>}
                 <ul role="list" aria-label={g.titulo} className="divide-y">
-                  {g.filas.map((f) => <Fila key={f.id} f={f} conQuien={conQuien} sinCliente={sinCliente} puedeMarcar={puedeMarcar} abierta={abierta === f.id} marcada={f.lista || marcadas.has(f.id)} alMarcar={alMarcar} />)}
+                  {g.filas.map((f) => <Fila key={f.id} f={f} conQuien={conQuien} sinCliente={sinCliente} sinAvance={sinAvance} puedeMarcar={puedeMarcar} abierta={abierta === f.id} marcada={f.lista || marcadas.has(f.id)} alMarcar={alMarcar} />)}
                 </ul>
               </div>
             );
@@ -130,7 +132,7 @@ export function ListaTareas({ grupos, conQuien, sinCliente, puedeMarcar, abierta
               </details>
             ) : (
               <section key={g.clave} aria-label={g.titulo} className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">{cabeza}</div>
+                {!sinTitulo && <div className="flex flex-wrap items-center gap-2">{cabeza}</div>}
                 {filas}
               </section>
             );
@@ -141,7 +143,7 @@ export function ListaTareas({ grupos, conQuien, sinCliente, puedeMarcar, abierta
   );
 }
 
-function Fila({ f, conQuien, sinCliente, puedeMarcar, abierta, marcada, alMarcar }: { f: FilaTarea; conQuien?: boolean; sinCliente?: boolean; puedeMarcar: boolean; abierta: boolean; marcada: boolean; alMarcar: (f: FilaTarea) => void }) {
+function Fila({ f, conQuien, sinCliente, sinAvance, puedeMarcar, abierta, marcada, alMarcar }: { f: FilaTarea; conQuien?: boolean; sinCliente?: boolean; sinAvance?: boolean; puedeMarcar: boolean; abierta: boolean; marcada: boolean; alMarcar: (f: FilaTarea) => void }) {
   const circulo = (
     <span aria-hidden className={cn('grid size-5 place-items-center rounded-full border-2', marcada ? 'border-success bg-success text-card' : 'border-current')}>
       {marcada && <Check className="size-3" strokeWidth={4} />}
@@ -149,13 +151,14 @@ function Fila({ f, conQuien, sinCliente, puedeMarcar, abierta, marcada, alMarcar
   );
   const dato = (etiqueta: string) => <span className="sr-only">{etiqueta}: </span>;
   return (
-    <li data-tarea={f.id} className={cn(REJILLA, 'relative min-h-13 py-1 text-sm hover:bg-secondary/60', abierta && 'bg-secondary shadow-[inset_3px_0_0_var(--brand)]')}>
+    <li data-tarea={f.id} className={cn(REJILLA, estrecha(sinAvance), 'relative min-h-13 py-1 text-sm hover:bg-secondary/60', abierta && 'bg-secondary shadow-[inset_3px_0_0_var(--brand)]')}>
       {puedeMarcar && !f.lista ? (
         <button type="button" aria-pressed={marcada} aria-disabled={marcada || undefined} aria-label={`Marcar como hecha: ${f.titulo}`} onClick={() => !marcada && alMarcar(f)} className="relative z-10 grid size-11 cursor-pointer place-items-center rounded-full text-muted-foreground hover:text-success focus-visible:outline-2 focus-visible:outline-ring aria-disabled:cursor-default">
           {circulo}
         </button>
       ) : (
-        <span className="grid size-11 place-items-center text-muted-foreground">{circulo}</span>
+        // Donde no se puede marcar, el círculo vacío no se enseña: parecería un botón.
+        <span className="grid size-11 place-items-center text-muted-foreground">{f.lista ? circulo : <span aria-hidden className="size-1.5 rounded-full bg-current" />}</span>
       )}
       <div className="min-w-0 py-1.5">
         {/* El enlace cubre la fila entera; el círculo queda por encima. */}
@@ -179,7 +182,7 @@ function Fila({ f, conQuien, sinCliente, puedeMarcar, abierta, marcada, alMarcar
       {conQuien && <span className={cn(ANCHA, '[overflow-wrap:anywhere]', !f.quien && 'text-muted-foreground')}>{dato('Quién')}{f.quien ?? 'Sin asignar'}</span>}
       <span className={cn(ANCHA, 'tabular-nums', !f.fecha && 'text-muted-foreground', f.vencida && 'font-medium text-destructive')}>{dato('Fecha')}{formatoFecha(f.fecha)}{f.vencida && <span className="block text-xs">Vencida</span>}</span>
       <span className={ANCHA}>{dato('Prioridad')}<Prioridad n={f.prioridad} /></span>
-      <BarraAvance avance={f.avance} />
+      {!sinAvance && <BarraAvance avance={f.avance} />}
     </li>
   );
 }

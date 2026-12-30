@@ -11,7 +11,7 @@ import { Prioridad, TipoIcono } from '@/components/tareas/iconos';
 import { TIPO_LABEL, type FilaTarea, type PuntoTarea } from '@/components/tareas/tipos';
 import { partesDeNota } from '@/lib/seo/tareas/comprobar-rules';
 import { guiaDe, tipoDe } from '@/lib/seo/tareas/guia';
-import { EVENT_LABEL, LEVEL_LABEL, WAIT_LABEL, avanceDe, madridToday, puntoHecho, sinMarcar, type Level, type TaskOrigin } from '@/lib/seo/tareas/rules';
+import { EVENT_LABEL, LEVEL_LABEL, avanceDe, madridToday, puntoHecho, sinMarcar, type Level, type TaskOrigin } from '@/lib/seo/tareas/rules';
 import type { TaskEventView, TaskView } from '@/lib/seo/tareas/tareas';
 import { commentTaskAction, markPointAction } from '@/lib/seo/tareas-actions';
 import { minutos } from './minutos';
@@ -29,7 +29,11 @@ export const leFalta = (t: Pick<TaskView, 'status' | 'check'>) => t.status === '
 const abierta = (t: Pick<TaskView, 'status'>) => t.status === 'pendiente' || t.status === 'esperando';
 /** El día en que se terminó, en Madrid. */
 export const terminadaEl = (t: Pick<TaskView, 'doneAt' | 'updatedAt'>) => madridToday(new Date(t.doneAt ?? t.updatedAt));
-export const espera = (t: TaskView) => `${WAIT_LABEL[t.waitReason ?? ''] ?? 'Esperando'}${t.waitUntil && t.waitReason !== 'atascado' ? ` hasta el ${dia(t.waitUntil)}` : ''}`;
+/** Corto: el grupo ya dice «Esperando». */
+const espera = (t: TaskView) => {
+  const hasta = t.waitUntil ? dia(t.waitUntil) : null;
+  return t.waitReason === 'atascado' ? 'Ayuda pedida' : t.waitReason === 'cliente' ? `Cliente${hasta ? ` · ${hasta}` : ''}` : hasta ? `Hasta el ${hasta}` : 'Aplazada';
+};
 
 /** Lo que la fila no dice por su grupo. */
 export function estadoDe(t: TaskView): { texto: string; tono: Tono } | null {
@@ -116,7 +120,8 @@ function Comprobacion({ t, canEdit, siguiente }: { t: TaskView; canEdit: boolean
 }
 
 const ESTADO: Record<string, string> = { pendiente: 'Pendiente', esperando: 'Esperando' };
-const CONVERSACION = new Set(['comentario', 'atascado', 'respondida']);
+/** Lo que escribió una persona se lee como un comentario, también si va con una respuesta. */
+const CONVERSACION = new Set(['comentario', 'atascado', 'respondida', 'cliente', 'no_problema', 'dada_por_buena']);
 /** La página de destino, si la tarea va de una sola. */
 const destinoDe = (t: TaskView) => {
   const url = t.origin === 'enlaces' ? t.dedupeKey.slice('enlaces:'.length) : t.origin === 'plan' && (t.urls.length === 1 || t.technique === 'enlazado_interno') ? t.urls[0] : null;
@@ -138,6 +143,7 @@ export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }:
       guia={guia}
       propiedades={[
         { etiqueta: 'Estado', valor: <span className="flex flex-wrap items-center gap-1.5">{ESTADO[t.status] ?? 'Listo'}{estado && <span className="[&>span]:whitespace-normal"><Chip tono={estado.tono}>{estado.texto}</Chip></span>}</span> },
+        ...(puntos.length > 1 ? [{ etiqueta: 'Avance', valor: `${puntos.filter((p) => p.hecho).length} de ${puntos.length}` }] : []),
         { etiqueta: 'Responsable', valor: canEdit ? <Responsable taskId={t.id} actual={t.assigneeId} personas={personas} /> : (t.assigneeName ?? 'Sin asignar') },
         { etiqueta: 'Fecha', valor: formatoFecha(t.dueOn) },
         { etiqueta: 'Prioridad', valor: <Prioridad n={t.priority} /> },
@@ -163,7 +169,7 @@ export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }:
       checklist={puntos.length > 0 ? <Checklist puntos={puntos} avance={avanceDe(t)} puedeMarcar={canEdit && abierta(t)} marcar={markPointAction.bind(null, t.id)} /> : undefined}
       preparado={<Preparado t={t} />}
       acciones={canEdit ? <Respuestas key={terminar ?? 'normal'} taskId={t.id} status={t.status} conEncargo={Boolean(t.requestRef)} minutes={t.minutes} faltan={abierta(t) ? sinMarcar(t).length : 0} terminar={Boolean(terminar)} /> : <p className="text-sm text-muted-foreground">Solo lectura: responder necesita permiso de edición.</p>}
-      actividad={<Actividad tareaId={t.id} puedeComentar={canEdit} comentar={commentTaskAction.bind(null, t.id)} entradas={eventos.map((e) => ({ id: e.id, quien: e.byName, cuando: e.at, comentario: CONVERSACION.has(e.kind) && Boolean(e.note), texto: e.kind === 'comentario' ? (e.note ?? '') : `${EVENT_LABEL[e.kind] ?? e.kind}${e.note ? `: ${e.note.replace(/\n- /g, ' ')}` : ''}` }))} />}
+      actividad={<Actividad tareaId={t.id} puedeComentar={canEdit} comentar={commentTaskAction.bind(null, t.id)} entradas={eventos.map((e) => ({ id: e.id, quien: e.byName === 'Brain' ? '' : e.byName, cuando: e.at, comentario: CONVERSACION.has(e.kind) && Boolean(e.note), texto: e.kind === 'comentario' ? (e.note ?? '') : `${EVENT_LABEL[e.kind] ?? e.kind}${e.note ? `: ${e.note.replace(/\n- /g, ' ')}` : ''}` }))} />}
     />
   );
 }
