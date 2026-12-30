@@ -113,6 +113,17 @@ export type Juicio = { q: Que; m: string; h: string };
 export type Correccion = { d: 'si' | 'no'; by: string; at: string };
 
 export type PorJuzgar = { id: string; titulo: string; busquedas: string[] };
+/** Lo que la web ofrece en sus páginas de servicio, sin la población y sin lo que se ha dicho que ya no se vende. */
+export function ofertaDeLaWeb(paginas: { titulo: string; lugar: string | null }[], noVende: string[], max = 60): string[] {
+  const out = new Map<string, string>();
+  for (const p of paginas) {
+    const t = (p.lugar ? p.titulo.replace(new RegExp(`\\s+(en|a)\\s+${p.lugar.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*$`, 'u'), '') : p.titulo).trim();
+    // Una palabra suelta («Reformas») no dice qué se vende: valdría para cualquier artículo.
+    if (tokens(t).size >= 2 && !nombraAlguna(noVende, t) && !out.has(normText(t))) out.set(normText(t), t);
+  }
+  return [...out.values()].slice(0, max);
+}
+
 /** Lo que contestó el modelo, página a página por su número. Lo que falte o no se entienda queda en duda. */
 export function validaJuicios(crudo: unknown, lote: PorJuzgar[], servicios: string[], noVende: string[]): Map<string, { q: Que; m: string }> {
   const by = new Map(arr(obj(crudo).paginas).map((x) => [Number(obj(x).n), obj(x)]));
@@ -155,8 +166,9 @@ export const traePublico = (n: number, total: number) => n >= 30 || (n >= 10 && 
 
 /** Qué hacer con un artículo. Nulo: nada que decir de él. Ante la duda, nunca se retira. */
 export function veredictoDe(p: PaginaMedida, x: ParaDecidir): Veredicto | null {
-  if (x.ocupada) return null;
   const ajena = x.persona === 'no' || (x.persona !== 'si' && x.juicio === 'ajeno');
+  // Se dice: si no saliera en ninguna lista, parecería que Brain no la ha mirado.
+  if (x.ocupada) return ajena ? { a: 'esperar', m: 'Ya tiene una tarea en marcha' } : null;
   const n = p.clicks ?? 0;
   if (ajena) {
     // «No toquéis /blog/historia/» o «no tocar la página de historia».
@@ -229,16 +241,18 @@ Para cada artículo, uno de estos juicios:
 - publico: no trata de lo que vende, pero lo lee gente que podría comprarle (misma necesidad, misma obra, mismo oficio) o da nombre a la empresa.
 - ajeno: ni una cosa ni otra; quien lo lee busca un producto o servicio que este cliente no ofrece.
 - duda: con estos datos no se puede saber.
+Lo que tiene página de servicio o producto en su web también se vende, aunque no esté en la lista de «Vende», salvo que esté en «No vende».
 Un artículo sobre OTRO producto que el cliente no vende es ajeno aunque sea del mismo sector. Un ejemplo famoso o una curiosidad sobre lo que vende es publico.
 Responde solo con JSON, una entrada por artículo y con su número: {"paginas":[{"n":1,"juicio":"","motivo":"hasta 12 palabras, en castellano"}]}`
 };
 const limpio = (s: string) => s.replace(/<<<|>>>/g, ' ').replace(/\s+/g, ' ').trim();
 export const textoContexto = (texto: string) => `<<<DATO\n${texto.replace(/<<<|>>>/g, ' ')}\nFIN>>>`;
-export function textoJuicios(cliente: { servicios: string[]; negocio: string | null; contexto: Contexto | null }, lote: PorJuzgar[]): string {
+export function textoJuicios(cliente: { servicios: string[]; paginas?: string[]; negocio: string | null; contexto: Contexto | null }, lote: PorJuzgar[]): string {
   const c = cliente.contexto;
   const l = (xs: Dicho[]) => xs.map((x) => x.texto).join('; ');
   const datos = [
     `Vende: ${[...cliente.servicios, ...(c?.vende.map((x) => x.texto) ?? [])].join('; ') || 'sin confirmar'}`,
+    cliente.paginas?.length && `Páginas de servicio o producto de su web: ${cliente.paginas.join('; ')}`,
     cliente.negocio && `Negocio: ${cliente.negocio}`,
     c && `Contexto: ${c.resumen}`,
     c?.noVende.length && `No vende: ${l(c.noVende)}`,

@@ -22,7 +22,7 @@ import type { WeekRow } from '@/lib/seo/mapa/rules';
 import { confirmedFacts } from '@/lib/seo/posiciones/posiciones';
 import { zoneTowns } from '@/lib/seo/posiciones/rules';
 import { guardar, leerGuardado } from '@/lib/seo/paginas/datos';
-import { CAMPO_VEREDICTOS, equivalenteDe, JUICIOS_JOB, QUITAN, traePublico, veredictoDe, type Veredicto } from '@/lib/seo/paginas/rules';
+import { CAMPO_VEREDICTOS, equivalenteDe, JUICIOS_JOB, nombraAlguna, QUITAN, traePublico, veredictoDe, type Veredicto } from '@/lib/seo/paginas/rules';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { isIndexable, type AuditPage } from '@/lib/seo/salud/audit-rules';
 import {
@@ -289,8 +289,9 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     const takenUrls = new Set([...briefs.filter((b) => b.status !== 'usado').map((b) => b.targetUrl), ...decided.filter((a) => a.decision === 'aprobada').flatMap((a) => [urlOfId(a.targetPageId), urlOfId(a.mergePageId)])].filter((u): u is string => Boolean(u)).map(urlKey));
     // Encargadas para quitar: siguen fuera hasta que un repaso deje de verlas (un mes de margen tras darse por hechas).
     const encargadas = new Set(orders.filter((o) => QUITAN.has(o.technique) && (o.status === 'aprobada' || now.getTime() - o.updatedAt.getTime() < 30 * DAY)).flatMap((o) => o.urls.map(urlKey)));
-    // Un trabajo de toda la web (títulos, imágenes…) no protege a cada página; uno pensado para ella, sí.
-    const ocupadas = new Set([...takenUrls, ...encargadas, ...joins.flatMap((o) => [urlOfId(o.a), urlOfId(o.b)]), ...slots.map((s) => s.url), ...orders.filter((o) => o.status === 'aprobada' && o.urls.length === 1).map((o) => o.urls[0])].filter((u): u is string => Boolean(u)).map(urlKey));
+    // Un trabajo de toda la web (títulos, imágenes…) no protege a cada página; uno pensado para ella, sí. Ponerle enlaces no
+    // cuenta: puede ser justo lo que se encargó antes de saber que sobraba.
+    const ocupadas = new Set([...takenUrls, ...encargadas, ...joins.flatMap((o) => [urlOfId(o.a), urlOfId(o.b)]), ...slots.map((s) => s.url), ...orders.filter((o) => o.status === 'aprobada' && o.urls.length === 1 && o.technique !== 'enlazado_interno').map((o) => o.urls[0])].filter((u): u is string => Boolean(u)).map(urlKey));
     const total = classified.reduce((s, x) => s + (x.clicks ?? 0), 0);
     const juicioDe = (x: { url: string }) => {
       const id = rowByKey.get(urlKey(x.url))?.id ?? '';
@@ -324,6 +325,11 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       const to = destino ? rowByKey.get(urlKey(destino.url))?.id : undefined;
       // Sin fila todavía, la página de destino no se puede enseñar ni encargar: se espera al siguiente repaso.
       if (v.a === 'redirigir' && !to) continue;
+      // Si la que responde a lo mismo es una página de servicio, «no se vende» no cuadra: que lo diga una persona.
+      if (v.a === 'redirigir' && p !== 'no' && destino!.pageType === 'transaccional' && !nombraAlguna(guardado.contexto?.vigente?.noVende.map((n) => n.texto) ?? [], cleanTitle(x))) {
+        veredictos[id] = { a: 'esperar', m: `La web tiene una página de servicio de esto: «${cleanTitle(destino!)}»` };
+        continue;
+      }
       veredictos[id] = { a: v.a, m: v.m, ...(to ? { to } : {}) };
       if (v.a === 'retirar' || v.a === 'redirigir') fuera.add(x.urlHash);
       if (v.a === 'reescribir') reescribir.set(x.urlHash, v.m);

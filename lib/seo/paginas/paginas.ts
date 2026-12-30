@@ -11,10 +11,10 @@ import { db } from '@/lib/db/drizzle';
 import { clients, projects, seoContentPages, seoDossierFacts, seoPlanItems } from '@/lib/db/schema';
 import { registerJobKind } from '@/lib/core/jobs';
 import { enqueueInventory } from '@/lib/seo/inventario/inventario';
-import { cleanTitle } from '@/lib/seo/inventario/rules';
+import { CASO, cleanTitle, lugarDe } from '@/lib/seo/inventario/rules';
 import { valueContext } from '@/lib/seo/mapa/mapa';
 import { guardar, huellaDe, leerGuardado, quitarClave, type ContextoView, type TextoGuardado } from '@/lib/seo/paginas/datos';
-import { CAMPO_CONTEXTO, CAMPO_JUICIOS, JUICIOS_JOB, lineaDestino, MAX_CONTEXTO, MAX_ENCARGO, PROMPT_CONTEXTO, PROMPT_JUICIOS, TECNICA, textoContexto, textoJuicios, validaContexto, validaJuicios, type Contexto, type Juicio, type PorJuzgar } from '@/lib/seo/paginas/rules';
+import { CAMPO_CONTEXTO, CAMPO_JUICIOS, JUICIOS_JOB, lineaDestino, MAX_CONTEXTO, MAX_ENCARGO, ofertaDeLaWeb, PROMPT_CONTEXTO, PROMPT_JUICIOS, TECNICA, textoContexto, textoJuicios, validaContexto, validaJuicios, type Contexto, type Juicio, type PorJuzgar } from '@/lib/seo/paginas/rules';
 import { approvePlanItem, PlanError } from '@/lib/seo/plan/plan';
 import { techniqueHours, techniqueRecipe } from '@/lib/seo/plan/rules';
 
@@ -79,6 +79,8 @@ export async function entenderContexto(tenantId: string, projectId: string): Pro
 
 // --- Juicio de cada artículo -------------------------------------------------------------------------------------------
 
+/** Cambia cuando cambia lo que se le cuenta a la IA: así se vuelve a mirar todo una vez. Los títulos no entran, que cambian a menudo. */
+const CON_PAGINAS = 'con-paginas-1';
 /** Juzga los artículos nuevos o cambiados. Si algo ha cambiado, pide rehacer el mapa, que es quien decide. */
 export async function juzgarPaginas(tenantId: string, projectId: string): Promise<{ mirados: number; cambian: number; quedan: number } | { skipped: string }> {
   const [p] = await db.select({ clientId: projects.clientId, business: clients.business, offerings: clients.offerings }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
@@ -90,9 +92,13 @@ export async function juzgarPaginas(tenantId: string, projectId: string): Promis
     db.select({ id: seoContentPages.id, title: seoContentPages.title, h1: seoContentPages.h1, mainQuery: seoContentPages.mainQuery }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true), eq(seoContentPages.pageType, 'articulo'))).orderBy(sql`coalesce(${seoContentPages.clicks}, 0) DESC`, asc(seoContentPages.id)),
     leerGuardado(tenantId, projectId)
   ]);
-  const cliente = { servicios: value.services, negocio: p.business, contexto: c };
+  // La ficha se queda corta: si la web tiene página de «locales comerciales», también se venden.
+  const comerciales = await db.select({ url: seoContentPages.url, title: seoContentPages.title, h1: seoContentPages.h1 }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true), eq(seoContentPages.pageType, 'transaccional'))).orderBy(sql`coalesce(${seoContentPages.clicks}, 0) DESC`, asc(seoContentPages.id));
+  const noVende = c?.noVende.map((x) => x.texto) ?? [];
+  const paginas = ofertaDeLaWeb(comerciales.filter((x) => !CASO.test(x.url)).map((x) => ({ titulo: cleanTitle(x), lugar: lugarDe(cleanTitle(x), value.services) })), noVende);
+  const cliente = { servicios: value.services, paginas, negocio: p.business, contexto: c };
   // Sin las búsquedas: cambian cada día y una página no puede cambiar de juicio por eso.
-  const base = JSON.stringify([value.services, c ? [c.resumen, c.vende, c.noVende, c.publico, c.hecho, c.prioridades] : null]);
+  const base = JSON.stringify([CON_PAGINAS, value.services, c ? [c.resumen, c.vende, c.noVende, c.publico, c.hecho, c.prioridades] : null]);
   const lista = pages.flatMap((x) => {
     const titulo = cleanTitle(x);
     const h = huellaDe(`${base}|${titulo}`);
@@ -108,7 +114,7 @@ export async function juzgarPaginas(tenantId: string, projectId: string): Promis
       tenantId, projectId, function: PROMPT_JUICIOS.key, promptKey: PROMPT_JUICIOS.key, model: MODELO_JUICIOS, preferredProvider: 'anthropic', maxTokens: 8000,
       messages: [{ role: 'system', content: prompt?.system_prompt ?? PROMPT_JUICIOS.system }, { role: 'user', content: textoJuicios(cliente, lote as PorJuzgar[]) }]
     });
-    const r = validaJuicios(extractJsonFromLLMResponse(res.content), lote, value.services, c?.noVende.map((x) => x.texto) ?? []);
+    const r = validaJuicios(extractJsonFromLLMResponse(res.content), lote, [...value.services, ...paginas], noVende);
     const nuevos: Record<string, Juicio> = {};
     for (const x of lote) {
       const j = r.get(x.id)!;

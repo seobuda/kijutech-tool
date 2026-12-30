@@ -50,3 +50,7 @@ Los dos prompts se probaron con los modelos reales y textos inventados: apartó 
 - Las tareas de enlaces ya encargadas con el mapa anterior no cambian solas.
 - Los dos prompts nuevos viven en el código: ni se editan ni se examinan desde el panel hasta que haya una migración.
 - El texto de contexto de cada cliente lo tiene que escribir el equipo.
+
+## Segunda entrega: lo que enseñaron los datos reales
+
+La primera (`14d0ad2e`) se desplegó el 30 dic a las 08:05 UTC, con 5.697 pruebas bien. Al rehacer el mapa de RFserveis y CM Ibérica salieron tres fallos del motor. Detalle y corrección en `docs/seo/CONTEXTO-Y-PAGINAS.md` §7. Archivos: `lib/seo/inventario/rules.ts`, `lib/seo/inventario/inventario.ts`, `lib/seo/paginas/rules.ts`, `lib/seo/paginas/paginas.ts` y `tests/seo-paginas.test.ts`. Sin migración ni cambios de pantalla.

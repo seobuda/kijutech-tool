@@ -145,3 +145,15 @@ Dictamen: **construir con cambios**. Doce hallazgos, todos recogidos:
 - **«No interesa» no fuerza la retirada.** Si la página trae visitas o faltan datos, se deja o se espera.
 - **Enlaces de otras webs:** Brain no los mira antes de proponer una retirada. Es el primer paso de la tarea.
 - Con el contexto cambiado y sin leer, no se propone quitar nada hasta que Brain lo lea. Mientras tanto vale la última lectura para lo que ya no se vende.
+
+## 7. Lo que enseñó la primera pasada con datos reales (30 dic)
+
+Se publicó `14d0ad2e` y se rehízo el mapa de los dos clientes. No se encargó nada. Castelldefels pasó de más de 80 enlaces a ninguno. Salieron tres fallos del motor, ya corregidos:
+
+| Qué se vio | Causa | Corrección |
+|---|---|---|
+| CM Ibérica: proponía quitar 6 artículos y redirigir 2, casi todos de locales comerciales, que sí se venden | Solo se miraba la ficha, donde consta un servicio | Cuenta también lo que tiene página de servicio en la web, menos lo que el contexto dice que ya no se vende. Una redirección hacia una página de servicio espera a una persona |
+| Casi todos los enlaces iban a una guía estrecha («permisos», «caracol»), y los artículos de naves colgaban de oficinas | «Guía» bastaba para ser pilar | El titular del pilar tiene que ser el servicio entero. Un artículo que no nombra su servicio cuelga de la página de la web que sí nombra |
+| RFserveis: «Puertas pivotantes» no salía en ninguna lista | Cualquier tarea en marcha protegía la página, también la de ponerle enlaces | Poner enlaces no protege. Si la protege otra tarea, se dice |
+
+Comprobado antes de volver a publicar con 36 títulos reales y el modelo de verdad (Haiku): los de locales y naves salen como vendidos, «Puertas pivotantes» ajena y «Vaticano» público.

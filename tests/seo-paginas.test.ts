@@ -5,7 +5,7 @@ import { serviciosDe, variantesDe } from '@/lib/seo/expediente/servicios-rules';
 import { assignRoles, classifyPage, lugarDe, MAX_TO_SERVICE, missingLinks, proposeArticles, servicePageOf, type Page, type RawPage } from '@/lib/seo/inventario/rules';
 import { parseServices } from '@/lib/seo/local/rules';
 import { topicValue } from '@/lib/seo/mapa/rules';
-import { aplicaContexto, destinosDelTexto, equivalenteDe, lineaDestino, textoJuicios, validaContexto, validaJuicios, veredictoDe, type PaginaMedida, type ParaDecidir } from '@/lib/seo/paginas/rules';
+import { aplicaContexto, destinosDelTexto, equivalenteDe, lineaDestino, ofertaDeLaWeb, textoJuicios, validaContexto, validaJuicios, veredictoDe, type PaginaMedida, type ParaDecidir } from '@/lib/seo/paginas/rules';
 import { comprobarRetirada, type Leida } from '@/lib/seo/tareas/comprobar-rules';
 
 const ESCALERAS = 'Escaleras a medida (exteriores, interiores, de caracol), Barandillas de acero inoxidable (balcones, terrazas), Pérgolas';
@@ -83,6 +83,31 @@ describe('páginas por población', () => {
     const nave = raw('/blog/naves', 'Guía completa de reformas de naves industriales', { words: 5000, headings: Array.from({ length: 12 }, (_, i) => ({ level: 2, text: `Naves ${i}` })) as never });
     expect(map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), nave, ...posts]).find((p) => p.urlHash === nave.urlHash)?.role).not.toBe('pilar');
   });
+  it('una guía de permisos no es el pilar de las oficinas; la que habla de todo el tema, sí', () => {
+    const permisos = raw('/blog/permisos', 'Permisos para reformar una oficina en Barcelona: guía completa', { words: 5000 });
+    const guia = raw('/blog/guia', 'Reforma integral de oficinas en Barcelona: guía práctica', { words: 900 });
+    const con = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), permisos, guia, ...posts]);
+    expect(con.filter((p) => p.role === 'pilar').map((p) => p.url)).toEqual([`${SITE}/blog/guia`]);
+    const sin = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), permisos, ...posts]);
+    expect(sin.some((p) => p.role === 'pilar')).toBe(false);
+    expect(sin.find((p) => p.urlHash === permisos.urlHash)?.parentHash).toBe(sin[0].urlHash);
+  });
+  it('un artículo de naves cuelga de la página de naves aunque ese servicio no esté en la ficha', () => {
+    const nave = raw('/blog/seguridad-naves', 'Seguridad en la reforma de naves industriales');
+    const oficina = raw('/blog/nave-oficina', 'Convertir una nave industrial en oficina');
+    const pages = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), raw('/naves', 'Reformas de naves industriales en Barcelona', { fixed: { pageType: 'transaccional' } }), nave, oficina, ...posts]);
+    const de = (h: string) => pages.find((p) => p.urlHash === h)?.parentHash;
+    expect(de(nave.urlHash)).toBe(pages[1].urlHash);
+    expect(de(oficina.urlHash)).not.toBe(pages[1].urlHash);
+    expect(missingLinks(pages, []).filter((l) => l.from === nave.urlHash).map((l) => l.to)).toEqual([pages[1].urlHash]);
+  });
+  it('lo que tiene página de servicio en la web también se vende, salvo que se diga que no', () => {
+    const l = [{ titulo: 'Reformas de locales comerciales en Barcelona', lugar: 'Barcelona' }, { titulo: 'Reformas de locales comerciales en Gavà', lugar: 'Gavà' }, { titulo: 'Puertas correderas', lugar: null }, { titulo: 'Reformas', lugar: null }];
+    expect(ofertaDeLaWeb(l, ['puertas correderas'])).toEqual(['Reformas de locales comerciales']);
+    const lote = [{ id: 'a', titulo: 'Reforma de locales comerciales en Barcelona: guía', busquedas: [] }];
+    const r = validaJuicios({ paginas: [{ n: 1, juicio: 'ajeno', motivo: 'No lo ofrece' }] }, lote, ofertaDeLaWeb(l, []), []);
+    expect(r.get('a')?.q).toBe('duda');
+  });
   it('un servicio que se llama «Proyectos…» no se confunde con una ficha de obra', () => {
     const s = 'Proyectos de actividad';
     const p = assignRoles([classifyPage(raw('/proyectos-de-actividad', s), { value: { services: [s], avoid: [], prefer: [] }, brand: [] })], { servicios: [s] });
@@ -136,7 +161,8 @@ describe('qué hacer con cada artículo', () => {
   it('ni la duda ni el público se retiran, y lo que tiene trabajo encargado no se juzga', () => {
     expect(a({ clicks: 0 }, { juicio: 'duda' })).toBe('mantener');
     expect(a({ clicks: 0 }, { juicio: 'publico' })).toBe('mantener');
-    expect(a({}, { ocupada: true })).toBeNull();
+    expect(a({}, { ocupada: true, juicio: 'directo' })).toBeNull();
+    expect(a({}, { ocupada: true })).toBe('esperar');
   });
   it('reescribir: habla de lo que se vende, se ve mucho y sale lejos', () => {
     expect(a({ position: 24 }, { juicio: 'directo' })).toBe('reescribir');

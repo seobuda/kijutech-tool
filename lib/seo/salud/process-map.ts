@@ -638,7 +638,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/seo/inventario/inventario.ts',
     when: 'Cinco minutos después de cada auditoría, una vez al día si se quedó atrás y a mano desde Contenidos.',
     ai: 'Nada.',
-    code: 'Cruza el último rastreo con 90 días de Search Console. Lo que corrige una persona queda fijado campo a campo. Propone enlaces hacia una página de servicio hasta que la enlacen 15 artículos, contando los que ya lo hacen. Con tres o más poblaciones del mismo servicio, ninguna representa al servicio si hay página general o si la portada lo nombra entero; si no, solo la de la zona principal. Las páginas que sobran no son pilar ni satélite, ni dan ni reciben enlaces.',
+    code: 'Cruza el último rastreo con 90 días de Search Console. Lo que corrige una persona queda fijado campo a campo. Propone enlaces hacia una página de servicio hasta que la enlacen 15 artículos, contando los que ya lo hacen. Con tres o más poblaciones del mismo servicio, ninguna representa al servicio si hay página general o si la portada lo nombra entero; si no, solo la de la zona principal. Las páginas que sobran no son pilar ni satélite, ni dan ni reciben enlaces. El pilar de un servicio es el artículo que habla de todo él: una guía de una parte (permisos, caracol) no lo es. Un artículo que no nombra su servicio pero sí otra página de servicio de la web cuelga de esa.',
     tables: ['seo_content_pages', 'seo_content_overlaps', 'seo_link_suggestions', 'seo_articles', 'seo_dossier_facts', 'crawl_pages', 'crawl_links', 'gsc_daily']
   },
   {
@@ -662,7 +662,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/seo/paginas/rules.ts',
     when: 'Después de cada mapa de contenidos y al guardar el contexto (trabajo de cola «seo.paginas»). Solo se juzga lo nuevo o lo que ha cambiado.',
     ai: 'Haiku juzga si cada artículo trata de lo que se vende: directo, público, ajeno o duda. Nunca dice qué hacer. Su prompt vive en el código (lib/seo/paginas/rules.ts), no en IA → Prompts.',
-    code: 'Decide con los clics: lo ajeno que trae visitas se deja; sin un año de datos o con menos de seis meses, se espera; si otra página responde a lo mismo, se redirige; si no, se retira. Reescribe lo que se vende, se ve mucho y sale entre los puestos 15 y 40. Lo que dice una persona manda sobre el juicio. Al marcar la tarea hecha, abre cada página y mira que ya no esté o que lleve a su destino.',
+    code: 'Cuenta como vendido lo de la ficha, lo del contexto y lo que tiene página de servicio en la web, salvo lo que se dijo que ya no se vende. Decide con los clics: lo ajeno que trae visitas se deja; sin un año de datos o con menos de seis meses, se espera; si otra página responde a lo mismo, se redirige; si no, se retira. Reescribe lo que se vende, se ve mucho y sale entre los puestos 15 y 40. Lo que dice una persona manda sobre el juicio. Al marcar la tarea hecha, abre cada página y mira que ya no esté o que lleve a su destino.',
     tables: ['seo_dossier_facts', 'seo_content_pages', 'seo_plan_items', 'seo_tasks', 'jobs']
   },
   {

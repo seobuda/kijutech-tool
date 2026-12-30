@@ -218,6 +218,18 @@ function breadth(p: Page, group: Page[], topic: Set<string>): number {
   );
 }
 const MIN_BREADTH = 3;
+/** Palabras del titular que no estrechan el tema: «Reforma integral de oficina: guía práctica» habla de todo él. */
+const NEUTRAS = tokens('guia manual completa completo practica practico integral todo sobre tipos modelos catalogo empresa que es son');
+/**
+ * ¿El titular (lo que va antes de «:») es el servicio entero y nada más? «Permisos para reformar una oficina: guía» o «Escalera de
+ * caracol: guía» hablan de una parte: si fueran el pilar, todos los artículos enlazarían con ella.
+ */
+function titularDe(service: string, titulo: string, zonas: string[]): boolean {
+  const head = titulo.split(/[:?]/)[0];
+  const lugar = lugarDe(head, [service]);
+  const deMas = [...tokens(head)].filter((t) => nombraServicio(t, service) === 0 && !NEUTRAS.has(t) && !(lugar && tokens(lugar).has(t)) && !zonas.some((z) => tokens(z).has(t)));
+  return nombraServicio(service, head) === 1 && deMas.length === 0;
+}
 
 const MIN_SERIE = 3;
 /** «Escaleras en Madera» o «Cursos en Inglés» acaban en mayúscula y no son una población. */
@@ -246,7 +258,7 @@ function marcaSeries(pages: Page[], servicios: string[], zonas: string[]): void 
   }
 }
 /** Fichas de obras hechas. El segmento entero: «/proyectos-de-actividad» es un servicio. */
-const CASO = /\/(casos?-(de-)?exito|proyectos?|portfolio|portafolio|trabajos-realizados|obras-realizadas)(\/|$)/i;
+export const CASO = /\/(casos?-(de-)?exito|proyectos?|portfolio|portafolio|trabajos-realizados|obras-realizadas)(\/|$)/i;
 
 /**
  * La página que representa un servicio: la que mejor lo nombra y, a igualdad, la de más clics. Una de una serie por poblaciones
@@ -290,10 +302,23 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: Role
     const hay = tokens(titulo);
     return parte > 0.5 || (parte === 0.5 && [...tokens(service)].some((t) => hay.has(t) && veces.get(t) === 1 && !TRADE.includes(t)));
   };
+  // «Seguridad en naves» no nombra «reformas de oficinas»: si la web tiene una página de naves, es de esa.
+  const comerciales = pages.filter((p) => p.pageType === 'transaccional' && p.indexable && !p.lugar && !CASO.test(p.url));
+  const deOtra = new Map<string, Page>();
+  for (const p of articles) {
+    if (p.fixed?.role || (p.fixed && 'parentHash' in p.fixed)) continue;
+    const titulo = cleanTitle(p);
+    const oficio = new Set(TRADE);
+    // Le basta con nombrar algo propio del servicio para quedarse en él («reformas» a secas no es de ninguno).
+    if (p.service && [...tokens(p.service)].some((t) => !oficio.has(t) && !t.startsWith('reform') && nombraServicio(t, titulo) === 1)) continue;
+    const suyas = (q: Page) => [...tokens(cleanTitle(q))].filter((t) => !(ctx.zonas ?? []).some((z) => tokens(z).has(t)) && nombraServicio(t, titulo) === 1);
+    const mejor = comerciales.map((q) => ({ q, n: suyas(q) })).filter((x) => x.n.length >= 2).sort((a, b) => b.n.length - a.n.length || jaccard(tokens(cleanTitle(b.q)), tokens(titulo)) - jaccard(tokens(cleanTitle(a.q)), tokens(titulo)) || (b.q.clicks ?? 0) - (a.q.clicks ?? 0) || a.q.urlHash.localeCompare(b.q.urlHash))[0];
+    if (mejor) deOtra.set(p.urlHash, mejor.q);
+  }
   const groups: { service: string | null; members: Page[] }[] = [];
-  for (const service of [...new Set(articles.map((p) => p.service).filter((x): x is string => Boolean(x)))]) groups.push({ service, members: articles.filter((p) => p.service === service) });
+  for (const service of [...new Set(articles.map((p) => p.service).filter((x): x is string => Boolean(x)))]) groups.push({ service, members: articles.filter((p) => p.service === service && !deOtra.has(p.urlHash)) });
   // Sin servicio: temas por palabras en común.
-  const loose = articles.filter((p) => !p.service);
+  const loose = articles.filter((p) => !p.service && !deOtra.has(p.urlHash));
   const bySubject = new Map<string, Page[]>();
   for (const p of loose) bySubject.set(cleanTitle(p) || p.url, [...(bySubject.get(cleanTitle(p) || p.url) ?? []), p]);
   for (const g of lexicalGroups([...bySubject.keys()], 0.34)) groups.push({ service: null, members: g.flatMap((s) => bySubject.get(s) ?? []) });
@@ -306,8 +331,9 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: Role
     const chosen = g.members.filter((p) => p.fixed?.role === 'pilar');
     const best = g.members
       // Compartir una palabra no basta: una guía de naves no es el pilar de «reformas de oficinas».
-      .filter((p) => !p.fixed?.role && (!g.service || loNombra(g.service, cleanTitle(p))))
-      .map((p) => ({ p, b: breadth(p, g.members, topic) }))
+      .filter((p) => !p.fixed?.role && (!g.service || (loNombra(g.service, cleanTitle(p)) && titularDe(g.service, cleanTitle(p), ctx.zonas ?? []))))
+      // Con un servicio, llegar aquí ya es hablar de todo él.
+      .map((p) => ({ p, b: breadth(p, g.members, topic) + (g.service ? MIN_BREADTH : 0) }))
       .sort((a, b) => b.b - a.b || (b.p.clicks ?? 0) - (a.p.clicks ?? 0) || a.p.urlHash.localeCompare(b.p.urlHash))[0];
     const pillar = chosen[0] ?? (best && best.b >= MIN_BREADTH && (g.members.length > 1 || servicePage) ? best.p : null);
     if (pillar && !pillar.fixed?.role) pillar.role = 'pilar';
@@ -319,6 +345,7 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: Role
       }
     }
   }
+  for (const [h, q] of deOtra) Object.assign(byHash.get(h)!, { role: 'satelite', parentHash: q.urlHash });
   // Lo que eligió una persona manda; un padre que ya no existe o que no puede serlo se ignora.
   for (const p of pages) {
     const f = p.fixed;
