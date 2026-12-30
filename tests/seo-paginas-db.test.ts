@@ -175,7 +175,7 @@ describe('Qué hacer con cada artículo', () => {
   it('una tarea de enlaces no la protege: se dice que hay que cerrarla', async () => {
     const [item] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: P, planKey: 'enlaces-puertas', origin: 'reglas', estHours: '1.0', technique: 'enlazado_interno', title: 'Enlaces', description: '', urls: [`${HOST}/blog/puertas-pivotantes`], status: 'aprobada' } as never).returning();
     await buildInventory(T, P);
-    expect((await getQueHacer(T, P)).retirar[0]?.motivo).toContain('Tiene una tarea de enlaces abierta');
+    expect((await getQueHacer(T, P)).retirar[0]?.motivo).toContain('Su tarea de enlaces ya no hace falta');
     await db.update(seoPlanItems).set({ technique: 'enriquecer_contenido' }).where(eq(seoPlanItems.id, item.id));
     await buildInventory(T, P);
     const v = await getQueHacer(T, P);

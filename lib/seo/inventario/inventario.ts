@@ -332,7 +332,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
         continue;
       }
       const quita = v.a === 'retirar' || v.a === 'redirigir';
-      veredictos[id] = { a: v.a, m: quita && conEnlaces.has(key) ? `${v.m}. Tiene una tarea de enlaces abierta: ciérrala antes` : v.m, ...(to ? { to } : {}) };
+      veredictos[id] = { a: v.a, m: quita && conEnlaces.has(key) ? `${v.m.replace(/[.\s]+$/, '')}. Su tarea de enlaces ya no hace falta: ciérrala antes` : v.m, ...(to ? { to } : {}) };
       if (v.a === 'retirar' || v.a === 'redirigir') fuera.add(x.urlHash);
       if (v.a === 'reescribir') reescribir.set(x.urlHash, v.m);
     }
