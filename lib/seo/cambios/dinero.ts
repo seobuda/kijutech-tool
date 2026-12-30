@@ -4,7 +4,7 @@ import 'server-only';
 // (cada 6 h por defecto): la portada, las 5 con más clics, las fijadas (como mucho 5) y las de encargos en curso o hechos
 // hace menos de 30 días (como mucho 10). Cada pasada: foto estructurada (safeFetcher del núcleo: 2 MB, sin redirecciones),
 // cambios al registro, condiciones graves FRENTE A LA REFERENCIA confirmadas a los 30 min, aviso por Telegram si es crítico.
-import { and, desc, eq, gte, or } from 'drizzle-orm';
+import { and, desc, eq, gte, notInArray, or } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { findings, interventions, projects, seoChangeLog, seoMoneyPages, type MoneySnap, type SeoMoneyPage } from '@/lib/db/schema';
 import { safeFetcher } from '@/lib/core/crawler';
@@ -13,6 +13,7 @@ import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { emitProjectAlert, telegramOutbound } from '@/lib/core/capabilities';
 import { syncFindings, type FindingInput } from '@/lib/core/findings';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
+import { QUITAN } from '@/lib/seo/paginas/rules';
 import { sameUrl } from '@/lib/seo/salud/audit-rules';
 import { canAdvanceBaseline, DINERO_KINDS, DINERO_SOURCE, inconclusive, MONEY_LABEL, MONEY_SEVERITY, moneyCondition, snapDiffs, snapOf, type MoneyCondition, type MoneyReason } from '@/lib/seo/cambios/rules';
 
@@ -61,7 +62,7 @@ export async function refreshMoneyList(tenantId: string, projectId: string, home
   const ints = await db
     .select({ urls: interventions.urls, status: interventions.status, doneAt: interventions.doneAt })
     .from(interventions)
-    .where(and(eq(interventions.projectId, projectId), eq(interventions.domain, 'seo'), or(eq(interventions.status, 'prevista'), and(eq(interventions.status, 'hecha'), gte(interventions.doneAt, since)))))
+    .where(and(eq(interventions.projectId, projectId), eq(interventions.domain, 'seo'), /* Las que se quitan a propósito no se vigilan: avisaría de que han caído. */ notInArray(interventions.technique, [...QUITAN]), or(eq(interventions.status, 'prevista'), and(eq(interventions.status, 'hecha'), gte(interventions.doneAt, since)))))
     .orderBy(desc(interventions.createdAt))
     .limit(30);
   const encargo = new Map<string, Date | null>();

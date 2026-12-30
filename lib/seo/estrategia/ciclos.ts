@@ -26,7 +26,8 @@ import { contacts28 } from '@/lib/seo/estrategia/cifras';
 import type { AlertInput } from '@/lib/seo/estrategia/avisos';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
 import { weekWithin } from '@/lib/seo/estrategia/propuesta-rules';
-import { leerGuardado } from '@/lib/seo/paginas/datos';
+import { urlKey } from '@/lib/seo/inventario/rules';
+import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
 import { nombraAlguna } from '@/lib/seo/paginas/rules';
 import { contentPages, linkTargetsOf, servicePages, servicesMissing } from '@/lib/seo/estrategia/temas';
 import { closeForStrategy, looseLinkTask } from '@/lib/seo/tareas/tareas';
@@ -78,7 +79,7 @@ export async function eligibilityContext(tenantId: string, projectId: string, no
   ]);
   const count = (k: string) => f.filter((x) => x.kind === k).length;
   // Lo que ya no se vende no necesita página, aunque siga escrito en la ficha.
-  const noVende = guardado.contexto?.entendido?.noVende.map((x) => x.texto) ?? [];
+  const noVende = guardado.contexto?.vigente?.noVende.map((x) => x.texto) ?? [];
   const services = facts.services.filter((s) => !nombraAlguna(noVende, s));
   return {
     hasWeb: Boolean(web),
@@ -128,12 +129,15 @@ export async function pickContent(tenantId: string, projectId: string, playbook:
   // ciclo se quedaría sin temas en cuanto el mapa propusiera; al crear el brief, la propuesta se retira sola.
   const articles = new Set((await db.select({ k: seoArticles.dedupeKey }).from(seoArticles).where(and(eq(seoArticles.projectId, projectId), eq(seoArticles.decision, 'aprobada')))).map((r) => r.k));
   const reactive = new Set((await db.select({ f: seoPlanItems.findingIds }).from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['pendiente', 'aprobada'])))).flatMap((r) => r.f));
+  // Ni lo que ya no se vende ni las páginas que conviene quitar.
+  const [guardado, sobran] = await Promise.all([leerGuardado(tenantId, projectId), paginasQueSobran(tenantId, projectId)]);
+  const noVende = guardado.contexto?.vigente?.noVende.map((x) => x.texto) ?? [];
   if (playbook === 'paginas_servicio_zona' || playbook === 'recuperacion_contenido') {
     const kind = playbook === 'paginas_servicio_zona' ? 'seo.zone_page_missing' : 'seo.content_decay';
     for (const f of await openKinds(projectId, [kind])) {
       if (reactive.has(f.id)) continue;
       const kw = String(f.query ?? f.evidence?.query ?? f.evidence?.busqueda ?? '').trim();
-      if (kw.length < 3 || taken.has(kw.toLowerCase()) || articles.has(keywordKey(kw))) continue;
+      if (kw.length < 3 || taken.has(kw.toLowerCase()) || articles.has(keywordKey(kw)) || (f.url && sobran.has(urlKey(f.url))) || nombraAlguna(noVende, kw)) continue;
       return { keyword: kw, topicKey: null, targetUrl: playbook === 'recuperacion_contenido' ? f.url : null, findingIds: [f.id] };
     }
     return null;
@@ -146,7 +150,7 @@ export async function pickContent(tenantId: string, projectId: string, playbook:
     .limit(60);
   for (const t of topics) {
     if ((t.metrics as Record<string, unknown>).esMarca) continue;
-    if (taken.has(t.name.toLowerCase()) || articles.has(keywordKey(t.name))) continue;
+    if (taken.has(t.name.toLowerCase()) || articles.has(keywordKey(t.name)) || nombraAlguna(noVende, t.name)) continue;
     return { keyword: t.name, topicKey: t.topicKey, targetUrl: null, findingIds: [] };
   }
   return null;

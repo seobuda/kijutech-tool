@@ -1,6 +1,8 @@
 # ESTADO — kijutech-tool
 
-> **30 dic 2026 · [Tareas en Brain: lista, ficha y checklist](sessions/2026-12-30-00-tareas-brain.md).** **Sin desplegar**: rama `feature/tareas-brain`, migración aditiva `0126_seo_tareas_checklist.sql` (dos columnas en `seo_tasks`, 125 en total). Las tareas de SEO pasan a lista con ficha, como en ClickUp pero básico: checklist con porcentaje, explicación para quien empieza, comentarios, vista de departamento e historial con buscador. Detalle en §6.136.
+> **30 dic 2026 · [SEO: contexto del proyecto y revisar artículos](sessions/2026-12-30-03-contexto-y-revisar-articulos.md).** Rama `feature/seo-contexto-y-paginas`, **sin migración**; el registro de Brain indica si está desplegada. Se le puede contar el proyecto a Brain y la propuesta lo tiene en cuenta. Vista nueva «Revisar artículos»: cuáles retirar, redirigir o reescribir y cuáles se dejan porque traen visitas. Las páginas por población ya no acaparan los enlaces, con tope de 15 por página de servicio. Detalle en §6.137.
+
+> **30 dic 2026 · [Tareas en Brain: lista, ficha y checklist](sessions/2026-12-30-00-tareas-brain.md).** **Desplegada** el 30 dic (`8a5ff99d`), con la migración aditiva `0126_seo_tareas_checklist.sql` (dos columnas en `seo_tasks`, 125 en total). Las tareas de SEO pasan a lista con ficha, como en ClickUp pero básico: checklist con porcentaje, explicación para quien empieza, comentarios, vista de departamento e historial con buscador. Detalle en §6.136.
 
 > **28 dic 2026 · [Estrategia SEO: adelantar y comprobar al momento](sessions/2026-12-28-18-adelantar-y-comprobar.md).** **Desplegado el 29 dic** (`7d7229ee`, sin migración, 124 en total). Al marcar una tarea hecha, Brain abre las páginas y dice en el momento si está bien o qué falta. Quien ejecuta adelanta trabajo de la estrategia. Los encargos van al responsable de Ajustes con la fecha de su semana. Detalle en §6.135.
 
@@ -975,7 +977,7 @@ Diseño aprobado: `docs/DISENO-TECNICO-HITO2.md`. El proyecto tiene una pestaña
 
 **Integración Google Places (25 nov, rama `feature/places-integracion`, sin migración).** Nuevo proveedor `places` en `lib/agentes/integrations.ts`: clave de API de «Places API (New)», cifrada en `agt_integrations`. Al guardarla se prueba con `testPlaces`, que pide solo el id de una ficha de ejemplo. Servirá para la nota, el número de reseñas y las últimas reseñas de la competencia; la descarga todavía no está hecha.
 
-### 6.136 Tareas en Brain: lista, ficha y checklist (30 dic 2026, migración aditiva 0126)
+### 6.136 Tareas en Brain: lista, ficha y checklist (30 dic 2026, desplegada `8a5ff99d`, migración aditiva 0126)
 
 Diseño fijado con Enric en [ESPECIFICACION-TAREAS](tareas/ESPECIFICACION-TAREAS.md). Construidas T1 a T4, solo en SEO.
 
@@ -987,6 +989,21 @@ Diseño fijado con Enric en [ESPECIFICACION-TAREAS](tareas/ESPECIFICACION-TAREAS
 - **Piezas comunes** en `components/tareas/`: no importan ningún módulo; el siguiente departamento las usa tal cual.
 - Comentarios en `seo_task_events` (`kind='comentario'`), con el identificador del navegador para no duplicarlos al reintentar.
 - Pruebas: `tests/seo-tareas-checklist.test.ts`, `tests/seo-tareas-guia.test.ts`, `tests/tareas-piezas.test.ts` y permisos en `tests/seo-jefe-d6-permisos.test.ts`.
+
+### 6.137 SEO: contexto del proyecto y revisar artículos (30 dic 2026, sin migración)
+
+Diseño, umbrales y auditoría en [CONTEXTO-Y-PAGINAS](seo/CONTEXTO-Y-PAGINAS.md).
+
+- **Contexto** (Estrategia, opcional, hasta 12.000 letras): Sonnet lo ordena y cada punto lleva una cita literal que el código comprueba. Quita lo que ya no se vende y las apuestas que se pidió evitar, y adelanta lo prioritario. Los cimientos no se tocan.
+- **Juicio** (trabajo de cola `seo.paginas`): Haiku dice si cada artículo es directo, público, ajeno o duda. Solo mira lo nuevo o lo que ha cambiado. Una persona manda sobre el juicio.
+- **Veredicto**, por reglas y al rehacer el mapa: retirar, redirigir, reescribir, visitas, mantener o esperar. Lo ajeno con 30 clics en 90 días (o 10, si son el 3 % de la web) se deja. Retirar o redirigir pide un año de datos y 180 días de antigüedad.
+- **Vista «Revisar artículos»** (Contenidos, `?vista=revisar`): corrige quien edita y encarga dirección, hasta 10 páginas y en un paso. No pasa por Arreglos ni se mide en clics.
+- **Comprobación** al marcarla hecha: 404, 410, noindex o redirección; si se redirige, tiene que acabar en su destino.
+- **Mapa de contenidos:** tope de 15 artículos enlazando a cada página de servicio. Una serie de tres o más poblaciones no representa al servicio: va antes la página general o la portada. Lo que sobra queda fuera de enlaces, pilares, propuestas, Arreglos y estrategia.
+- **Servicios:** ya no se cortan por las comas de un paréntesis, y lo guardado mal se recompone al leer.
+- **Guardado:** `seo_dossier_facts`, campos `contexto_proyecto`, `paginas_juicio` y `paginas_veredicto`, ocultos en el Expediente. Provisional para los dos últimos.
+- **Límites:** los prompts `seo_contexto_proyecto` y `seo_juicio_paginas` viven en el código, sin edición en el panel ni examen. Las tareas ya encargadas con el mapa anterior no cambian solas.
+- Pruebas: `tests/seo-paginas.test.ts` y `tests/seo-paginas-db.test.ts`.
 
 ### 6.134 Estrategia SEO por cliente (26 dic 2026, desplegada `a7753611`, migración aditiva 0125)
 
@@ -4399,6 +4416,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **Deuda técnica:** ver §16 (nodo propio en el mapa con sus 4 partidas).
 
 ## 18. Cronología de la construcción
+- **30 dic, SEO: contexto del proyecto y revisar artículos** (rama `feature/seo-contexto-y-paginas`, sin migración). Ver §6.137 y `docs/sessions/2026-12-30-03-contexto-y-revisar-articulos.md`.
 - **14 dic, puesta en marcha del cliente**: pestaña Servicios, pasos guiados y comprobación con progreso en vivo (§6.130).
 - **14 dic, Director de cuenta (M3)**: estrategia trimestral por cliente que aprueba Enric y que manda sobre el plan SEO y el de Ads (migración 0114). Ver §6.129.
 - **14 dic, las dos escaleras** (calidad de la IA por tipo y calibración del piloto, sin migración). Ver §6.128.
@@ -4577,6 +4595,7 @@ Cada uno con su nodo en el nivel 1 del Mapa Visual:
 - **`lib/auth/`** — `session.ts` (JWT, bcrypt), `permissions.ts` (roles y guards), `rate-limit.ts` (intentos), `mask.ts` (tokens enmascarados), `middleware.ts` (acciones validadas), `security-process-map.ts` (mapa de Seguridad). **`lib/errors.ts`** (`publicError`), **`proxy.ts`** (antes `middleware.ts`), **`lib/seo/access.ts`** (funciones internas de SEO), **`lib/operaciones/inbox-owner.ts`**.
 - **Cliente (núcleo):** `lib/core/clients.ts` (datos), `lib/core/client-rules.ts` (reglas puras, memoria, remitentes y completitud; `lib/operaciones/client-memory-rules.ts` solo reexporta), `lib/core/client-actions.ts` y `client-memory-actions.ts` (acciones con guards), `lib/core/client-directory.ts` (propiedades de las integraciones para asignar a la ficha; `[id]/google-props.tsx` en pantalla), `lib/core/clients-process-map.ts` (mapa), `app/(dashboard)/dashboard/clientes/` (lista, `[id]/` ficha con pestañas, `ai-fill.tsx`, `ops-parts.tsx`, `client-memoria.tsx`). Operaciones: `lib/operaciones/client-ops.ts` (ajustes y servicios), `client-write.ts` (propuestas de la IA), `client-actions.ts`.
 - **`tests/`** — Vitest, 46 archivos (entre ellos `seguridad`, `permisos`, `auditoria`, `http`, `nav-roles` y, desde el 22 nov, `arquitectura-guardrails`, `ia-prompts-evals`, `pantallas` y `examen-prompts`), `setup.ts` (simula solo cookies/cabeceras/redirecciones de Next), `fixtures.ts` (usuarios por rol con cookies de sesión reales).
+- **SEO, contexto y revisar artículos (§6.137):** `lib/seo/paginas/` (`rules.ts` puro, con los prompts; `datos.ts` guardado; `paginas.ts` IA, encargo y vista), `lib/seo/paginas-actions.ts` (acciones con guard), `lib/seo/expediente/servicios-rules.ts` (servicios y variantes); en `app/(dashboard)/dashboard/projects/[projectId]/`, `estrategia/contexto-form.tsx` y `contenidos/revisar-vista.tsx`.
 - **SEO v2 (Hito 1):** `lib/seo/salud/` (`audit-rules.ts` reglas puras, `kinds.ts` tipos de hallazgo, `audit.ts` cola, `jsonld.ts` plantillas, `view.ts` datos de la pantalla, `process-map.ts` Mapa Visual), `lib/seo/salud-actions.ts` (acciones), `lib/seo/expediente/` (`rules.ts`, `collect.ts`, `view.ts`) y `lib/seo/expediente-actions.ts`, `lib/seo/plan/` (`rules.ts`, `plan.ts`) y `lib/seo/plan-actions.ts`, `lib/seo/id/` (`sources.ts`, `watch.ts`), `lib/seo/local/rules.ts`, `lib/seo/mapa/` (`rules.ts`, `mapa.ts`) y `lib/seo/mapa-actions.ts`, `lib/seo/competencia/` (`rules.ts`, `competencia.ts`), `lib/seo/dossier-provider.ts`, `lib/seo/register.ts`, `app/(dashboard)/dashboard/projects/[projectId]/` (`salud/`, `expediente/`, `plan/`, `seo-nav.tsx`), `tests/seo-salud.test.ts` y `tests/seo-hito1.test.ts`. Núcleo del Hito 1: `lib/core/interventions.ts`, `lib/core/techniques.ts`, `lib/core/business-types.ts`, `lib/core/knowledge-feed.ts` y `app/(dashboard)/dashboard/conocimiento/novedades/`.
 - **`.claude/settings.json`** — reglas de permiso del arnés de Claude Code (§22).
 - **Jornada real (5A):** `lib/operaciones/jornada-core.ts` (cálculo puro del día), `jornada.ts` (base de datos, avisos retenidos, resumen), `jornada-bot.ts` (comandos y botones `jw:`), `jornada-worker.ts` (planificador), `jornada-overview.ts` y `jornada-actions.ts` (pestaña y correcciones), `app/(dashboard)/dashboard/operaciones/jornada/`.

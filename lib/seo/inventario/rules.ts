@@ -220,12 +220,14 @@ function breadth(p: Page, group: Page[], topic: Set<string>): number {
 const MIN_BREADTH = 3;
 
 const MIN_SERIE = 3;
+/** «Escaleras en Madera» o «Cursos en Inglés» acaban en mayúscula y no son una población. */
+const NO_LUGAR = new Set(tokens('madera hierro cristal vidrio acero inox inoxidable aluminio metal forja piedra marmol granito cuarzo silestone dekton porcelanico ceramica gres microcemento cemento hormigon ladrillo corcho pladur yeso resina epoxi vinilo parquet tarima laminado roble pino haya nogal bambu pvc mdf dm cuero piel tela seda lana algodon oro plata cobre laton blanco negro gris rojo azul verde ingles frances aleman italiano chino catalan casa linea online internet wordpress shopify prestashop google'));
 /** «Reformas de oficinas en Castelldefels» → «Castelldefels». Nulo si no acaba en un nombre propio o si es de lo que se vende. */
 export function lugarDe(titulo: string, servicios: string[]): string | null {
   const m = /^.{3,}\s(?:en|a)\s+((?:l['’]|(?:el|la|les|los|las)\s)?\p{Lu}[\p{L}'’·-]*(?:\s(?:de|del|dels|la|les|los|i|y|d['’])?\s?\p{Lu}[\p{L}'’·-]*){0,4})(?=$|[\s,.:;(])/u.exec(titulo);
   if (!m) return null;
   const venta = new Set(servicios.flatMap((s) => [...tokens(s)]));
-  return [...tokens(m[1])].some((t) => venta.has(t)) ? null : m[1].trim();
+  return [...tokens(m[1])].some((t) => venta.has(t) || NO_LUGAR.has(t)) ? null : m[1].trim();
 }
 /** Páginas de una serie por poblaciones: tres o más del mismo servicio con un lugar distinto cada una. */
 function marcaSeries(pages: Page[], servicios: string[], zonas: string[]): void {
@@ -243,7 +245,8 @@ function marcaSeries(pages: Page[], servicios: string[], zonas: string[]): void 
     if (main) main.p.principal = true;
   }
 }
-const CASO = /\/(casos?-(de-)?exito|proyectos?|portfolio|portafolio|trabajos-realizados|obras-realizadas)/i;
+/** Fichas de obras hechas. El segmento entero: «/proyectos-de-actividad» es un servicio. */
+const CASO = /\/(casos?-(de-)?exito|proyectos?|portfolio|portafolio|trabajos-realizados|obras-realizadas)(\/|$)/i;
 
 /**
  * La página que representa un servicio: la que mejor lo nombra y, a igualdad, la de más clics. Una de una serie por poblaciones
@@ -279,6 +282,14 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: Role
     home.reasons = [...home.reasons, `Hace de página de «${sinGeneral}»: las demás son una por población`];
   }
   const articles = pages.filter((p) => p.pageType === 'articulo' && p.indexable && !ctx.fuera?.has(p.urlHash));
+  // Palabras que solo tiene un servicio: «implantes» lo nombra sola; «reformas», que está en varios, no.
+  const veces = new Map<string, number>();
+  for (const s of new Set([...(ctx.servicios ?? []), ...articles.flatMap((p) => p.service ?? [])])) for (const t of tokens(s)) veces.set(t, (veces.get(t) ?? 0) + 1);
+  const loNombra = (service: string, titulo: string) => {
+    const parte = nombraServicio(service, titulo);
+    const hay = tokens(titulo);
+    return parte > 0.5 || (parte === 0.5 && [...tokens(service)].some((t) => hay.has(t) && veces.get(t) === 1 && !TRADE.includes(t)));
+  };
   const groups: { service: string | null; members: Page[] }[] = [];
   for (const service of [...new Set(articles.map((p) => p.service).filter((x): x is string => Boolean(x)))]) groups.push({ service, members: articles.filter((p) => p.service === service) });
   // Sin servicio: temas por palabras en común.
@@ -295,7 +306,7 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: Role
     const chosen = g.members.filter((p) => p.fixed?.role === 'pilar');
     const best = g.members
       // Compartir una palabra no basta: una guía de naves no es el pilar de «reformas de oficinas».
-      .filter((p) => !p.fixed?.role && (!g.service || nombraServicio(g.service, cleanTitle(p)) > 0.5))
+      .filter((p) => !p.fixed?.role && (!g.service || loNombra(g.service, cleanTitle(p))))
       .map((p) => ({ p, b: breadth(p, g.members, topic) }))
       .sort((a, b) => b.b - a.b || (b.p.clicks ?? 0) - (a.p.clicks ?? 0) || a.p.urlHash.localeCompare(b.p.urlHash))[0];
     const pillar = chosen[0] ?? (best && best.b >= MIN_BREADTH && (g.members.length > 1 || servicePage) ? best.p : null);
@@ -458,9 +469,9 @@ const MAX_PER_PILLAR = 10;
 export const MAX_TO_SERVICE = 15;
 
 /** Enlaces que faltan. `known`: sugerencias ya guardadas, que conservan su texto. */
-export function missingLinks(pages: Page[], links: LinkRow[], known: KnownSuggestion[] = [], brand: string[] = [], fuera: ReadonlySet<string> = new Set()): LinkSuggestion[] {
+export function missingLinks(pages: Page[], links: LinkRow[], known: KnownSuggestion[] = [], brand: string[] = [], fuera: ReadonlySet<string> = new Set(), /** Pares «origen|destino» que alguien descartó: ni salen ni ocupan sitio. */ descartados: Iterable<string> = []): LinkSuggestion[] {
   const by = new Map(pages.map((p) => [p.urlHash, p]));
-  const has = new Set(links.map((l) => `${l.from}|${l.to}`));
+  const has = new Set([...links.map((l) => `${l.from}|${l.to}`), ...descartados]);
   // Texto → destino que ya lo usa: el mismo texto no puede llevar a dos páginas.
   const used = new Map<string, string>();
   for (const l of links) if (!isGenericAnchor(l.anchor)) used.set(keywordKey(l.anchor!), used.get(keywordKey(l.anchor!)) ?? l.to);
@@ -566,6 +577,8 @@ export type ProposalInput = {
   takenUrls: Set<string>;
   /** Artículos que conviene reescribir (qué hacer con cada página), con su motivo. */
   reescribir?: Map<string, string>;
+  /** Páginas que sobran: no cuentan como artículos del tema. */
+  fuera?: ReadonlySet<string>;
 };
 const nf = (n: number) => Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' } as Intl.NumberFormatOptions);
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
@@ -679,7 +692,7 @@ export function proposeArticles(i: ProposalInput): Proposal[] {
   // 3) Nuevo: el pilar que falta en un servicio con varios artículos sueltos.
   let fresh = 0;
   for (const service of i.value.services) {
-    const arts = i.pages.filter((p) => p.pageType === 'articulo' && p.service === service && p.indexable);
+    const arts = i.pages.filter((p) => p.pageType === 'articulo' && p.service === service && p.indexable && !i.fuera?.has(p.urlHash));
     const s = support(service);
     const keyword = `guía de ${service.toLowerCase()}`;
     if (arts.length < 3 || s.pillar || coveredBy(keyword, i.pages, i.zones)) continue;

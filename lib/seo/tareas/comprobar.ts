@@ -111,16 +111,16 @@ async function looseLinks(t: SeoTask): Promise<{ to: string; links: Enlace[] } |
   return { to: rows[0].to, links: (seen.length ? seen : rows.filter((r) => r.status === 'propuesto')).map((r) => ({ url: r.url, anchor: r.anchor })) };
 }
 
-/** Los enlaces que hay que ver. Los que salían de una página que conviene quitar ya no se exigen: su punto se da por hecho. */
-async function vigentes(t: SeoTask, links: Enlace[]): Promise<{ links: Enlace[]; sobran: string[] }> {
+/** Los enlaces que hay que ver. Los que salían de una página que conviene quitar ya no se exigen, pero tampoco se dan por puestos: si al final se queda, el enlace se vuelve a proponer. */
+async function vigentes(t: SeoTask, links: Enlace[]): Promise<Enlace[]> {
   const fuera = await paginasQueSobran(t.tenantId, t.projectId);
-  return { links: links.filter((l) => !fuera.has(urlKey(l.url))), sobran: links.filter((l) => fuera.has(urlKey(l.url))).map((l) => l.url) };
+  return links.filter((l) => !fuera.has(urlKey(l.url)));
 }
 async function lookLinks(t: SeoTask, to: string, all: Enlace[], read: Lector): Promise<Vista> {
-  const { links, sobran } = await vigentes(t, all);
-  if (!links.length) return { estado: 'bien', resumen: 'Estos enlaces ya no hacen falta: salían de páginas que conviene quitar.', faltan: [], destino: to, puestos: sobran };
+  const links = await vigentes(t, all);
+  if (!links.length) return { estado: 'bien', resumen: 'Estos enlaces ya no hacen falta: salían de páginas que conviene quitar.', faltan: [] };
   const r = await twice(read, links.map((x) => x.url), (m) => comprobarEnlaces(to, links, m));
-  return { ...r, destino: to, puestos: [...r.puestos, ...sobran] };
+  return { ...r, destino: to, puestos: r.puestos };
 }
 
 async function look(t: SeoTask, read: Lector): Promise<Vista> {

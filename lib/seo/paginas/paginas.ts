@@ -4,7 +4,7 @@ import 'server-only';
 // contexto y juzgar títulos), lo que corrige una persona y el encargo. El veredicto lo calcula el mapa (inventario.ts) con reglas.
 // Nada de esto toca la web del cliente: lo más que hace es crear un encargo, y solo cuando dirección lo pide.
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { extractJsonFromLLMResponse } from '@/lib/ai/parsers/json-extractor';
 import { db } from '@/lib/db/drizzle';
@@ -26,6 +26,8 @@ export class PaginasError extends Error {
 const MODELO_CONTEXTO = 'claude-sonnet-5-5';
 const MODELO_JUICIOS = 'claude-haiku-5-5';
 const LOTE = 40;
+/** Encargadas para quitar: abiertas o hechas hace menos de un mes (el mapa puede tardar en dejar de verlas). */
+const encargada = () => and(inArray(seoPlanItems.technique, Object.values(TECNICA)), or(inArray(seoPlanItems.status, ['pendiente', 'aprobada']), and(eq(seoPlanItems.status, 'hecha'), sql`${seoPlanItems.updatedAt} > now() - interval '30 days'`)));
 /** Páginas por pasada: lo que falte lo recoge la siguiente. */
 const MAX_LOTES = 12;
 
@@ -68,7 +70,7 @@ export async function entenderContexto(tenantId: string, projectId: string): Pro
     const c = await leerConIA(tenantId, projectId, contexto.texto);
     // Va con la huella del texto que se leyó: si alguien lo cambió mientras tanto, no se usa.
     await guardar(db, { tenantId, projectId, field: CAMPO_CONTEXTO, source: 'ia', value: { h: huellaDe(contexto.texto), c } });
-    return { contexto: { ...contexto, entendido: c }, fallo: false };
+    return { contexto: { ...contexto, entendido: c, vigente: c }, fallo: false };
   } catch (e) {
     console.error('[seo] contexto del proyecto:', projectId, e instanceof Error ? e.message : e);
     return { contexto, fallo: true };
@@ -90,7 +92,7 @@ export async function juzgarPaginas(tenantId: string, projectId: string): Promis
   ]);
   const cliente = { servicios: value.services, negocio: p.business, contexto: c };
   // Sin las búsquedas: cambian cada día y una página no puede cambiar de juicio por eso.
-  const base = JSON.stringify([value.services, c ? [c.resumen, c.vende, c.noVende, c.publico, c.prioridades] : null]);
+  const base = JSON.stringify([value.services, c ? [c.resumen, c.vende, c.noVende, c.publico, c.hecho, c.prioridades] : null]);
   const lista = pages.flatMap((x) => {
     const titulo = cleanTitle(x);
     const h = huellaDe(`${base}|${titulo}`);
@@ -118,7 +120,9 @@ export async function juzgarPaginas(tenantId: string, projectId: string): Promis
     mirados += lote.length;
   }
   // Con su propia clave: si el mapa se está haciendo ahora mismo, este va después y ya ve los juicios.
-  if (cambian) await enqueueInventory(tenantId, projectId, 'juicios');
+  // También si el contexto es posterior al último mapa: puede pedir respetar páginas o dejar de vender algo sin cambiar ningún juicio.
+  const contextoEl = [guardado.leidoEl, guardado.textoEl].filter((x): x is string => Boolean(x)).sort().at(-1);
+  if (cambian || (contextoEl && contextoEl > (guardado.calculado ?? ''))) await enqueueInventory(tenantId, projectId, 'juicios');
   return { mirados, cambian, quedan: Math.max(0, lista.length - mirados) };
 }
 
@@ -163,7 +167,7 @@ export async function encargarPaginas(tenantId: string, projectId: string, accio
     });
     if (lineas.length !== pedidas.length) throw new PaginasError('Alguna de esas páginas ha cambiado. Recarga la página y vuelve a elegir.');
     const urls = lineas.map((l) => l.url);
-    const abiertos = await tx.select({ urls: seoPlanItems.urls }).from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.technique, Object.values(TECNICA)), inArray(seoPlanItems.status, ['pendiente', 'aprobada'])));
+    const abiertos = await tx.select({ urls: seoPlanItems.urls }).from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), encargada()));
     if (abiertos.some((x) => x.urls.some((u) => urls.includes(u)))) throw new PaginasError('Alguna de esas páginas ya está encargada. Recarga la página.');
     const n = urls.length;
     const [row] = await tx
@@ -212,11 +216,12 @@ export async function getQueHacer(tenantId: string, projectId: string): Promise<
   const [g, rows, orders, [p]] = await Promise.all([
     leerGuardado(tenantId, projectId),
     db.select({ id: seoContentPages.id, url: seoContentPages.url, title: seoContentPages.title, h1: seoContentPages.h1, clicks: seoContentPages.clicks, position: seoContentPages.position, pageType: seoContentPages.pageType, indexable: seoContentPages.indexable }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true))),
-    db.select({ urls: seoPlanItems.urls }).from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.technique, Object.values(TECNICA)), eq(seoPlanItems.status, 'aprobada'))),
+    db.select({ urls: seoPlanItems.urls, status: seoPlanItems.status }).from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), encargada())),
     db.select({ clientId: projects.clientId, offerings: clients.offerings }).from(projects).leftJoin(clients, eq(clients.id, projects.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1)
   ]);
   const by = new Map(rows.map((r) => [r.id, r]));
   const encargadas = new Set(orders.flatMap((o) => o.urls));
+  const enMarcha = new Set(orders.filter((o) => o.status !== 'hecha').flatMap((o) => o.urls));
   const nombre = (r: (typeof rows)[number]) => cleanTitle(r) || r.url;
   const de = (a: string): FilaPagina[] =>
     Object.entries(g.veredictos)
@@ -242,7 +247,7 @@ export async function getQueHacer(tenantId: string, projectId: string): Promise<
       const r = by.get(id);
       return r ? [{ id, nombre: nombre(r), url: r.url, d: c.d, by: c.by }] : [];
     }),
-    encargadas: rows.filter((r) => encargadas.has(r.url)).length,
+    encargadas: rows.filter((r) => enMarcha.has(r.url)).length,
     sinMirar: rows.filter((r) => r.pageType === 'articulo' && r.indexable && cleanTitle(r).length >= 4 && !g.juicios[r.id]).length,
     servicios: services.length > 0 || Boolean(g.contexto?.entendido)
   };

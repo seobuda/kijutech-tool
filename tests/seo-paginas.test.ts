@@ -83,6 +83,23 @@ describe('páginas por población', () => {
     const nave = raw('/blog/naves', 'Guía completa de reformas de naves industriales', { words: 5000, headings: Array.from({ length: 12 }, (_, i) => ({ level: 2, text: `Naves ${i}` })) as never });
     expect(map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), nave, ...posts]).find((p) => p.urlHash === nave.urlHash)?.role).not.toBe('pilar');
   });
+  it('un servicio que se llama «Proyectos…» no se confunde con una ficha de obra', () => {
+    const s = 'Proyectos de actividad';
+    const p = assignRoles([classifyPage(raw('/proyectos-de-actividad', s), { value: { services: [s], avoid: [], prefer: [] }, brand: [] })], { servicios: [s] });
+    expect(servicePageOf(s, p)?.url).toBe(`${SITE}/proyectos-de-actividad`);
+  });
+  it('un material o un idioma no son una población', () => {
+    for (const t of ['Escaleras en Madera', 'Escaleras en Hierro Forjado', 'Cursos en Inglés']) expect(lugarDe(t, ['Escaleras']), t).toBeNull();
+  });
+  it('lo descartado ni vuelve ni quita sitio a los demás', () => {
+    const pages = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), ...posts]);
+    const to = pages[0].urlHash;
+    const de = (d: string[]) => missingLinks(pages, [], [], [], new Set(), d).filter((l) => l.kind === 'a_servicio' && l.to === to).map((l) => l.from);
+    const antes = de([]);
+    const despues = de(antes.map((f) => `${f}|${to}`));
+    expect(despues.some((f) => antes.includes(f))).toBe(false);
+    expect(despues.length).toBe(Math.min(MAX_TO_SERVICE, posts.length - antes.length));
+  });
   it('reescribir sale como propuesta de actualizar', () => {
     const p = raw('/blog/coste', 'Coste de la reforma de oficinas', { queries: [{ query: 'coste reforma oficina', impressions: 900, position: 24, clicks: 2, recent: 300 }] });
     const pages = map([p]);

@@ -102,6 +102,7 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
+import { corregirPaginaAction, encargarPaginasAction, guardarContextoAction } from '@/lib/seo/paginas-actions';
 import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, unmarkAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reopenAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
 import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
@@ -211,6 +212,8 @@ const form = (data: Record<string, string>) => {
 // Acciones que NO hacen nada si llegaran a ejecutarse (ids que no existen, entradas vacías): así
 // una regresión en un guard hace fallar la prueba sin tocar datos reales.
 const ACCIONES_ADMIN: [string, () => unknown][] = [
+  // SEO · qué hacer con cada página (30 dic 2026): encargar que se quiten o redirijan páginas es de dirección.
+  ['encargarPaginasAction (SEO: encargar retirar o redirigir páginas)', () => encargarPaginasAction(ZERO, 'retirar', [ZERO])],
   // Tarjeta de Acción (F1, 13 dic 2026): decidir una tarjeta de la bandeja es de administrador.
   ['savePilotsAction (Cabina: pilotos)', () => savePilotsAction({})],
   // Lote «Completar fichas desde internet» (16 dic 2026): gasta IA y escribe en las fichas, solo administración.
@@ -426,6 +429,9 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['deleteWebSiteAction (Web: borrar web)', () => deleteWebSiteAction(ZERO)]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
+  // SEO · contexto y páginas (30 dic 2026). El texto es corto a propósito: si el guard fallara, se rechaza antes de llamar a la IA.
+  ['guardarContextoAction (SEO: contar el contexto del proyecto)', () => guardarContextoAction(ZERO, 'x')],
+  ['corregirPaginaAction (SEO: corregir el juicio de una página)', () => corregirPaginaAction(ZERO, ZERO, 'no')],
   // Cabina del piloto (M1, 13 dic 2026): decide un piloto con permiso de editor; la familia la comprueba el servidor.
   ['decideCardAction (Cabina: decidir una tarjeta)', () => decideCardAction({ sourceKey: 'ads.task', itemId: ZERO, decision: 'aplicar' })],
   ['startChallengeAction (Cabina: pregunta)', () => startChallengeAction({ sourceKey: 'ads.task', itemId: ZERO })],
@@ -677,6 +683,10 @@ describe('un usuario de otra cuenta no puede leer ni modificar nada de Kijutech'
     await loginAs(fx.users.otraCuenta);
     expect(await outcome(() => saveKickoffAnswers(fx.kijutechProjectId, []), MENSAJE_DE_AISLAMIENTO)).toBe('denegado');
     expect(await outcome(() => generateShareToken(fx.kijutechProjectId), MENSAJE_DE_AISLAMIENTO)).toBe('denegado');
+    // Texto corto y página inexistente: si el aislamiento fallara, saldría otro error sin llamar a la IA ni escribir nada.
+    expect(await guardarContextoAction(fx.kijutechProjectId, 'x')).toEqual({ ok: false, error: 'Proyecto no encontrado' });
+    expect(await corregirPaginaAction(fx.kijutechProjectId, ZERO, 'no')).toEqual({ ok: false, error: 'Proyecto no encontrado' });
+    expect(await encargarPaginasAction(fx.kijutechProjectId, 'retirar', [ZERO])).toEqual({ ok: false, error: 'Proyecto no encontrado' });
   });
 
   it('mismo error para «no existe» y «es de otra cuenta» (no revela qué proyectos hay)', async () => {

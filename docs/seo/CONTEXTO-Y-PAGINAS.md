@@ -1,6 +1,6 @@
 # SEO · Contexto del proyecto y qué hacer con cada página
 
-Encargo de Enric, 30 dic 2026. Estado: diseño, pendiente de auditoría independiente.
+Encargo de Enric, 30 dic 2026. Estado: construido, pendiente de publicar.
 
 ## 1. El problema, con los datos de producción
 
@@ -24,7 +24,7 @@ da 251 clics, el que más. No se tiran.
 - **SEO:** podar solo lo que ni vende ni trae público. Redirigir solo a una página que responda a lo mismo; si no la hay, Google
   lo trata como página inexistente y lo honesto es retirarla (410). Antes de retirar, mirar enlaces de otras webs. Pocas a la vez.
 - **Producto (Enric y Jesús):** el contexto se escribe una vez, en lenguaje normal, y Brain enseña lo que ha entendido. Dirección
-  decide; Jesús recibe una tarea con una página por punto. Nada nuevo que aprender: usa Arreglos, Propuestas y «Se pisan».
+  decide; Jesús recibe una tarea con una página por punto. Se apoya en lo que ya conoce: Contenidos, Propuestas y Tareas.
 - **Coste y seguridad:** las reglas hacen todo lo calculable; la IA solo juzga significado, con modelo pequeño, por lotes y con
   memoria (una página no se vuelve a juzgar si no cambia). Los títulos de la web son dato, nunca instrucción.
 
@@ -38,48 +38,110 @@ da 251 clics, el que más. No se tiran.
 | Que un modelo grande escriba la estrategia entera | Caro, no repetible y pierde las comprobaciones de las reglas |
 | **Elegida: reglas corregidas + modelo pequeño que juzga cada artículo con el contexto + decisión humana** | Explica cada veredicto, cuesta céntimos y no ejecuta nada |
 
-## 4. La decisión
+## 4. La decisión, como está construida
+
+Código: `lib/seo/paginas/` (`rules.ts` reglas y prompts, `datos.ts` guardado, `paginas.ts` IA y encargo) y `lib/seo/paginas-actions.ts`.
+El veredicto se calcula al rehacer el mapa, en `lib/seo/inventario/inventario.ts`.
 
 ### 4.1 Contexto del proyecto
-Caja opcional en Estrategia: «Cuéntale a Brain este proyecto» (hasta 12.000 letras). Lo escribe quien edita. Al guardar, un modelo lo convierte en:
-`resumen`, `vende[]`, `noVende[]`, `publico`, `hecho[]`, `prioridades[]`, `respetar[]`, `poblaciones` (`antigua` | `activa` | `sin_decir`) y `dudas[]`.
-Cada elemento de las listas lleva una cita literal del texto; si la cita no está en el texto, el código lo descarta. Se enseña
-«Esto ha entendido Brain»; se corrige cambiando el texto. No toca los servicios confirmados.
+Caja opcional en Estrategia: «Cuéntale el proyecto a Brain» (de 20 a 12.000 letras). La escribe quien tiene permiso de edición. Al guardar,
+Sonnet lo ordena en `resumen`, `vende`, `noVende`, `publico`, `hecho`, `prioridades`, `respetar`, `subir`, `evitar` y `dudas` (hasta 5).
 
-Efectos: entra en el juicio de las páginas; `noVende` quita temas de la propuesta (solo si el tema contiene **todas** las palabras);
-`prioridades` pone antes esos temas dentro de su apuesta; `poblaciones = antigua` quita «páginas por zona»; y la propuesta enseña
-en qué contexto se basó. Si se propone sin contexto, funciona igual que ahora.
+- **Cita obligatoria.** Cada punto de las listas lleva una cita literal del texto. Si la cita no está, el código lo descarta y la pantalla dice cuántos. `resumen`, `publico` y `dudas` no llevan cita.
+- **`subir` y `evitar`** solo admiten nueve apuestas conocidas (`APUESTAS`). Si una sale en las dos, manda `evitar`. Unas páginas por población antiguas van en `evitar` con `paginas_servicio_zona`.
+- **Se enseña lo entendido** y se corrige cambiando el texto. No toca los servicios confirmados.
+- **Si la IA falla,** el texto queda guardado y sin leer. Se vuelve a intentar al juzgar artículos, al proponer la estrategia o con «Leerlo ahora».
+
+Efectos:
+- `noVende` quita temas de la propuesta y servicios de la lista, solo si se nombran **enteros**.
+- `prioridades` pone antes esos temas dentro de su apuesta.
+- `evitar` quita la apuesta y la propuesta dice por qué, con la cita. Si es la de zonas, Arreglos tampoco propone páginas por población.
+- `subir` adelanta la apuesta, detrás de los cimientos y del rumbo del año, y solo si encaja con el caso del cliente.
+- `respetar` impide retirar o redirigir esas páginas.
+- Los cimientos no se tocan. Sin contexto, la propuesta funciona igual que antes.
 
 ### 4.2 Juicio de cada artículo
-Trabajo de cola `seo.paginas` (Haiku, 40 por lote): `directo` (trata de lo que se vende), `publico` (no lo vende, pero lo lee quien podría
-comprar o da nombre), `ajeno` (ni una cosa ni otra) o `duda`. Entrada: título, búsquedas principales, servicios, contexto. El código
-rebaja `ajeno` a `duda` si el título nombra entero un servicio. Se guarda con la huella de título, búsquedas y contexto. Una persona
-puede decir «Nos interesa» y manda siempre.
+Trabajo de cola `seo.paginas`: Haiku, 40 artículos por lote y 12 lotes por pasada. Lo que falte queda para la siguiente. Se pide después de cada mapa y al guardar el contexto.
+
+- **Respuestas:** `directo` (trata de lo que se vende), `publico` (no lo vende, pero lo lee quien podría comprar o da nombre), `ajeno` (ni una cosa ni otra) o `duda`.
+- **Entrada:** título, búsqueda principal, servicios, negocio y contexto. Solo artículos activos e indexables.
+- **Freno del código:** `ajeno` pasa a `duda` si el título nombra entero un servicio, salvo que el contexto diga que ya no se vende.
+- **Huella:** título, servicios y contexto. No entran las búsquedas, que cambian cada día. Si la huella no cambia, no se vuelve a pagar.
+- **Persona:** «Dejarla» o «No interesa» mandan sobre el juicio y se pueden deshacer.
+
+Sin servicios ni contexto no se juzga nada: la vista pide contarlo.
 
 ### 4.3 Veredicto (reglas, solo artículos indexables)
-| Juicio | Condición | Veredicto |
+«Traer visitas» es tener 30 clics en 90 días, o 10 si son al menos el 3 % de los de la web. Las reglas se miran en este orden:
+
+| Situación | Condición | Veredicto |
 |---|---|---|
-| ajeno | trae público (≥ 30 clics en 90 días o ≥ 3 % de los de la web) | **Decidir**: se deja, no se le dedica trabajo |
-| ajeno | publicado hace menos de 180 días, o sin 90 días de Search Console | Esperar |
-| ajeno | hay página directa que trata lo mismo (parecido de título ≥ 0,5) | **Redirigir** a ella |
-| ajeno | resto | **Retirar** |
-| publico | trae clics | **Mantener**: trae público |
-| directo | ≥ 200 impresiones, puesto 8-40 y sin decidir ya otra cosa | **Reescribir** → propuesta «actualizar» |
-| — | se pisa con otra | «Unir» (ya existe) |
+| Cualquiera | ya tiene trabajo en marcha: brief, artículo aprobado, unión decidida, hueco de la estrategia o encargo propio | ninguno |
+| Ajeno, o «No interesa» | el contexto pide respetarlo | `mantener` |
+| Ajeno, o «No interesa» | sin datos de Search Console | `esperar` |
+| Ajeno, o «No interesa» | trae visitas ahora | `visitas`: se deja |
+| Ajeno, o «No interesa» | no hay un año de datos | `esperar` |
+| Ajeno, o «No interesa» | trajo visitas en las mismas fechas del año pasado | `visitas`: se deja |
+| Ajeno, o «No interesa» | menos de 180 días, o no se sabe desde cuándo está | `esperar` |
+| Ajeno, o «No interesa» | otra página comparte una búsqueda y se parece en el título (≥ 0,3) | `redirigir` a ella |
+| Ajeno, o «No interesa» | resto | `retirar` |
+| «Dejarla» | — | `mantener` |
+| Directo | ≥ 200 impresiones y puesto de más de 15 a 40 | `reescribir` |
+| Público o duda | — | `mantener` |
+
+`reescribir` sale en Propuestas como «actualizar», hasta 10 por pasada. Un artículo directo que no cumple lo anterior no lleva veredicto.
 
 ### 4.4 Quién decide y qué pasa
-Vista nueva «Qué hacer» en el mapa de contenidos. Cada página: motivo, cifras y dos botones: aceptar o «Nos interesa». Aceptar la suma a
-una propuesta pendiente en Arreglos (una por técnica: `retirar_pagina`, `redirigir_pagina`, hasta 10 páginas). **Dirección aprueba allí, como
-siempre**, y sale una tarea con una página por punto. Al marcarla hecha, Brain abre cada página: 301 a su destino, o 404/410/noindex.
-Brain nunca toca la web del cliente.
+- **Vista «Revisar artículos»** en Contenidos (`?vista=revisar`). Cada página enseña su motivo y sus cifras. Quien edita puede dejarla.
+- **Encarga dirección, en un paso y desde esa vista,** con la lista delante. Hasta 10 páginas por encargo. No queda ninguna propuesta pendiente en Arreglos: si el encargo falla, caduca.
+- **Se comprueba otra vez al encargar:** cada página tiene que conservar su veredicto, seguir activa y no estar ya encargada.
+- **Sale una tarea** (`retirar_pagina` o `redirigir_pagina`) con una página por punto. Se registra como los demás encargos, para que cerrarlo en ClickUp llegue a Brain, pero estas dos técnicas no se miden en clics (`NOT_MEASURABLE`).
+- **Al marcarla hecha, Brain abre cada página.** Retirada: vale 404, 410, noindex o que lleve a otra página. Redirigida: tiene que acabar en su destino. Si la web no responde, no la suspende.
+- Brain nunca toca la web del cliente.
 
-### 4.5 Enlaces y series por población
-- Servicios: se cortan respetando paréntesis, y lo ya guardado mal se recompone al leer. «X (a, b)» → «X» y una variante por detalle con su nombre delante («escaleras exteriores»), que exige ese nombre.
-- Serie: tres o más páginas de servicio con el mismo título salvo la población. Nunca representan al servicio. Orden: página sin población, portada si nombra el servicio y, si no, ninguna.
-- Pilar de un servicio: su título lleva más de la mitad de las palabras del servicio.
-- Tope de 15 enlaces propuestos por destino, primero desde lo que más visitas tiene.
-- Ni desde ni hacia una página ajena.
+### 4.5 Servicios, series y enlaces
+- **Servicios:** se cortan respetando los paréntesis y lo guardado mal se recompone al leer. «Escaleras a medida (voladas, exteriores)» es un servicio. Sus detalles («Escaleras exteriores») solo sirven para reconocer de qué trata una página.
+- **Serie:** páginas del mismo servicio con tres o más poblaciones distintas.
+- **Página que representa a un servicio,** por orden: la general que lo nombra entero, la portada si lo nombra entero, otra general y la de la zona principal. Si no hay ninguna, no se propone enlace.
+- **Portada:** solo hace de página de servicio cuando hay serie y falta la general.
+- **Pilar de un servicio:** su título nombra más de la mitad del servicio.
+- **Tope de 15** artículos que enlacen a una página de servicio, contando los que ya lo hacen (`MAX_TO_SERVICE`).
+- **Lo que sobra** (`retirar`, `redirigir` o ya encargado) no es pilar ni satélite y no da ni recibe enlaces. Tampoco entra en propuestas, Arreglos ni estrategia.
 
 ### 4.6 Dónde se guarda, sin migración
-`seo_dossier_facts`: `contexto` (origen `persona` = texto; `ia` = interpretación) y `paginas_negocio` (`ia` = juicios; `persona` = correcciones). Propuestas en `seo_plan_items` (origen `persona`).
-Es una tabla de datos del proyecto por campo y origen, con historial de quién y cuándo. **Provisional para los juicios**: si crecen, tabla propia.
+En `seo_dossier_facts`, en tres campos internos que la pantalla del Expediente no enseña ni deja decidir:
+
+| Campo | Origen `persona` | Origen `ia` |
+|---|---|---|
+| `contexto_proyecto` | el texto y sus 5 versiones anteriores | lo entendido, con la huella del texto leído |
+| `paginas_juicio` | «Dejarla» y «No interesa», con quién y cuándo | el juicio de cada artículo |
+| `paginas_veredicto` | — | qué hacer con cada artículo; se rehace con el mapa |
+
+La tabla guarda **una fila por proyecto, campo y origen**, y cada guardado pisa el anterior: no tiene historial. Solo el texto del contexto
+conserva sus 5 versiones anteriores, con quién las escribió y hasta cuándo valieron. Los encargos van en `seo_plan_items` (origen `persona`).
+
+## 5. Auditoría independiente (Fable, 30 dic)
+
+Dictamen: **construir con cambios**. Doce hallazgos, todos recogidos:
+
+1. Encargar es solo de dirección y en un paso, sin propuesta pendiente en Arreglos.
+2. Retirar exige antigüedad y un año de datos.
+3. Los servicios son las bases. Los detalles del paréntesis solo sirven para casar páginas.
+4. La portada puede representar un servicio y una serie por poblaciones no.
+5. Tope de 15 enlaces por página de servicio.
+6. Quitar páginas no se mide en clics.
+7. La comprobación acepta 404, 410, noindex o redirección.
+8. Lo que sobra queda fuera de enlaces, pilares, propuestas y estrategia.
+9. Lo que decide una persona manda sobre el juicio de la IA.
+10. Cada juicio lleva su huella, y el mapa que piden los juicios no vuelve a pedir juicios.
+11. En tareas antiguas no se exigen los enlaces que salen de páginas que sobran.
+12. Los prompts viven en el código hasta que haya una migración.
+
+## 6. Límites conocidos
+
+- **Guardado provisional.** Juicios y veredictos viven en el expediente. Si crecen, tabla propia.
+- **Prompts en el código** (`seo_contexto_proyecto`, `seo_juicio_paginas`). No se editan desde el panel ni tienen examen. Si se crea en IA → Prompts uno activo con esa clave, manda aquel.
+- **Tareas ya encargadas** con el mapa anterior: no cambian solas.
+- **«No interesa» no fuerza la retirada.** Si la página trae visitas o faltan datos, se deja o se espera.
+- **Enlaces de otras webs:** Brain no los mira antes de proponer una retirada. Es el primer paso de la tarea.
+- Con el contexto cambiado y sin leer, no se propone quitar nada hasta que Brain lo lea. Mientras tanto vale la última lectura para lo que ya no se vende.

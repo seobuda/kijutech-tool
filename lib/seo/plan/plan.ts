@@ -27,7 +27,6 @@ import { VIGILANCIA_SOURCES } from '@/lib/seo/vigilancia/rules';
 import { techniqueWorkType, buildPlan, scheduleMonths, type PlanFinding, type PlanSeverity } from '@/lib/seo/plan/rules';
 import { urlKey } from '@/lib/seo/inventario/rules';
 import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
-import { QUITAN } from '@/lib/seo/paginas/rules';
 import { accountTechniqueTrends } from '@/lib/core/technique-trends';
 import { planFactors } from '@/lib/core/technique-trends-rules';
 
@@ -78,7 +77,7 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
     leerGuardado(tenantId, projectId)
   ]);
   // Lo que contó una persona: si no se quieren más páginas por población, no se proponen.
-  const sinZonas = contexto?.entendido?.evitar.some((e) => e.apuesta === 'paginas_servicio_zona') ?? false;
+  const sinZonas = contexto?.vigente?.evitar.some((e) => e.apuesta === 'paginas_servicio_zona') ?? false;
   // Lo que ya está en una propuesta decidida (aprobada, hecha o descartada) no se vuelve a proponer.
   // Simulación del 27 nov: una propuesta «hecha» cuyos hallazgos siguen abiertos NO los cubre si, tras hacerse, ya pasó al
   // menos una auditoría completa (que los habría cerrado de estar arreglados) y 14 días: se vuelven a proponer.
@@ -229,8 +228,7 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
   if (r.ref) {
     for (const fid of findingIds) await linkFindingToRequest(tenantId, fid, r.ref).catch(() => undefined);
   }
-  // Quitar una página no se mide en clics: contaría como un fracaso y falsearía lo que se aprende de las demás técnicas.
-  if (!QUITAN.has(item.technique)) try {
+  try {
     await recordIntervention({
       tenantId,
       clientId: project.clientId,

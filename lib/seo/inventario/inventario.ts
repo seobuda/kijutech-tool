@@ -315,6 +315,11 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
         { juicio: j?.q ?? null, motivo: j?.m ?? '', persona: p, respetar: guardado.contexto?.entendido?.respetar.map((r) => r.texto) ?? [], ocupada: ocupadas.has(key), total, equivalente: equivalenteDe(comparable(x), destinos), hoy: now.toISOString().slice(0, 10) }
       );
       if (!v) continue;
+      // Con el contexto cambiado y sin leer no se sabe si pide respetarla: no se propone quitar nada hasta leerlo.
+      if ((v.a === 'retirar' || v.a === 'redirigir') && guardado.contexto && !guardado.contexto.entendido) {
+        veredictos[id] = { a: 'esperar', m: 'Brain tiene que leer antes el contexto del proyecto' };
+        continue;
+      }
       const destino = v.to ? classified.find((d) => d.urlHash === v.to) : null;
       const to = destino ? rowByKey.get(urlKey(destino.url))?.id : undefined;
       // Sin fila todavía, la página de destino no se puede enseñar ni encargar: se espera al siguiente repaso.
@@ -395,7 +400,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     }
 
     // 3) Páginas que se pisan. `updated_at` lleva la fecha del dato: así una tarea hecha no se da por mal con un rastreo viejo.
-    const found = findOverlaps(pages, { brand, zones, weeks: gsc?.weeks, hasSearchConsole: Boolean(gsc) });
+    const found = findOverlaps(pages.filter((x) => !fuera.has(x.urlHash)), { brand, zones, weeks: gsc?.weeks, hasSearchConsole: Boolean(gsc) });
     const pair = (a: string, b: string) => (a < b ? [a, b] : [b, a]); // los uuid en minúsculas ordenan igual que en Postgres
     const oldOverlaps = await tx.select().from(seoContentOverlaps).where(and(eq(seoContentOverlaps.projectId, projectId), eq(seoContentOverlaps.tenantId, tenantId)));
     const overlapOf = new Map(oldOverlaps.map((o) => [`${o.pageA}|${o.pageB}`, o]));
@@ -427,7 +432,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       const saved = await tx.select().from(seoLinkSuggestions).where(and(eq(seoLinkSuggestions.projectId, projectId), eq(seoLinkSuggestions.tenantId, tenantId)));
       const present = new Set(crawl.links.map((l) => `${l.from}|${l.to}`));
       const k = (r: { fromPage: string; toPage: string }) => `${hashOf.get(r.fromPage)}|${hashOf.get(r.toPage)}`;
-      const missing = missingLinks(pages, crawl.links, saved.filter((s) => s.status !== 'descartado').map((s) => ({ from: hashOf.get(s.fromPage) ?? '', to: hashOf.get(s.toPage) ?? '', anchor: s.anchor })), brand, fuera).filter((l) => !kept.has(l.from));
+      const missing = missingLinks(pages, crawl.links, saved.filter((s) => s.status !== 'descartado').map((s) => ({ from: hashOf.get(s.fromPage) ?? '', to: hashOf.get(s.toPage) ?? '', anchor: s.anchor })), brand, fuera, saved.filter((s) => s.status === 'descartado').map(k)).filter((l) => !kept.has(l.from));
       const wanted = new Map(missing.map((l) => [`${l.from}|${l.to}`, l]));
       const drop: string[] = [];
       for (const s of saved) {
@@ -473,7 +478,8 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       zones,
       taken,
       takenUrls: new Set([...takenUrls, ...pages.filter((x) => fuera.has(x.urlHash)).map((x) => urlKey(x.url))]),
-      reescribir
+      reescribir,
+      fuera
     });
     const page = (h: string | null) => (h ? (idOf.get(h) ?? null) : null);
     const known = new Set(articles.map((a) => a.dedupeKey));

@@ -155,7 +155,7 @@ export async function valueContext(tenantId: string, projectId: string, clientId
   const best = facts.filter((f) => f.status !== 'descartado' && (f.source !== 'ia' || f.status === 'confirmado')).sort((a, b) => Number(b.status === 'confirmado') - Number(a.status === 'confirmado') || b.confidence - a.confidence)[0];
   const dicho = Array.isArray(best?.value) && best!.value.length ? best!.value : (offerings ?? []);
   // Lo que ya no se vende (lo contó una persona) no es un servicio, aunque siga en la ficha.
-  const noVende = (await leerGuardado(tenantId, projectId)).contexto?.entendido?.noVende.map((x) => x.texto) ?? [];
+  const noVende = (await leerGuardado(tenantId, projectId)).contexto?.vigente?.noVende.map((x) => x.texto) ?? [];
   const services = serviciosDe(dicho).filter((s) => !nombraAlguna(noVende, s));
   let avoid: string[] = [];
   let prefer: string[] = [];

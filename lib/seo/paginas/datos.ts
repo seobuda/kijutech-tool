@@ -11,10 +11,10 @@ import { CAMPO_CONTEXTO, CAMPO_JUICIOS, CAMPO_VEREDICTOS, CAMPOS_INTERNOS, type 
 
 export type Exec = Pick<Parameters<Parameters<typeof db.transaction>[0]>[0], 'select' | 'insert' | 'update'>;
 export type TextoGuardado = { texto: string; anteriores: { texto: string; por: string | null; hasta: string }[] };
-export type ContextoView = { texto: string; por: string | null; el: string; /** Nulo: todavía no se ha podido leer este texto. */ entendido: Contexto | null };
+export type ContextoView = { texto: string; por: string | null; el: string; /** Nulo: todavía no se ha podido leer este texto. */ entendido: Contexto | null; /** Lo último que se leyó, aunque el texto haya cambiado después. Para no volver a proponer lo que ya no se vende mientras se lee. */ vigente: Contexto | null };
 export const huellaDe = (texto: string) => sha1(texto).slice(0, 16);
 
-type Guardado = { contexto: ContextoView | null; juicios: Record<string, Juicio>; correcciones: Record<string, Correccion>; veredictos: Record<string, Veredicto>; calculado: string | null };
+type Guardado = { contexto: ContextoView | null; juicios: Record<string, Juicio>; correcciones: Record<string, Correccion>; veredictos: Record<string, Veredicto>; calculado: string | null; /** Cuándo se leyó y se cambió el contexto. */ leidoEl: string | null; textoEl: string | null };
 export async function leerGuardado(tenantId: string, projectId: string, q: Pick<Exec, 'select'> = db): Promise<Guardado> {
   const rows = await q.select().from(seoDossierFacts).where(and(eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.tenantId, tenantId), inArray(seoDossierFacts.field, [...CAMPOS_INTERNOS])));
   const de = (field: string, source: string) => rows.find((r) => r.field === field && r.source === source);
@@ -24,7 +24,9 @@ export async function leerGuardado(tenantId: string, projectId: string, q: Pick<
   const v = de(CAMPO_VEREDICTOS, 'ia');
   return {
     // Una lectura de un texto anterior no vale para el de ahora.
-    contexto: t && texto ? { texto, por: t.decidedBy, el: (t.decidedAt ?? t.updatedAt).toISOString(), entendido: leido?.h === huellaDe(texto) ? leido.c : null } : null,
+    contexto: t && texto ? { texto, por: t.decidedBy, el: (t.decidedAt ?? t.updatedAt).toISOString(), entendido: leido?.h === huellaDe(texto) ? leido.c : null, vigente: leido?.c ?? null } : null,
+    leidoEl: de(CAMPO_CONTEXTO, 'ia')?.updatedAt.toISOString() ?? null,
+    textoEl: t?.updatedAt.toISOString() ?? null,
     juicios: (de(CAMPO_JUICIOS, 'ia')?.value ?? {}) as Record<string, Juicio>,
     correcciones: (de(CAMPO_JUICIOS, 'persona')?.value ?? {}) as Record<string, Correccion>,
     veredictos: (v?.value ?? {}) as Record<string, Veredicto>,

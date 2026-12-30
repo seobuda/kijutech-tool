@@ -829,7 +829,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es un 404?', 'La respuesta de la web cuando una página no existe. Con el tiempo, Google deja de mostrarla.'],
     pasos: [
       'Mira en Search Console, en Enlaces, si otra web enlaza a la página.',
-      'Si la enlazan, no la borres: redirígela con un 301 (aviso permanente) a la más parecida.',
+      'Si la enlazan, redirígela con un 301 a la más parecida. ¿No hay ninguna? Pregunta a dirección.',
       'Si no, quita los enlaces que llevan a ella desde la propia web.',
       'Bórrala y comprueba que sale el aviso de «página no encontrada».',
       'Sácala del sitemap (la lista de páginas para Google).'

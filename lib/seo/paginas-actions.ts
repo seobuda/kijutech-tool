@@ -11,7 +11,7 @@ import { corregirPagina, encargarPaginas, entenderContexto, guardarTexto, Pagina
 import { enqueueJuicios } from '@/lib/seo/inventario/inventario';
 import { syncTasks } from '@/lib/seo/tareas/tareas';
 
-type Res = { ok: true; message: string } | { ok: false; error: string };
+type Res = { ok: true; message: string; aviso?: string } | { ok: false; error: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const valid = (...ids: unknown[]) => ids.every((x) => typeof x === 'string' && UUID.test(x));
 const ownProject = async (tenantId: string, projectId: string) => (await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1)).length > 0;
@@ -29,7 +29,7 @@ export async function guardarContextoAction(projectId: string, texto: string): P
     refresh(projectId);
     if (!contexto) return { ok: true, message: 'Contexto quitado.' };
     if (fallo && !cambia) return { ok: false, error: 'Brain no ha podido leerlo. Prueba en unos minutos.' };
-    return { ok: true, message: fallo ? 'Guardado.' : 'Guardado. Revisa lo que ha entendido Brain.' };
+    return fallo ? { ok: true, message: 'Guardado.', aviso: 'Brain no ha podido leerlo ahora. Lo intentará solo.' } : { ok: true, message: 'Guardado. Vale para la próxima propuesta. Revisa lo que ha entendido Brain.' };
   } catch (e) {
     return fail(e, 'No se pudo guardar');
   }

@@ -13,7 +13,7 @@ import { isBusinessType } from '@/lib/core/business-types';
 import { updateCoreClient } from '@/lib/core/clients';
 import { enqueueDossier } from '@/lib/seo/expediente/collect';
 import { ATENCION_OPTIONS, DOSSIER_FIELD_SET, normPhone } from '@/lib/seo/expediente/rules';
-import { cortaServicios } from '@/lib/seo/expediente/servicios-rules';
+import { cortaServicios, recomponeServicios } from '@/lib/seo/expediente/servicios-rules';
 import { enqueueProposal } from '@/lib/seo/alta/alta';
 
 type Ok = { ok: true } | { ok: false; error: string; needsReplace?: string };
@@ -123,7 +123,7 @@ export async function applyFactToFichaAction(projectId: string, factId: string, 
     else if (f.field === 'logo' && typeof f.value === 'string' && /^https:\/\//i.test(f.value)) await updateCoreClient(user.tenantId, p.clientId, { logoUrl: f.value });
     else if (FICHA_TEXT[f.field]) {
       const col = FICHA_TEXT[f.field];
-      const text = f.field === 'servicios' ? (Array.isArray(f.value) ? f.value.map(String).join('\n') : '') : typeof f.value === 'string' ? f.value : '';
+      const text = f.field === 'servicios' ? (Array.isArray(f.value) ? recomponeServicios(f.value.map(String)).join('\n') : '') : typeof f.value === 'string' ? f.value : '';
       if (!text.trim()) return { ok: false, error: 'El dato está vacío' };
       const [c] = await db.select({ offerings: clients.offerings, area: clients.area, business: clients.business, audience: clients.audience }).from(clients).where(and(eq(clients.id, p.clientId), eq(clients.tenantId, user.tenantId))).limit(1);
       const current = (c?.[col] ?? '').trim();

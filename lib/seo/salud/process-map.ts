@@ -633,13 +633,37 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     id: 'v2-mapa',
     lane: 'SEO v2 · el sistema dirige',
     name: 'Mapa de contenidos',
-    description: 'Clasifica las páginas por tipo, intención y papel (pilar o satélite), detecta las que se pisan y propone enlaces internos y artículos nuevos.',
+    description: 'Clasifica las páginas por tipo, intención y papel (pilar o satélite), detecta las que se pisan y propone enlaces internos y artículos. Reconoce las series de páginas iguales que solo cambian de población.',
     status: 'built',
     file: 'lib/seo/inventario/inventario.ts',
     when: 'Cinco minutos después de cada auditoría, una vez al día si se quedó atrás y a mano desde Contenidos.',
     ai: 'Nada.',
-    code: 'Cruza el último rastreo con 90 días de Search Console. Lo que corrige una persona queda fijado campo a campo.',
-    tables: ['seo_content_pages', 'seo_content_overlaps', 'seo_link_suggestions', 'seo_articles', 'crawl_pages', 'crawl_links', 'gsc_daily']
+    code: 'Cruza el último rastreo con 90 días de Search Console. Lo que corrige una persona queda fijado campo a campo. Propone enlaces hacia una página de servicio hasta que la enlacen 15 artículos, contando los que ya lo hacen. Con tres o más poblaciones del mismo servicio, ninguna representa al servicio si hay página general o si la portada lo nombra entero; si no, solo la de la zona principal. Las páginas que sobran no son pilar ni satélite, ni dan ni reciben enlaces.',
+    tables: ['seo_content_pages', 'seo_content_overlaps', 'seo_link_suggestions', 'seo_articles', 'seo_dossier_facts', 'crawl_pages', 'crawl_links', 'gsc_daily']
+  },
+  {
+    id: 'v2-contexto',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Contexto del proyecto',
+    description: 'Quien lleva el proyecto cuenta con sus palabras qué se vende, qué ya no y qué se ha hecho. Brain lo ordena, enseña lo que ha entendido y lo usa en la estrategia, en Arreglos y al revisar los artículos. Es opcional.',
+    status: 'built',
+    file: 'lib/seo/paginas/paginas.ts',
+    when: 'Al guardar el texto en Estrategia. Si la lectura falla, se repite al proponer la estrategia, al revisar los artículos o con «Leerlo ahora».',
+    ai: 'Sonnet lee el texto y lo ordena en listas, con una cita literal por punto. Su prompt vive en el código (lib/seo/paginas/rules.ts), no en IA → Prompts.',
+    code: 'Comprueba que cada cita está en el texto y descarta lo que no. Quita de la propuesta lo que ya no se vende y las apuestas que se pidió evitar, y adelanta lo prioritario. Los cimientos no se tocan. Conserva los cinco textos anteriores.',
+    tables: ['seo_dossier_facts']
+  },
+  {
+    id: 'v2-revisar',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Revisar artículos',
+    description: 'Dice qué artículos conviene retirar, redirigir o reescribir y cuáles se dejan porque traen visitas. Dirección encarga hasta 10 cada vez y sale una tarea. Brain no toca la web del cliente.',
+    status: 'built',
+    file: 'lib/seo/paginas/rules.ts',
+    when: 'Después de cada mapa de contenidos y al guardar el contexto (trabajo de cola «seo.paginas»). Solo se juzga lo nuevo o lo que ha cambiado.',
+    ai: 'Haiku juzga si cada artículo trata de lo que se vende: directo, público, ajeno o duda. Nunca dice qué hacer. Su prompt vive en el código (lib/seo/paginas/rules.ts), no en IA → Prompts.',
+    code: 'Decide con los clics: lo ajeno que trae visitas se deja; sin un año de datos o con menos de seis meses, se espera; si otra página responde a lo mismo, se redirige; si no, se retira. Reescribe lo que se vende, se ve mucho y sale entre los puestos 15 y 40. Lo que dice una persona manda sobre el juicio. Al marcar la tarea hecha, abre cada página y mira que ya no esté o que lleve a su destino.',
+    tables: ['seo_dossier_facts', 'seo_content_pages', 'seo_plan_items', 'seo_tasks', 'jobs']
   },
   {
     id: 'v2-articulos',

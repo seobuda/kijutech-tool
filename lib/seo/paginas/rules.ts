@@ -164,7 +164,7 @@ export function veredictoDe(p: PaginaMedida, x: ParaDecidir): Veredicto | null {
     const r = x.respetar.find((s) => ruta.length > 4 && s.includes(ruta)) ?? nombraAlguna(x.respetar, `${p.titulo} ${urlTexto(p.url)}`);
     if (r) return { a: 'mantener', m: `En el contexto se pide respetar «${r}»` };
     if (p.clicks === null) return { a: 'esperar', m: 'Sin datos de Search Console no se sabe si trae visitas' };
-    if (traePublico(n, x.total)) return { a: 'visitas', m: `Trae ${clics(n)} en 90 días` };
+    if (traePublico(n, x.total)) return { a: 'visitas', m: x.persona === 'no' ? 'El equipo dijo que no interesa' : x.motivo };
     if (p.anoPasado === null) return { a: 'esperar', m: 'Falta un año de datos para descartar que sea de temporada' };
     if (traePublico(p.anoPasado, x.total)) return { a: 'visitas', m: `Trajo ${clics(p.anoPasado)} en estas fechas del año pasado` };
     const limite = new Date(Date.parse(`${x.hoy}T00:00:00Z`) - NUEVA_DIAS * 86_400_000).toISOString().slice(0, 10);
@@ -212,7 +212,7 @@ export const PROMPT_CONTEXTO = {
   key: 'seo_contexto_proyecto',
   system: `Lees lo que una agencia SEO cuenta de un cliente y lo ordenas para planificar. ${DATO}
 Responde solo con JSON:
-{"resumen":"2 o 3 frases","vende":[{"texto":"","cita":""}],"no_vende":[{"texto":"","cita":""}],"publico":"a quién se dirige, o vacío","hecho":[{"texto":"","cita":""}],"prioridades":[{"texto":"","cita":""}],"respetar":[{"texto":"","cita":""}],"subir":[{"apuesta":"","cita":""}],"evitar":[{"apuesta":"","cita":""}],"dudas":[""]}
+{"resumen":"2 o 3 frases, cada una de menos de 20 palabras","vende":[{"texto":"","cita":""}],"no_vende":[{"texto":"","cita":""}],"publico":"a quién se dirige, o vacío","hecho":[{"texto":"","cita":""}],"prioridades":[{"texto":"","cita":""}],"respetar":[{"texto":"","cita":""}],"subir":[{"apuesta":"","cita":""}],"evitar":[{"apuesta":"","cita":""}],"dudas":[""]}
 Reglas:
 - «cita» son palabras copiadas tal cual del texto, seguidas y sin cambiar nada. Sin cita, no lo pongas.
 - «vende», «no_vende» y «prioridades»: nombres de productos o servicios de 2 a 4 palabras («puertas correderas»), sin para quién ni dónde. «no_vende» solo si dice que no lo hace, que lo ha dejado o que no le interesa.

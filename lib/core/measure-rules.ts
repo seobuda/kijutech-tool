@@ -12,7 +12,9 @@ export const NOT_MEASURABLE = new Set([
   'velocidad', 'https', 'renderizado', 'adaptar_movil', 'imagenes_optimizadas', 'un_plugin_seo', 'quitar_staging', 'limpiar_hackeo', 'corregir_soft_404',
   'schema_negocio', 'schema_limpieza', 'sitemap_corregido', 'arquitectura', 'web_cambio', 'idiomas_corregidos',
   'recuperar_mapa', 'ficha_google_corregida', 'campana_resenas', 'optimizar_ficha_zona', 'denunciar_spam', 'ficha_google', 'respuesta_resenas', 'nap_coherente', 'nap_antiguo_corregido', 'citaciones_locales',
-  'enlaces_externos', 'digital_pr', 'otra', 'investigar_caida'
+  'enlaces_externos', 'digital_pr', 'otra', 'investigar_caida',
+  // Quitar una página: menos clics en ella es lo buscado.
+  'retirar_pagina', 'redirigir_pagina'
 ]);
 
 export type WeekPoint = { week: string; treated: number; control: number };

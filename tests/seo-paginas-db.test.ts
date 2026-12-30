@@ -5,8 +5,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, crawlPages, crawlRuns, findings, gscPages, gscProperties, gscQueries, interventions, jobs, projectAssets, projects, seoContentPages, seoDossierFacts, seoLinkSuggestions, seoPlanItems, seoTasks, tenants, users } from '@/lib/db/schema';
+import { clientAssets, clients, crawlPages, crawlRuns, findings, gscPages, gscProperties, gscQueries, interventions, jobs, projectAssets, projects, seoContentPages, seoDossierFacts, seoLinkSuggestions, seoMoneyPages, seoPlanItems, seoTasks, tenants, users } from '@/lib/db/schema';
 import { registerWorkSource, workSource, type NewTaskInput, type WorkSource } from '@/lib/core/capabilities';
+import { syncInterventionStatus } from '@/lib/core/interventions';
+import { NOT_MEASURABLE } from '@/lib/core/measure-rules';
+import { refreshMoneyList } from '@/lib/seo/cambios/dinero';
 import { sha1 } from '@/lib/core/crawl-extract';
 import type { Fetcher } from '@/lib/core/crawler';
 import { ensureGscPartition } from '@/lib/core/gsc';
@@ -117,7 +120,7 @@ afterAll(async () => {
 describe('Contexto del proyecto', () => {
   it('se guarda aunque falle la IA, y se puede volver a leer', async () => {
     h.falla = true;
-    expect(await guardarContextoAction(P, TEXTO)).toEqual({ ok: true, message: 'Guardado.' });
+    expect(await guardarContextoAction(P, TEXTO)).toMatchObject({ ok: true, message: 'Guardado.', aviso: expect.stringContaining('no ha podido leerlo') });
     expect(await guardarContextoAction(P, TEXTO)).toMatchObject({ ok: false, error: expect.stringContaining('no ha podido leerlo') });
     expect((await leerGuardado(T, P)).contexto).toMatchObject({ texto: TEXTO, por: 'Ana', entendido: null });
     h.falla = false;
@@ -226,7 +229,12 @@ describe('Encargar', () => {
     expect(await getQueHacer(T, P)).toMatchObject({ retirar: [], redirigir: [], encargadas: 2 });
     await buildInventory(T, P);
     expect((await links()).some((l) => l.includes('puertas-pivotantes'))).toBe(false);
-    expect(await db.select().from(interventions).where(eq(interventions.tenantId, T))).toHaveLength(0);
+    // Se registra como los demás encargos, para que cerrarlo en ClickUp llegue a Brain; medir, no se mide.
+    const iv = await db.select().from(interventions).where(eq(interventions.tenantId, T));
+    expect(iv).toHaveLength(2);
+    expect(iv.every((i) => NOT_MEASURABLE.has(i.technique))).toBe(true);
+    await refreshMoneyList(T, P, `${HOST}/`, []);
+    expect((await db.select().from(seoMoneyPages).where(eq(seoMoneyPages.projectId, P))).map((m) => m.url).filter((u) => u.includes('/blog/'))).toEqual([]);
     await expect(encargarPaginas(T, P, 'retirar', [a], 'Ana')).rejects.toBeInstanceOf(PaginasError);
   });
   it('se comprueba en la web: abierta falta, 404 bien; la redirigida tiene que acabar en su destino', async () => {
@@ -244,5 +252,35 @@ describe('Encargar', () => {
     await db.update(seoTasks).set({ status: 'hecha', doneAt: new Date() }).where(eq(seoTasks.id, de('retirar').id));
     expect((await checkTask(T, de('retirar').id, web({ '/blog/puertas-pivotantes': { status: 404 } })))?.estado).toBe('bien');
     expect((await checkTask(T, de('redirigir').id, web({ '/blog/mamparas-bano': { status: 301, location: `${HOST}/blog/mamparas-bano-baratas` } })))?.estado).toBe('bien');
+    // Hecha y comprobada: no vuelve a la lista ni se puede encargar otra vez aunque el mapa siga sin rehacerse.
+    expect(await getQueHacer(T, P)).toMatchObject({ retirar: [], redirigir: [], encargadas: 0 });
+  });
+  it('si el equipo cierra el encargo en ClickUp, en Brain queda hecho', async () => {
+    const [it0] = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, P), eq(seoPlanItems.technique, 'retirar_pagina'), eq(seoPlanItems.status, 'hecha')));
+    await db.update(seoPlanItems).set({ status: 'aprobada' }).where(eq(seoPlanItems.id, it0.id));
+    await db.update(interventions).set({ status: 'prevista', doneAt: null, requestRef: it0.requestRef }).where(eq(interventions.sourceRef, it0.id));
+    const ws = workSource()!;
+    registerWorkSource({ ...ws, requestStatus: async (_t: string, refs: string[]) => refs.map((ref) => ({ ref, doneAt: new Date().toISOString(), cancelled: false })) } as unknown as WorkSource);
+    await syncInterventionStatus(T);
+    registerWorkSource(ws);
+    await regeneratePlan(T, P);
+    expect((await db.select().from(seoPlanItems).where(eq(seoPlanItems.id, it0.id)))[0].status).toBe('hecha');
+  });
+  it('con el contexto cambiado y sin leer no propone quitar nada; lo que ya no se vende sigue sin venderse', async () => {
+    await db.update(seoPlanItems).set({ status: 'caducada', updatedAt: new Date(0) }).where(eq(seoPlanItems.projectId, P));
+    await buildInventory(T, P);
+    const antes = Object.values((await leerGuardado(T, P)).veredictos).filter((v) => v.a === 'retirar' || v.a === 'redirigir').length;
+    expect(antes).toBeGreaterThan(0);
+    await guardarTexto(T, P, `${TEXTO} No toquéis el artículo de toldos.`, 'Ana');
+    await buildInventory(T, P);
+    const g = await leerGuardado(T, P);
+    expect(Object.values(g.veredictos).filter((v) => v.a === 'retirar' || v.a === 'redirigir')).toEqual([]);
+    expect(g.contexto).toMatchObject({ entendido: null, vigente: { noVende: [{ texto: 'puertas pivotantes' }] } });
+    // Leído el texto, el mapa se rehace aunque ningún juicio cambie.
+    await db.delete(jobs).where(eq(jobs.tenantId, T));
+    await juzgarPaginas(T, P);
+    expect((await db.select({ k: jobs.dedupeKey }).from(jobs).where(eq(jobs.tenantId, T))).map((j) => j.k)).toEqual([`seo.inventario:${P}:juicios`]);
+    await buildInventory(T, P);
+    expect(Object.values((await leerGuardado(T, P)).veredictos).filter((v) => v.a === 'retirar' || v.a === 'redirigir').length).toBe(antes);
   });
 });
