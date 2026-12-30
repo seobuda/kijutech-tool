@@ -35,6 +35,7 @@ import { registerSeoAgentTools } from '@/lib/seo/agente-tool';
 import { registerReportSection } from '@/lib/core/capabilities';
 import { registerSeoGoalSteps } from '@/lib/seo/goal-steps';
 import { registerInventarioJobs } from '@/lib/seo/inventario/inventario';
+import { registerPaginasJobs } from '@/lib/seo/paginas/paginas';
 import { registerArticleJobs } from '@/lib/seo/articulos/articulos';
 import { registerDemo } from '@/lib/seo/demo/simulador';
 import { registerTaskChecks } from '@/lib/seo/tareas/comprobar';
@@ -84,6 +85,7 @@ export function registerSeoCapabilities(): void {
   });
   // SEO v2 (26 dic 2026, docs/seo/SEO-V2-ESPECIFICACION.md): mapa de contenidos, artículos y tareas explicadas.
   registerInventarioJobs();
+  registerPaginasJobs(); // contexto del proyecto y qué hacer con cada artículo (30 dic 2026)
   registerArticleJobs();
   registerTaskChecks(); // comprobar una tarea en cuanto se marca hecha
   registerScheduled('seo: tareas explicadas', seoV2Pass);

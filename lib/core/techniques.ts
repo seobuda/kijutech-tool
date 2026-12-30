@@ -57,6 +57,9 @@ export const TECHNIQUES: Technique[] = [
   // Estructura
   { key: 'enlazado_interno', domain: 'seo', label: 'Mejorar el enlazado interno', metric: 'posicion', windowDays: 42 },
   { key: 'arquitectura', domain: 'seo', label: 'Reorganizar la arquitectura de la web', metric: 'clics', windowDays: 90 },
+  // Quitar lo que sobra (30 dic 2026): no se mide en clics, se comprueba que la página ya no está.
+  { key: 'retirar_pagina', domain: 'seo', label: 'Retirar una página que no aporta', metric: 'impresiones', windowDays: 56 },
+  { key: 'redirigir_pagina', domain: 'seo', label: 'Redirigir una página a su equivalente', metric: 'impresiones', windowDays: 56 },
   // Datos estructurados
   { key: 'schema_negocio', domain: 'seo', label: 'Datos estructurados del negocio', metric: 'impresiones', windowDays: 56 },
   { key: 'schema_limpieza', domain: 'seo', label: 'Quitar datos estructurados que no aportan', metric: 'impresiones', windowDays: 56 },

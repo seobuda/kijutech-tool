@@ -9,6 +9,7 @@ import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, findings, projects, seoDemand, seoDossierFacts, seoRankKeywords, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { serpSource } from '@/lib/core/capabilities';
 import { syncFindings } from '@/lib/core/findings';
+import { serviciosDe } from '@/lib/seo/expediente/servicios-rules';
 import { brandTokens, host, normText } from '@/lib/seo/expediente/rules';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
@@ -156,7 +157,7 @@ export async function generateIdeas(tenantId: string, projectId: string): Promis
   if (!p) throw new DemandaError('Proyecto no encontrado');
   const facts = await db.select({ field: seoDossierFacts.field, value: seoDossierFacts.value, status: seoDossierFacts.status }).from(seoDossierFacts).where(eq(seoDossierFacts.projectId, projectId));
   const services = facts.find((f) => f.field === 'servicios' && f.status === 'confirmado')?.value;
-  const seeds = (Array.isArray(services) ? services.map(String) : []).filter((s) => s.length <= 80).slice(0, 10);
+  const seeds = serviciosDe(services).filter((s) => s.length <= 80).slice(0, 10);
   if (!seeds.length) throw new DemandaError('Confirma antes sus servicios en el Expediente: son las semillas de las ideas.');
   const check = await canSpend(projectId, IDEAS_COST);
   if (!check.ok) throw new DemandaError('Se ha llegado al tope de gasto de datos de este mes.');

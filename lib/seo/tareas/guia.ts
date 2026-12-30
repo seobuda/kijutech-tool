@@ -103,7 +103,9 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   canibalizacion_resuelta: (p) => `Evitar que otras páginas compitan con ${p}`,
   reforzar_pagina_tema: (p) => `Reforzar ${p} como página principal de su tema`,
   optimizar_al_alcance: (p) => `Mejorar ${p}, que ya está cerca del top 3`,
-  indexacion_corregida: (p) => `Revisar si ${p} puede y debe salir en Google`
+  indexacion_corregida: (p) => `Revisar si ${p} puede y debe salir en Google`,
+  retirar_pagina: (p) => `Retirar ${p}, que no aporta`,
+  redirigir_pagina: (p) => `Redirigir ${p} a su equivalente`
 };
 /** El título general de una receta cuando es de una sola página (o no dice cuántas). */
 const GENERICO = /(^|\s)1 página(\s|$)|(^|\s)una página(\s|$)|(^|\s)dos páginas(\s|$)|la página de un tema|\(1 URL\)|^Corregir los soft 404$/i;

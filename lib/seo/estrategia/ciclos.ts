@@ -26,6 +26,8 @@ import { contacts28 } from '@/lib/seo/estrategia/cifras';
 import type { AlertInput } from '@/lib/seo/estrategia/avisos';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
 import { weekWithin } from '@/lib/seo/estrategia/propuesta-rules';
+import { leerGuardado } from '@/lib/seo/paginas/datos';
+import { nombraAlguna } from '@/lib/seo/paginas/rules';
 import { contentPages, linkTargetsOf, servicePages, servicesMissing } from '@/lib/seo/estrategia/temas';
 import { closeForStrategy, looseLinkTask } from '@/lib/seo/tareas/tareas';
 import { addVersion, currentDoc, docOfCycle } from '@/lib/seo/estrategia/versiones';
@@ -60,7 +62,8 @@ export async function eligibilityContext(tenantId: string, projectId: string, no
   const [p] = await db.select({ clientId: projects.clientId, monthlyHours: projects.monthlyHours }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) throw new CycleError('Proyecto no encontrado.');
   const directives = p.clientId ? await clientDirectives(tenantId, p.clientId) : null;
-  const [web, props, facts, comps, places, topics, f, link, pages, targets, contacts] = await Promise.all([
+  const [guardado, web, props, facts, comps, places, topics, f, link, pages, targets, contacts] = await Promise.all([
+    leerGuardado(tenantId, projectId),
     projectWebUrl(tenantId, projectId),
     gscPropertiesForProject(tenantId, projectId).catch(() => []),
     confirmedFacts(projectId),
@@ -74,6 +77,9 @@ export async function eligibilityContext(tenantId: string, projectId: string, no
     contacts28(tenantId, p.clientId, now)
   ]);
   const count = (k: string) => f.filter((x) => x.kind === k).length;
+  // Lo que ya no se vende no necesita página, aunque siga escrito en la ficha.
+  const noVende = guardado.contexto?.entendido?.noVende.map((x) => x.texto) ?? [];
+  const services = facts.services.filter((s) => !nombraAlguna(noVende, s));
   return {
     hasWeb: Boolean(web),
     hasSearchConsole: props.length > 0,
@@ -87,11 +93,11 @@ export async function eligibilityContext(tenantId: string, projectId: string, no
     linkGapDomains: link[0]?.gap?.length ?? 0,
     schemaMissing: count('seo.schema_org_missing') + count('seo.schema_fields_missing') > 0,
     zonesWithoutPage: count('seo.zone_page_missing'),
-    servicesWithoutPage: servicesMissing(facts.services, pages).length,
+    servicesWithoutPage: servicesMissing(services, pages).length,
     linkTargets: targets.length,
     contactsMeasured: contacts != null,
     servicePagesWithVisits: servicePages(pages).length,
-    services: facts.services,
+    services,
     zone: facts.zona,
     // Director de cuenta (M3): las horas SEO son el mínimo entre las del proyecto y las de la directriz vigente.
     monthlyHours: directiveHours(p.monthlyHours != null ? Number(p.monthlyHours) : null, directives, 'seo'),

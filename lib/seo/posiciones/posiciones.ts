@@ -18,6 +18,7 @@ import { syncFindings } from '@/lib/core/findings';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { brandTokens, host, isBrandQuery, normText } from '@/lib/seo/expediente/rules';
+import { serviciosDe } from '@/lib/seo/expediente/servicios-rules';
 import { missingZonePages } from '@/lib/seo/local/citas-zonas-rules';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { buildSeed, isImportant, keywordLanguage, kwKey, lostLocalPackState, MAX_KEYWORDS, keywordLocation, pickLocation, rankDropState, readSerp, zoneTowns, type HistoryPoint } from '@/lib/seo/posiciones/rules';
@@ -43,7 +44,7 @@ export async function confirmedFacts(projectId: string) {
   const zona = best('zona');
   const langs = best('idiomas') ?? rows.find((r) => r.field === 'idiomas')?.value;
   return {
-    services: Array.isArray(services) ? services.map(String).filter((s) => s.split(/\s+/).length <= 4) : [],
+    services: Array.isArray(services) ? serviciosDe(services).filter((s) => s.split(/\s+/).length <= 4) : [],
     zona: typeof zona === 'string' ? zona : null,
     langs: Array.isArray(langs) ? langs.map(String) : ['es']
   };

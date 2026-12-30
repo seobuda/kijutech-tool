@@ -10,6 +10,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
+import { serviciosDe } from '@/lib/seo/expediente/servicios-rules';
 import { projects, seoDossierFacts, seoGeogridPoints, seoGeogridRuns, seoLocalPlaces, seoLocalSnapshots } from '@/lib/db/schema';
 import { serpSource } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
@@ -47,7 +48,7 @@ async function gridKeywords(projectId: string, category: string | null): Promise
   const services = await confirmedFact(projectId, 'servicios');
   const zona = await confirmedFact(projectId, 'zona');
   const towns = zoneTowns(typeof zona === 'string' ? zona : null);
-  const list = (Array.isArray(services) ? services.map(String) : []).map((s) => stripTowns(s, towns)).filter((s) => s.length >= 3);
+  const list = serviciosDe(services).map((s) => stripTowns(s, towns)).filter((s) => s.length >= 3);
   const out = [...new Set(list.map((s) => s.toLowerCase()))].slice(0, 3);
   if (!out.length && category) out.push(category.toLowerCase());
   return out;
@@ -203,7 +204,7 @@ async function finalize(tenantId: string, projectId: string, batchId: string): P
     }
     for (const p of pts) {
       for (const it of (p.results ?? []).filter((x) => x.r <= 3 && x.c && x.c !== pl?.cid)) {
-        const s = suspiciousName(it.t, it.d, Array.isArray(services) ? services.map(String) : [], towns);
+        const s = suspiciousName(it.t, it.d, serviciosDe(services), towns);
         if (!s.suspicious) continue;
         const cur = spamCount.get(it.c!) ?? { t: it.t, d: it.d, n: 0, signals: s.signals };
         cur.n++;

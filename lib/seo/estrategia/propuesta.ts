@@ -17,6 +17,9 @@ import { recognizeCase } from '@/lib/seo/estrategia/caso-rules';
 import { reviewAreas } from '@/lib/seo/estrategia/areas-rules';
 import { forecastBet } from '@/lib/seo/estrategia/prevision-rules';
 import { loadPools, profileOf } from '@/lib/seo/estrategia/temas';
+import { urlKey } from '@/lib/seo/inventario/rules';
+import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
+import { aplicaContexto } from '@/lib/seo/paginas/rules';
 import { addDaysTo, allocate, betEvidence, COPY, inline, needsOf, REPEATED, strategyName, whyUnassigned, withManual, withWeeks, type Allocated, type Candidate } from '@/lib/seo/estrategia/propuesta-rules';
 import { availableHours, CONTENT_PLAYBOOKS, eligibility, maxBets, playbookOf, PLAYBOOKS, reserveHours, rhythmFor, weeksOf, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
 
@@ -97,7 +100,9 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
   const monthly = ctx.monthlyHours;
   if (monthly != null && (availableHours(monthly, 1) ?? 0) <= 0) throw new StrategyError(`Con ${nf(monthly)} h al mes solo hay para arreglos: hacen falta más de 2 h al mes para una estrategia.`, 'horas');
 
-  const [traffic, contacts, figures, goal, profile, crawl, open, lessons, fronts] = await Promise.all([
+  const [guardado, sobran, traffic, contacts, figures, goal, profile, crawl, open, lessons, fronts] = await Promise.all([
+    leerGuardado(tenantId, projectId),
+    paginasQueSobran(tenantId, projectId),
     searchTraffic(tenantId, projectId, now),
     contacts28(tenantId, p.clientId, now),
     strategyFigures(tenantId, projectId, now),
@@ -138,7 +143,8 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     : kase.key === 'en_caida'
       ? ['cimientos:caida']
       : [];
-  const pools = withManual(await loadPools(tenantId, projectId, { services: ctx.services, zone: ctx.zone, profile, foundations, withPlanItems: starter || kase.key === 'en_caida', carryLines: opts.carry?.map((c) => c.lineId), excludeTopics: opts.excludeTopics }), opts.manual ?? []);
+  const contexto = guardado.contexto?.entendido ?? null;
+  const pools = withManual(aplicaContexto(await loadPools(tenantId, projectId, { services: ctx.services, zone: ctx.zone, profile, foundations, withPlanItems: starter || kase.key === 'en_caida', carryLines: opts.carry?.map((c) => c.lineId), excludeTopics: opts.excludeTopics }), contexto, (u) => sobran.has(urlKey(u))), opts.manual ?? []);
   if (starter && pools.cimientos) pools.cimientos.sort((a, b) => Number(a.key === 'cimientos:plan') - Number(b.key === 'cimientos:plan'));
 
   const reserve = monthly == null ? r1(reserveHours(ASSUMED_HOURS, months)) : reserveHours(monthly, months);
@@ -149,10 +155,13 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
   const el = eligibility(ctx);
   const bag = new Map<PlaybookKey, string>(el.blocked.map((b) => [b.key, b.why]));
   const retired = (opts.retire ?? []).filter((r) => r.playbook in PLAYBOOKS && !opts.exclude?.includes(r.playbook));
-  const excluded = new Set([...(opts.exclude ?? []), ...retired.map((r) => r.playbook)]);
+  // Lo que contó quien lleva el proyecto: qué no hacer (con sus palabras) y qué va antes.
+  const evitar = (contexto?.evitar ?? []).filter((e) => e.apuesta in PLAYBOOKS && e.apuesta !== 'cimientos').map((e) => ({ playbook: e.apuesta as PlaybookKey, cita: e.cita }));
+  const subir = (contexto?.subir ?? []).map((e) => e.apuesta as PlaybookKey);
+  const excluded = new Set([...(opts.exclude ?? []), ...retired.map((r) => r.playbook), ...evitar.map((e) => e.playbook)]);
   const fromPlan = new Map(fronts.map((f) => [f.playbook as PlaybookKey, f] as const).reverse());
   // El rumbo aprobado adelanta lo suyo, pero no se salta el caso: en una caída no se crea contenido aunque el plan lo diga.
-  const order = starter ? (['cimientos'] as PlaybookKey[]) : [...kase.order.filter((k) => k === 'cimientos'), ...fronts.map((f) => f.playbook as PlaybookKey).filter((k) => k !== 'cimientos' && kase.order.includes(k)), ...kase.order];
+  const order = starter ? (['cimientos'] as PlaybookKey[]) : [...kase.order.filter((k) => k === 'cimientos'), ...fronts.map((f) => f.playbook as PlaybookKey).filter((k) => k !== 'cimientos' && kase.order.includes(k)), ...subir.filter((k) => kase.order.includes(k)), ...kase.order];
   const cands: Candidate[] = [...new Set(order)].flatMap((k): Candidate[] => {
     const topics = pools[k] ?? [];
     if (excluded.has(k) || PLAYBOOKS[k].minMonths > months) return [];
@@ -165,7 +174,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
   });
   const { bets: chosen, out } = allocate(cands, { hours: r1(forWork - reviewHours), max: starter ? 1 : max, months });
   if (!chosen.length) {
-    const why = [...kase.order.flatMap((k) => (bag.has(k) ? [`${PLAYBOOKS[k].label}: ${bag.get(k)}`] : [])), ...out.map((o) => `${PLAYBOOKS[o.playbook].label}: ${o.reason}`)].slice(0, 3);
+    const why = [...evitar.map((e) => `${PLAYBOOKS[e.playbook].label}: por lo que contaste del proyecto.`), ...kase.order.flatMap((k) => (bag.has(k) ? [`${PLAYBOOKS[k].label}: ${bag.get(k)}`] : [])), ...out.map((o) => `${PLAYBOOKS[o.playbook].label}: ${o.reason}`)].slice(0, 3);
     throw new StrategyError(`${opts.exclude?.length || opts.excludeTopics?.length ? 'Sin lo que has quitado, no queda ninguna apuesta posible.' : 'Hoy no hay ninguna apuesta con temas reales.'}${why.length ? ` ${why.join(' ')}` : ''}`);
   }
   const bets = chosen.map((a) => betOf(a, { startsOn, months, clicks: traffic?.clicks ?? null, brandSplit: traffic?.brandSplit ?? false }));
@@ -207,6 +216,7 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     not: [
       ...retired.map((r) => ({ title: PLAYBOOKS[r.playbook as PlaybookKey].label, reason: `${BRAIN_OUT}${r.text}` })),
       ...(opts.exclude ?? []).filter((k) => k in PLAYBOOKS).map((k) => ({ title: PLAYBOOKS[k as PlaybookKey].label, reason: DROPPED_BET })),
+      ...evitar.map((e) => ({ title: PLAYBOOKS[e.playbook].label, reason: `Por lo que contaste: «${e.cita.slice(0, 160)}».` })),
       ...kase.not,
       ...rest.map((o) => ({ title: PLAYBOOKS[o.playbook].label, reason: o.reason }))
     ].filter((x, k, all) => all.findIndex((y) => y.title === x.title) === k).slice(0, 8),

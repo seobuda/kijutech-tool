@@ -2,6 +2,7 @@ import 'server-only';
 
 // SEO · Expediente: datos de la pantalla (Hito 1, 23 nov 2026). Solo lectura.
 import { and, desc, eq, sql } from 'drizzle-orm';
+import { CAMPOS_INTERNOS } from '@/lib/seo/paginas/rules';
 import { db } from '@/lib/db/drizzle';
 import { clients, jobs, projects, seoDossierFacts } from '@/lib/db/schema';
 import { DOSSIER_FIELDS, identity, scoreFacts, type FactSource, type Identity } from '@/lib/seo/expediente/rules';
@@ -38,13 +39,15 @@ export async function getDossierView(tenantId: string, projectId: string): Promi
     .where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId)))
     .limit(1);
   if (!p) return null;
-  const [rows, [running]] = await Promise.all([
+  const [todas, [running]] = await Promise.all([
     db.select().from(seoDossierFacts).where(and(eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.tenantId, tenantId))).orderBy(desc(seoDossierFacts.confidence)),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(jobs)
       .where(and(eq(jobs.tenantId, tenantId), eq(jobs.kind, 'seo.expediente.collect'), eq(jobs.scopeId, projectId), sql`${jobs.status} IN ('pendiente', 'en_curso')`))
   ]);
+  // El contexto y el análisis de páginas viven en la misma tabla, pero no son datos del cliente.
+  const rows = todas.filter((r) => !CAMPOS_INTERNOS.has(r.field));
   const [proposingRow] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(jobs)

@@ -12,11 +12,14 @@ import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { normalizeUrl } from '@/lib/core/crawl-extract';
 import { markInterventionDone, reopenIntervention } from '@/lib/core/interventions';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
+import { urlKey } from '@/lib/seo/inventario/rules';
+import { paginasQueSobran } from '@/lib/seo/paginas/datos';
+import { destinosDelTexto, QUITAN } from '@/lib/seo/paginas/rules';
 import { PLAN_SOURCE } from '@/lib/seo/plan/plan';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { claveUrl } from '@/lib/seo/tareas/rules';
 import { articlePending } from '@/lib/seo/tareas/tareas';
-import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarUnion, enlacesDelTexto, mismaPagina, notaDe, paginasDe, sameSite, type Enlace, type Foto, type Hallazgo, type Leida, type Resultado } from '@/lib/seo/tareas/comprobar-rules';
+import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarRetirada, comprobarUnion, enlacesDelTexto, mismaPagina, notaDe, paginasDe, sameSite, type Enlace, type Foto, type Hallazgo, type Leida, type Resultado } from '@/lib/seo/tareas/comprobar-rules';
 
 export const CHECK_JOB = 'seo.tarea.comprobar';
 /** Lo que deja una comprobación en el historial. */
@@ -108,11 +111,23 @@ async function looseLinks(t: SeoTask): Promise<{ to: string; links: Enlace[] } |
   return { to: rows[0].to, links: (seen.length ? seen : rows.filter((r) => r.status === 'propuesto')).map((r) => ({ url: r.url, anchor: r.anchor })) };
 }
 
+/** Los enlaces que hay que ver. Los que salían de una página que conviene quitar ya no se exigen: su punto se da por hecho. */
+async function vigentes(t: SeoTask, links: Enlace[]): Promise<{ links: Enlace[]; sobran: string[] }> {
+  const fuera = await paginasQueSobran(t.tenantId, t.projectId);
+  return { links: links.filter((l) => !fuera.has(urlKey(l.url))), sobran: links.filter((l) => fuera.has(urlKey(l.url))).map((l) => l.url) };
+}
+async function lookLinks(t: SeoTask, to: string, all: Enlace[], read: Lector): Promise<Vista> {
+  const { links, sobran } = await vigentes(t, all);
+  if (!links.length) return { estado: 'bien', resumen: 'Estos enlaces ya no hacen falta: salían de páginas que conviene quitar.', faltan: [], destino: to, puestos: sobran };
+  const r = await twice(read, links.map((x) => x.url), (m) => comprobarEnlaces(to, links, m));
+  return { ...r, destino: to, puestos: [...r.puestos, ...sobran] };
+}
+
 async function look(t: SeoTask, read: Lector): Promise<Vista> {
   if (t.origin === 'enlaces') {
     const l = await looseLinks(t);
     if (!l?.links.length) return noSeVe('Esos enlaces ya no están en la lista. Se comprueba en el próximo repaso de la web.');
-    return { ...(await twice(read, l.links.map((x) => x.url), (m) => comprobarEnlaces(l.to, l.links, m))), destino: l.to };
+    return lookLinks(t, l.to, l.links, read);
   }
   if (t.origin === 'solape' && t.originRef) {
     if (!t.dedupeKey.endsWith(':unir')) return noSeVe('Google tarda en separarlas. Se comprueba en los próximos repasos.');
@@ -128,7 +143,20 @@ async function look(t: SeoTask, read: Lector): Promise<Vista> {
   const [item] = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId))).limit(1);
   if (!item) return noSeVe('Este trabajo ya no está en el plan.');
   const links = enlacesDelTexto(item.description);
-  if (links.length && item.urls[0]) return { ...(await twice(read, links.map((x) => x.url), (m) => comprobarEnlaces(item.urls[0], links, m))), destino: item.urls[0] };
+  if (links.length && item.urls[0]) return lookLinks(t, item.urls[0], links, read);
+  if (QUITAN.has(item.technique) && item.urls.length) {
+    const destinos = destinosDelTexto(item.description);
+    const first = await read(item.urls);
+    const r = comprobarRetirada(item.urls, destinos, first);
+    if (r.estado === 'bien') return r;
+    for (const [u, p] of await read(item.urls, true)) {
+      const antes = first.get(u);
+      // Primero se abría y sin la copia guardada ya no: puede ser la caché de la web. Se vuelve a mirar más tarde.
+      if (antes && !antes.error && antes.status < 400 && (p.status === 404 || p.status === 410)) first.set(u, { ...p, error: 'La web todavía enseña una copia guardada' });
+      else if (!p.error && p.status > 0) first.set(u, p);
+    }
+    return comprobarRetirada(item.urls, destinos, first);
+  }
   if (CHANGES.has(item.technique) && item.urls.length) {
     const urls = item.urls.slice(0, MAX_PAGES);
     const before = new Map(await Promise.all(urls.map(async (u) => [u, await photoOf(t.projectId, u, item.decidedAt ?? item.createdAt)] as const)));

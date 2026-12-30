@@ -97,6 +97,8 @@ const RECIPES: Record<string, Recipe> = {
   nueva_pagina_tema: { technique: 'nueva_pagina_tema', title: (n) => (n === 1 ? 'Crear una página para búsquedas que no tienen ninguna' : `Crear ${n} páginas para búsquedas que no tienen ninguna`), how: 'Google ya muestra la web para estas búsquedas, pero ninguna página trata el tema. Crea una página por tema, pensada para la búsqueda principal (en el título, el H1 y la URL). Cuenta qué ofreces, para quién, zona, precio orientativo o proceso, preguntas frecuentes y llamada a la acción. Enlázala desde el menú o desde las páginas relacionadas.', minutesPerUrl: 0, baseHours: 0, minutesPerFinding: 240, metric: 'clics', windowDays: 90 },
   reforzar_pagina_tema: { technique: 'reforzar_pagina_tema', title: (n) => (n === 1 ? 'Elegir y reforzar la página de un tema que Google reparte' : `Elegir y reforzar la página de ${n} temas que Google reparte`), how: 'Para cada tema, Google reparte las impresiones entre varias páginas. Usa la página indicada (ya sale en el top 20) y pon la búsqueda principal en su título y H1. Amplía la parte que responde a esas búsquedas y enlázala desde las otras páginas con ese texto. Si las otras dicen lo mismo, únelas a esta con una 301.', minutesPerUrl: 90, baseHours: 0, metric: 'clics', windowDays: 56 },
   optimizar_al_alcance: { technique: 'optimizar_al_alcance', title: (n) => (n === 1 ? 'Subir al top 3 una página que ya está cerca' : `Subir al top 3: ${n} páginas que ya están cerca`), how: 'Estas páginas salen entre la posición 4 y la 15 para las búsquedas indicadas. En cada una, lleva la búsqueda al título y al H1 si no está. Añade o amplía la sección que la responde. Revisa que el contenido sea mejor que el de los tres primeros y enlázala desde otras páginas con el texto de la búsqueda.', minutesPerUrl: 30, baseHours: 0.5, metric: 'clics', windowDays: 42 },
+  retirar_pagina: { technique: 'retirar_pagina', title: (n) => (n === 1 ? 'Retirar 1 página que no aporta' : `Retirar ${n} páginas que no aportan`), how: 'Antes de borrar, mira en Search Console → Enlaces si alguna web enlaza a la página. Si tiene enlaces, no la borres: redirígela (301) a la más parecida. Si no, quita los enlaces internos hacia ella, bórrala y sácala del sitemap. Debe responder 404 o 410.', minutesPerUrl: 10, baseHours: 0.5, metric: 'impresiones', windowDays: 56 },
+  redirigir_pagina: { technique: 'redirigir_pagina', title: (n) => (n === 1 ? 'Redirigir 1 página a su equivalente' : `Redirigir ${n} páginas a su equivalente`), how: 'Mira si la página tiene algo útil que le falte a la de destino y pásalo. Pon una redirección 301 a la página indicada, nunca a la portada. Cambia los enlaces internos para que vayan directos al destino.', minutesPerUrl: 10, baseHours: 0.5, metric: 'impresiones', windowDays: 56 },
   indexacion_corregida: { technique: 'indexacion_corregida', title: (n) => `Revisar ${n} página(s) que salen en Google y no encontramos en la web`, how: 'Salen en Search Console pero el rastreo no llega a ellas: enlázalas si deben existir o redirígelas si sobran.', minutesPerUrl: 5, baseHours: 0.5, metric: 'impresiones', windowDays: 42 }
 };
 
@@ -116,6 +118,11 @@ export function techniqueWorkType(technique: string): string {
 /** La receta («cómo») de una técnica, para quien hace el encargo (p. ej. el jefe de Operaciones). */
 export function techniqueRecipe(technique: string): string | null {
   return RECIPES[technique]?.how ?? null;
+}
+/** Horas de un trabajo que no sale de hallazgos, con la misma cuenta que los demás. */
+export function techniqueHours(technique: string, pages: number): number {
+  const x = RECIPES[technique];
+  return x ? Math.min(40, Math.max(0.5, round1(x.baseHours + (x.minutesPerUrl * pages) / 60))) : 1;
 }
 /** El trabajo se repite página a página: cada una es un punto del checklist. */
 export const techniquePerPage = (technique: string): boolean => (RECIPES[technique]?.minutesPerUrl ?? 0) > 0;

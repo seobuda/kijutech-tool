@@ -3,7 +3,8 @@
 // SEO · Expediente: acciones de la pantalla (Hito 1, 23 nov 2026). Permiso «edit» en el servidor; el proyecto y el dato
 // siempre de la cuenta del usuario. Pasar un dato a la ficha del cliente es una decisión explícita de una persona.
 import { revalidatePath } from 'next/cache';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, notInArray } from 'drizzle-orm';
+import { CAMPOS_INTERNOS } from '@/lib/seo/paginas/rules';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects, seoDossierFacts } from '@/lib/db/schema';
 import { requirePermission } from '@/lib/auth/permissions';
@@ -12,6 +13,7 @@ import { isBusinessType } from '@/lib/core/business-types';
 import { updateCoreClient } from '@/lib/core/clients';
 import { enqueueDossier } from '@/lib/seo/expediente/collect';
 import { ATENCION_OPTIONS, DOSSIER_FIELD_SET, normPhone } from '@/lib/seo/expediente/rules';
+import { cortaServicios } from '@/lib/seo/expediente/servicios-rules';
 import { enqueueProposal } from '@/lib/seo/alta/alta';
 
 type Ok = { ok: true } | { ok: false; error: string; needsReplace?: string };
@@ -47,7 +49,7 @@ export async function decideDossierFactAction(projectId: string, factId: string,
     const r = await db
       .update(seoDossierFacts)
       .set({ status, decidedBy: status === 'provisional' ? null : (user.name || user.email).slice(0, 120), decidedAt: status === 'provisional' ? null : new Date(), updatedAt: new Date() })
-      .where(and(eq(seoDossierFacts.id, factId), eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.tenantId, user.tenantId)))
+      .where(and(eq(seoDossierFacts.id, factId), eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.tenantId, user.tenantId), notInArray(seoDossierFacts.field, [...CAMPOS_INTERNOS])))
       .returning({ id: seoDossierFacts.id });
     if (!r.length) return { ok: false, error: 'Dato no encontrado' };
     revalidatePath(PATH(projectId));
@@ -64,7 +66,7 @@ export async function savePersonaFactAction(projectId: string, field: string, ra
     const p = await ownProject(user.tenantId, projectId);
     if (!p) return { ok: false, error: 'Proyecto no encontrado' };
     if (!DOSSIER_FIELD_SET.has(field) || field === 'direccion' || field === 'marca_en_google') return { ok: false, error: 'Ese dato no se escribe a mano aquí' };
-    const text = raw.trim().slice(0, 500);
+    const text = raw.trim().slice(0, field === 'servicios' ? 1500 : 500);
     if (!text) return { ok: false, error: 'Escribe el dato' };
     let value: unknown = text;
     if (field === 'telefono') {
@@ -72,7 +74,7 @@ export async function savePersonaFactAction(projectId: string, field: string, ra
       if (!value) return { ok: false, error: 'Teléfono no válido' };
     } else if (field === 'tipo_negocio' && !isBusinessType(text)) return { ok: false, error: 'Tipo de negocio no válido' };
     else if (field === 'perfiles') value = text.split(/[\s,]+/).filter((x) => /^https?:\/\//i.test(x)).slice(0, 12);
-    else if (field === 'servicios') value = [...new Set(text.split(/[,;\n]/).map((x) => x.trim()).filter((x) => x.length >= 2))].slice(0, 15);
+    else if (field === 'servicios') value = [...new Set(cortaServicios(text))].slice(0, 15);
     else if (field === 'atencion' && !ATENCION_OPTIONS.some((o) => o.value === text)) return { ok: false, error: 'Elige una opción' };
     else if (field === 'idiomas') {
       value = [...new Set(text.toLowerCase().split(/[\s,;]+/).filter((x) => /^[a-z]{2}$/.test(x)))].slice(0, 4);

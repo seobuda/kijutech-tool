@@ -23,7 +23,7 @@ export const contentPages = (tenantId: string, projectId: string) =>
 type Page = Awaited<ReturnType<typeof contentPages>>[number];
 
 /** Servicios confirmados sin página para contratar. Sin mapa de contenidos no se afirma nada. */
-export const servicesMissing = (services: string[], pages: Page[]) => (pages.length ? services.filter((s) => !pages.some((p) => p.pageType === 'transaccional' && p.service === s && p.indexable)) : []);
+export const servicesMissing = (services: string[], pages: Page[]) => (pages.length ? services.filter((s) => !pages.some((p) => (p.pageType === 'transaccional' || p.role === 'servicio') && p.service === s && p.indexable)) : []);
 export const servicePages = (pages: Page[]) => pages.filter((p) => p.pageType === 'transaccional' && p.service && p.indexable && (p.clicks ?? 0) > 0);
 
 /** Destinos con enlaces internos propuestos, el más prioritario primero. */

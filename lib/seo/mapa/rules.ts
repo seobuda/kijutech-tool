@@ -296,7 +296,22 @@ export type Opportunity = {
 };
 
 /** Valor de negocio de un tema con lo que sabemos del cliente (servicios en orden de prioridad, lo que no quiere, lo que más le interesa). */
-export type ValueContext = { services: string[]; avoid: string[]; prefer: string[] };
+export type ValueContext = { services: string[]; avoid: string[]; prefer: string[]; /** Lo que va entre paréntesis de cada servicio: ayuda a reconocerlo. */ variantes?: Record<string, string[]> };
+
+/** Palabras que acompañan a un servicio y no dicen cuál es: «a medida» no puede unir una puerta con una escalera. */
+const ADORNO = new Set(['medida', 'calidad', 'profesional', 'personalizado', 'personalizada', 'servicio']);
+const mismaRaiz = (a: string, b: string) => a === b || (a.length >= 6 && b.length >= 6 && a.slice(0, 6) === b.slice(0, 6));
+const propias = (service: string) => {
+  const all = [...tokens(service)];
+  const own = all.filter((t) => !ADORNO.has(t));
+  return own.length ? own : all;
+};
+/** Qué parte del servicio nombra un texto (0 a 1). «Reforma» y «reformar» cuentan como la misma palabra. */
+export function nombraServicio(service: string, texto: string): number {
+  const st = propias(service);
+  const have = [...tokens(texto)];
+  return st.length ? st.filter((w) => have.some((x) => mismaRaiz(x, w))).length / st.length : 0;
+}
 
 const sigTokens = (text: string) => [...tokens(text)].filter((t) => t.length >= 4);
 
@@ -314,14 +329,24 @@ export function topicValue(t: Pick<TopicDraft, 'name' | 'queries' | 'metrics'>, 
   let servicio: string | null = null;
   // El servicio que mejor encaja (más palabras suyas en las búsquedas; a igualdad, el más prioritario). «Reforma» y
   // «reformar», o «industrial» e «industriales», cuentan como la misma palabra (raíz común de 6 letras).
-  const has = (w: string) => qTok.has(w) || [...qTok].some((x) => x.length >= 6 && w.length >= 6 && x.slice(0, 6) === w.slice(0, 6));
+  const has = (w: string) => [...qTok].some((x) => mismaRaiz(x, w));
   let bestRatio = 0;
+  let bestHits = 0;
   for (let i = 0; i < ctx.services.length; i++) {
-    const st = [...tokens(ctx.services[i])];
+    const st = propias(ctx.services[i]);
     if (!st.length) continue;
-    const ratio = st.filter(has).length / st.length;
-    if (ratio >= 0.5 && ratio > bestRatio) {
+    let hits = st.filter(has).length;
+    let ratio = hits / st.length;
+    // Una variante solo cuenta si se nombra lo que es («escalera») y más de la mitad: «exterior» a secas no es una escalera.
+    for (const v of ctx.variantes?.[ctx.services[i]] ?? []) {
+      const vt = [...tokens(v)];
+      const h = vt.filter(has).length;
+      if (vt.length && has(vt[0]) && h / vt.length > 0.5 && (h / vt.length > ratio || (h / vt.length === ratio && h > hits))) [hits, ratio] = [h, h / vt.length];
+    }
+    // A igual parte, el que más palabras acierta («escaleras de caracol» antes que «escaleras»); después, el más prioritario.
+    if (ratio >= 0.5 && (ratio > bestRatio || (ratio === bestRatio && hits > bestHits))) {
       bestRatio = ratio;
+      bestHits = hits;
       valor = i === 0 ? 3 : i === 1 ? 2.5 : 2;
       servicio = ctx.services[i];
     }

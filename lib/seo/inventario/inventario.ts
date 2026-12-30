@@ -8,7 +8,7 @@ import 'server-only';
 // - Una página que falló al leerse o que un rastreo cortado no alcanzó se queda como estaba.
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, crawlPages, crawlRuns, jobs, projects, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoDemand, seoLinkSuggestions, seoTopics, type SeoArticle, type SeoContentOverlap, type SeoContentPage, type SeoOverlapSignals } from '@/lib/db/schema';
+import { clients, crawlPages, crawlRuns, jobs, projects, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycles, seoCycleSlots, seoDemand, seoLinkSuggestions, seoPlanItems, seoTopics, type SeoArticle, type SeoContentOverlap, type SeoContentPage, type SeoOverlapSignals } from '@/lib/db/schema';
 import { lastCrawl } from '@/lib/core/crawler';
 import { normalizeUrl, sha1 } from '@/lib/core/crawl-extract';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
@@ -21,6 +21,8 @@ import { valueContext } from '@/lib/seo/mapa/mapa';
 import type { WeekRow } from '@/lib/seo/mapa/rules';
 import { confirmedFacts } from '@/lib/seo/posiciones/posiciones';
 import { zoneTowns } from '@/lib/seo/posiciones/rules';
+import { guardar, leerGuardado } from '@/lib/seo/paginas/datos';
+import { CAMPO_VEREDICTOS, equivalenteDe, JUICIOS_JOB, QUITAN, traePublico, veredictoDe, type Veredicto } from '@/lib/seo/paginas/rules';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { isIndexable, type AuditPage } from '@/lib/seo/salud/audit-rules';
 import {
@@ -28,6 +30,7 @@ import {
   assignRoles,
   canMerge,
   classifyPage,
+  cleanTitle,
   contentLinks,
   findOverlaps,
   INTENTS,
@@ -124,7 +127,7 @@ async function readCrawl(projectId: string, light = false): Promise<CrawlData | 
 }
 
 type Metrics = { url: string; clicks: number; impressions: number; pos: number | null; prevClicks: number; prevImpressions: number; prevPos: number | null; yoy: number | null; queries: PageQuery[] };
-type GscData = { siteUrl: string; from: string; to: string; pages: Map<string, Metrics>; weeks: WeekRow[] };
+type GscData = { siteUrl: string; hasYear: boolean; from: string; to: string; pages: Map<string, Metrics>; weeks: WeekRow[] };
 
 async function readSearchConsole(tenantId: string, projectId: string): Promise<GscData | null> {
   const [props, web] = await Promise.all([gscPropertiesForProject(tenantId, projectId), projectWebUrl(tenantId, projectId)]);
@@ -192,7 +195,7 @@ async function readSearchConsole(tenantId: string, projectId: string): Promise<G
         WHERE ${where} AND d.date BETWEEN ${from}::date AND ${to}::date AND q.property_id = ${prop.id} AND q.query IN (${list(multi)})
         GROUP BY 1, 2, 3`)) as unknown as { query: string; page: string; week: string; i: number; s: number }[])
     : [];
-  return { siteUrl: prop.siteUrl, from, to, pages: acc, weeks: [...weeks].map((w) => ({ query: w.query, page: w.page, week: w.week, impressions: Number(w.i), posSum: Number(w.s) })) };
+  return { siteUrl: prop.siteUrl, from, to, hasYear, pages: acc, weeks: [...weeks].map((w) => ({ query: w.query, page: w.page, week: w.week, impressions: Number(w.i), posSum: Number(w.s) })) };
 }
 
 // --- Construir ----------------------------------------------------------------------------------------------------------------
@@ -268,7 +271,60 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       }
       return { ...x, inlinks: crawl && !kept.has(x.urlHash) ? (linkers.get(x.urlHash)?.size ?? 0) : (row?.inlinks ?? null), clicks: gsc ? (m?.clicks ?? 0) : null, queries: m?.queries ?? [], fixed };
     });
-    const pages = assignRoles(raw.map((x) => classifyPage(x, { value, brand, intentOf: (q) => intents.get(keywordKey(q)) })));
+    const classified = raw.map((x) => classifyPage(x, { value, brand, intentOf: (q) => intents.get(keywordKey(q)) }));
+
+    // 1b) Qué hacer con cada artículo: el juicio de Brain (o de una persona) y las cifras. Se decide antes que los papeles y los
+    //     enlaces, porque una página que sobra ni es pilar, ni se enlaza, ni se mejora.
+    const [briefs, articles, joins, slots, orders, guardado] = await Promise.all([
+      tx.select({ keyword: seoBriefs.keyword, targetUrl: seoBriefs.targetUrl, status: seoBriefs.status }).from(seoBriefs).where(and(eq(seoBriefs.projectId, projectId), ne(seoBriefs.status, 'archivado'))),
+      tx.select().from(seoArticles).where(and(eq(seoArticles.projectId, projectId), eq(seoArticles.tenantId, tenantId))),
+      tx.select({ a: seoContentOverlaps.pageA, b: seoContentOverlaps.pageB }).from(seoContentOverlaps).where(and(eq(seoContentOverlaps.projectId, projectId), eq(seoContentOverlaps.tenantId, tenantId), eq(seoContentOverlaps.status, 'decidido'), ne(seoContentOverlaps.decision, 'dejar'))),
+      tx.select({ url: seoCycleSlots.targetUrl }).from(seoCycleSlots).innerJoin(seoCycles, eq(seoCycles.id, seoCycleSlots.cycleId)).where(and(eq(seoCycleSlots.projectId, projectId), eq(seoCycleSlots.tenantId, tenantId), eq(seoCycles.status, 'activo'), inArray(seoCycleSlots.status, ['previsto', 'aprobado', 'encargado']))),
+      tx.select({ urls: seoPlanItems.urls, technique: seoPlanItems.technique, status: seoPlanItems.status, updatedAt: seoPlanItems.updatedAt }).from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.tenantId, tenantId), inArray(seoPlanItems.status, ['aprobada', 'hecha']))),
+      leerGuardado(tenantId, projectId, tx)
+    ]);
+    const urlOfId = (id: string | null) => rowById.get(id ?? '')?.url;
+    const decided = articles.filter((a) => a.decision === 'aprobada' || (a.decision === 'descartada' && a.decidedAt) || a.briefId);
+    const taken = new Set([...briefs.map((b) => keywordKey(b.keyword)), ...decided.map((a) => a.dedupeKey)]);
+    const takenUrls = new Set([...briefs.filter((b) => b.status !== 'usado').map((b) => b.targetUrl), ...decided.filter((a) => a.decision === 'aprobada').flatMap((a) => [urlOfId(a.targetPageId), urlOfId(a.mergePageId)])].filter((u): u is string => Boolean(u)).map(urlKey));
+    // Encargadas para quitar: siguen fuera hasta que un repaso deje de verlas (un mes de margen tras darse por hechas).
+    const encargadas = new Set(orders.filter((o) => QUITAN.has(o.technique) && (o.status === 'aprobada' || now.getTime() - o.updatedAt.getTime() < 30 * DAY)).flatMap((o) => o.urls.map(urlKey)));
+    // Un trabajo de toda la web (títulos, imágenes…) no protege a cada página; uno pensado para ella, sí.
+    const ocupadas = new Set([...takenUrls, ...encargadas, ...joins.flatMap((o) => [urlOfId(o.a), urlOfId(o.b)]), ...slots.map((s) => s.url), ...orders.filter((o) => o.status === 'aprobada' && o.urls.length === 1).map((o) => o.urls[0])].filter((u): u is string => Boolean(u)).map(urlKey));
+    const total = classified.reduce((s, x) => s + (x.clicks ?? 0), 0);
+    const juicioDe = (x: { url: string }) => {
+      const id = rowByKey.get(urlKey(x.url))?.id ?? '';
+      return { id, j: guardado.juicios[id] ?? null, p: guardado.correcciones[id]?.d ?? null };
+    };
+    const comparable = (x: (typeof classified)[number]) => ({ urlHash: x.urlHash, titulo: cleanTitle(x), clicks: x.clicks, busquedas: new Set(x.queries.filter((q) => q.impressions >= 10).map((q) => q.query)) });
+    const destinos = classified.filter((x) => {
+      const { j, p } = juicioDe(x);
+      const ajena = p === 'no' || (p !== 'si' && j?.q === 'ajeno');
+      return x.indexable && !x.utility && !encargadas.has(urlKey(x.url)) && (!ajena || traePublico(x.clicks ?? 0, total));
+    }).map(comparable);
+    const veredictos: Record<string, Veredicto> = {};
+    const fuera = new Set(classified.filter((x) => encargadas.has(urlKey(x.url))).map((x) => x.urlHash));
+    const reescribir = new Map<string, string>();
+    for (const x of classified) {
+      const { id, j, p } = juicioDe(x);
+      if (!id || x.pageType !== 'articulo' || !x.indexable || (!j && !p)) continue;
+      const key = urlKey(x.url);
+      const m = gsc?.pages.get(key);
+      const v = veredictoDe(
+        { titulo: cleanTitle(x), url: x.url, clicks: x.clicks, impressions: gsc ? (m?.impressions ?? 0) : null, position: m?.pos ?? null, antes: m?.prevImpressions ?? 0, anoPasado: m ? m.yoy : gsc?.hasYear ? 0 : null, publishedOn: publishedOn(x.jsonld) ?? rowByKey.get(key)?.publishedOn ?? null, conocidaDesde: rowByKey.get(key)?.createdAt.toISOString().slice(0, 10) ?? null },
+        { juicio: j?.q ?? null, motivo: j?.m ?? '', persona: p, respetar: guardado.contexto?.entendido?.respetar.map((r) => r.texto) ?? [], ocupada: ocupadas.has(key), total, equivalente: equivalenteDe(comparable(x), destinos), hoy: now.toISOString().slice(0, 10) }
+      );
+      if (!v) continue;
+      const destino = v.to ? classified.find((d) => d.urlHash === v.to) : null;
+      const to = destino ? rowByKey.get(urlKey(destino.url))?.id : undefined;
+      // Sin fila todavía, la página de destino no se puede enseñar ni encargar: se espera al siguiente repaso.
+      if (v.a === 'redirigir' && !to) continue;
+      veredictos[id] = { a: v.a, m: v.m, ...(to ? { to } : {}) };
+      if (v.a === 'retirar' || v.a === 'redirigir') fuera.add(x.urlHash);
+      if (v.a === 'reescribir') reescribir.set(x.urlHash, v.m);
+    }
+    await guardar(tx, { tenantId, projectId, field: CAMPO_VEREDICTOS, source: 'ia', value: veredictos });
+    const pages = assignRoles(classified, { servicios: value.services, zonas: zones, fuera });
 
     // 2) Guardar las páginas.
     const seenAt = crawl?.finishedAt ?? now;
@@ -371,7 +427,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       const saved = await tx.select().from(seoLinkSuggestions).where(and(eq(seoLinkSuggestions.projectId, projectId), eq(seoLinkSuggestions.tenantId, tenantId)));
       const present = new Set(crawl.links.map((l) => `${l.from}|${l.to}`));
       const k = (r: { fromPage: string; toPage: string }) => `${hashOf.get(r.fromPage)}|${hashOf.get(r.toPage)}`;
-      const missing = missingLinks(pages, crawl.links, saved.filter((s) => s.status !== 'descartado').map((s) => ({ from: hashOf.get(s.fromPage) ?? '', to: hashOf.get(s.toPage) ?? '', anchor: s.anchor })), brand).filter((l) => !kept.has(l.from));
+      const missing = missingLinks(pages, crawl.links, saved.filter((s) => s.status !== 'descartado').map((s) => ({ from: hashOf.get(s.fromPage) ?? '', to: hashOf.get(s.toPage) ?? '', anchor: s.anchor })), brand, fuera).filter((l) => !kept.has(l.from));
       const wanted = new Map(missing.map((l) => [`${l.from}|${l.to}`, l]));
       const drop: string[] = [];
       for (const s of saved) {
@@ -402,14 +458,6 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     }
 
     // 5) Propuestas de artículos. Lo decidido no se toca; lo que retiró Brain (sin fecha de decisión) puede volver.
-    const [briefs, articles] = await Promise.all([
-      tx.select({ keyword: seoBriefs.keyword, targetUrl: seoBriefs.targetUrl, status: seoBriefs.status }).from(seoBriefs).where(and(eq(seoBriefs.projectId, projectId), ne(seoBriefs.status, 'archivado'))),
-      tx.select().from(seoArticles).where(and(eq(seoArticles.projectId, projectId), eq(seoArticles.tenantId, tenantId)))
-    ]);
-    const decided = articles.filter((a) => a.decision === 'aprobada' || (a.decision === 'descartada' && a.decidedAt) || a.briefId);
-    const taken = new Set([...briefs.map((b) => keywordKey(b.keyword)), ...decided.map((a) => a.dedupeKey)]);
-    const urlOfId = (id: string | null) => rowById.get(id ?? '')?.url;
-    const takenUrls = new Set([...briefs.filter((b) => b.status !== 'usado').map((b) => b.targetUrl), ...decided.filter((a) => a.decision === 'aprobada').flatMap((a) => [urlOfId(a.targetPageId), urlOfId(a.mergePageId)])].filter((u): u is string => Boolean(u)).map(urlKey));
     const decay: DecayRow[] = gsc ? pages.flatMap((x) => {
       const m = gsc.pages.get(urlKey(x.url));
       return m ? [{ url: x.url, cur: m.clicks, prev: m.prevClicks, yoy: m.yoy, posCur: m.pos, posPrev: m.prevPos, impCur: m.impressions, impPrev: m.prevImpressions }] : [];
@@ -424,7 +472,8 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       brand,
       zones,
       taken,
-      takenUrls
+      takenUrls: new Set([...takenUrls, ...pages.filter((x) => fuera.has(x.urlHash)).map((x) => urlKey(x.url))]),
+      reescribir
     });
     const page = (h: string | null) => (h ? (idOf.get(h) ?? null) : null);
     const known = new Set(articles.map((a) => a.dedupeKey));
@@ -487,7 +536,8 @@ export async function correctPage(tenantId: string, projectId: string, pageId: s
       locked.add('role');
     }
     if (next.pageType === 'transaccional' && (next.role === 'pilar' || next.role === 'satelite')) return fail('Una página de servicio no puede ser pilar ni satélite: cambia antes su tipo');
-    if (next.pageType !== 'transaccional' && next.role === 'servicio') return fail('Para que sea de servicio, cambia antes su tipo');
+    // La portada puede hacer de página de servicio (la pone Brain): corregirle otra cosa no lo cambia.
+    if (next.pageType !== 'transaccional' && next.role === 'servicio' && row.role !== 'servicio') return fail('Para que sea de servicio, cambia antes su tipo');
     if (patch.parentId !== undefined && patch.parentId !== next.parentId) {
       if (patch.parentId) {
         const [parent] = await tx.select({ id: seoContentPages.id, role: seoContentPages.role }).from(seoContentPages).where(and(eq(seoContentPages.id, patch.parentId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.active, true))).limit(1);
@@ -639,13 +689,23 @@ export async function getAnchorConflicts(tenantId: string, projectId: string): P
 // --- Cola -----------------------------------------------------------------------------------------------------------------------
 
 /** Pide rehacer el mapa. Si ya hay uno en la cola, no se crea otro. */
-export async function enqueueInventory(tenantId: string, projectId: string): Promise<{ id: string; created: boolean }> {
-  return enqueueJob({ tenantId, kind: INVENTARIO_JOB, payload: { projectId }, scopeType: 'proyecto', scopeId: projectId, priority: 5, dedupeKey: `${INVENTARIO_JOB}:${projectId}` });
+export async function enqueueInventory(tenantId: string, projectId: string, por?: 'juicios'): Promise<{ id: string; created: boolean }> {
+  return enqueueJob({ tenantId, kind: INVENTARIO_JOB, payload: { projectId, ...(por ? { por } : {}) }, scopeType: 'proyecto', scopeId: projectId, priority: 5, dedupeKey: `${INVENTARIO_JOB}:${projectId}${por ? `:${por}` : ''}` });
+}
+/** Pide juzgar los artículos nuevos o cambiados (paginas.ts). Si no hay ninguno, no llama a la IA. */
+export async function enqueueJuicios(tenantId: string, projectId: string): Promise<void> {
+  await enqueueJob({ tenantId, kind: JUICIOS_JOB, payload: { projectId }, scopeType: 'proyecto', scopeId: projectId, priority: 5, dedupeKey: `${JUICIOS_JOB}:${projectId}` });
 }
 
 let registered = false;
 export function registerInventarioJobs(): void {
   if (registered) return;
   registered = true;
-  registerJobKind({ kind: INVENTARIO_JOB, timeoutS: 300, maxConcurrent: 1, maxAttempts: 2, run: async (ctx, payload) => buildInventory(ctx.tenantId, String(payload.projectId ?? '')) });
+  registerJobKind({ kind: INVENTARIO_JOB, timeoutS: 300, maxConcurrent: 1, maxAttempts: 2, run: async (ctx, payload) => {
+    const projectId = String(payload.projectId ?? '');
+    const r = await buildInventory(ctx.tenantId, projectId);
+    // El que piden los propios juicios no vuelve a pedirlos: se quedarían dando vueltas.
+    if (payload.por !== 'juicios') await enqueueJuicios(ctx.tenantId, projectId).catch((e) => console.error('[seo] juzgar páginas:', projectId, e instanceof Error ? e.message : e));
+    return r;
+  } });
 }

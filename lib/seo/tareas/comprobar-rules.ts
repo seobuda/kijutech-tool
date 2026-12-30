@@ -271,6 +271,36 @@ export function comprobarUnion(a: Leida, b: Leida): Resultado {
   return { estado: 'falta', resumen: '', faltan: [`Ni ${path(a.url)} ni ${path(b.url)} redirigen a la otra. Falta el 301 de la que sobra.`], mal: [{ key: 'redirigir', nota: 'Ninguna de las dos redirige a la otra todavía.' }] };
 }
 
+/** Páginas que había que quitar o redirigir. Con destino, tienen que acabar en él; sin destino, basta con que ya no estén. */
+export function comprobarRetirada(urls: string[], destinos: Map<string, string>, leidas: Map<string, Leida>): Resultado & { puestos: string[] } {
+  const faltan: string[] = [];
+  const sinLeer: string[] = [];
+  const puestos: string[] = [];
+  const mal: { key: string; nota: string }[] = [];
+  const falla = (u: string, nota: string) => {
+    faltan.push(`${path(u)}: ${nota}`);
+    mal.push({ key: claveUrl(u), nota });
+  };
+  for (const u of urls) {
+    const p = leidas.get(u);
+    if (!p || p.error || p.status === 0 || p.status === 429 || p.status >= 500 || p.status === 401 || p.status === 403) {
+      sinLeer.push(path(u));
+      continue;
+    }
+    const a = destinos.get(u);
+    const seFue = !mismaPagina(p.finalUrl, u);
+    const oculta = /noindex/i.test(p.xRobots ?? '') || /<meta[^>]+name=["']robots["'][^>]*noindex/i.test(p.html ?? '');
+    if (a) {
+      if (seFue && mismaPagina(p.finalUrl, a) && p.status < 400) puestos.push(u);
+      else falla(u, p.status >= 400 ? `No se abre. Tiene que llevar a ${path(a)}.` : seFue ? `Lleva a ${path(p.finalUrl)} y debería llevar a ${path(a)}.` : `Todavía no redirige a ${path(a)}.`);
+    } else if (p.status === 404 || p.status === 410 || oculta || (seFue && p.status < 400)) puestos.push(u);
+    else falla(u, 'Todavía se abre.');
+  }
+  if (faltan.length) return { estado: 'falta', resumen: '', faltan, mal, puestos };
+  if (sinLeer.length) return { estado: 'sin_leer', resumen: `No se ha podido leer ${lista(sinLeer)}.`, faltan: [], puestos };
+  return { estado: 'bien', resumen: destinos.size ? (urls.length === 1 ? 'Ya lleva a su página.' : 'Todas llevan a su página.') : urls.length === 1 ? 'Ya no está en la web.' : 'Ya no están en la web.', faltan: [], puestos };
+}
+
 /** Texto que queda en el historial: resumen y, debajo, una línea por cada cosa que falta. */
 export const notaDe = (r: Resultado): string => [r.resumen || 'Falta algo.', ...r.faltan.map((f) => `- ${f}`)].join('\n').slice(0, 6000);
 export function partesDeNota(nota: string | null): { resumen: string; faltan: string[] } {

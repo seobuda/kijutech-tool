@@ -15,6 +15,7 @@ import { approvePending, cancelCycle, CycleError, materialize, moveTopic, setTop
 import { StrategyError, type Falta } from '@/lib/seo/estrategia/contrato';
 import { saveGoal, type GoalInput } from '@/lib/seo/estrategia/objetivo';
 import { proposeStrategy } from '@/lib/seo/estrategia/propuesta';
+import { entenderContexto } from '@/lib/seo/paginas/paginas';
 import { shortDay } from '@/lib/seo/estrategia/seguimiento-rules';
 import { bringForward } from '@/lib/seo/estrategia/adelantar';
 import { madridToday, syncTasks } from '@/lib/seo/tareas/tareas';
@@ -62,9 +63,11 @@ export async function proposeStrategyAction(projectId: string): Promise<Res> {
   try {
     const user = await requirePermission('admin');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
+    // Lo que se contó del proyecto se lee antes; si la IA falla, se propone igual y se dice.
+    const { fallo } = await entenderContexto(user.tenantId, projectId);
     await proposeStrategy(user.tenantId, projectId, user.name || user.email);
     refresh(projectId);
-    return { ok: true, message: 'Propuesta lista. No se encarga nada hasta que la apruebes.' };
+    return { ok: true, message: 'Propuesta lista. No se encarga nada hasta que la apruebes.', ...(fallo ? { aviso: 'Brain no ha podido leer el contexto del proyecto: esta propuesta no lo tiene en cuenta.' } : {}) };
   } catch (e) {
     return oops(e);
   }

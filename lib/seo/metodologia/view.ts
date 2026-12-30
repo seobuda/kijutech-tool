@@ -10,6 +10,7 @@ import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, clients, projects, seoBriefs, seoCycles, seoDemand, seoDossierFacts, seoMasterPlans, seoSetupRuns } from '@/lib/db/schema';
 import { gscPeriodTotals, gscPropertiesForProject } from '@/lib/core/gsc';
 import { leadsSummary } from '@/lib/core/connections';
+import { serviciosDe } from '@/lib/seo/expediente/servicios-rules';
 import { gatherFacts, getSetupView, type SetupView } from '@/lib/seo/arranque/arranque';
 import type { Facts } from '@/lib/seo/arranque/rules';
 import { buildDemoBrief, evaluatePhases, phaseProgress, type PhaseExtras, type PhaseRow } from '@/lib/seo/metodologia/rules';
@@ -89,7 +90,7 @@ export async function getDemoBrief(tenantId: string, projectId: string): Promise
   return buildDemoBrief({
     name: p.clientName ?? p.name,
     negocio: asText(fact('negocio')),
-    servicios: Array.isArray(list) ? list.map(asText).filter((x): x is string => Boolean(x)) : [],
+    servicios: Array.isArray(list) ? serviciosDe(list.map(asText)) : [],
     zona: asText(fact('zona')),
     publico: asText(fact('publico')),
     telefono: asText(fact('telefono')),

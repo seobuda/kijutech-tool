@@ -10,7 +10,7 @@ import { hamming } from '@/lib/core/crawl-extract';
 import { contentDecay, type DecayRow } from '@/lib/seo/contenido/rules';
 import { keywordKey, urlType } from '@/lib/seo/demanda/rules';
 import { isBrandQuery, normText } from '@/lib/seo/expediente/rules';
-import { cannibalization, lexicalGroups, tokens, topicValue, type QueryStat, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
+import { cannibalization, lexicalGroups, nombraServicio, tokens, topicValue, type QueryStat, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
 import { jsonldNodes } from '@/lib/seo/salud/audit-rules';
 import { isGenericAnchor } from '@/lib/seo/salud/audit-rules-tecnico';
 
@@ -52,6 +52,10 @@ export type Page = RawPage & {
   utility: boolean;
   role: Role;
   parentHash: string | null;
+  /** Es una de varias páginas iguales que solo cambian de población («… en Gavà», «… en Sitges»). */
+  lugar?: string | null;
+  /** De esa serie, la de la zona principal del cliente. */
+  principal?: boolean;
 };
 
 // --- Direcciones y textos ----------------------------------------------------------------------------------------------
@@ -215,22 +219,66 @@ function breadth(p: Page, group: Page[], topic: Set<string>): number {
 }
 const MIN_BREADTH = 3;
 
-/** La página que representa un servicio: la que mejor lo nombra y, a igualdad, la de más clics. */
+const MIN_SERIE = 3;
+/** «Reformas de oficinas en Castelldefels» → «Castelldefels». Nulo si no acaba en un nombre propio o si es de lo que se vende. */
+export function lugarDe(titulo: string, servicios: string[]): string | null {
+  const m = /^.{3,}\s(?:en|a)\s+((?:l['’]|(?:el|la|les|los|las)\s)?\p{Lu}[\p{L}'’·-]*(?:\s(?:de|del|dels|la|les|los|i|y|d['’])?\s?\p{Lu}[\p{L}'’·-]*){0,4})(?=$|[\s,.:;(])/u.exec(titulo);
+  if (!m) return null;
+  const venta = new Set(servicios.flatMap((s) => [...tokens(s)]));
+  return [...tokens(m[1])].some((t) => venta.has(t)) ? null : m[1].trim();
+}
+/** Páginas de una serie por poblaciones: tres o más del mismo servicio con un lugar distinto cada una. */
+function marcaSeries(pages: Page[], servicios: string[], zonas: string[]): void {
+  const by = new Map<string, { p: Page; lugar: string }[]>();
+  for (const p of pages) {
+    if (p.pageType !== 'transaccional' || !p.indexable || !p.service) continue;
+    const lugar = lugarDe(cleanTitle(p), servicios) ?? lugarDe(p.h1 ?? '', servicios);
+    if (lugar) by.set(p.service, [...(by.get(p.service) ?? []), { p, lugar }]);
+  }
+  for (const serie of by.values()) {
+    if (new Set(serie.map((x) => normText(x.lugar))).size < MIN_SERIE) continue;
+    for (const x of serie) x.p.lugar = x.lugar;
+    // La zona se escribe por orden de importancia: manda la primera que tenga página.
+    const main = zonas.map((z) => serie.filter((x) => normText(z).includes(normText(x.lugar))).sort((a, b) => (b.p.clicks ?? 0) - (a.p.clicks ?? 0))[0]).find(Boolean);
+    if (main) main.p.principal = true;
+  }
+}
+const CASO = /\/(casos?-(de-)?exito|proyectos?|portfolio|portafolio|trabajos-realizados|obras-realizadas)/i;
+
+/**
+ * La página que representa un servicio: la que mejor lo nombra y, a igualdad, la de más clics. Una de una serie por poblaciones
+ * no representa al servicio entero: antes va la general, luego la portada si lo nombra y, si no, la de la zona principal.
+ */
 export function servicePageOf(service: string, pages: Page[]): Page | null {
   const s = tokens(service);
+  const best = (l: Page[]) => l.sort((a, b) => jaccard(tokens(cleanTitle(b)), s) - jaccard(tokens(cleanTitle(a)), s) || (b.clicks ?? 0) - (a.clicks ?? 0) || a.urlHash.localeCompare(b.urlHash))[0] ?? null;
+  const mine = pages.filter((p) => p.pageType === 'transaccional' && p.service === service && p.indexable);
+  const general = mine.filter((p) => !p.lugar && !CASO.test(p.url));
   return (
-    pages
-      .filter((p) => p.pageType === 'transaccional' && p.service === service && p.indexable)
-      .sort((a, b) => jaccard(tokens(cleanTitle(b)), s) - jaccard(tokens(cleanTitle(a)), s) || (b.clicks ?? 0) - (a.clicks ?? 0) || a.urlHash.localeCompare(b.urlHash))[0] ?? null
+    best(general.filter((p) => nombraServicio(service, subjectOf(p)) === 1)) ??
+    pages.find((p) => p.isHome && p.indexable && p.role === 'servicio' && p.service === service) ??
+    best(general) ??
+    mine.find((p) => p.principal) ??
+    null
   );
 }
 
+export type RoleContext = { servicios?: string[]; zonas?: string[]; /** Páginas que sobran: ni pilar, ni satélite. */ fuera?: ReadonlySet<string> };
 /** Reparte papeles. El pilar tiene que ganárselo: si ningún artículo es amplio, los satélites apuntan al servicio. */
-export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[]): Page[] {
+export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: RoleContext = {}): Page[] {
   const pages: Page[] = list.map((p) => ({ ...p, role: p.pageType === 'transaccional' ? 'servicio' : 'suelta', parentHash: null }));
   const byHash = new Map(pages.map((p) => [p.urlHash, p]));
   for (const p of pages) if (p.fixed?.role) p.role = p.fixed.role;
-  const articles = pages.filter((p) => p.pageType === 'articulo' && p.indexable);
+  marcaSeries(pages, ctx.servicios ?? [], ctx.zonas ?? []);
+  // Con una serie por poblaciones y sin página general, la portada puede ser la del servicio, si su título lo nombra entero.
+  const home = pages.find((p) => p.isHome && p.indexable && p.pageType === 'otra' && !p.fixed?.role);
+  const sinGeneral = home && [...new Set([...(ctx.servicios ?? []), ...pages.flatMap((p) => (p.lugar && p.service ? [p.service] : []))])].find((s) => pages.some((p) => p.lugar && p.service === s) && nombraServicio(s, cleanTitle(home)) === 1 && !pages.some((p) => p.pageType === 'transaccional' && p.service === s && p.indexable && !p.lugar && !CASO.test(p.url) && nombraServicio(s, subjectOf(p)) === 1));
+  if (home && sinGeneral) {
+    home.role = 'servicio';
+    home.service = sinGeneral;
+    home.reasons = [...home.reasons, `Hace de página de «${sinGeneral}»: las demás son una por población`];
+  }
+  const articles = pages.filter((p) => p.pageType === 'articulo' && p.indexable && !ctx.fuera?.has(p.urlHash));
   const groups: { service: string | null; members: Page[] }[] = [];
   for (const service of [...new Set(articles.map((p) => p.service).filter((x): x is string => Boolean(x)))]) groups.push({ service, members: articles.filter((p) => p.service === service) });
   // Sin servicio: temas por palabras en común.
@@ -246,7 +294,8 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[]): Page[] {
     const topic = g.service ? tokens(g.service) : new Set([...count].filter(([, n]) => n >= 2 && n >= g.members.length / 2).map(([t]) => t));
     const chosen = g.members.filter((p) => p.fixed?.role === 'pilar');
     const best = g.members
-      .filter((p) => !p.fixed?.role)
+      // Compartir una palabra no basta: una guía de naves no es el pilar de «reformas de oficinas».
+      .filter((p) => !p.fixed?.role && (!g.service || nombraServicio(g.service, cleanTitle(p)) > 0.5))
       .map((p) => ({ p, b: breadth(p, g.members, topic) }))
       .sort((a, b) => b.b - a.b || (b.p.clicks ?? 0) - (a.p.clicks ?? 0) || a.p.urlHash.localeCompare(b.p.urlHash))[0];
     const pillar = chosen[0] ?? (best && best.b >= MIN_BREADTH && (g.members.length > 1 || servicePage) ? best.p : null);
@@ -405,9 +454,11 @@ export function contentLinks(rows: LinkRow[], pageCount: number): LinkRow[] {
 export type LinkSuggestion = { from: string; to: string; anchor: string; kind: 'a_pilar' | 'a_satelite' | 'a_servicio'; reason: string; priority: number };
 export type KnownSuggestion = { from: string; to: string; anchor: string };
 const MAX_PER_PILLAR = 10;
+/** Artículos que enlazan a una página de servicio, contando los que ya lo hacen: más no la empujan y sí ocupan a quien los pone. */
+export const MAX_TO_SERVICE = 15;
 
 /** Enlaces que faltan. `known`: sugerencias ya guardadas, que conservan su texto. */
-export function missingLinks(pages: Page[], links: LinkRow[], known: KnownSuggestion[] = [], brand: string[] = []): LinkSuggestion[] {
+export function missingLinks(pages: Page[], links: LinkRow[], known: KnownSuggestion[] = [], brand: string[] = [], fuera: ReadonlySet<string> = new Set()): LinkSuggestion[] {
   const by = new Map(pages.map((p) => [p.urlHash, p]));
   const has = new Set(links.map((l) => `${l.from}|${l.to}`));
   // Texto → destino que ya lo usa: el mismo texto no puede llevar a dos páginas.
@@ -437,7 +488,7 @@ export function missingLinks(pages: Page[], links: LinkRow[], known: KnownSugges
   };
   const out: LinkSuggestion[] = [];
   const add = (from: Page, to: Page | null | undefined, kind: LinkSuggestion['kind'], reason: string, priority: number) => {
-    if (!to || from === to || !from.indexable || !to.indexable || has.has(`${from.urlHash}|${to.urlHash}`) || out.some((o) => o.from === from.urlHash && o.to === to.urlHash)) return;
+    if (!to || from === to || fuera.has(from.urlHash) || fuera.has(to.urlHash) || !from.indexable || !to.indexable || has.has(`${from.urlHash}|${to.urlHash}`) || out.some((o) => o.from === from.urlHash && o.to === to.urlHash)) return;
     const anchor = anchorFor(from.urlHash, to);
     if (anchor) out.push({ from: from.urlHash, to: to.urlHash, anchor, kind, reason, priority });
   };
@@ -447,11 +498,16 @@ export function missingLinks(pages: Page[], links: LinkRow[], known: KnownSugges
     const parent = p.parentHash ? by.get(p.parentHash) : null;
     if (p.role === 'satelite' && parent?.role === 'pilar') add(p, parent, 'a_pilar', 'No enlaza con su página pilar', 1);
   }
+  const articulo = new Set(pages.filter((p) => p.pageType === 'articulo').map((p) => p.urlHash));
+  const llegan = new Map<string, Set<string>>();
+  for (const l of links) if (articulo.has(l.from)) llegan.set(l.to, (llegan.get(l.to) ?? new Set<string>()).add(l.from));
   for (const p of ordered) {
     if (p.pageType !== 'articulo' || p.utility) continue;
     const parent = p.parentHash ? by.get(p.parentHash) : null;
     const target = parent?.role === 'servicio' ? parent : parent?.parentHash ? by.get(parent.parentHash) : p.service ? servicePageOf(p.service, pages) : null;
-    if (target?.pageType === 'transaccional') add(p, target, 'a_servicio', lonely(target) ? 'Ningún texto de la web enlaza con esta página de servicio' : 'Trata del servicio y no lleva a su página', lonely(target) ? 1 : 2);
+    if (!target || !(target.pageType === 'transaccional' || (target.isHome && target.role === 'servicio'))) continue;
+    if ((llegan.get(target.urlHash)?.size ?? 0) + out.filter((o) => o.to === target.urlHash && o.kind === 'a_servicio').length >= MAX_TO_SERVICE) continue;
+    add(p, target, 'a_servicio', lonely(target) ? 'Ningún texto de la web enlaza con esta página de servicio' : 'Trata del servicio y no lleva a su página', lonely(target) ? 1 : 2);
   }
   for (const pillar of ordered.filter((p) => p.role === 'pilar'))
     for (const s of ordered.filter((x) => x.role === 'satelite' && x.parentHash === pillar.urlHash).slice(0, MAX_PER_PILLAR)) add(pillar, s, 'a_satelite', lonely(s) ? 'Este satélite no recibe ningún enlace' : 'El pilar no lleva a este satélite', lonely(s) ? 1 : 3);
@@ -508,6 +564,8 @@ export type ProposalInput = {
   /** Claves (keywordKey) con brief o con un artículo ya decidido, y direcciones (urlKey) con brief abierto. */
   taken: Set<string>;
   takenUrls: Set<string>;
+  /** Artículos que conviene reescribir (qué hacer con cada página), con su motivo. */
+  reescribir?: Map<string, string>;
 };
 const nf = (n: number) => Math.round(n).toLocaleString('es-ES', { useGrouping: 'always' } as Intl.NumberFormatOptions);
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
@@ -609,6 +667,13 @@ export function proposeArticles(i: ProposalInput): Proposal[] {
       ],
       value: (e.causa === 'demanda' ? 20 : 35) + 45 * logScale(e.antes - e.ahora) + (p.service ? 15 : 0)
     });
+  }
+
+  // 2b) Reescribir: salen en Google para algo que se vende, pero demasiado abajo.
+  for (const p of i.pages.filter((x) => i.reescribir?.has(x.urlHash)).sort((a, b) => (b.queries[0]?.impressions ?? 0) - (a.queries[0]?.impressions ?? 0)).slice(0, 10)) {
+    if (merging.has(p.urlHash) || i.takenUrls.has(urlKey(p.url)) || out.some((o) => o.target === p.urlHash)) continue;
+    const s = support(p.service);
+    push({ kind: 'actualizar', title: cleanTitle(p) || capital(decodeSlug(p.url)), keyword: p.mainQuery ?? (cleanTitle(p) || decodeSlug(p.url)), topicKey: null, intent: p.intent, role: p.role === 'pilar' ? 'pilar' : 'satelite', pillar: p.role === 'pilar' ? null : (s.pillar?.urlHash ?? null), service: s.servicePage?.urlHash ?? null, target: p.urlHash, merge: null, why: i.reescribir!.get(p.urlHash)!, evidence: [{ text: p.url, confirmed: true }], value: 45 + (p.service ? 15 : 0) });
   }
 
   // 3) Nuevo: el pilar que falta en un servicio con varios artículos sueltos.

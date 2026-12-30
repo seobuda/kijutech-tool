@@ -17,11 +17,13 @@ import { listNotes } from '@/lib/seo/estrategia/notas';
 import { getGoal, goalNow } from '@/lib/seo/estrategia/objetivo';
 import { lastProposals, openProposal } from '@/lib/seo/estrategia/propuesta';
 import { getActive } from '@/lib/seo/estrategia/seguimiento';
+import { getContexto } from '@/lib/seo/paginas/paginas';
 import { listTasks, madridToday } from '@/lib/seo/tareas/tareas';
 import { addDays } from '@/lib/seo/tareas/rules';
 import { ProjectSeoNav } from '../seo-nav';
 import { CambioApuesta } from './cambio-apuesta';
 import { AprobarPendiente, Proponer } from './decidir';
+import { Contexto } from './contexto-form';
 import { Dudas } from './dudas';
 import { ConResultado, Resultado } from './accion';
 import { Activa, Avisos, EstaSemana, Propuesta, Tira } from './estrategia-panel';
@@ -42,7 +44,7 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
   const fallos = new Set<string>();
   // Un bloque que falla no tumba la pantalla: se dice en su sitio.
   const safe = <T,>(x: Promise<T>, si: T, que: string) => x.catch((e) => { console.error(`[seo] estrategia ${que}:`, e instanceof Error ? e.message : e); fallos.add(que); return si; });
-  const [canEdit, isAdmin, activaRaw, propuestaRaw, cambioRaw, goal, notas, avisos, tareas] = await Promise.all([
+  const [canEdit, isAdmin, activaRaw, propuestaRaw, cambioRaw, goal, notas, avisos, tareas, contexto] = await Promise.all([
     checkPermission('edit').then((r) => r.ok),
     checkPermission('admin').then((r) => r.ok),
     safe(getActive(t, projectId), null, 'la estrategia'),
@@ -51,7 +53,8 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
     safe(getGoal(t, projectId), null, 'el objetivo'),
     safe(listNotes(t, projectId), [], 'las dudas'),
     safe(listAlerts(t, projectId), [], 'los avisos'),
-    safe(listTasks(t, { projectId, status: ['pendiente'] }), [], 'las tareas')
+    safe(listTasks(t, { projectId, status: ['pendiente'] }), [], 'las tareas'),
+    safe(getContexto(t, projectId), null, 'el contexto')
   ]);
   // El coste se quita aquí, en el servidor: a quien no es administrador no le llega.
   const activa = activaRaw && activeFor(activaRaw, isAdmin);
@@ -99,6 +102,8 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
         <Vistas etiqueta="Qué estrategia ver" activa={verPropuesta ? 'propuesta' : 'marcha'} items={[{ key: 'marcha', label: 'En marcha', href: `${base}/estrategia` }, { key: 'propuesta', label: porDecidir ? 'Siguiente, por decidir' : 'Siguiente, aprobada', href: `${base}/estrategia?ver=propuesta` }]} />
       )}
 
+      {/* Antes de proponer: lo que se cuente aquí cambia la propuesta. Con una en marcha, baja al final. */}
+      {vacio && !fallos.has('el contexto') && <Contexto projectId={projectId} c={contexto} canEdit={canEdit} />}
       {vacio && (
         <Vacio
           titulo={antiguo ? 'Hay un trimestre anterior en marcha' : 'Aún no hay estrategia'}
@@ -144,6 +149,7 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
         </>
       )}
 
+      {!vacio && !fallos.has('el contexto') && <Contexto projectId={projectId} c={contexto} canEdit={canEdit} breve />}
       {(activa || propuesta) && <Dudas projectId={projectId} notas={notas} apuestas={(doc?.bets ?? []).map((b) => ({ key: b.key, title: b.title }))} canEdit={canEdit} isAdmin={isAdmin} />}
     </Pantalla>
     </ConResultado>

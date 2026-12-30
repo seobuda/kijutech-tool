@@ -143,7 +143,7 @@ export type PlanSource = {
   perPage?: boolean;
 };
 
-const REVIEW = new Set(['canibalizacion_resuelta', 'unificar_o_diferenciar', 'canonical_corregido', 'redireccion_corregida', 'nueva_landing_servicio', 'pagina_zona']);
+const REVIEW = new Set(['canibalizacion_resuelta', 'unificar_o_diferenciar', 'canonical_corregido', 'redireccion_corregida', 'nueva_landing_servicio', 'pagina_zona', 'retirar_pagina', 'redirigir_pagina']);
 const OWNER = new Set(['limpiar_hackeo', 'https', 'quitar_staging', 'denunciar_spam']);
 
 export function planTask(p: PlanSource, projectId: string, tituloDe: TituloDe = () => null): TaskDraft {

@@ -18,6 +18,9 @@ import { getEmbeddingConfig } from '@/lib/ai/gateway';
 import { embedTexts, GeminiRateLimitError } from '@/lib/ai/clustering/layers/1-embeddings';
 import { assertBudget } from '@/lib/ai/budget';
 import { brandTokens } from '@/lib/seo/expediente/rules';
+import { leerGuardado } from '@/lib/seo/paginas/datos';
+import { nombraAlguna } from '@/lib/seo/paginas/rules';
+import { serviciosDe, variantesDe } from '@/lib/seo/expediente/servicios-rules';
 import { MAPA_KINDS } from '@/lib/seo/salud/kinds';
 import { anonymousShare, buildTopics, cannibalization, followUpAt, lexicalGroups, opportunities, queryHash, queryStats, seasonality, topicGain, topicValue, type MonthRow, type QueryPageRow, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
 
@@ -150,9 +153,10 @@ export async function valueContext(tenantId: string, projectId: string, clientId
     .where(and(eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.field, 'servicios')));
   // La propuesta de la IA solo cuenta si una persona la confirmó.
   const best = facts.filter((f) => f.status !== 'descartado' && (f.source !== 'ia' || f.status === 'confirmado')).sort((a, b) => Number(b.status === 'confirmado') - Number(a.status === 'confirmado') || b.confidence - a.confidence)[0];
-  let services = Array.isArray(best?.value) ? (best!.value as unknown[]).map(String) : [];
-  if (!services.length && offerings) services = offerings.split(/[,;\n·]/).map((x) => x.trim()).filter((x) => x.length >= 3);
-  services = services.slice(0, 20);
+  const dicho = Array.isArray(best?.value) && best!.value.length ? best!.value : (offerings ?? []);
+  // Lo que ya no se vende (lo contó una persona) no es un servicio, aunque siga en la ficha.
+  const noVende = (await leerGuardado(tenantId, projectId)).contexto?.entendido?.noVende.map((x) => x.texto) ?? [];
+  const services = serviciosDe(dicho).filter((s) => !nombraAlguna(noVende, s));
   let avoid: string[] = [];
   let prefer: string[] = [];
   if (clientId) {
@@ -165,7 +169,7 @@ export async function valueContext(tenantId: string, projectId: string, clientId
     avoid = mem.filter((m) => m.kind === 'restriccion').map((m) => answer(m.text)).filter(Boolean);
     prefer = mem.filter((m) => m.kind === 'preferencia').map((m) => answer(m.text)).filter(Boolean);
   }
-  return { services, avoid, prefer };
+  return { services, avoid, prefer, variantes: variantesDe(dicho) };
 }
 
 export async function buildKeywordMap(tenantId: string, projectId: string, round = 0): Promise<MapaResult> {

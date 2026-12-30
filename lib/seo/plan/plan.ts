@@ -25,6 +25,9 @@ import { SEO_KINDS } from '@/lib/seo/salud/kinds';
 import { LOCAL_SOURCE } from '@/lib/seo/local/rules';
 import { VIGILANCIA_SOURCES } from '@/lib/seo/vigilancia/rules';
 import { techniqueWorkType, buildPlan, scheduleMonths, type PlanFinding, type PlanSeverity } from '@/lib/seo/plan/rules';
+import { urlKey } from '@/lib/seo/inventario/rules';
+import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
+import { QUITAN } from '@/lib/seo/paginas/rules';
 import { accountTechniqueTrends } from '@/lib/core/technique-trends';
 import { planFactors } from '@/lib/core/technique-trends-rules';
 
@@ -64,14 +67,18 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
   const [project] = await db.select({ monthlyHours: projects.monthlyHours }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!project) throw new PlanError('Proyecto no encontrado');
   await markDone(tenantId, projectId);
-  const [open, items, impressions] = await Promise.all([
+  const [open, items, impressions, sobran, { contexto }] = await Promise.all([
     db
       .select({ id: findings.id, kind: findings.kind, severity: findings.severity, url: findings.url, query: findings.query, evidence: findings.evidence })
       .from(findings)
       .where(and(eq(findings.projectId, projectId), eq(findings.tenantId, tenantId), inArray(findings.source, [SALUD_SOURCE, LOCAL_SOURCE, 'seo.mapa:gsc', 'seo.salud:externos', 'seo.posiciones:serp', 'seo.local:ficha', 'seo.local:geogrid', 'seo.local:nap_antiguo', 'seo.salud:puertas', 'seo.vigilancia:hackeo', 'seo.vigilancia:dinero', 'seo.demanda:serp', 'seo.vigilancia:diagnostico', ...VIGILANCIA_SOURCES]), eq(findings.status, 'abierto'))),
     db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.tenantId, tenantId))),
-    impressionsByUrl(tenantId, projectId)
+    impressionsByUrl(tenantId, projectId),
+    paginasQueSobran(tenantId, projectId),
+    leerGuardado(tenantId, projectId)
   ]);
+  // Lo que contó una persona: si no se quieren más páginas por población, no se proponen.
+  const sinZonas = contexto?.entendido?.evitar.some((e) => e.apuesta === 'paginas_servicio_zona') ?? false;
   // Lo que ya está en una propuesta decidida (aprobada, hecha o descartada) no se vuelve a proponer.
   // Simulación del 27 nov: una propuesta «hecha» cuyos hallazgos siguen abiertos NO los cubre si, tras hacerse, ya pasó al
   // menos una auditoría completa (que los habría cerrado de estar arreglados) y 14 días: se vuelven a proponer.
@@ -88,6 +95,8 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
   const doorwayUrls = new Set(open.filter((f) => f.kind === 'seo.doorway_pages').flatMap((f) => ((f.evidence as { urls?: string[] } | null)?.urls ?? [])));
   const free: PlanFinding[] = open
     .filter((f) => !covered.has(f.id))
+    // Nadie arregla una página que conviene quitar.
+    .filter((f) => !(f.url && sobran.has(urlKey(f.url))) && !(sinZonas && f.kind === 'seo.zone_page_missing'))
     .filter((f) => !((f.kind === 'seo.near_duplicate' || f.kind === 'seo.duplicate_content') && f.url && doorwayUrls.has(f.url)))
     .map((f) => {
       const e = (f.evidence ?? {}) as Record<string, unknown>;
@@ -220,7 +229,8 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
   if (r.ref) {
     for (const fid of findingIds) await linkFindingToRequest(tenantId, fid, r.ref).catch(() => undefined);
   }
-  try {
+  // Quitar una página no se mide en clics: contaría como un fracaso y falsearía lo que se aprende de las demás técnicas.
+  if (!QUITAN.has(item.technique)) try {
     await recordIntervention({
       tenantId,
       clientId: project.clientId,

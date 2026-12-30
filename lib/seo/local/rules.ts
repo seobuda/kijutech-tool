@@ -3,6 +3,7 @@
 //   - Una página por servicio: cada servicio de la ficha («Qué vende u ofrece») debería tener su propia página indexable.
 // Las reseñas y la ficha de Google llegarán con Places API.
 import type { FindingInput } from '@/lib/core/findings-rules';
+import { trozosDe } from '@/lib/seo/expediente/servicios-rules';
 import { factKey, normText, sameName, display } from '@/lib/seo/expediente/rules';
 
 export const LOCAL_SOURCE = 'seo.local:nap';
@@ -18,8 +19,8 @@ const STOP = new Set([
 /** Servicios a partir del texto libre de la ficha: líneas, viñetas, comas o «;». Solo los que parecen un servicio. */
 export function parseServices(text: string | null | undefined): string[] {
   if (!text?.trim()) return [];
-  const parts = text
-    .split(/\r?\n|;|•|·|,|\s-\s/)
+  const parts = trozosDe(text)
+    .flatMap((x) => x.replace(/\([^()]*\)?/g, ' ').replace(/\s+/g, ' ').split(/\s-\s/))
     .map((x) => x.replace(/^[\s*\-–\d.)]+/, '').trim())
     .filter((x) => x.length >= 3 && x.length <= 60 && !/[.:!?]$/.test(x) && x.split(/\s+/).length <= 6);
   return [...new Map(parts.map((p) => [normText(p), p])).values()].slice(0, 25);

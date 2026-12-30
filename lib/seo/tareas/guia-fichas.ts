@@ -45,6 +45,8 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   enlaces_externos_corregidos: 'error',
   corregir_soft_404: 'error',
   indexacion_corregida: 'error',
+  retirar_pagina: 'contenido',
+  redirigir_pagina: 'contenido',
   https: 'error',
   quitar_staging: 'error',
   limpiar_hackeo: 'error',
@@ -818,6 +820,38 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'La mejora está publicada. Brain mira si han cambiado el título, el H1 o el texto.',
     error: 'Repetir la búsqueda muchas veces sin añadir nada útil.'
+  },
+  retirar_pagina: {
+    para: 'Para que la web hable solo de lo que se vende.',
+    que: 'Estas páginas tratan de algo que el cliente no ofrece y casi nadie las visita. Dirección ya ha decidido quitarlas.',
+    queUna: 'Esta página trata de algo que el cliente no ofrece y casi nadie la visita. Dirección ya ha decidido quitarla.',
+    gana: 'Una web más clara para Google y para quien compra. No se notará en visitas.',
+    concepto: ['¿Qué es un 404?', 'La respuesta de la web cuando una página no existe. Con el tiempo, Google deja de mostrarla.'],
+    pasos: [
+      'Mira en Search Console, en Enlaces, si otra web enlaza a la página.',
+      'Si la enlazan, no la borres: redirígela con un 301 (aviso permanente) a la más parecida.',
+      'Si no, quita los enlaces que llevan a ella desde la propia web.',
+      'Bórrala y comprueba que sale el aviso de «página no encontrada».',
+      'Sácala del sitemap (la lista de páginas para Google).'
+    ],
+    bien: 'La dirección ya no se abre o lleva a otra página parecida.',
+    error: 'Borrar una página a la que enlazan otras webs.'
+  },
+  redirigir_pagina: {
+    para: 'Para que quien llegue acabe en la página buena.',
+    que: 'Estas páginas aportan poco y hay otra que responde a lo mismo. Dirección ya ha decidido llevarlas allí.',
+    queUna: 'Esta página aporta poco y hay otra que responde a lo mismo. Dirección ya ha decidido llevarla allí.',
+    gana: 'Lo que valía la página vieja pasa a la buena. Puede no notarse en visitas.',
+    concepto: ['¿Qué es una redirección 301?', 'Un aviso permanente que lleva a las personas y a Google de una dirección a otra.'],
+    pasos: [
+      'Mira en el encargo a qué página va cada una.',
+      'Si la vieja tiene algo útil, pásalo antes a la de destino.',
+      'Pon la redirección 301 a esa página, nunca a la portada.',
+      'Cambia los enlaces de la web para que vayan directos al destino.',
+      'Abre la dirección vieja y comprueba dónde acaba.'
+    ],
+    bien: 'Al abrir la dirección vieja se llega a la página indicada.',
+    error: 'Mandarlas todas a la portada.'
   },
   indexacion_corregida: {
     para: 'Para que las páginas buenas puedan salir en Google.',
