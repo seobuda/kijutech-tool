@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **30 dic 2026 · [SEO: contexto del proyecto y revisar artículos](sessions/2026-12-30-03-contexto-y-revisar-articulos.md).** Rama `feature/seo-contexto-y-paginas`, **sin migración**; el registro de Brain indica si está desplegada. Se le puede contar el proyecto a Brain y la propuesta lo tiene en cuenta. Vista nueva «Revisar artículos»: cuáles retirar, redirigir o reescribir y cuáles se dejan porque traen visitas. Las páginas por población ya no acaparan los enlaces, con tope de 15 por página de servicio. Detalle en §6.137.
+> **30 dic 2026 · [SEO: contexto del proyecto y revisar artículos](sessions/2026-12-30-03-contexto-y-revisar-articulos.md).** Rama `feature/seo-contexto-y-paginas`, **sin migración**. **Desplegada** el 30 dic (`dbe42fba`, tres entregas). Se le puede contar el proyecto a Brain y la propuesta lo tiene en cuenta. Vista nueva «Revisar artículos»: cuáles retirar, redirigir o reescribir y cuáles se dejan porque traen visitas. Las páginas por población ya no acaparan los enlaces, con tope de 15 por página de servicio. Detalle en §6.137.
 
 > **30 dic 2026 · [Tareas en Brain: lista, ficha y checklist](sessions/2026-12-30-00-tareas-brain.md).** **Desplegada** el 30 dic (`8a5ff99d`), con la migración aditiva `0126_seo_tareas_checklist.sql` (dos columnas en `seo_tasks`, 125 en total). Las tareas de SEO pasan a lista con ficha, como en ClickUp pero básico: checklist con porcentaje, explicación para quien empieza, comentarios, vista de departamento e historial con buscador. Detalle en §6.136.
 

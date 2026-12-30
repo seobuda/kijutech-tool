@@ -60,3 +60,11 @@ La primera (`14d0ad2e`) se desplegó el 30 dic a las 08:05 UTC, con 5.697 prueba
 ## Tercera entrega: enlaces hacia obras
 
 La segunda (`9318e35c`) se desplegó el 30 dic con 5.702 pruebas bien y los dos dictámenes aptos. En producción, RFserveis propone retirar 6 y CM Ibérica 2; locales comerciales ya no sale en Retirar ni en Redirigir. Quedaba un fallo: artículos de naves y de locales colgaban de fichas de obra. Corrección en `lib/seo/inventario/rules.ts` y su prueba; detalle en `docs/seo/CONTEXTO-Y-PAGINAS.md`. Construye Opus 5.6; el dictamen de `revisor-codigo` (Sonnet) está en el registro de Brain. Sin migración ni cambios de pantalla.
+
+**Desplegada** el 30 dic (`dbe42fba`): 5.704 pruebas bien, 16 de 16 simuladas, 0 errores. `revisor-codigo` no apto sobre `65ddafb7` (la página buena se cambiaba por otra con más clics) y apto sobre `dbe42fba`; `auditor-ux` apto en ambos.
+
+**Comprobado en producción:**
+- CM Ibérica: 10 artículos cuelgan de «Reformas de locales comerciales en Barcelona» y 19 de «Reforma y mantenimiento de naves en Barcelona». 74 enlaces por poner. 2 artículos por retirar.
+- RFserveis: 6 por retirar. «Puertas Pivotantes» sale en «Aún no se puede saber» porque tiene trabajo en marcha.
+
+**Queda:** en RFserveis, la página de servicio de escaleras elegida es «Instalación de escaleras a medida por zonas»; si no es la buena, se cambia con «Corregir» en Contenidos → Páginas.
