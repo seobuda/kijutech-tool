@@ -662,7 +662,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/seo/paginas/rules.ts',
     when: 'Después de cada mapa de contenidos y al guardar el contexto (trabajo de cola «seo.paginas»). Solo se juzga lo nuevo o lo que ha cambiado.',
     ai: 'Haiku juzga si cada artículo trata de lo que se vende: directo, público, ajeno o duda. Nunca dice qué hacer. Su prompt vive en el código (lib/seo/paginas/rules.ts), no en IA → Prompts.',
-    code: 'Cuenta como vendido lo de la ficha, lo del contexto y lo que tiene página de servicio en la web, salvo lo que se dijo que ya no se vende. Decide con los clics: lo ajeno que trae visitas se deja; sin un año de datos o con menos de seis meses, se espera; si otra página responde a lo mismo, se redirige; si no, se retira. Reescribe lo que se vende, se ve mucho y sale entre los puestos 15 y 40. Lo que dice una persona manda sobre el juicio. Al marcar la tarea hecha, abre cada página y mira que ya no esté o que lleve a su destino.',
+    code: 'Cuenta como vendido lo de la ficha, lo del contexto y lo que tiene página de servicio en la web. Se exceptúa lo que se dijo que ya no se vende. Decide con los clics: lo ajeno que trae visitas se deja; sin un año de datos o con menos de seis meses, se espera; si otra página responde a lo mismo, se redirige; si no, se retira. Reescribe lo que se vende, se ve mucho y sale entre los puestos 15 y 40. Lo que dice una persona manda sobre el juicio. Al marcar la tarea hecha, abre cada página y mira que ya no esté o que lleve a su destino.',
     tables: ['seo_dossier_facts', 'seo_content_pages', 'seo_plan_items', 'seo_tasks', 'jobs']
   },
   {

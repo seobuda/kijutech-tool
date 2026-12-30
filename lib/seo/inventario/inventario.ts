@@ -8,7 +8,7 @@ import 'server-only';
 // - Una página que falló al leerse o que un rastreo cortado no alcanzó se queda como estaba.
 import { and, asc, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, crawlPages, crawlRuns, jobs, projects, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycles, seoCycleSlots, seoDemand, seoLinkSuggestions, seoPlanItems, seoTopics, type SeoArticle, type SeoContentOverlap, type SeoContentPage, type SeoOverlapSignals } from '@/lib/db/schema';
+import { clients, crawlPages, crawlRuns, jobs, projects, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycles, seoCycleSlots, seoDemand, seoLinkSuggestions, seoPlanItems, seoTopics, type SeoArticle, type SeoContentOverlap, type SeoContentPage, type SeoOverlapSignals } from '@/lib/db/schema';
 import { lastCrawl } from '@/lib/core/crawler';
 import { normalizeUrl, sha1 } from '@/lib/core/crawl-extract';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
@@ -279,7 +279,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       tx.select({ keyword: seoBriefs.keyword, targetUrl: seoBriefs.targetUrl, status: seoBriefs.status }).from(seoBriefs).where(and(eq(seoBriefs.projectId, projectId), ne(seoBriefs.status, 'archivado'))),
       tx.select().from(seoArticles).where(and(eq(seoArticles.projectId, projectId), eq(seoArticles.tenantId, tenantId))),
       tx.select({ a: seoContentOverlaps.pageA, b: seoContentOverlaps.pageB }).from(seoContentOverlaps).where(and(eq(seoContentOverlaps.projectId, projectId), eq(seoContentOverlaps.tenantId, tenantId), eq(seoContentOverlaps.status, 'decidido'), ne(seoContentOverlaps.decision, 'dejar'))),
-      tx.select({ url: seoCycleSlots.targetUrl }).from(seoCycleSlots).innerJoin(seoCycles, eq(seoCycles.id, seoCycleSlots.cycleId)).where(and(eq(seoCycleSlots.projectId, projectId), eq(seoCycleSlots.tenantId, tenantId), eq(seoCycles.status, 'activo'), inArray(seoCycleSlots.status, ['previsto', 'aprobado', 'encargado']))),
+      tx.select({ url: seoCycleSlots.targetUrl }).from(seoCycleSlots).innerJoin(seoCycles, eq(seoCycles.id, seoCycleSlots.cycleId)).innerJoin(seoCycleLines, eq(seoCycleLines.id, seoCycleSlots.lineId)).where(and(eq(seoCycleSlots.projectId, projectId), eq(seoCycleSlots.tenantId, tenantId), eq(seoCycles.status, 'activo'), ne(seoCycleLines.playbook, 'enlazado_interno'), inArray(seoCycleSlots.status, ['previsto', 'aprobado', 'encargado']))),
       tx.select({ urls: seoPlanItems.urls, technique: seoPlanItems.technique, status: seoPlanItems.status, updatedAt: seoPlanItems.updatedAt }).from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.tenantId, tenantId), inArray(seoPlanItems.status, ['aprobada', 'hecha']))),
       leerGuardado(tenantId, projectId, tx)
     ]);
@@ -292,6 +292,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     // Un trabajo de toda la web (títulos, imágenes…) no protege a cada página; uno pensado para ella, sí. Ponerle enlaces no
     // cuenta: puede ser justo lo que se encargó antes de saber que sobraba.
     const ocupadas = new Set([...takenUrls, ...encargadas, ...joins.flatMap((o) => [urlOfId(o.a), urlOfId(o.b)]), ...slots.map((s) => s.url), ...orders.filter((o) => o.status === 'aprobada' && o.urls.length === 1 && o.technique !== 'enlazado_interno').map((o) => o.urls[0])].filter((u): u is string => Boolean(u)).map(urlKey));
+    const conEnlaces = new Set(orders.filter((o) => o.status === 'aprobada' && o.technique === 'enlazado_interno').flatMap((o) => o.urls.map(urlKey)));
     const total = classified.reduce((s, x) => s + (x.clicks ?? 0), 0);
     const juicioDe = (x: { url: string }) => {
       const id = rowByKey.get(urlKey(x.url))?.id ?? '';
@@ -326,11 +327,12 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       // Sin fila todavía, la página de destino no se puede enseñar ni encargar: se espera al siguiente repaso.
       if (v.a === 'redirigir' && !to) continue;
       // Si la que responde a lo mismo es una página de servicio, «no se vende» no cuadra: que lo diga una persona.
-      if (v.a === 'redirigir' && p !== 'no' && destino!.pageType === 'transaccional' && !nombraAlguna(guardado.contexto?.vigente?.noVende.map((n) => n.texto) ?? [], cleanTitle(x))) {
-        veredictos[id] = { a: 'esperar', m: `La web tiene una página de servicio de esto: «${cleanTitle(destino!)}»` };
+      if (v.a === 'redirigir' && p !== 'no' && (destino!.pageType === 'transaccional' || destino!.isHome) && !nombraAlguna(guardado.contexto?.vigente?.noVende.map((n) => n.texto) ?? [], cleanTitle(x))) {
+        veredictos[id] = { a: 'esperar', m: `Puede que sí se venda: la web tiene página de servicio, «${cleanTitle(destino!).slice(0, 80)}»` };
         continue;
       }
-      veredictos[id] = { a: v.a, m: v.m, ...(to ? { to } : {}) };
+      const quita = v.a === 'retirar' || v.a === 'redirigir';
+      veredictos[id] = { a: v.a, m: quita && conEnlaces.has(key) ? `${v.m}. Tiene una tarea de enlaces abierta: ciérrala antes` : v.m, ...(to ? { to } : {}) };
       if (v.a === 'retirar' || v.a === 'redirigir') fuera.add(x.urlHash);
       if (v.a === 'reescribir') reescribir.set(x.urlHash, v.m);
     }

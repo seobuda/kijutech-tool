@@ -168,7 +168,7 @@ export const traePublico = (n: number, total: number) => n >= 30 || (n >= 10 && 
 export function veredictoDe(p: PaginaMedida, x: ParaDecidir): Veredicto | null {
   const ajena = x.persona === 'no' || (x.persona !== 'si' && x.juicio === 'ajeno');
   // Se dice: si no saliera en ninguna lista, parecería que Brain no la ha mirado.
-  if (x.ocupada) return ajena ? { a: 'esperar', m: 'Ya tiene una tarea en marcha' } : null;
+  if (x.ocupada) return ajena ? { a: 'esperar', m: 'No trata de lo que se vende, pero ya tiene trabajo en marcha' } : null;
   const n = p.clicks ?? 0;
   if (ajena) {
     // «No toquéis /blog/historia/» o «no tocar la página de historia».

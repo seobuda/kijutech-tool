@@ -101,6 +101,11 @@ describe('páginas por población', () => {
     expect(de(oficina.urlHash)).not.toBe(pages[1].urlHash);
     expect(missingLinks(pages, []).filter((l) => l.from === nave.urlHash).map((l) => l.to)).toEqual([pages[1].urlHash]);
   });
+  it('coincidir en «reforma» y en la población no basta para colgar de otra página', () => {
+    const lic = raw('/blog/licencias', 'Licencias para una reforma integral en Barcelona');
+    const pages = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), raw('/banos', 'Reforma integral de baños en Barcelona', { fixed: { pageType: 'transaccional' } }), lic, ...posts]);
+    expect(pages.find((p) => p.urlHash === lic.urlHash)?.parentHash).not.toBe(pages[1].urlHash);
+  });
   it('lo que tiene página de servicio en la web también se vende, salvo que se diga que no', () => {
     const l = [{ titulo: 'Reformas de locales comerciales en Barcelona', lugar: 'Barcelona' }, { titulo: 'Reformas de locales comerciales en Gavà', lugar: 'Gavà' }, { titulo: 'Puertas correderas', lugar: null }, { titulo: 'Reformas', lugar: null }];
     expect(ofertaDeLaWeb(l, ['puertas correderas'])).toEqual(['Reformas de locales comerciales']);

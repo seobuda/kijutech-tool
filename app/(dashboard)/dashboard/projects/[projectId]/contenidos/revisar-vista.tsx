@@ -54,7 +54,7 @@ export function RevisarVista({ projectId, v, canEdit, isAdmin, base }: { project
       <Quitar projectId={projectId} accion="redirigir" titulo="Redirigir" nota="Otra página ya responde a lo mismo." filas={v.redirigir} isAdmin={isAdmin} foco={!v.retirar.length} en={enLista('redirigir')} />
       <Plegada id="reescribir" titulo="Reescribir" filas={v.reescribir} pie={<Link href={`${base}?vista=propuestas`} className={boton('borde')}>Ver en Propuestas</Link>} />
       <Plegada id="visitas" titulo="No venden, pero traen visitas" filas={v.visitas} />
-      <Plegada id="esperar" titulo="Aún no se puede saber" filas={v.esperar} />
+      <Plegada id="esperar" titulo="Aún no se puede saber" filas={v.esperar} en={enLista('esperar')} />
       <Plegada id="mantener" titulo="Se quedan" filas={v.mantener} en={enLista('mantener')} />
       {v.corregidas.length > 0 && (
         <details className="group rounded-xl border bg-card px-5">

@@ -172,6 +172,18 @@ describe('Qué hacer con cada artículo', () => {
     expect(html).toContain('Elegir Puertas pivotantes');
     expect(renderToStaticMarkup(createElement(RevisarVista, { projectId: P, v, canEdit: false, isAdmin: false, base: '/x' }))).not.toMatch(/checkbox|Dejarla|No interesa/);
   });
+  it('una tarea de enlaces no la protege: se dice que hay que cerrarla', async () => {
+    const [item] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: P, planKey: 'enlaces-puertas', origin: 'reglas', estHours: '1.0', technique: 'enlazado_interno', title: 'Enlaces', description: '', urls: [`${HOST}/blog/puertas-pivotantes`], status: 'aprobada' } as never).returning();
+    await buildInventory(T, P);
+    expect((await getQueHacer(T, P)).retirar[0]?.motivo).toContain('Tiene una tarea de enlaces abierta');
+    await db.update(seoPlanItems).set({ technique: 'enriquecer_contenido' }).where(eq(seoPlanItems.id, item.id));
+    await buildInventory(T, P);
+    const v = await getQueHacer(T, P);
+    expect(v.retirar).toEqual([]);
+    expect(v.esperar.map((f) => f.motivo)).toContain('No trata de lo que se vende, pero ya tiene trabajo en marcha');
+    await db.delete(seoPlanItems).where(eq(seoPlanItems.id, item.id));
+    await buildInventory(T, P);
+  });
   it('una persona manda, y se puede deshacer', async () => {
     const id = await idDe('/blog/puertas-pivotantes');
     await corregirPagina(T, P, id, 'si', 'Ana');
