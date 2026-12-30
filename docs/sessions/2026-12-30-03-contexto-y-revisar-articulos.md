@@ -56,3 +56,7 @@ Los dos prompts se probaron con los modelos reales y textos inventados: apartó 
 La primera (`14d0ad2e`) se desplegó el 30 dic a las 08:05 UTC, con 5.697 pruebas bien. Al rehacer el mapa de RFserveis y CM Ibérica salieron tres fallos del motor. Detalle y corrección en `docs/seo/CONTEXTO-Y-PAGINAS.md` §7. Archivos: `lib/seo/inventario/rules.ts`, `lib/seo/inventario/inventario.ts`, `lib/seo/paginas/rules.ts`, `lib/seo/paginas/paginas.ts` y `tests/seo-paginas.test.ts`. Sin migración.
 
 **Revisión de la segunda entrega.** Primera vuelta sobre `9e0f10e8`: `revisor-codigo` (Sonnet) no apto, porque lo que espera a una persona no tenía botón para decidirlo; `auditor-ux` (Fable) apto con mejoras de texto. Se corrigió todo: botón «No interesa» en «Aún no se puede saber», palabras genéricas o de población que no bastan para colgar de otra página, huecos de la estrategia que solo son de enlaces, aviso de cerrar antes la tarea de enlaces y textos. El dictamen final está en el registro de Brain.
+
+## Tercera entrega: enlaces hacia obras
+
+La segunda (`9318e35c`) se desplegó el 30 dic con 5.702 pruebas bien y los dos dictámenes aptos. En producción, RFserveis propone retirar 6 y CM Ibérica 2; locales comerciales ya no sale en Retirar ni en Redirigir. Quedaba un fallo: artículos de naves y de locales colgaban de fichas de obra. Corrección en `lib/seo/inventario/rules.ts` y su prueba; detalle en `docs/seo/CONTEXTO-Y-PAGINAS.md`. Construye Opus 5.6; el dictamen de `revisor-codigo` (Sonnet) está en el registro de Brain. Sin migración ni cambios de pantalla.

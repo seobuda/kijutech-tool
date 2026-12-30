@@ -157,3 +157,9 @@ Se publicó `14d0ad2e` y se rehízo el mapa de los dos clientes. No se encargó 
 | RFserveis: «Puertas pivotantes» no salía en ninguna lista | Cualquier tarea en marcha protegía la página, también la de ponerle enlaces | Poner enlaces no protege. Si la protege otra tarea, se dice |
 
 Comprobado antes de volver a publicar con 36 títulos reales y el modelo de verdad (Haiku): los de locales y naves salen como vendidos, «Puertas pivotantes» ajena y «Vaticano» público.
+
+### Tercera corrección (30 dic): obras y poblaciones que recibían enlaces
+Con el mapa ya publicado, los artículos de locales de CM Ibérica colgaban de una obra (`/casos-de-exito-reformas-de-locales-comerciales/metropolitan-3/`) y los de naves de otra.
+- Una ficha de obra se reconoce también en secciones con apellido («/casos-de-exito-de-oficinas/»).
+- La página de la ciudad principal (la del título de la portada o, si no, la primera zona) cuenta como general.
+- Una página de población sirve para saber de qué va el artículo, pero el enlace va a la general de ese tema. Si no hay general, el artículo se queda donde estaba.

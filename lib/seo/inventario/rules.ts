@@ -258,8 +258,8 @@ function marcaSeries(pages: Page[], servicios: string[], zonas: string[]): void 
     if (main) main.p.principal = true;
   }
 }
-/** Fichas de obras hechas. El segmento entero: «/proyectos-de-actividad» es un servicio. */
-export const CASO = /\/(casos?-(de-)?exito|proyectos?|portfolio|portafolio|trabajos-realizados|obras-realizadas)(\/|$)/i;
+/** Fichas de obras hechas, también en «/casos-de-exito-de-oficinas/». Lo demás, el segmento entero: «/proyectos-de-actividad» es un servicio. */
+export const CASO = /\/(casos?-(de-)?exito[^/]*|proyectos?|portfolio|portafolio|trabajos-realizados|obras-realizadas)(\/|$)/i;
 
 /**
  * La página que representa un servicio: la que mejor lo nombra y, a igualdad, la de más clics. Una de una serie por poblaciones
@@ -307,12 +307,23 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: Role
   const deZona = new Set((ctx.zonas ?? []).flatMap((z) => [...tokens(z)]));
   // «Reforma», «integral» o una población no dicen de qué trata.
   const propia = (t: string) => !TRADE.includes(t) && !NEUTRAS.has(t) && !t.startsWith('reform');
-  const comerciales = pages.filter((p) => p.pageType === 'transaccional' && p.indexable && !p.lugar && !CASO.test(p.url)).map((q) => {
+  const comerciales = pages.filter((p) => p.pageType === 'transaccional' && p.indexable && !CASO.test(p.url)).map((q) => {
     const titulo = cleanTitle(q);
     const lugar = tokens(lugarDe(titulo, ctx.servicios ?? []) ?? '');
     const todas = tokens(titulo);
     return { q, todas, suyas: [...todas].filter((t) => !deZona.has(t) && !lugar.has(t)) };
   }).filter((x) => x.suyas.some(propia));
+  // La de la ciudad principal habla del servicio entero; las demás de la serie dicen de qué va, pero no reciben los enlaces.
+  const inicio = pages.find((p) => p.isHome);
+  const sede = (inicio && lugarDe(cleanTitle(inicio), ctx.servicios ?? [])) ?? ctx.zonas?.[0] ?? null;
+  const generales = comerciales.filter((x) => !x.q.lugar || (sede && normText(x.q.lugar) === normText(sede)));
+  const general = (x: (typeof comerciales)[number]) =>
+    generales.includes(x)
+      ? x
+      : generales
+          .map((g) => ({ g, n: x.suyas.filter((t) => propia(t) && g.suyas.includes(t)).length }))
+          .filter((y) => y.n > 0)
+          .sort((a, b) => b.n - a.n || (b.g.q.clicks ?? 0) - (a.g.q.clicks ?? 0) || a.g.q.urlHash.localeCompare(b.g.q.urlHash))[0]?.g;
   const deOtra = new Map<string, Page>();
   for (const p of articles) {
     if (p.fixed?.role || (p.fixed && 'parentHash' in p.fixed)) continue;
@@ -324,7 +335,8 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: Role
       .map((x) => ({ ...x, n: x.suyas.filter((t) => nombraServicio(t, titulo) === 1) }))
       .filter((x) => x.n.length >= 2 && x.n.some(propia))
       .sort((a, b) => b.n.length - a.n.length || jaccard(b.todas, mias) - jaccard(a.todas, mias) || (b.q.clicks ?? 0) - (a.q.clicks ?? 0) || a.q.urlHash.localeCompare(b.q.urlHash))[0];
-    if (mejor) deOtra.set(p.urlHash, mejor.q);
+    const destino = mejor && general(mejor);
+    if (destino) deOtra.set(p.urlHash, destino.q);
   }
   const groups: { service: string | null; members: Page[] }[] = [];
   for (const service of [...new Set(articles.map((p) => p.service).filter((x): x is string => Boolean(x)))]) groups.push({ service, members: articles.filter((p) => p.service === service && !deOtra.has(p.urlHash)) });

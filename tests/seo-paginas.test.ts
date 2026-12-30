@@ -104,6 +104,18 @@ describe('páginas por población', () => {
     expect(de(oficina.urlHash)).not.toBe(pages[1].urlHash);
     expect(missingLinks(pages, []).filter((l) => l.from === nave.urlHash).map((l) => l.to)).toEqual([pages[1].urlHash]);
   });
+  it('con obras y poblaciones de por medio, cada artículo va a la página general de su tema', () => {
+    const v = { fixed: { pageType: 'transaccional' as const } };
+    const naves = raw('/industria-y-logistica', 'Reforma y mantenimiento de naves en Barcelona', { ...v, clicks: 58 });
+    const locales = raw('/reforma-de-local-comercial-barcelona', 'Reformas de locales comerciales en Barcelona', v);
+    const obras = [raw('/casos-de-exito-reformas-de-locales-comerciales/metropolitan-3', 'Reforma local comercial Metropolitan', { ...v, clicks: 90 }), raw('/casos-de-exito-industriales-y-logisticos/le-five', 'Reforma de nave industrial', { ...v, clicks: 90 })];
+    const seguridad = raw('/blog/seguridad', 'Seguridad en naves industriales: normativa');
+    const vender = raw('/blog/vender', 'Reformar un local comercial para vender más');
+    const pages = map([raw('/', 'Reformas de oficinas en Barcelona'), raw('/reformas-de-oficinas', 'Reformas de oficinas'), naves, locales, ...obras, ...zonales, ...TOWNS.map((t, i) => raw(`/naves-${i}`, `Reformas de naves industriales en ${t}`, { ...v, clicks: 70 })), seguridad, vender, ...posts]);
+    const de = (h: string) => pages.find((p) => p.urlHash === h)?.parentHash;
+    expect(de(seguridad.urlHash)).toBe(naves.urlHash);
+    expect(de(vender.urlHash)).toBe(locales.urlHash);
+  });
   it('coincidir en «reforma» y en la población no basta para colgar de otra página', () => {
     const lic = raw('/blog/licencias', 'Licencias para una reforma integral en Barcelona');
     const pages = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), raw('/banos', 'Reforma integral de baños en Barcelona', { fixed: { pageType: 'transaccional' } }), lic, ...posts]);
