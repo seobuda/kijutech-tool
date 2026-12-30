@@ -88,6 +88,9 @@ describe('páginas por población', () => {
     const guia = raw('/blog/guia', 'Reforma integral de oficinas en Barcelona: guía práctica', { words: 900 });
     const con = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), permisos, guia, ...posts]);
     expect(con.filter((p) => p.role === 'pilar').map((p) => p.url)).toEqual([`${SITE}/blog/guia`]);
+    const alReves = raw('/blog/al-reves', 'Guía completa: permisos para reformar una oficina', { words: 5000 });
+    expect(map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), alReves, ...posts]).some((p) => p.role === 'pilar')).toBe(false);
+    expect(map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), raw('/blog/bien', 'Guía completa: reformas de oficinas'), ...posts]).find((p) => p.role === 'pilar')?.url).toBe(`${SITE}/blog/bien`);
     const sin = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), permisos, ...posts]);
     expect(sin.some((p) => p.role === 'pilar')).toBe(false);
     expect(sin.find((p) => p.urlHash === permisos.urlHash)?.parentHash).toBe(sin[0].urlHash);

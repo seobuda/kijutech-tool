@@ -221,11 +221,12 @@ const MIN_BREADTH = 3;
 /** Palabras del titular que no estrechan el tema: «Reforma integral de oficina: guía práctica» habla de todo él. */
 const NEUTRAS = tokens('guia manual completa completo practica practico integral todo sobre tipos modelos catalogo empresa que es son');
 /**
- * ¿El titular (lo que va antes de «:») habla del servicio y de nada más? «Permisos para reformar una oficina: guía» o «Escalera de
+ * ¿El titular (el primer trozo que lo nombra, cortando por «:») habla del servicio y de nada más? «Permisos para reformar una oficina: guía» o «Escalera de
  * caracol: guía» hablan de una parte: si fueran el pilar, todos los artículos enlazarían con ella.
  */
 function titularDe(service: string, titulo: string, zonas: string[]): boolean {
-  const head = titulo.split(/[:?]/)[0];
+  // «Guía completa: permisos para reformar una oficina»: manda el trozo que nombra el servicio.
+  const head = titulo.split(/[:?]/).find((x) => nombraServicio(service, x) > 0) ?? titulo;
   const lugar = lugarDe(head, [service]);
   const deMas = [...tokens(head)].filter((t) => nombraServicio(t, service) === 0 && !NEUTRAS.has(t) && !(lugar && tokens(lugar).has(t)) && !zonas.some((z) => tokens(z).has(t)));
   return deMas.length === 0;
