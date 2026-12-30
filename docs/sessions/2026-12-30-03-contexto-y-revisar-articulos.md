@@ -1,0 +1,52 @@
+# SEO: contexto del proyecto, revisar artículos y enlaces con criterio
+**Fecha:** 2026-12-30  
+**Rama:** feature/seo-contexto-y-paginas  
+**Commit:** fe4f43ab
+
+Encargo de Enric (30 dic): saber qué artículos retirar, redirigir o reescribir sin tirar los que traen visitas; dejar de proponer
+más de 80 enlaces a una página de Castelldefels; y poder contarle el proyecto a Brain antes de la estrategia. ID: `SEO-CONTEXTO-001`.
+Base: `8a5ff99d`. Diseño y decisión: [CONTEXTO-Y-PAGINAS](../seo/CONTEXTO-Y-PAGINAS.md).
+
+## Qué se construyó
+- `lib/seo/paginas/` (`rules.ts`, `datos.ts`, `paginas.ts`) y `lib/seo/paginas-actions.ts`: leer el contexto, juzgar cada artículo, decidir qué hacer con él y encargarlo.
+- `estrategia/contexto-form.tsx`: caja opcional «Cuéntale el proyecto a Brain» y lo que ha entendido.
+- `contenidos/revisar-vista.tsx`: vista «Revisar artículos» (`?vista=revisar`).
+- `lib/seo/expediente/servicios-rules.ts`: los servicios ya no se cortan por las comas de un paréntesis.
+- `lib/seo/inventario/`: series por población, portada, tope de 15 enlaces por página de servicio y páginas que sobran fuera.
+- `lib/seo/estrategia/`, `lib/seo/plan/`, `lib/seo/mapa/`: la propuesta tiene en cuenta el contexto y no trabaja sobre lo que sobra.
+- `lib/seo/tareas/`: guía de las dos tareas nuevas y comprobación al marcarlas hechas.
+- `tests/seo-paginas.test.ts`, `tests/seo-paginas-db.test.ts`, `tests/seguridad.test.ts`.
+- Mapa Visual y `docs/ESTADO.md` §6.137.
+
+## Migraciones aplicadas
+Ninguna.
+
+## Decisiones técnicas tomadas en auto mode
+- Reglas para todo lo calculable e IA pequeña (Haiku) solo para juzgar si un artículo trata de lo que se vende. El texto del proyecto lo lee Sonnet.
+- Cada dato del contexto lleva una cita del texto; si la cita no está, se descarta.
+- Sin migración: contexto y juicios se guardan en `seo_dossier_facts`. Es provisional para los juicios.
+- Encargar una retirada o redirección lo hace solo dirección. Brain no toca la web del cliente.
+- La vista se llama «Revisar artículos» porque «Qué hacer» ya es una pestaña del proyecto.
+- Auditoría de la decisión con Fable: «construir con cambios», 12 hallazgos recogidos.
+
+## Revisión
+Construyó Opus 5.6. Revisaron `revisor-codigo` (Sonnet, dos agentes, media rama cada uno) y `auditor-ux` (Fable).
+
+- **Primera vuelta** (`ba13e48a`): código no apto por dos fallos graves; diseño apto con cambios (15 hallazgos).
+  - Cerrar en ClickUp un encargo de retirar o redirigir no llegaba a Brain. Ahora se registra como los demás y no se mide en clics.
+  - «/proyectos-de-actividad» se tomaba por una ficha de obra y el servicio se quedaba sin página.
+  - También: contexto cambiado y sin leer, materiales tomados por poblaciones, sugerencias descartadas que ocupaban sitio, y «Deshacer» lejos de la fila.
+- **Segunda vuelta** (`108dbb60`): los tres, apto. Después se cerraron los restos menores; el dictamen sobre la versión final está en el registro de Brain.
+- **Sin cerrar, de gravedad baja:** el foco al pulsar «Ver N más», y poblaciones como «La Línea» no se reconocen.
+
+Los dos prompts se probaron con los modelos reales y textos inventados: apartó «Puertas pivotantes», conservó «Vaticano» y entendió que no se quieren más páginas por población. En navegador se vieron las pantallas en claro, oscuro, 1024 y 390.
+
+## Qué verificar manualmente
+1. RFserveis y CM Ibérica → Estrategia: contar el proyecto y leer lo que ha entendido Brain.
+2. Contenidos → Revisar artículos: si «Puertas Pivotantes» sale en Retirar y «Vaticano» entre las que traen visitas.
+3. CM Ibérica → Contenidos → Enlaces: que Castelldefels ya no reciba las propuestas de toda la web.
+
+## Pendientes detectados
+- Las tareas de enlaces ya encargadas con el mapa anterior no cambian solas.
+- Los dos prompts nuevos viven en el código: ni se editan ni se examinan desde el panel hasta que haya una migración.
+- El texto de contexto de cada cliente lo tiene que escribir el equipo.
