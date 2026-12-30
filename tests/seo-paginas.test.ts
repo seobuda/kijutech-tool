@@ -116,6 +116,20 @@ describe('páginas por población', () => {
     expect(de(seguridad.urlHash)).toBe(naves.urlHash);
     expect(de(vender.urlHash)).toBe(locales.urlHash);
   });
+  it('la página que mejor encaja no se cambia por otra con más clics, y el relevo mira lo que nombra el artículo', () => {
+    const v = { fixed: { pageType: 'transaccional' as const } };
+    const buena = raw('/naves', 'Reformas de naves industriales', { ...v, clicks: 10 });
+    const otra = raw('/demolicion', 'Demolición de naves industriales', { ...v, clicks: 50 });
+    const banos = raw('/banos', 'Reformas de baños', { ...v, clicks: 50 });
+    const cocinas = raw('/cocinas', 'Reformas de cocinas', v);
+    const enGava = raw('/gava', 'Reformas de baños y cocinas en Gavà', v);
+    const norma = raw('/blog/norma', 'Reforma de naves industriales: normativa');
+    const cocina = raw('/blog/cocina', 'Reformas de cocinas pequeñas');
+    const pages = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), buena, otra, banos, cocinas, enGava, ...zonales, norma, cocina, ...posts]);
+    const de = (h: string) => pages.find((p) => p.urlHash === h)?.parentHash;
+    expect(de(norma.urlHash)).toBe(buena.urlHash);
+    expect(de(cocina.urlHash)).toBe(cocinas.urlHash);
+  });
   it('coincidir en «reforma» y en la población no basta para colgar de otra página', () => {
     const lic = raw('/blog/licencias', 'Licencias para una reforma integral en Barcelona');
     const pages = map([raw('/reformas-de-oficinas', 'Reformas de oficinas'), raw('/banos', 'Reforma integral de baños en Barcelona', { fixed: { pageType: 'transaccional' } }), lic, ...posts]);

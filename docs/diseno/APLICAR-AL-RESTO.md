@@ -61,3 +61,7 @@ marca su fila de «Pendiente» como hecha con la fecha y el commit.
 | Una tarea abierta desde Supervisión se cierra en la ficha del cliente, no vuelve a Supervisión. | SEO | — | Pendiente (30 dic) |
 | `medir-pantalla.js` cuenta como prosa las celdas con etiqueta para lector de pantalla. | Skill `revision-visual` | — | Pendiente (30 dic) |
 | SEO usa títulos de 30, 20 y 18 px en negrita, fuera de la escala de `diseno-visual`: decidir una escala común. | SEO y `components/ui/piezas.tsx` | — | Pendiente (28 dic) |
+| Plegados sin flecha que diga que se abren. | SEO | — | Pendiente (30 dic) |
+| Estrategia propuesta: 182 palabras de prosa, 86 sobre el pliegue. | SEO | — | Pendiente (30 dic) |
+| Al pulsar «Ver N más», el foco debe quedar en la primera fila nueva. | Todas las listas | — | Pendiente (30 dic) |
+| Cuando Brain cuelga un artículo de otra página, decir el motivo en «Por qué». | SEO, Contenidos → Páginas | — | Pendiente (30 dic) |

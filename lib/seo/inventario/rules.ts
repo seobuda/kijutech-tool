@@ -315,13 +315,14 @@ export function assignRoles(list: Omit<Page, 'role' | 'parentHash'>[], ctx: Role
   }).filter((x) => x.suyas.some(propia));
   // La de la ciudad principal habla del servicio entero; las demás de la serie dicen de qué va, pero no reciben los enlaces.
   const inicio = pages.find((p) => p.isHome);
-  const sede = (inicio && lugarDe(cleanTitle(inicio), ctx.servicios ?? [])) ?? ctx.zonas?.[0] ?? null;
-  const generales = comerciales.filter((x) => !x.q.lugar || (sede && normText(x.q.lugar) === normText(sede)));
-  const general = (x: (typeof comerciales)[number]) =>
-    generales.includes(x)
+  const sedes = [inicio && lugarDe(cleanTitle(inicio), ctx.servicios ?? []), ctx.zonas?.[0]].flatMap((x) => (x ? [normText(x)] : []));
+  const generales = comerciales.filter((x) => !x.q.lugar || sedes.includes(normText(x.q.lugar)));
+  /** `n`: las palabras de esa página que nombra el artículo. */
+  const general = (x: (typeof comerciales)[number] & { n: string[] }) =>
+    generales.some((g) => g.q === x.q)
       ? x
       : generales
-          .map((g) => ({ g, n: x.suyas.filter((t) => propia(t) && g.suyas.includes(t)).length }))
+          .map((g) => ({ g, n: x.n.filter((t) => propia(t) && g.suyas.includes(t)).length }))
           .filter((y) => y.n > 0)
           .sort((a, b) => b.n - a.n || (b.g.q.clicks ?? 0) - (a.g.q.clicks ?? 0) || a.g.q.urlHash.localeCompare(b.g.q.urlHash))[0]?.g;
   const deOtra = new Map<string, Page>();
