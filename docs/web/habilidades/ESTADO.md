@@ -6,7 +6,7 @@ probado sin su prueba.
 | Tanda | Qué lleva | Estado |
 |---|---|---|
 | 1 | Base: Opus 5.6 con esfuerzo por habilidad, segunda pasada, contexto completo, topes, notas de las personas, webs de prueba, copia previa y los 9 trabajos en su carpeta | `761e8dea`: batería 5.811 bien y 0 fallos, revisión de código y de diseño aprobadas. **En producción** (127 migraciones). MuyNoni y DecoranWo marcadas como webs de prueba; tope duro encendido en 150 $ al mes y 12 $ al día |
-| 2 | Plugin 2.1: menús, plantillas, secciones, estilos, imágenes, medición, copias, actualizaciones | En curso |
+| 2 | Plugin 2.1: menús, plantillas, secciones, estilos, imágenes, medición, copias, actualizaciones | Construido y probado en WordPress local (6.4 y actual, PHP 7.4 y 8.3). Sin instalar en las webs de prueba |
 | 3 | Habilidades técnicas y de enlaces: cadenas, canonical, indexación, soft 404, enlaces rotos a otras webs, textos de enlace y reforzar páginas | Construidas, con pruebas simuladas. Sin probar en una web real |
 | 4 | Páginas nuevas (servicio, zona, campaña, respuesta), unir dos páginas y datos para Google | Construidas, con pruebas simuladas y examen de IA. Sin probar en una web real |
 | 5 | Diagnóstico semanal de las webs conectadas: 32 avisos que nadie miraba, sin IA | Construido. Los 16 primeros, probados leyendo tres webs reales; los demás, solo con webs simuladas |
@@ -14,6 +14,22 @@ probado sin su prueba.
 | 7 | Menú, migas, medir contactos, idiomas, categorías y fichas de producto | Construidas, con pruebas simuladas y examen de IA donde piensan. Sin probar en una web real |
 | 7 bis | Traducir una página y productos agotados | Traducir: construida, con examen de IA. Agotados: en prueba. Ninguna de las dos, en una web real |
 | 8 | Sección nueva con dos o tres versiones, reseñas en la web, equipo y trabajos hechos, y recuperar títulos perdidos | Construidas, con pruebas simuladas y examen de IA donde piensan. Sin probar en una web real |
+
+## Pruebas en webs reales
+31 dic 2026, en muynoni.com (Divi) y decoranwo.com (Elementor), con el plugin 2.0.2. Cada una se preparó, se aprobó, se miró en la web y se deshizo.
+
+| Trabajo | Web | Resultado | Deshecho |
+|---|---|---|---|
+| Títulos y descripciones | las dos | Bien. Los datos están en la página | sí |
+| Respuesta directa | MuyNoni | Bien, con el diseño intacto. En DecoranWo no hacía falta y no tocó nada | sí |
+| Mejorar textos | MuyNoni | Bien. Dice qué datos faltan en vez de inventarlos | sí |
+| Describir imágenes | las dos | Bien en MuyNoni. En DecoranWo la imagen no se enseñaba: lo detectó y se corrigió la habilidad | sí |
+| Poner enlaces | DecoranWo | Bien | sí |
+| Página de servicio | DecoranWo | Bien, en borrador | sí |
+| Redirigir y retirar una página | una cada una | Bien | sí |
+| Encabezados, unir, direcciones rotas y datos del negocio | varias | No estaba claro y lo dejó a una persona, con el motivo | no tocó nada |
+
+Las demás piden el plugin 2.1.
 
 ## Lo que nadie encarga todavía
 - **Reseñas en la web**: Brain no guarda reseñas y las condiciones de Google Places no dejan guardarlas. Hay que dárselas a mano. Enseñar solo las de 4 y 5 estrellas puede exigir explicar cómo se eligen: consultarlo antes de usarlo con un cliente.
