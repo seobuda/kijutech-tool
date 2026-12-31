@@ -41,22 +41,25 @@ export default async function TrabajosPage() {
         </section>
       ))}
       {webs.length > 0 && (
-        <details className="rounded-xl border bg-card p-4">
-          <summary className="min-h-11 cursor-pointer content-center font-semibold">Ensayar un trabajo</summary>
+        <details>
+          <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">Ensayar un trabajo</summary>
           <div className="space-y-6 pt-4">
             <p className="max-w-prose text-sm">Solo en webs de pruebas. Te enseña los cambios antes de publicarlos y se puede deshacer.</p>
             <Ensayar webs={webs} trabajos={Object.values(RECETAS).map((r) => ({ key: r.key, accion: r.accion })).sort((a, b) => a.accion.localeCompare(b.accion, 'es'))} />
             {costes.length > 0 && (
-              <Tabla etiqueta="Coste de los ensayos" minimo="min-w-[480px]" columnas={[{ texto: 'Trabajo' }, { texto: 'Ensayos', derecha: true }, { texto: 'Páginas', derecha: true }, { texto: 'IA por página', derecha: true }]}>
+              <section className="space-y-3">
+              <TituloSeccion>Coste de los ensayos</TituloSeccion>
+              <Tabla etiqueta="Coste de los ensayos" minimo="" columnas={[{ texto: 'Trabajo' }, { texto: 'IA por página ($)', derecha: true }, { texto: 'Páginas', derecha: true }, { texto: 'Ensayos', derecha: true }]}>
                 {costes.map((c) => (
                   <tr key={c.recipe}>
                     <th scope="row" className="font-normal">{RECETAS[c.recipe]?.accion ?? c.recipe}</th>
-                    <td className="text-right tabular-nums">{c.trabajos}</td>
+                    <td className="text-right tabular-nums">{c.usd ? `${(c.usd / c.filas).toLocaleString('es-ES', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}` : 'Sin IA'}</td>
                     <td className="text-right tabular-nums">{c.filas}</td>
-                    <td className="text-right tabular-nums">{c.usd ? `${(c.usd / c.filas).toLocaleString('es-ES', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} $` : 'Sin IA'}</td>
+                    <td className="text-right tabular-nums">{c.trabajos}</td>
                   </tr>
                 ))}
               </Tabla>
+              </section>
             )}
           </div>
         </details>

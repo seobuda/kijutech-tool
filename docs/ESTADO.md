@@ -3861,6 +3861,7 @@ Plan: [PLAN](web/habilidades/PLAN.md). Cómo se hace una: [guía](web/habilidade
 - **Red de seguridad**: con cinco páginas o más, o si el cambio se ve en toda la web, se hace una copia antes (plugin 2.1). Tras cada cambio se comprueba que siguen el diseño, el menú, el pie y los formularios; si falta algo, se deshace.
 - **Contexto**: SEO manda en el encargo la estrategia, las búsquedas reales y las páginas vecinas (`lib/seo/tareas/contexto-brain.ts`).
 - **Tanda 2**: de 9 habilidades a más de 35, todas las nuevas «en prueba». Las que crean páginas las dejan en borrador, con un máximo de cuatro al mes por web.
+- **Ensayos** (`lib/web/runs/ensayos.ts`, Webs → Trabajos de Brain, solo administración): encarga cualquier trabajo a una web de pruebas, siempre enseñado antes, y suma lo que cuesta cada habilidad.
 - **Diagnóstico** (`lib/web/diagnostico`): proceso diario `web.diagnostico`, que mira cada web conectada una vez por semana, sin IA. Deja los fallos en `core` y de ahí salen las tareas de SEO. Solo da por arreglado lo que ha vuelto a mirar.
 - **Enlace con SEO**: `lib/seo/tareas/web-brain.ts` y `paginas-brain.ts` pasan cada fallo al encargo de su habilidad.
 - **Plugin 2.1**: menús, plantillas, secciones, estilos, imágenes, medición, copias y actualizaciones. Contrato en [PROTOCOLO 2.1](web/PROTOCOLO-CONECTOR-2-1.md).

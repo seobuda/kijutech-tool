@@ -12,6 +12,7 @@ import { getSite, WebError } from '@/lib/web/store';
 
 export const websDePrueba = (tenantId: string) => db.select({ id: webSites.id, nombre: webSites.name, dominio: webSites.domain }).from(webSites).where(and(eq(webSites.tenantId, tenantId), eq(webSites.testSite, true))).orderBy(asc(webSites.name));
 
+const DEL_MOTOR = ['topeUsd', 'copia', 'desde', 'deshaciendo'];
 export async function ensayar(tenantId: string, siteId: string, recipe: string, datos: string, by: ExecBy): Promise<string> {
   const site = await getSite(tenantId, siteId);
   if (!site?.testSite || !site.projectId) throw new WebError('Solo se ensaya en una web marcada como de pruebas y con proyecto.');
@@ -19,6 +20,9 @@ export async function ensayar(tenantId: string, siteId: string, recipe: string, 
   let input: unknown;
   try { input = JSON.parse(datos.slice(0, 20_000)); } catch { throw new WebError('Los datos no están bien escritos: revisa comillas y llaves.'); }
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new WebError('Los datos tienen que ir entre llaves.');
+  // Lo que el motor guarda para sí (el tope, la copia hecha…) no se escribe a mano.
+  for (const k of DEL_MOTOR) delete (input as Record<string, unknown>)[k];
+  if (!RECETAS[recipe].entradas(input as Record<string, unknown>).length) throw new WebError('Esos datos no son los que pide este trabajo.');
   const d = await disponible(tenantId, { projectId: site.projectId, clientId: site.clientId, webUrl: `https://${site.domain}/`, recipe });
   if (!d.ok) throw new WebError(d.message);
   if (d.siteId !== site.id) throw new WebError('El proyecto de esa web apunta a otra web.');
