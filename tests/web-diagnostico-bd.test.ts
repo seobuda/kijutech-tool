@@ -237,5 +237,13 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     expect(await con(['/', '/a/'])).toEqual(['/e/']);
     expect(await con([])).toEqual(['/e/']);
     expect(await con(RUTAS)).toEqual([]);
+    // Sale del rastreo: si se abre, sigue sin traducir; si ya no existe, se cierra.
+    await con(['/', '/a/', '/b/', '/c/', '/d/']);
+    await db.update(crawlPages).set({ url: `${O}/otra/` }).where(and(eq(crawlPages.runId, run.id), eq(crawlPages.url, `${O}/e/`)));
+    try {
+      expect(await con(['/', '/a/', '/b/', '/c/', '/d/'])).toContain('/e/');
+      await pasada((r) => (r === '/e/' || r.endsWith('.txt') || r.endsWith('.xml') ? { status: 404 } : { status: 200, html: BIEN }));
+      expect((await kinds('web.sin_traducir')).map((f) => new URL(f.url!).pathname)).not.toContain('/e/');
+    } finally { await db.update(crawlPages).set({ url: `${O}/e/` }).where(and(eq(crawlPages.runId, run.id), eq(crawlPages.url, `${O}/otra/`))); }
   });
 });

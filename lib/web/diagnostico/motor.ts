@@ -158,8 +158,11 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { co
   // El conector dice si hay un plugin de cookies. Si esta vez no ha contestado, no se sabe.
   if (conn && cuentaSalud(site.env?.version) && !salud && mas.permiso !== true) mas.permiso = null;
   const traducir = sinTraducir(filas, casa, mas.venden ?? []);
-  // Una página que esta vez no salió en el rastreo tampoco se da por traducida.
-  const sinTraducirAun = (url: string | null) => !traducir || url === null || !filas.some((f) => mismaUrl(f.url, url)) || traducir.quedan.some((u) => mismaUrl(u, url));
+  // Una página que esta vez no salió en el rastreo no se da por traducida: se abre, y solo se cierra si ya no existe.
+  const perdidas = fiables && traducir ? (await db.selectDistinct({ url: findings.url }).from(findings).where(and(eq(findings.tenantId, tenantId), eq(findings.projectId, site.projectId), eq(findings.kind, 'web.sin_traducir'), eq(findings.status, 'abierto'), isNotNull(findings.url))).limit(100)).flatMap((f) => (f.url && !filas.some((x) => mismaUrl(x.url, f.url!)) ? [{ url: f.url, vende: false }] : [])).slice(0, 12) : [];
+  const otra = await bajar(perdidas, fetcher, pausa, dep.signal);
+  const yaNoEsta = (url: string) => otra.vistas.has(url) && !otra.paginas.some((p) => p.url === url);
+  const sinTraducirAun = (url: string | null) => !traducir || url === null || (!filas.some((f) => mismaUrl(f.url, url)) && !yaNoEsta(url)) || traducir.quedan.some((u) => mismaUrl(u, url));
   const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date(), mas);
   const agotados = fiables ? await mirarAgotados({ tenantId, projectId: site.projectId, siteId: site.id, casa, runId: run?.id ?? null, hoy: dep.hoy ?? new Date(), bajar: (urls) => bajar(urls, fetcher, pausa, dep.signal) }) : null;
   if (dep.signal?.aborted) return null;
