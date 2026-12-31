@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { webSites } from '@/lib/db/schema';
 import { banco, O, relleno } from './web-hab-banco';
+import { principal } from '@/lib/web/habilidades/estructura/menu/habilidad';
 import type { MenuFalso } from './web-runs-sim';
 
 const ia = vi.hoisted(() => ({ menu: vi.fn() }));
@@ -23,6 +24,24 @@ const PIDE = { url: `${O}/`, paginas: [{ url: `${O}/banos/` }, { url: `${O}/coci
 const dice = (anadir: unknown[], arreglos: unknown[] = []) => ia.menu.mockResolvedValue({ usd: 0.02, valor: { anadir, arreglos } });
 const BANOS = { pagina: 'p1', texto: 'Baños', dentro: 'm2', despues_de: null };
 const item = async (input: Record<string, unknown> = PIDE) => (await b.prepara('menu', input)).items[0];
+
+describe('cuál es el menú de la cabecera', () => {
+  const m = (id: number, ubicaciones: string[] = []) => ({ objeto: { tipo: 'menu', id } as never, nombre: `M${id}`, ubicaciones, hash: 'h', elementos: [1, 2].map((n) => ({ id: id + n, texto: 'x', url: `${O}/`, padre: null })) });
+  const pinta = (id: number) => `<li class="menu-item menu-item-${id + 1}">a</li><li class="menu-item-${id + 2} menu-item">b</li>`;
+  it('de varios, el que se ve antes del pie', () => {
+    expect(principal([m(100), m(200)], null)).toBeNull();
+    expect(principal([m(100), m(200)], `<nav>${pinta(200)}</nav><footer>${pinta(100)}</footer>`)?.nombre).toBe('M200');
+  });
+  it('si la cabecera es del maquetador, ninguno: ni el del pie ni uno antiguo', () => {
+    expect(principal([m(100, ['primary']), m(200)], `<nav class="e-n-menu"><a>x</a></nav><footer>${pinta(200)}</footer>`)).toBeNull();
+    // 101 no es 1010.
+    expect(principal([m(100)], '<li class="menu-item menu-item-1010">a</li>')).toBeNull();
+  });
+  it('dos a la vista: manda la ubicación', () => {
+    expect(principal([m(100, ['top']), m(200, ['primary-menu'])], pinta(100) + pinta(200))?.nombre).toBe('M200');
+    expect(principal([m(100), m(200)], pinta(100) + pinta(200))).toBeNull();
+  });
+});
 
 describe('menu', () => {
   it('añade una dentro de su grupo, corrige la que redirige y se deshace entero', async () => {

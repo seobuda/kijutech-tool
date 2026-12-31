@@ -27,7 +27,7 @@ const EJEMPLOS: Record<string, (w: string) => object> = {
   telefono: (w) => ({ url: `${w}/`, plantilla: { telefonos: [] }, ...pagina(w) }),
   nombres: (w) => ({ url: `${w}/`, plantilla: true, ...pagina(w) }),
   menu: (w) => ({ url: `${w}/`, paginas: [{ url: `${w}/pagina/` }] }),
-  migas: (w) => ({ url: `${w}/` }),
+  migas: (w) => ({ url: `${w}/pagina/` }),
   pie: (w) => ({ url: `${w}/` }),
   medir_contactos: (w) => ({ url: `${w}/` }),
   actualizar: (w) => ({ url: `${w}/`, plugins: [{ nombre: 'Nombre del plugin' }] })

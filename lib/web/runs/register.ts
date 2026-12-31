@@ -6,10 +6,12 @@ import { db } from '@/lib/db/drizzle';
 import { webSites, type WebSite } from '@/lib/db/schema';
 import { registerExecutionProvider, type ExecAvailability, type ExecState } from '@/lib/core/executions';
 import { registerJobKind, registerProcess } from '@/lib/core/jobs';
+import type { HttpFn } from '@/lib/web/http';
 import { normalizeDomain } from '@/lib/web/rules';
 import { findSiteByDomain, getWebSettings, WebError } from '@/lib/web/store';
 import { avanzar, crearRun, deEstreno, encolar, leerItems, leerRun, pasada, RUN_JOB, RUN_TICK, webLista } from '@/lib/web/runs/motor';
 import { esWordPress } from '@/lib/web/runs/detectar';
+import { refrescar, refrescarViejas } from '@/lib/web/runs/entorno';
 import { sabe } from '@/lib/web/runs/protocolo';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { contar } from '@/lib/web/runs/rules';
@@ -25,12 +27,13 @@ export async function webDeProyecto(tenantId: string, projectId: string, webUrl:
 }
 export const capacidadesDe = (s: Pick<WebSite, 'env'>): string[] => (Array.isArray(s.env?.capacidades) ? (s.env.capacidades as string[]) : []);
 
-export async function disponible(tenantId: string, q: { projectId: string; clientId: string | null; webUrl: string | null; recipe: string }): Promise<ExecAvailability & { site?: WebSite }> {
+/** `http`: preguntar al plugin antes de decir que no puede. Solo al encargar: al pintar una pantalla no se llama a la web. */
+export async function disponible(tenantId: string, q: { projectId: string; clientId: string | null; webUrl: string | null; recipe: string }, alEncargar: false | { http?: HttpFn } = false): Promise<ExecAvailability & { site?: WebSite }> {
   const receta = RECETAS[q.recipe];
   if (!receta) return { ok: false, reason: 'no_sabe', message: 'Brain todavía no sabe hacer esto.' };
   const s = await getWebSettings(tenantId);
   if (!s.enabled || s.mode !== 'real') return { ok: false, reason: 'apagado', message: 'Los trabajos en webs están apagados.' };
-  const site = await webDeProyecto(tenantId, q.projectId, q.webUrl);
+  let site = await webDeProyecto(tenantId, q.projectId, q.webUrl);
   // Antes que «conéctala»: conectar la web de un cliente no serviría de nada.
   if (receta.fase === 'en_prueba' && !site?.testSite) return { ok: false, reason: 'no_sabe', message: 'Brain todavía está aprendiendo a hacer esto: de momento, a mano.' };
   if (!site) {
@@ -45,7 +48,8 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   if (site.clientId && q.clientId && site.clientId !== q.clientId) return { ok: false, reason: 'sin_web', message: 'Esa web está asignada a otro cliente en Webs.' };
   const no = await webLista(tenantId, site, q.recipe);
   if (no) return { ok: false, reason: 'pausada', message: no };
-  if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin de esta web no puede hacer esto. En WordPress, actualízalo o enciende el permiso en Ajustes → Kijutech.' };
+  if (alEncargar && !sabe(capacidadesDe(site), receta.necesita)) site = await refrescar(tenantId, site, alEncargar.http);
+  if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin no puede hacer esto en esta web. Mira en WordPress, en Ajustes → Kijutech, si está al día y con ese permiso. Si lo está, su tema no lo admite.' };
   return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, receta)), pruebas: site.testSite, site };
 }
 
@@ -67,7 +71,7 @@ export function registerWebRuns(): void {
       }
     }
   });
-  registerJobKind({ kind: RUN_TICK, timeoutS: 120, maxConcurrent: 1, maxAttempts: 1, run: async (ctx) => pasada(ctx.tenantId) });
+  registerJobKind({ kind: RUN_TICK, timeoutS: 120, maxConcurrent: 1, maxAttempts: 1, run: async (ctx) => { const r = await pasada(ctx.tenantId); return { ...r, preguntadas: await refrescarViejas(ctx.tenantId) }; } });
   registerProcess({ key: RUN_TICK, scopeType: 'cuenta', label: 'Trabajos de Brain en las webs', defaultEveryMinutes: 5, enqueue: () => ({ kind: RUN_TICK, priority: 6 }) });
   registerExecutionProvider('web', {
     availability: async (tenantId, q) => {
@@ -75,7 +79,7 @@ export function registerWebRuns(): void {
       return r as ExecAvailability;
     },
     request: async (tenantId, r) => {
-      const d = await disponible(tenantId, { projectId: r.projectId, clientId: r.clientId, webUrl: r.webUrl, recipe: r.recipe });
+      const d = await disponible(tenantId, { projectId: r.projectId, clientId: r.clientId, webUrl: r.webUrl, recipe: r.recipe }, {});
       if (!d.ok) return { ok: false, error: d.message };
       try {
         const run = await crearRun(tenantId, { siteId: d.siteId, projectId: r.projectId, clientId: r.clientId, recipe: r.recipe, title: r.title, origin: r.origin, input: r.input, by: r.by, runAt: r.runAt, revertAt: r.revertAt });

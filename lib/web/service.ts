@@ -16,6 +16,7 @@ import { and, eq, lt, ne, or } from 'drizzle-orm';
 import type { PatchOp } from '@/lib/web/page-schema';
 import { connection, connectorFor, getSite, logOperation, markCredential, setSiteStatus, WebError, type Provider } from '@/lib/web/store';
 import type { WebSite } from '@/lib/db/schema';
+import { refrescar } from '@/lib/web/runs/entorno';
 
 /** Mensaje para el usuario: los nuestros tal cual; el resto, genérico (publicError) y el detalle a los logs. */
 const msg = (e: unknown, fallback: string) => (e instanceof WebError ? e.userMessage : e instanceof WebHttpError ? e.message.slice(0, 300) : publicError(e, fallback));
@@ -163,6 +164,7 @@ export async function testConnector(tenantId: string, siteId: string, by: string
   const text = `Conector ${info.connector} en «${info.name}» (WordPress ${info.wp}, PHP ${info.php}). Maquetadores: ${info.builders.join(', ')}. Caché: ${info.cache.join(', ') || 'ninguna detectada'}.`;
   await logOperation(tenantId, site.id, { kind: 'probar', status: mode === 'simulado' ? 'simulado' : 'ok', summary: text, by });
   if (site.status === 'borrador' || site.status === 'error') await setSiteStatus(tenantId, site.id, 'activa', { lastError: null });
+  if (mode === 'real') await refrescar(tenantId, site, http);
   return text;
 }
 

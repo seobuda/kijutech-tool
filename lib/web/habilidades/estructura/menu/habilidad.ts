@@ -13,9 +13,22 @@ const MAX_NUEVAS = 2;
 type Elemento = { id: string | number; texto: string; url: string; padre: string | number | null; editable?: boolean };
 type Menu = { objeto: Objeto; nombre: string; ubicaciones?: string[]; hash: string; elementos: Elemento[] };
 
+/** WordPress marca cada elemento de un menú con su número: dice qué menús se ven, y si es antes del pie. Null: no se puede saber. */
+function pintados(menus: Menu[], html: string | null): Menu[] | null {
+  if (!html || !menus.length || menus.some((m) => m.elementos.some((x) => !/^\d+$/.test(String(x.id))))) return null;
+  // Hay temas que quitan esos números. El menú de Elementor (e-n-menu) nunca los lleva.
+  if (!/\bmenu-item-\d/.test(html)) return /\be-n-menu\b/.test(html) ? [] : null;
+  const pie = html.lastIndexOf('<footer');
+  const donde = (x: Elemento) => html.search(new RegExp(`\\bmenu-item-${x.id}(?![\\w-])`));
+  return menus.filter((m) => {
+    const sitios = m.elementos.map(donde).filter((i) => i >= 0);
+    return sitios.length * 2 >= m.elementos.length && (pie < 0 || Math.min(...sitios) < pie);
+  });
+}
 /** El de la cabecera. Si no está claro cuál es, lo dice una persona. */
-export function principal(menus: Menu[]): Menu | null {
-  const con = menus.filter((m) => m.elementos.length);
+export function principal(menus: Menu[], html: string | null = null): Menu | null {
+  const llenos = menus.filter((m) => m.elementos.length);
+  const con = pintados(llenos, html) ?? llenos;
   const suyos = con.filter((m) => m.ubicaciones?.some((u) => /primary|main|header|principal|cabecera/i.test(u) && !/foot|mobile|movil|top|secondary|pie/i.test(u)));
   return suyos.length === 1 ? suyos[0] : con.length === 1 && !suyos.length ? con[0] : null;
 }
@@ -37,8 +50,10 @@ export const menu: Receta = {
   entradas: (i) => (web(txt(i.url)) ? [{ url: txt(i.url), clave: 'menu', etiqueta: 'Menú principal', datos: { paginas: filas(i.paginas).map((p) => txt(p.url)).filter(web) } }] : []),
   planificar: async (ctx, e) => {
     const { menus } = await llamar<{ menus?: Menu[] }>(ctx.http, ctx.sitio, '/estructura', {});
-    const m = principal(menus ?? []);
-    if (!m) return { tipo: 'manual', motivo: menus?.some((x) => x.elementos.length) ? 'Hay varios menús y Brain no sabe cuál es el principal: arréglalo en Apariencia → Menús.' : 'Brain no encuentra el menú: puede estar hecho con el maquetador. Arréglalo allí.' };
+    const portada = await ctx.publica(e.url);
+    const llenos = (menus ?? []).filter((x) => x.elementos.length);
+    const m = principal(llenos, portada);
+    if (!m) return { tipo: 'manual', motivo: (pintados(llenos, portada) ?? llenos).length ? 'Hay varios menús y Brain no sabe cuál es el principal: arréglalo en Apariencia → Menús.' : 'Brain no encuentra el menú: puede estar hecho con el maquetador. Arréglalo allí.' };
     const propios = m.elementos.filter((x) => web(x.url) && mismoDominio(x.url, ctx.origen) && !x.url.includes('#'));
     const ops: Op[] = [];
     const vista: Vista[] = [];

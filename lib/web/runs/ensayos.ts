@@ -23,7 +23,7 @@ export async function ensayar(tenantId: string, siteId: string, recipe: string, 
   // Lo que el motor guarda para sí (el tope, la copia hecha…) no se escribe a mano.
   for (const k of DEL_MOTOR) delete (input as Record<string, unknown>)[k];
   if (!RECETAS[recipe].entradas(input as Record<string, unknown>).length) throw new WebError('Esos datos no son los que pide este trabajo.');
-  const d = await disponible(tenantId, { projectId: site.projectId, clientId: site.clientId, webUrl: `https://${site.domain}/`, recipe });
+  const d = await disponible(tenantId, { projectId: site.projectId, clientId: site.clientId, webUrl: `https://${site.domain}/`, recipe }, {});
   if (!d.ok) throw new WebError(d.message);
   if (d.siteId !== site.id) throw new WebError('El proyecto de esa web apunta a otra web.');
   // `soloPruebas` lo para si la web deja de ser de pruebas; `verAntes`, para mirar siempre lo que va a hacer.

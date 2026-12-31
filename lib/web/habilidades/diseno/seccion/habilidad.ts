@@ -58,7 +58,7 @@ export const seccion: Receta = {
     const pon = (o: Opcion, otras: Opcion[], dudoso: string | null) => ({
       tipo: 'cambiar' as const,
       peticiones: [alFinal(p, tras, o)],
-      vista: [{ etiqueta: 'Sección: tipo · título · entrada · apartados', antes: null, despues: junta(o), contexto: 'Al final de la página, con el estilo de la web.', ...(otras.length ? { otras: otras.map(junta) } : {}) }],
+      vista: [{ etiqueta: 'Sección nueva', antes: null, despues: junta(o), contexto: 'Al final de la página, con el estilo de la web.', ...(otras.length ? { otras: otras.map(junta) } : {}) }],
       dudoso,
       espera: { textos: [o.titulo, ...o.elementos.flatMap((x) => [x.titulo, x.texto])] }
     });

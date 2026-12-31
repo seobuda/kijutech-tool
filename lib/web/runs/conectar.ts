@@ -9,6 +9,7 @@ import { normalizeDomain } from '@/lib/web/rules';
 import { connection, connectorFor, createSite, findSiteByDomain, getSite, getWebSettings, logOperation, rotateConnectorSecret, WebError } from '@/lib/web/store';
 import type { HttpFn } from '@/lib/web/http';
 import { ConectorError, leerSitio, type Entorno } from '@/lib/web/runs/protocolo';
+import { envDe } from '@/lib/web/runs/entorno';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { webDeProyecto } from '@/lib/web/runs/register';
 
@@ -76,7 +77,7 @@ export async function comprobarConexion(tenantId: string, siteId: string, by: st
   }
   if (!(Number(e.protocolo) >= 2)) throw new WebError('El plugin de esa web es antiguo: instala el nuevo.');
   if (!e.capacidades?.length) throw new WebError('El plugin responde, pero tiene todos los permisos apagados en sus ajustes.');
-  await db.update(webSites).set({ domain: dominio, env: { version: e.version, wp: e.wp, php: e.php, nombre: e.nombre, capacidades: e.capacidades, soloLectura: e.solo_lectura, ...e.entorno }, checkedAt: new Date(), lastError: null, status: site.status === 'pausada' ? 'pausada' : 'activa', updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
+  await db.update(webSites).set({ domain: dominio, env: envDe(e), checkedAt: new Date(), lastError: null, status: site.status === 'pausada' ? 'pausada' : 'activa', updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
   await logOperation(tenantId, site.id, { kind: 'conectar', status: 'ok', summary: `Conectada: plugin ${e.version}, WordPress ${e.wp}.`, by });
   return e;
 }

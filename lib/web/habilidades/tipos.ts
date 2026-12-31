@@ -41,6 +41,8 @@ export type Receta = {
   planificar: (ctx: Ctx, e: Entrada) => Promise<Plan>;
   /** Justo antes de publicar: entre que se enseña y se aprueba pueden pasar días. Null: sigue tocando. */
   sigueTocando?: (ctx: Ctx, url: string, espera: Record<string, unknown>) => Promise<{ hecho: boolean; motivo: string } | null>;
+  /** Si se guarda y no se ve, no sirve de nada tenerlo puesto: se quita solo. */
+  siNoSeVe?: 'quitar';
   /** Null: se ve. Texto: qué falta. */
   comprobar: (p: Publica, espera: Record<string, unknown>, url: string) => string | null;
   /** Crea un borrador: no hay página pública, se comprueba leyéndolo en WordPress. Null: está bien. */

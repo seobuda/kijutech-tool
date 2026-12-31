@@ -75,5 +75,7 @@ export const categoria: Receta = {
     }
     return { tipo: 'manual', motivo: `Brain no ha dado con una descripción que valga (${pega}).` };
   },
-  comprobar: (p, espera) => seVen(p.html, espera.textos as string[], 'La descripción no se ve: puede que la plantilla de la web no la enseñe.')
+  // Muchos temas (Divi, Elementor) no enseñan la descripción de una categoría.
+  siNoSeVe: 'quitar',
+  comprobar: (p, espera) => seVen(p.html, espera.textos as string[], 'La plantilla de la web no enseña la descripción de las categorías.')
 };

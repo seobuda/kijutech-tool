@@ -8,6 +8,7 @@ import { aceptar, aprobar, avanzar, corregir, crearRun, deEstreno, cancelar, des
 import { buscarAncla, datosInventados, deformada, elegirDestino, forma, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
+import { refrescarViejas } from '@/lib/web/runs/entorno';
 import { disponible } from '@/lib/web/runs/register';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { deleteSite } from '@/lib/web/store';
@@ -324,6 +325,32 @@ describe('cuando algo se corta a medias', () => {
     conAncla(1);
     await nuevo('enlaces', enlaces(1));
     await expect(deleteSite(tenantId, site.id)).rejects.toThrow();
+  });
+});
+
+describe('lo que sabe hacer el plugin', () => {
+  it('si se actualiza o le encienden un permiso, Brain se entera al encargar y también solo', async () => {
+    const [c] = await db.insert(clients).values({ tenantId, name: 'Cliente permisos' }).returning();
+    const [p] = await db.insert(projects).values({ tenantId, name: 'Permisos', clientId: c.id, createdBy: by.userId }).returning();
+    const q = { projectId: p.id, clientId: null, webUrl: 'https://ejemplo.test', recipe: 'enlaces' };
+    const leida = async () => (await db.select().from(webSites).where(eq(webSites.id, site.id)))[0];
+    const antes = await leida();
+    try {
+      const viejo = { version: '2.0.0', capacidades: ['meta'], diagnostico: '2026-12-30T00:00:00.000Z' };
+      await db.update(webSites).set({ checkedAt: new Date(), env: viejo }).where(eq(webSites.id, site.id));
+      expect(await disponible(tenantId, q)).toMatchObject({ ok: false, reason: 'no_sabe' });
+      expect(await disponible(tenantId, q, { http: web.http })).toMatchObject({ ok: true });
+      expect((await leida()).env).toMatchObject({ diagnostico: viejo.diagnostico, capacidades: web.capacidades });
+      expect(await refrescarViejas(tenantId, web.http)).toBe(0);
+      // Si la web no contesta, no se olvida lo que sabía.
+      await db.update(webSites).set({ env: { ...viejo, vistoAt: '2026-01-01T00:00:00.000Z' } }).where(eq(webSites.id, site.id));
+      expect(await refrescarViejas(tenantId, async () => { throw new Error('caída'); })).toBe(1);
+      expect((await leida()).env).toMatchObject({ capacidades: ['meta'] });
+      expect(await refrescarViejas(tenantId, web.http)).toBe(0);
+    } finally {
+      await db.update(webSites).set({ checkedAt: antes.checkedAt, env: antes.env }).where(eq(webSites.id, site.id));
+      await db.delete(projects).where(eq(projects.id, p.id));
+    }
   });
 });
 
