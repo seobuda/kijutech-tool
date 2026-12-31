@@ -3,7 +3,7 @@ import 'server-only';
 import { abrir, abrirTextos, comoEnlace, esc, filas, filasTexto, norm, ruta, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
 import { repetido } from '@/lib/web/habilidades/comun/pagina-nueva';
 import { deLaWeb } from '@/lib/web/habilidades/ia';
-import type { Receta, Vista } from '@/lib/web/habilidades/tipos';
+import type { Ctx, Receta, Vista } from '@/lib/web/habilidades/tipos';
 import { elegirQuePasar, repasar } from '@/lib/web/runs/ia';
 import type { Leido, Segmento } from '@/lib/web/runs/protocolo';
 import { forma, mismaUrl, rota, soloVisibles } from '@/lib/web/runs/rules';
@@ -63,6 +63,12 @@ const bloquesDe = (segs: Segmento[]) => segs.reduce<{ tipo: string; html?: strin
   return out;
 }, []);
 
+/** Retirar una y mandar a la gente a otra que no se abre la dejaría sin ninguna. */
+async function noAbre(ctx: Ctx, url: string): Promise<string | null> {
+  const v = await ctx.estado(url);
+  return v.status === 200 && mismaUrl(v.finalUrl, url) ? null : `La página que se queda (${ruta(url)}) no se abre bien: no se ha tocado nada.`;
+}
+
 export const unir: Receta = {
   key: 'unir',
   area: 'contenido',
@@ -88,6 +94,8 @@ export const unir: Receta = {
     if (!queda) return { tipo: 'manual', elige: true, motivo: `No está claro cuál se queda. ${enDatos(otra)}. ${enDatos(esta)}. Di cuál.` };
     const va = queda === esta ? otra : esta;
     if (ruta(va.url) === '/') return { tipo: 'omitir', motivo: 'La portada no se retira.' };
+    const pega = await noAbre(ctx, queda.url);
+    if (pega) return { tipo: 'manual', motivo: pega };
     const a = await abrirTextos(ctx, queda.url);
     if ('plan' in a) return a.plan;
     const b = await abrir(ctx, va.url);
@@ -133,6 +141,10 @@ export const unir: Receta = {
       dudoso: sinRepasar ? SIN_REPASAR : choques.length ? `No coinciden: ${choques.join(', ')}.` : formulario ? 'La que se retira tiene un formulario que la otra no tiene.' : queda === esta ? `Abre ${ruta(va.url)} y mira que lleva a la otra: Brain solo comprueba la que se queda.` : null,
       espera: { queda: queda.url, textos: trozos.map((t) => t.segs.find((s) => s.tipo !== 'h2' && s.tipo !== 'h3')!.texto.trim().slice(0, 80)) }
     };
+  },
+  sigueTocando: async (ctx, _url, espera) => {
+    const pega = await noAbre(ctx, String(espera.queda));
+    return pega ? { hecho: false, motivo: pega } : null;
   },
   comprobar: (p, espera) => {
     if (p.status >= 400 || !p.status || !mismaUrl(p.finalUrl, String(espera.queda))) return 'La dirección antigua todavía no lleva a la que se queda.';

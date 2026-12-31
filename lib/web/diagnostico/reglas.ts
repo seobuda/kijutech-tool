@@ -143,4 +143,8 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
   return out;
 }
 /** Los tipos que esta pasada ha podido mirar: solo esos se dan por resueltos si ya no salen. */
-export const mirados = (hayPaginas: boolean, haySalud: boolean): string[] => TIPOS.filter((t) => (t.area === 'mantenimiento' ? haySalud : hayPaginas)).map((t) => t.kind);
+const DE_SALUD: Record<string, (s: Salud) => boolean> = {
+  'web.wordpress_antiguo': (s) => Boolean(s.wp), 'web.plugins_antiguos': (s) => Array.isArray(s.plugins), 'web.sin_copias': (s) => Boolean(s.copias),
+  'web.errores_a_la_vista': (s) => s.depuracion_visible !== undefined, 'web.tareas_atrasadas': (s) => s.tareas_atrasadas !== undefined, 'web.correo_sin_configurar': (s) => Boolean(s.formularios && s.correo)
+};
+export const mirados = (hayPaginas: boolean, salud: Salud | null): string[] => TIPOS.filter((t) => (t.area === 'mantenimiento' ? Boolean(salud && DE_SALUD[t.kind]?.(salud)) : hayPaginas)).map((t) => t.kind);

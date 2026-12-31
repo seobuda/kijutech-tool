@@ -4,7 +4,7 @@ import { db } from '@/lib/db/drizzle';
 import { aiJobs, clients, jobs, projects, tenants, users, webRunItems, webRuns, webSettings, webSites, webSkillNotes, type WebSite } from '@/lib/db/schema';
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
-import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
+import { aceptar, aprobar, avanzar, corregir, crearRun, deEstreno, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
 import { buscarAncla, datosInventados, deformada, elegirDestino, forma, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
@@ -594,6 +594,24 @@ describe('habilidades', () => {
       }
       expect((await hasta((await nuevo('meta', pide)).id)).status).toBe('por_revisar');
     } finally { delete RECETAS.meta.estreno; }
+  });
+  it('los ensayos en una web de pruebas no gastan el estreno', async () => {
+    conMeta();
+    RECETAS.meta.estreno = true;
+    await db.update(webSites).set({ testSite: true }).where(eq(webSites.id, site.id));
+    try {
+      for (let n = 0; n < 3; n++) await db.insert(webRuns).values({ tenantId, siteId: site.id, recipe: 'meta', originKind: 'panel', title: `Ensayo ${n}`, status: 'aceptada', requestedBy: 'x' });
+      expect(await deEstreno(tenantId, RECETAS.meta)).toBe(true);
+    } finally {
+      delete RECETAS.meta.estreno;
+      await db.update(webSites).set({ testSite: false }).where(eq(webSites.id, site.id));
+    }
+  });
+  it('lo que es solo para webs de pruebas se para si la web deja de serlo', async () => {
+    conMeta();
+    const run = await nuevo('meta', { ...pide, soloPruebas: true });
+    expect(await hasta(run.id)).toMatchObject({ status: 'pausada', error: expect.stringContaining('webs de pruebas') });
+    expect(web.escrituras).toBe(0);
   });
   it('al llegar al tope se para, y seguir le da otro tanto', async () => {
     conAncla(2);

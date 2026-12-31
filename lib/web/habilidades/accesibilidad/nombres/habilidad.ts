@@ -1,0 +1,86 @@
+import 'server-only';
+
+import { abrirTextos, filas, norm, txt, web } from '@/lib/web/habilidades/comun';
+import { nombreDeDestino } from '@/lib/web/habilidades/comun/destinos';
+import { admitidos, plantillas, PLUGIN_ANTIGUO, portadaDe } from '@/lib/web/habilidades/comun/plantillas';
+import { claveEnlace, enlacesVistos } from '@/lib/web/habilidades/comun/vista';
+import type { Receta, Vista } from '@/lib/web/habilidades/tipos';
+import { mirarPagina } from '@/lib/web/diagnostico/reglas';
+import type { Leido } from '@/lib/web/runs/protocolo';
+
+const mudos = (html: string, url: string) => {
+  const n = new Map<string, number>();
+  for (const l of enlacesVistos(html, url)) if (!l.nombre && !l.oculto) n.set(l.clave, (n.get(l.clave) ?? 0) + 1);
+  return n;
+};
+export const nombres: Receta = {
+  key: 'nombres',
+  area: 'accesibilidad',
+  version: 1,
+  fase: 'en_prueba',
+  estreno: true,
+  piensa: 'codigo',
+  accion: 'Poner nombre a los iconos',
+  necesita: ['enlace.editar'],
+  antes: false,
+  sigueViva: true,
+  entradas: (i) => {
+    const portada = i.plantilla ? portadaDe(i) : null;
+    return [
+      ...(portada ? [{ url: portada, clave: 'plantilla', etiqueta: 'Iconos de la cabecera y el pie', datos: { plantilla: true } }] : []),
+      ...filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Iconos sin nombre', datos: {} }))
+    ];
+  },
+  planificar: async (ctx, e) => {
+    let sitios: Leido[];
+    let html: string | null;
+    if (e.datos.plantilla === true) {
+      const ps = await plantillas(ctx, ['cabecera', 'pie', 'lateral', 'otra']);
+      if (!ps) return { tipo: 'manual', motivo: PLUGIN_ANTIGUO };
+      sitios = ps;
+      html = await ctx.publica(e.url);
+    } else {
+      const a = await abrirTextos(ctx, e.url);
+      if ('plan' in a) return a.plan;
+      sitios = [a.pagina];
+      html = a.html;
+    }
+    if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para ver sus iconos.' };
+    const total = mirarPagina(html).sinNombre;
+    if (!total) return { tipo: 'ya', motivo: 'Todos los iconos tienen nombre.' };
+    const quedan = mudos(html, e.url);
+    // WordPress no dice si un icono ya tiene nombre: si hay otro igual que sí lo tiene, no se sabe cuál es cuál.
+    const conNombre = new Set(enlacesVistos(html, e.url).filter((l) => l.nombre && !l.texto).map((l) => l.clave));
+    const idioma = /<html[^>]*\blang=["']?([a-z]{2})/i.exec(html)?.[1].toLowerCase() ?? 'es';
+    const peticiones = [];
+    const vista: Vista[] = [];
+    const puestos = new Set<string>();
+    for (const p of sitios) {
+      const suyos = p.enlaces.filter((l) => !norm(l.texto)).map((l) => ({ l, clave: claveEnlace(l.url, e.url) })).filter((x) => quedan.has(x.clave) && !conNombre.has(x.clave));
+      const ops = await admitidos(ctx, p.objeto, suyos.flatMap(({ l, clave }) => { const aria = nombreDeDestino(clave, ctx.origen, idioma); return aria ? [{ op: 'enlace.editar', ref: l.ref, hash: l.hash, aria }] : []; }));
+      if (!ops.length) continue;
+      peticiones.push({ objeto: p.objeto, ops });
+      for (const o of ops) {
+        const { l, clave } = suyos.find((x) => x.l.ref === o.ref)!;
+        quedan.set(clave, Math.max(0, quedan.get(clave)! - 1));
+        puestos.add(clave);
+        vista.push({ etiqueta: 'Nombre del icono', antes: null, despues: String(o.aria), contexto: `Lleva a ${l.url.slice(0, 120)}` });
+      }
+    }
+    if (!peticiones.length) return { tipo: 'manual', motivo: 'No está claro qué hace cada icono, o los pone el tema: ponles nombre en WordPress.' };
+    const resto = total - vista.length;
+    return {
+      tipo: 'cambiar',
+      peticiones,
+      vista,
+      // En una página se ven también los de la cabecera y el pie: solo se cuentan los suyos.
+      dudoso: resto > 0 && e.datos.plantilla === true ? `${resto === 1 ? 'Queda un icono' : `Quedan ${resto} iconos`} sin nombre: Brain no sabe qué hacen.` : null,
+      espera: { quedan: [...puestos].map((c) => [c, quedan.get(c)!]) }
+    };
+  },
+  comprobar: (p, espera, url) => {
+    if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
+    const hay = mudos(p.html, url);
+    return (espera.quedan as [string, number][]).every(([c, n]) => (hay.get(c) ?? 0) <= n) ? null : 'El icono sigue saliendo sin nombre.';
+  }
+};

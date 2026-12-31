@@ -14,6 +14,7 @@ export class WebFalsa {
   redir = new Map<string, string>();
   cambios: Guardado[] = [];
   claves = new Map<string, unknown>();
+  pedidos = new Map<string, string>();
   escrituras = 0;
   /** Cuántos cambios había al hacer cada copia. */
   copias: number[] = [];
@@ -95,16 +96,27 @@ export class WebFalsa {
       const [path, p] = e;
       const segmentos = this.segs(p);
       const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
-      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { segmentos: [], enlaces: [], editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}) } };
+      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
     }
     if (ruta === '/operar') {
       const clave = String(b.clave);
-      if (this.claves.has(clave)) return { status: 200, body: { ...(this.claves.get(clave) as object), repetido: true } };
+      if (b.simular) {
+        const n = this.cambios.length;
+        const s = this.opera(b);
+        if ('code' in s) return error(s.status, s.code);
+        for (const c of this.cambios.slice(n).reverse()) c.repone();
+        this.cambios.length = n;
+        return { status: 200, body: { ok: true, simulado: true, repetido: false, cambios: s.cambios.map((c) => ({ id: 0, op: c.op, antes: c.antes, despues: c.despues })), errores: [] } };
+      }
+      // Como el plugin: la misma clave con otra petición no se admite.
+      const pedido = JSON.stringify([b.objeto ?? null, b.ops]);
+      if (this.claves.has(clave)) return this.pedidos.get(clave) === pedido ? { status: 200, body: { ...(this.claves.get(clave) as object), repetido: true } } : error(409, 'kiju_valor');
       const r = this.opera(b);
       if ('code' in r) return error(r.status, r.code);
       this.escrituras++;
       const body = { ok: true, simulado: false, repetido: false, cambios: r.cambios.map((c) => ({ id: c.id, op: c.op, antes: c.antes, despues: c.despues, ...(c.objeto ? { objeto: c.objeto } : {}) })), errores: [] };
       this.claves.set(clave, body);
+      this.pedidos.set(clave, pedido);
       return { status: 200, body };
     }
     if (ruta === '/deshacer') {

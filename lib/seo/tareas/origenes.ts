@@ -2,7 +2,7 @@ import 'server-only';
 
 // SEO · desde qué páginas se enlaza. Muchos hallazgos dicen a dónde lleva un enlace; para arreglarlo hay que saber dónde está.
 // Sale del último rastreo, sin volver a mirar la web.
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, ilike, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { crawlLinks, crawlPages, seoContentPages, type CrawlRun, type SeoPlanItem } from '@/lib/db/schema';
 import { isGenericAnchor } from '@/lib/core/anclas';
@@ -42,6 +42,12 @@ function porPagina(rows: { url: string; to: string }[]): { url: string; to: stri
   return [...out].slice(0, MAX_ORIGENES).map(([url, to]) => ({ url, to: [...to] }));
 }
 const rastreo = (item: SeoPlanItem) => lastCrawl(item.projectId);
+/** Las páginas del último rastreo que contestan bien, las menos profundas primero. */
+export async function paginasVivas(item: SeoPlanItem): Promise<string[]> {
+  const run = await rastreo(item);
+  if (!run) return [];
+  return (await db.select({ url: crawlPages.url }).from(crawlPages).where(and(eq(crawlPages.runId, run.id), eq(crawlPages.statusCode, 200), ilike(crawlPages.contentType, '%html%'))).orderBy(sql`${crawlPages.depth} asc nulls last`, crawlPages.url).limit(MAX_ORIGENES)).map((r) => r.url);
+}
 
 export async function paginasConNofollow(item: SeoPlanItem, hs: Hallado[]): Promise<{ url: string; to: string[] }[]> {
   const hacia = hs.flatMap((h) => (e(h).top as { url?: unknown }[] | undefined) ?? []).flatMap((x) => texto(x.url) ?? []);

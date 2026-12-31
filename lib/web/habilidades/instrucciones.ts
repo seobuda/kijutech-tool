@@ -1,5 +1,10 @@
 // Generado por scripts/habilidades.js a partir de cada SKILL.md. No se edita a mano.
 export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string; texto: string }> = {
+  actualizar: {
+    descripcion: "Actualiza los plugins de uno en uno, primero los cambios pequeños, con copia de la web. Una persona lo aprueba antes. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   alt: {
     descripcion: "Describe las imágenes de una página para quien no puede verlas.",
     huella: '812e0bb08e9d',
@@ -30,6 +35,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'f47a77fbc562',
     texto: "Tarea: escribir la descripción de esta categoría, la que se lee encima o debajo de la lista.\n- De 60 a 140 palabras en 2 o 3 párrafos. La primera frase dice qué hay aquí, con el nombre de la categoría.\n- Ayuda a elegir: qué clases de cosas hay y para qué sirve cada una, solo hasta donde lo digan sus títulos. Nombra dos o tres por lo que son, sin copiar la lista.\n- Precio, existencias, envíos, medidas, materiales y calidades: solo si están escritos en lo que recibes. Un título que dice \"mesa de roble\" permite decir que hay una de roble, no que todas lo sean.\n- Los títulos son una muestra: no digas cuántos productos hay ni que sean todos.\n- Si ya había una descripción, conserva todos sus datos.\n- Sin \"descubre\", \"amplia gama\", \"nuestra selección\" ni frases que valdrían para cualquier tienda.\n- Si la descripción actual ya hace todo esto, responde solo {\"ya\":true}.\nResponde {\"parrafos\":[\"…\",\"…\"]}. Texto sin HTML."
   },
+  contacto: {
+    descripcion: "Cambia un teléfono antiguo por el bueno en los textos, los enlaces, la cabecera y el pie. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   encabezados: {
     descripcion: "Deja un solo H1 en la página. Sin IA.",
     huella: 'e3b0c44298fc',
@@ -50,10 +60,25 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  imagen_principal: {
+    descripcion: "Hace que la primera imagen grande de la página cargue antes que lo demás. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
+  imagenes: {
+    descripcion: "Reduce el peso de las imágenes de la biblioteca sin cambiar su dirección ni su formato. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   indexacion: {
     descripcion: "Prepara quitar el «noindex» de una página que debería salir en Google. Una persona lo decide antes. Sin IA.",
     huella: 'e3b0c44298fc',
     texto: ""
+  },
+  llamada: {
+    descripcion: "Añade al final de una página una invitación a contactar, con título, frase y botón. Una persona elige entre tres.",
+    huella: 'bf4aa0a32ef4',
+    texto: "Tarea: escribir tres llamadas a la acción distintas para el final de esta página. Se publicará una. El botón lleva a {{destino}}.\nQuien llega hasta aquí ya ha leído la página: dile qué puede hacer ahora y qué conseguirá, con las palabras del servicio que ha leído.\n- Título: de 3 a 8 palabras, 60 caracteres como mucho. Sin punto final.\n- Frase: una sola, de 8 a 22 palabras, acabada en punto. Qué pasa cuando contacte, solo si la página lo dice.\n- Botón: de 2 a 4 palabras, empieza por un verbo y encaja con el destino. Si es una llamada, que diga que es para llamar.\n- Tres enfoques distintos: el resultado, el siguiente paso y la duda que resuelve.\nNo metas prisa ni pongas plazos, precios, regalos, ofertas ni garantías. No digas «gratis» ni «sin compromiso» si la página no lo dice.\nNo uses «·» ni «|». Trata a quien lee igual que la página (tú o usted).\nResponde {\"opciones\":[{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"},{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"},{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"}]}."
   },
   medir_contactos: {
     descripcion: "Apunta en la medición de la web cada llamada, WhatsApp, correo y formulario enviado.",
@@ -90,6 +115,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  nombres: {
+    descripcion: "Pone nombre a los enlaces que son solo un icono, cuando adónde llevan lo dice sin duda. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   pagina: {
     descripcion: "Cómo se escribe una página nueva, sea de servicio, de zona o de campaña. Lo comparten las que crean borradores.",
     huella: '2ed64ba91f22',
@@ -104,6 +134,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     descripcion: "Escribe la página de un servicio en una zona, solo con un dato propio de allí, y la deja en borrador.",
     huella: '8d57f7f69ce4',
     texto: "Tarea: escribir la página de un servicio en una zona concreta.\nEsta página solo tiene sentido por lo que se cuenta de esa zona: el \"Dato cierto\" que recibes tiene que verse en el principio o en una sección propia, con sus palabras concretas.\nEscribe cada sección pensando en esa zona. No copies las de otra página cambiando el nombre del sitio: el programa lo mide y la tira.\nNo hables del clima, la historia ni los barrios de la zona, ni digas que hay local, equipo o clientes allí si el dato no lo dice.\nSi el \"Dato cierto\" no dice nada concreto de esa zona, responde solo {\"no\":\"falta un dato propio de la zona\"}."
+  },
+  pie: {
+    descripcion: "Pone el año actual junto al © del pie, respetando los rangos como 2019-2024. Una persona lo ve antes. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
   },
   producto: {
     descripcion: "Dice a Google el nombre, la foto y el precio de un producto, solo si la tienda no lo hace ya. Sin IA.",
@@ -147,6 +182,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
   },
   soft404: {
     descripcion: "Para las páginas que dicen «no encontrada» pero se abren como si nada, propone llevarlas a una parecida, retirarlas o completarlas. Una persona elige antes. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
+  telefono: {
+    descripcion: "Hace que los teléfonos escritos en la web llamen al tocarlos, también en la cabecera y el pie. Sin IA.",
     huella: 'e3b0c44298fc',
     texto: ""
   },

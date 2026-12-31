@@ -37,7 +37,7 @@ export const TOPE_MES_USD = 90;
 export const ESTRENO = 3;
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
-export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean };
+export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion> };
 type Hecho = Cambio & { deshecho?: boolean; /** Alguien lo editó después: ya no se intenta. */ divergido?: boolean; /** Por qué no se pudo deshacer. */ fallo?: string };
 const aviso = (que: string) => (e: unknown) => console.error(`[web] ${que}:`, e instanceof Error ? e.message : e);
 
@@ -50,9 +50,10 @@ export async function leerRun(tenantId: string, id: string): Promise<WebRun | nu
 }
 /** ¿Se enseña antes de publicar? Siempre en las que lo piden, y en los primeros trabajos de una recién estrenada. */
 export const veAntes = (run: Pick<WebRun, 'recipe' | 'input'>): boolean => Boolean(RECETAS[run.recipe]?.antes) || run.input.verAntes === true;
+/** Los ensayos en las webs de pruebas no cuentan: en la primera web de un cliente se sigue viendo antes. */
 export async function deEstreno(tenantId: string, receta: Receta): Promise<boolean> {
   if (receta.antes || !receta.estreno) return false;
-  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(webRuns).where(and(eq(webRuns.tenantId, tenantId), eq(webRuns.recipe, receta.key), eq(webRuns.status, 'aceptada')));
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(webRuns).innerJoin(webSites, eq(webSites.id, webRuns.siteId)).where(and(eq(webRuns.tenantId, tenantId), eq(webRuns.recipe, receta.key), eq(webRuns.status, 'aceptada'), eq(webSites.testSite, false)));
   return Number(r?.n ?? 0) < ESTRENO;
 }
 export const leerItems = (runId: string): Promise<WebRunItem[]> => db.select().from(webRunItems).where(eq(webRunItems.runId, runId)).orderBy(asc(webRunItems.position));
@@ -198,7 +199,7 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     const site = await getSite(tenantId, run.siteId);
     const receta = RECETAS[run.recipe];
     // Deshacer se puede siempre, aunque la web o la receta se hayan apagado después.
-    const no = run.status === 'deshaciendo' ? (site ? null : 'Esa web ya no está en Brain.') : await webLista(tenantId, site, run.recipe);
+    const no = run.status === 'deshaciendo' ? (site ? null : 'Esa web ya no está en Brain.') : ((await webLista(tenantId, site, run.recipe)) ?? (run.input.soloPruebas === true && !site?.testSite ? 'Este trabajo todavía es solo para webs de pruebas.' : null));
     const conn = site && connectorFor(site);
     const c = await connection(tenantId);
     const http = deps.http ?? (c.mode === 'real' ? c.http : null);
@@ -375,13 +376,19 @@ async function copiaPrevia(t: Turno, items: WebRunItem[]): Promise<string | null
 async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
   const { aMedias, ...p } = it.payload as Guardado;
   // Solo la primera vez: si se retoma algo a medias, el cambio puede estar ya puesto.
-  const no = it.status === 'preparado' && !aMedias && it.url ? await t.receta.sigueTocando?.(t.ctx, it.url) : null;
+  const no = it.status === 'preparado' && !aMedias && it.url ? await t.receta.sigueTocando?.(t.ctx, it.url, p.espera ?? {}) : null;
   if (no) return void (await guarda(it.id, no.hecho ? { status: 'comprobado', doubtful: false, reason: no.motivo, payload: { ya: true } satisfies Guardado } : { status: 'falta', reason: no.motivo }));
   await guarda(it.id, { status: 'aplicando', payload: p as Record<string, unknown> });
   const hechos: Hecho[] = [];
   try {
     for (const [i, suya] of (p.peticiones ?? []).entries()) {
-      const pet = await sobreNuevo(t.ctx.http, t.ctx.sitio, suya, hechos);
+      if (suya.nuevo && !p.mandadas?.[i]) {
+        await guarda(it.id, { payload: { ...p, mandadas: { ...p.mandadas, [i]: await sobreNuevo(t.ctx.http, t.ctx.sitio, suya, hechos) } } });
+        // Se manda tal como ha quedado guardada: la base ordena los campos a su manera y al repetir tiene que ser igual.
+        const [g] = await db.select({ payload: webRunItems.payload }).from(webRunItems).where(eq(webRunItems.id, it.id)).limit(1);
+        p.mandadas = (g.payload as Guardado).mandadas;
+      }
+      const pet = p.mandadas?.[i] ?? suya;
       const r = await operar(t.ctx.http, t.ctx.sitio, `${it.id}:${it.attempts}:${i}`, pet.objeto, pet.ops);
       if (!r.ok) throw new ConectorError(500, null, r.errores?.[0]?.slice(0, 200) || 'WordPress no ha guardado el cambio.');
       hechos.push(...r.cambios);
@@ -391,6 +398,7 @@ async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
   } catch (e) {
     // Todo o nada también entre peticiones: lo primero se deshace, salvo que no se sepa qué ha pasado (se repetirá igual).
     if (hechos.length && !(e instanceof ConectorError && e.red)) {
+      if (p.mandadas) { delete p.mandadas; await guarda(it.id, { payload: p as Record<string, unknown> }); }
       const quedan = await deshacerCambios(t, it, hechos);
       await guarda(it.id, { changes: quedan as Record<string, unknown>[] });
     }

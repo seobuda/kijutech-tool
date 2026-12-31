@@ -4,7 +4,7 @@ import 'server-only';
 // deja como fallos del núcleo: de ahí salen las tareas de siempre, sin otra lista. No usa IA ni cambia nada en la web.
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { crawlPages, projects, webSites, type WebSite } from '@/lib/db/schema';
+import { crawlPages, findings, projects, webSites, type WebSite } from '@/lib/db/schema';
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { lastCrawl, safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { registerJobKind, registerProcess } from '@/lib/core/jobs';
@@ -20,15 +20,17 @@ const CADA_MS = 6.5 * 86_400_000;
 /** Los plugins anteriores al 2.1 no saben contar cómo está la web. */
 export const cuentaSalud = (v: unknown): boolean => { const [a, m] = String(v ?? '').split('.').map(Number); return a > 2 || (a === 2 && m >= 1); };
 /** Baja las páginas de una en una y despacio: es la web de un cliente en marcha. */
-async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, signal?: AbortSignal): Promise<PaginaWeb[]> {
+async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, signal?: AbortSignal): Promise<{ paginas: PaginaWeb[]; /** También las que ya no existen: su fallo se ha ido con ellas. */ vistas: Set<string> }> {
   const out: PaginaWeb[] = [];
+  const vistas = new Set<string>();
   for (const { url, vende } of urls) {
     if (signal?.aborted) break;
     const r = await fetcher(url).catch(() => null);
-    if (r?.status === 200 && r.body && /html/i.test(r.contentType ?? 'html')) out.push({ url, vende, html: r.body });
+    if (r?.status === 200 && r.body && /html/i.test(r.contentType ?? 'html')) { out.push({ url, vende, html: r.body }); vistas.add(url); }
+    else if (r && r.status >= 300 && r.status < 500 && r.status !== 403 && r.status !== 429) vistas.add(url);
     await new Promise((s) => setTimeout(s, 400));
   }
-  return out;
+  return { paginas: out, vistas };
 }
 
 export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { fetcher?: Fetcher; http?: HttpFn; hoy?: Date; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
@@ -36,7 +38,11 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { fe
   const run = await lastCrawl(site.projectId);
   const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
   const elegidas = elegirPaginas(`https://${site.domain}/`, filas);
-  const paginas = await bajar(elegidas, dep.fetcher ?? safeFetcher, dep.signal);
+  // Donde ya había un fallo se vuelve siempre: si no, nadie sabría que se ha arreglado.
+  const con = await db.selectDistinct({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url))).limit(12);
+  const vende = new Map(elegirPaginas(`https://${site.domain}/`, filas, 500).map((p) => [p.url, p.vende]));
+  for (const { url } of con) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
+  const { paginas, vistas } = await bajar(elegidas, dep.fetcher ?? safeFetcher, dep.signal);
   if (dep.signal?.aborted) return null;
   // Con media web sin contestar no se puede decir que algo se haya arreglado.
   const fiables = paginas.length > 0 && paginas.length >= elegidas.length * 0.7;
@@ -45,7 +51,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { fe
   if (conn && cuentaSalud(site.env?.version)) salud = await llamar<Salud>(dep.http ?? (await connection(tenantId)).http, conn, '/salud', {}).catch(() => null);
   if (!fiables && !salud) return { paginas: 0, salud: false, fallos: 0 };
   const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date());
-  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, Boolean(salud)));
+  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => !f.url || vistas.has(f.url));
   return { paginas: paginas.length, salud: Boolean(salud), fallos: fallos.length };
 }
 

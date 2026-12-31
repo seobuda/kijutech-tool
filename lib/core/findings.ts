@@ -47,18 +47,22 @@ export async function syncFindings(
   projectId: string,
   source: string,
   incoming: FindingInput[],
-  kinds?: string[]
+  kinds?: string[],
+  /** Si no se ha mirado todo: de lo que ya no sale, qué se puede dar por resuelto. */
+  mirado: (f: { kind: string; url: string | null }) => boolean = () => true
 ): Promise<{ created: number; updated: number; resolved: number }> {
   const unknown = incoming.filter((f) => !findingKind(f.kind)).map((f) => f.kind);
   if (unknown.length) throw new Error(`Tipos de hallazgo no registrados: ${[...new Set(unknown)].join(', ')}`);
   const coveredKinds = kinds ?? [...new Set(incoming.map((f) => f.kind))];
   const existing = coveredKinds.length
     ? await db
-        .select({ id: findings.id, dedupeKey: findings.dedupeKey, status: findings.status, kind: findings.kind })
+        .select({ id: findings.id, dedupeKey: findings.dedupeKey, status: findings.status, kind: findings.kind, url: findings.url })
         .from(findings)
         .where(and(eq(findings.projectId, projectId), eq(findings.source, source), inArray(findings.kind, coveredKinds)))
     : [];
   const plan = planFindingSync(existing, incoming);
+  const vistos = new Set(existing.filter(mirado).map((f) => f.id));
+  plan.resolve = plan.resolve.filter((id) => vistos.has(id));
   const now = new Date();
   await db.transaction(async (tx) => {
     // Lo nuevo, por lotes (una auditoría puede traer miles).

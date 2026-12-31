@@ -16,3 +16,4 @@ export { escribirRespuesta } from '@/lib/web/habilidades/geo/respuesta/ia';
 export { ordenarMenu, type MenuPedido } from '@/lib/web/habilidades/estructura/menu/ia';
 export { escribirCategoria, type CategoriaPedida } from '@/lib/web/habilidades/tienda/categoria/ia';
 export { escribirFicha, type FichaPedida } from '@/lib/web/habilidades/tienda/ficha_producto/ia';
+export { escribirLlamada, type Llamada } from '@/lib/web/habilidades/conversion/llamada/ia';

@@ -59,7 +59,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
   const elegir = (v: Vista, o: string) => [`Título exacto: ${o}`, descripcion && `Descripción exacta: ${descripcion}`, `Otros: ${JSON.stringify([v.despues, ...(v.otras ?? [])].filter((x) => x !== o))}`].filter(Boolean).join(' || ');
   const otros = (v: Vista) => (
     <>
-      <p className="font-medium text-muted-foreground">Otros títulos</p>
+      <p className="font-medium text-muted-foreground">Otras opciones</p>
       <ul className="divide-y">
         {(v.otras ?? []).map((o) => (
           <li key={o} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">

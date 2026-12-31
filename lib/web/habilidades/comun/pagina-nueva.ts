@@ -94,7 +94,7 @@ export const datosPagina = (e: ParaEscribir) => [
     `Página que hay que escribir: ${e.tema}`, e.busqueda && `Búsqueda principal: ${e.busqueda}`, e.busquedas.length && `Búsquedas reales de Google sobre esto:\n${e.busquedas.map((b) => `- ${b}`).join('\n')}`,
     e.dato && `Dato cierto que tiene que contar la página: ${e.dato.slice(0, 2000)}`, `El botón llevará a: ${e.destino.texto}`
   ].filter(Boolean).join('\n')),
-  e.detalle && `Encargo: ${e.detalle.slice(0, 3000)}`, indicacion(e.nota).trim(),
+  e.detalle && `Por qué hace falta, según el análisis:\n${deLaWeb(e.detalle.slice(0, 3000))}`, indicacion(e.nota).trim(),
   ...e.muestras.map((m, i) => `Página de muestra ${i + 1}:\n${deLaWeb(`${m.pagina.titulo} (${m.url})\n${m.pagina.segmentos.filter((s) => s.texto.trim()).map((s) => `(${s.tipo}) ${s.texto.replace(/\s+/g, ' ')}`).join('\n').slice(0, 12_000)}`)}`)
 ].filter(Boolean).join('\n\n');
 
@@ -168,13 +168,16 @@ export type Opciones = {
   /** Null: vale. Texto: qué falla, para el segundo intento. */
   exige?: (p: Escrita) => string | null;
   noindex?: boolean; vistas?: Vista[];
+  /** Lo que ha dicho una persona o la ficha, si en el dato hay además textos de la web. */
+  propio?: string | null;
 };
 export async function escribirPagina(ctx: Ctx, o: Opciones): Promise<Plan> {
   const destino = destinoDe(ctx, o.publicadas);
   if (!destino) return { tipo: 'manual', elige: true, motivo: 'Falta a dónde llevar a quien se interese: di la página de contacto o el teléfono.' };
   if (!ctx.conocido && !o.muestras.length) return { tipo: 'manual', motivo: 'Brain sabe muy poco de este negocio: completa la ficha del cliente.' };
-  const propio = [ctx.conocido, o.encargo.dato, ctx.nota].filter(Boolean).join(' ');
-  const conocido = [propio, o.encargo.tema, ...o.muestras.map((m) => textoDe(m.pagina))].join(' ');
+  // Lo leído en la web no es palabra del cliente: un precio de otra página no vale para esta.
+  const propio = [ctx.conocido, o.propio === undefined ? o.encargo.dato : o.propio, ctx.nota].filter(Boolean).join(' ');
+  const conocido = [propio, o.encargo.dato, o.encargo.tema, ...o.muestras.map((m) => textoDe(m.pagina))].join(' ');
   let pegas: string[] = [];
   for (let intento = 0; intento < 2; intento++) {
     const nota = [ctx.nota, pegas.length ? `La versión anterior no valía: ${pegas.slice(0, 4).join('; ')}` : ''].filter(Boolean).join('. ') || null;

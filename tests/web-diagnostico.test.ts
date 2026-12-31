@@ -60,9 +60,11 @@ describe('Diagnóstico de la web', () => {
     expect(diagnosticar([], { wp: { version: '6.9', disponible: null }, plugins: [], copias: { plugin: 'UpdraftPlus' }, correo: { plugin_smtp: null }, formularios: [] }, HOY)).toEqual([]);
   });
   it('sin poder mirar algo no se da por arreglado', () => {
-    expect(mirados(false, true)).not.toContain('web.sin_llamada');
-    expect(mirados(true, false)).not.toContain('web.sin_copias');
-    expect(mirados(true, true)).toHaveLength(TIPOS.length);
+    const SANA = { wp: {}, plugins: [], copias: {}, correo: {}, formularios: [], depuracion_visible: false, tareas_atrasadas: 0 };
+    expect(mirados(false, { wp: {} })).toEqual(['web.wordpress_antiguo']);
+    expect(mirados(false, SANA)).not.toContain('web.sin_llamada');
+    expect(mirados(true, null)).not.toContain('web.sin_copias');
+    expect(mirados(true, SANA)).toHaveLength(TIPOS.length);
   });
   it('cada tipo acaba en una tarea', () => expect(TIPOS.filter((t) => !KIND_TECHNIQUE[t.kind]).map((t) => t.kind)).toEqual([]));
   it('no lee dos veces igual una página enorme mal cerrada', () => expect(() => mirarPagina('<div>'.repeat(3000))).not.toThrow());

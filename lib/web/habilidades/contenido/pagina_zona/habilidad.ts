@@ -47,7 +47,8 @@ export const pagina_zona: Receta = {
     const ya = yaExiste(ctx, encargo.tema, todas);
     if (ya) return ya;
     const publicadas = todas.filter((c) => c.estado === 'publish');
-    const dato = [encargo.dato, localEn(ctx.conocido, zona), await trabajoEn(ctx, zona, publicadas), ctx.nota].filter(Boolean).join('\n');
+    const propio = [encargo.dato, localEn(ctx.conocido, zona), ctx.nota].filter(Boolean).join('\n');
+    const dato = [propio, await trabajoEn(ctx, zona, publicadas)].filter(Boolean).join('\n');
     if (!dato) return { tipo: 'manual', elige: true, motivo: `Falta un dato propio de ${zona}: un trabajo hecho, un cliente, un local o lo que tardáis en llegar.` };
     const nuevas = await nuevasEsteMes(ctx);
     if (nuevas.length >= MAX_NUEVAS_MES) return TOPE_MES;
@@ -60,7 +61,7 @@ export const pagina_zona: Receta = {
     const otrasZonas = [...muestras.map((m) => m.pagina.titulo), ...hermanas.map((h) => h.titulo)].flatMap((t) => palabrasClave(t).filter((w) => !servicio.has(raiz(w))));
     const propias = [...new Set(palabrasClave(dato))].filter((w) => w.length > 3 && !servicio.has(raiz(w)) && !palabrasClave(zona).includes(w));
     return escribirPagina(ctx, {
-      habilidad: 'pagina_zona', encargo: { ...encargo, dato }, escribir: escribirZona, repasar, publicadas, muestras,
+      habilidad: 'pagina_zona', encargo: { ...encargo, dato }, propio, escribir: escribirZona, repasar, publicadas, muestras,
       comparar: { textos, tapar: [zona, ...otrasZonas], max: REPETIDO_MAX },
       exige: (p) => {
         const t = `${p.titulo} ${textoPagina(p)}`;
@@ -68,7 +69,7 @@ export const pagina_zona: Receta = {
         const w = new Set(palabrasClave(t).map(raiz));
         return propias.filter((x) => w.has(raiz(x))).length >= Math.min(2, propias.length) ? null : `no cuenta el dato propio de ${zona}`;
       },
-      vistas: [{ etiqueta: `Lo propio de ${zona}`, antes: null, despues: dato.slice(0, 400) }]
+      vistas: [{ etiqueta: `Lo propio de ${zona}`, antes: null, despues: dato.slice(0, 400), eco: true }]
     });
   },
   comprobar: SIN_PAGINA,

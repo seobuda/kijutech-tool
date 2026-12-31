@@ -12,7 +12,7 @@ import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
-import { enlacesParaReforzar, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRodeo, paginasConSalientes } from '@/lib/seo/tareas/origenes';
+import { enlacesParaReforzar, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
 import { DE_WEB, encargoDeWeb } from '@/lib/seo/tareas/web-brain';
 import { DE_PAGINA, DEJA_BORRADOR, encargoDePagina } from '@/lib/seo/tareas/paginas-brain';
 import { claveUrl, puntoHecho } from '@/lib/seo/tareas/rules';
@@ -44,6 +44,7 @@ const NADA: Record<string, string> = {
   negocio: 'Faltan la web o el cliente del proyecto: sin su ficha no hay datos que poner.',
   pagina_servicio: 'El encargo no dice qué página falta: créala a mano.',
   pagina_zona: 'El encargo no dice de qué zona es la página: créala a mano.',
+  contacto: 'Brain solo cambia teléfonos: el nombre y la dirección, a mano en WordPress.',
   telefono: 'Brain no ve qué teléfono falta por enlazar: míralo a mano.',
   imagenes: 'Falta que el tema diga las medidas de las imágenes: se cambia en WordPress.',
   nombres: 'Es algo del tema, como no dejar ampliar en el móvil: se cambia en WordPress.',
@@ -81,8 +82,10 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
     return x && { receta: e.receta, ...x };
   }
   if (DE_WEB.has(e.receta)) {
-    const x = encargoDeWeb(e.receta, await hallazgosDe(item));
-    return x && { receta: e.receta, ...x };
+    const x = encargoDeWeb(e.receta, await hallazgosDe(item), e.receta === 'contacto' ? await paginasVivas(item) : []);
+    const url = x && (await projectWebUrl(t.tenantId, item.projectId));
+    // Lo que se ve en toda la web se comprueba en la portada: sin su dirección no se empieza.
+    return x && url ? { receta: e.receta, input: { url, ...x.input }, paginas: x.paginas } : null;
   }
   if (!urls.length) return null;
   if (e.receta === 'rotas' || e.receta === 'nofollow') {
@@ -164,7 +167,7 @@ export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy):
   // Lo que sabe SEO viaja con el encargo: quien lo ejecuta no puede preguntárselo.
   const urls = [w.input.pages, w.input.links, w.input.pairs, ...((w.input.grupos as { paginas: unknown }[] | undefined) ?? []).map((g) => g.paginas)].flatMap((x) => (Array.isArray(x) ? (x as { url?: unknown }[]).map((y) => y.url) : [])).filter((u): u is string => typeof u === 'string');
   const contexto = await contextoBrain(tenantId, t.projectId, urls);
-  const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: { ...w.input, contexto }, by });
+  const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: { ...w.input, contexto, ...(w.soloPruebas ? { soloPruebas: true } : {}) }, by });
   return r.ok ? { ok: true, id: r.id, projectId: t.projectId } : r;
 }
 

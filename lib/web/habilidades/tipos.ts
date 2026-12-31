@@ -7,7 +7,7 @@ import type { QuienPide } from '@/lib/web/habilidades/ia';
 
 export type Peticion = { objeto: Objeto | null; ops: Op[]; /** Se hace sobre lo que ha creado una petición anterior del mismo trabajo (runs/borrador.ts). */ nuevo?: true };
 /** Lo que ve la persona que revisa: qué había y qué hay. */
-export type Vista = { etiqueta: string; antes: string | null; despues: string; /** Texto en el que resaltar `despues`. */ contexto?: string; /** Otras propuestas válidas, para cambiarla con un clic. */ otras?: string[] };
+export type Vista = { etiqueta: string; antes: string | null; despues: string; /** Texto en el que resaltar `despues`. */ contexto?: string; /** Otras propuestas válidas, para cambiarla con un clic. */ otras?: string[]; /** Es lo que nos han contado, no lo que se publica. */ eco?: true };
 export type Plan =
   | { tipo: 'cambiar'; peticiones: Peticion[]; vista: Vista[]; dudoso?: string | null; espera: Record<string, unknown> }
   | { tipo: 'ya'; motivo: string }
@@ -40,7 +40,7 @@ export type Receta = {
   entradas: (input: Record<string, unknown>) => Entrada[];
   planificar: (ctx: Ctx, e: Entrada) => Promise<Plan>;
   /** Justo antes de publicar: entre que se enseña y se aprueba pueden pasar días. Null: sigue tocando. */
-  sigueTocando?: (ctx: Ctx, url: string) => Promise<{ hecho: boolean; motivo: string } | null>;
+  sigueTocando?: (ctx: Ctx, url: string, espera: Record<string, unknown>) => Promise<{ hecho: boolean; motivo: string } | null>;
   /** Null: se ve. Texto: qué falta. */
   comprobar: (p: Publica, espera: Record<string, unknown>, url: string) => string | null;
   /** Crea un borrador: no hay página pública, se comprueba leyéndolo en WordPress. Null: está bien. */

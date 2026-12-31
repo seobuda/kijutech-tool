@@ -1,0 +1,86 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { banco, O, relleno, todoVale } from './web-hab-banco';
+import { ctxDe, receta } from './web-hab-plan';
+import { otraWebC, type WebFalsaC } from './web-runs-sim-c';
+
+const ia = vi.hoisted(() => ({ escribe: vi.fn(), repasar: vi.fn() }));
+vi.mock('@/lib/web/runs/ia', () => ({ escribirLlamada: ia.escribe, repasar: ia.repasar }));
+const b = banco('webhab-llamada-test');
+let w: WebFalsaC;
+beforeAll(b.montar);
+afterAll(b.limpiar);
+const A = { titulo: 'Tu baño nuevo empieza aquí', frase: 'Cuéntanos cómo es tu baño y te decimos cómo lo haríamos.', boton: 'Cuéntanos tu caso' };
+const B = { titulo: 'Hablemos de tu reforma', frase: 'Escríbenos y vemos juntos qué necesita tu baño.', boton: 'Ir a contacto' };
+const C = { titulo: '¿Dudas con tu baño?', frase: 'Pregúntanos lo que quieras antes de decidirte.', boton: 'Hacer una pregunta' };
+const linea = (o: typeof A) => `${o.titulo} · ${o.frase} · ${o.boton}`;
+const PIDE = { pages: [{ url: `${O}/banos/` }] };
+beforeEach(async () => {
+  w = await otraWebC(b);
+  w.pagina('/banos/', [relleno, 'Reformamos baños completos.'], { titulo: 'Baños' });
+  w.pagina('/contacto/', [relleno], { titulo: 'Contacto' });
+  ia.escribe.mockReset().mockResolvedValue({ usd: 0.02, valor: [A, B, C] });
+  ia.repasar.mockReset().mockImplementation(todoVale);
+});
+const plan = (nota: string | null = null, conocido = '') => receta('llamada').planificar(ctxDe(w, { nota, conocido }), receta('llamada').entradas(PIDE)[0]);
+
+describe('llamada', () => {
+  it('propone tres, pone una al final, se deshace entera y repetir no duplica', async () => {
+    const antes = w.html('/banos/');
+    const r = await b.prepara('llamada', PIDE);
+    expect((r.items[0].payload as { vista: unknown[] }).vista).toMatchObject([{ despues: linea(A), otras: [linea(B), linea(C)] }]);
+    expect(w.html('/banos/')).toBe(antes);
+    expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+    expect(w.paginas.get('/banos/')!.trozos.at(-1)!.html).toContain(`<a href="${O}/contacto/">${A.boton}</a>`);
+    const n = w.escrituras;
+    expect((await b.prepara('llamada', PIDE)).items[0]).toMatchObject({ status: 'comprobado', reason: expect.stringContaining('ya lleva') });
+    expect(w.escrituras).toBe(n);
+    expect(ia.escribe).toHaveBeenCalledTimes(1);
+    expect(await b.deshace(r.id)).toBe('deshecha');
+    expect(w.html('/banos/')).toBe(antes);
+  });
+  it('al elegir otra se pone tal cual, sin gastar IA, aunque la lista llegue cortada', async () => {
+    const nota = `Título exacto: ${linea(B)} || Otros: ${JSON.stringify([linea(A), linea(C)])}`;
+    expect(await plan(nota)).toMatchObject({ tipo: 'cambiar', vista: [{ despues: linea(B), otras: [linea(A), linea(C)] }] });
+    expect(await plan(nota.slice(0, -20))).toMatchObject({ tipo: 'cambiar', vista: [{ despues: linea(B), otras: [linea(A)] }] });
+    expect(await plan(`Título exacto: ${linea({ ...B, frase: 'Te llamamos hoy mismo.' })}`)).toMatchObject({ tipo: 'manual' });
+    expect(ia.escribe).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['una promesa', { ...A, frase: 'El mejor baño, garantizado.' }],
+    ['un plazo', { ...A, frase: 'Te respondemos en 24 horas.' }],
+    ['prisa', { ...A, titulo: 'Últimas plazas' }],
+    ['una oferta', { ...A, frase: 'Pide tu descuento para el baño.' }],
+    ['un botón vacío', { ...A, boton: 'Aquí' }],
+    ['código', { ...A, titulo: '<b>Baños</b>' }]
+  ])('no propone %s', async (_que, mala) => {
+    ia.escribe.mockResolvedValue({ usd: 0.02, valor: [mala] });
+    expect(await plan()).toMatchObject({ tipo: 'manual' });
+    ia.escribe.mockResolvedValue({ usd: 0.02, valor: [mala, B] });
+    expect(await plan()).toMatchObject({ tipo: 'cambiar', vista: [{ despues: linea(B) }] });
+  });
+  it('lo que la segunda pasada descarta o corrige no sale', async () => {
+    ia.repasar.mockResolvedValue({ usd: 0.01, valor: new Map([['o1', { veredicto: 'descartar', motivo: 'no' }], ['o2', { veredicto: 'corregir', texto: 'x', motivo: 'no' }], ['o3', { veredicto: 'vale', motivo: '' }]]) });
+    const p = await plan();
+    expect(p).toMatchObject({ tipo: 'cambiar', vista: [{ despues: linea(C) }] });
+    expect(p.tipo === 'cambiar' && p.vista[0].otras).toBeUndefined();
+  });
+  it('lleva a donde existe: contacto, teléfono de la ficha o nada', async () => {
+    expect(await plan(null, 'Tel. 977 123 456')).toMatchObject({ espera: { destino: `${O}/contacto/` } });
+    expect(await plan('mejor que llamen por teléfono', 'Tel. 977 123 456')).toMatchObject({ espera: { destino: 'tel:+34977123456' } });
+    w.paginas.get('/contacto/')!.estado = 'draft';
+    expect(await plan(null, 'Tel. 977 123 456')).toMatchObject({ espera: { destino: 'tel:+34977123456' } });
+    ia.escribe.mockClear();
+    expect(await plan()).toMatchObject({ tipo: 'manual' });
+    expect(ia.escribe).not.toHaveBeenCalled();
+  });
+  it('no actúa si ya lleva a contactar', async () => {
+    w.pagina('/banos/', [relleno, '<a href="/contacto/">Pide presupuesto</a>']);
+    expect(await plan()).toMatchObject({ tipo: 'ya' });
+  });
+  it('si alguien edita ese texto antes de publicar, no se toca', async () => {
+    const r = await b.prepara('llamada', PIDE);
+    w.paginas.get('/banos/')!.trozos[1].html = 'Otro texto.';
+    expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'falta' });
+    expect(w.escrituras).toBe(0);
+  });
+});

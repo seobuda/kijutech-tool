@@ -48,8 +48,8 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   optimizar_al_alcance: brain('mejorar'),
   // Se pueden automatizar más adelante
   schema_limpieza: luego('Lo pone otro plugin de la web: hay que apagarlo allí.'),
-  nap_coherente: luego('Hay que cambiar el pie y las páginas de contacto.'),
-  nap_antiguo_corregido: luego('Hay que cambiar el pie y las páginas de contacto.'),
+  nap_coherente: brain('contacto'),
+  nap_antiguo_corregido: persona(FUERA),
   idiomas_corregidos: luego('Depende del plugin de idiomas de cada web.'),
   imagenes_optimizadas: brain('imagenes'),
   recuperar_mapa: luego('Hay que volver a poner el mapa donde estaba.'),

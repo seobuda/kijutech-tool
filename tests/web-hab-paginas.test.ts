@@ -57,6 +57,16 @@ describe('página de servicio', () => {
     expect(await b.deshace(r.id)).toBe('deshecha');
     expect(b.web.paginas.has('/reformas-cocinas-reus/')).toBe(false);
   });
+  it('si se corta al guardar lo de Google, al repetir no se pierde la página', async () => {
+    ia.servicio.mockResolvedValue(pagina());
+    const r = await b.prepara('pagina_servicio', COCINAS);
+    let van = 0;
+    b.web.cortaTras = (ruta) => ruta === '/operar' && ++van === 2;
+    const { items } = await b.aprueba(r.id);
+    expect(items[0].status).toBe('comprobado');
+    expect(b.web.escrituras).toBe(2);
+    expect(b.web.paginas.get('/reformas-cocinas-reus/')).toMatchObject({ estado: 'draft' });
+  });
   it('si falla lo de Google, no queda un borrador suelto', async () => {
     ia.servicio.mockResolvedValue(pagina());
     const r = await b.prepara('pagina_servicio', COCINAS);

@@ -18,6 +18,7 @@ import { servicio } from '@/lib/web/habilidades/datos_estructurados/servicio/hab
 import { anclas } from '@/lib/web/habilidades/enlaces_internos/anclas/habilidad';
 import { enlaces } from '@/lib/web/habilidades/enlaces_internos/enlaces/habilidad';
 import { nofollow } from '@/lib/web/habilidades/enlaces_internos/nofollow/habilidad';
+import { contacto } from '@/lib/web/habilidades/marca/contacto/habilidad';
 import { menu } from '@/lib/web/habilidades/estructura/menu/habilidad';
 import { migas } from '@/lib/web/habilidades/estructura/migas/habilidad';
 import { respuesta } from '@/lib/web/habilidades/geo/respuesta/habilidad';
@@ -31,6 +32,13 @@ import { rotas } from '@/lib/web/habilidades/tecnico/rotas/habilidad';
 import { soft404 } from '@/lib/web/habilidades/tecnico/soft404/habilidad';
 import { categoria } from '@/lib/web/habilidades/tienda/categoria/habilidad';
 import { ficha_producto } from '@/lib/web/habilidades/tienda/ficha_producto/habilidad';
+import { nombres } from '@/lib/web/habilidades/accesibilidad/nombres/habilidad';
+import { llamada } from '@/lib/web/habilidades/conversion/llamada/habilidad';
+import { telefono } from '@/lib/web/habilidades/conversion/telefono/habilidad';
+import { actualizar } from '@/lib/web/habilidades/mantenimiento/actualizar/habilidad';
+import { pie } from '@/lib/web/habilidades/marca/pie/habilidad';
+import { imagen_principal } from '@/lib/web/habilidades/rendimiento/imagen_principal/habilidad';
+import { imagenes } from '@/lib/web/habilidades/rendimiento/imagenes/habilidad';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 
 export const HABILIDADES: Receta[] = [
@@ -40,6 +48,8 @@ export const HABILIDADES: Receta[] = [
   canonical,
   indexacion,
   soft404,
+  imagen_principal,
+  imagenes,
   meta,
   encabezados,
   mejorar,
@@ -55,10 +65,16 @@ export const HABILIDADES: Receta[] = [
   producto,
   salientes,
   respuesta,
+  telefono,
+  llamada,
   alt,
+  nombres,
+  contacto,
+  pie,
   menu,
   migas,
   hreflang,
+  actualizar,
   medir_contactos,
   categoria,
   ficha_producto,

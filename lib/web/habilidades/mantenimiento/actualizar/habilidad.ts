@@ -1,0 +1,61 @@
+import 'server-only';
+
+import { filas, norm, txt } from '@/lib/web/habilidades/comun';
+import { portadaDe, simular } from '@/lib/web/habilidades/comun/plantillas';
+import type { Receta } from '@/lib/web/habilidades/tipos';
+import { llamar } from '@/lib/web/runs/protocolo';
+
+type Instalado = { archivo: string; nombre: string; version: string; disponible: string | null };
+const PESO = { parche: 0, menor: 1, mayor: 2 };
+/** Cuánto cambia de una versión a otra. Lo que no se entiende se trata como un salto grande. */
+export function salto(tiene: string, hay: string): keyof typeof PESO {
+  const [a, b] = [tiene, hay].map((v) => /^v?(\d+)(?:\.(\d+))?/i.exec(v.trim()));
+  if (!a || !b || a[1] !== b[1]) return 'mayor';
+  return (a[2] ?? '0') === (b[2] ?? '0') ? 'parche' : 'menor';
+}
+/** Si fallan, la web deja de vender o se ve rota, y eso no siempre se nota al abrir la portada. */
+const DELICADOS: [RegExp, string][] = [
+  [/kijutech/, 'es el de Brain y se actualiza aparte'],
+  [/\bwoo|easy digital downloads|\bedd\b|surecart|ecommerce|tienda/, 'es de la tienda'],
+  [/stripe|paypal|redsys|bizum|payment|pago|checkout|klarna|sequra|aplazame|mollie/, 'es de los pagos'],
+  [/\bbook|booking|reserv|amelia|appointment|calendar|citas|motopress|hbook|vikrentcar/, 'es de las reservas'],
+  [/elementor|\bdivi\b|wpbakery|js_composer|beaver|bricks|oxygen|page ?builder|siteorigin|thrive|spectra|kadence|gutenberg|visual composer/, 'es con el que está hecha la web'],
+  [/wpml|sitepress|polylang|translatepress|weglot|multilingual|loco translate/, 'es el de los idiomas']
+];
+export const delicado = (p: { nombre: string; archivo?: string }) => DELICADOS.find(([re]) => re.test(norm(`${p.nombre} ${(p.archivo ?? '').replace(/[-/]/g, ' ')}`)) || re.test(norm(p.archivo ?? '')))?.[1] ?? null;
+
+export const actualizar: Receta = {
+  key: 'actualizar',
+  area: 'mantenimiento',
+  version: 1,
+  fase: 'en_prueba',
+  estreno: true,
+  piensa: 'codigo',
+  accion: 'Actualizar plugins',
+  necesita: ['plugin.actualizar'],
+  antes: true,
+  alcance: 'web',
+  sigueViva: true,
+  entradas: (i) => {
+    const url = portadaDe(i);
+    return url
+      ? filas(i.plugins).map((p) => ({ archivo: txt(p.archivo, 200), nombre: txt(p.nombre, 200), tiene: txt(p.tiene, 40), hay: txt(p.hay, 40) })).filter((p) => p.archivo || p.nombre).sort((a, b) => PESO[salto(a.tiene, a.hay)] - PESO[salto(b.tiene, b.hay)]).map((p) => ({ url, clave: p.archivo || p.nombre, etiqueta: p.nombre || p.archivo, datos: { archivo: p.archivo, nombre: p.nombre } }))
+      : [];
+  },
+  planificar: async (ctx, e) => {
+    const { plugins } = await llamar<{ plugins: Instalado[] }>(ctx.http, ctx.sitio, '/salud', {});
+    const suyos = plugins.filter((x) => (e.datos.archivo ? x.archivo === e.datos.archivo : norm(x.nombre) === norm(String(e.datos.nombre))));
+    if (suyos.length !== 1) return suyos.length ? { tipo: 'manual', motivo: 'Hay dos plugins con ese nombre: actualízalo en WordPress.' } : { tipo: 'omitir', motivo: 'Ese plugin ya no está instalado.' };
+    const p = suyos[0];
+    if (!p.disponible) return { tipo: 'ya', motivo: `Ya está al día (${p.version}).` };
+    const que = `De la ${p.version} a la ${p.disponible}`;
+    const no = delicado(p);
+    if (no) return { tipo: 'manual', motivo: `${que}: ${no}. Actualízalo a mano, con copia y probándolo después.` };
+    if (salto(p.version, p.disponible) === 'mayor') return { tipo: 'manual', motivo: `${que}: es un salto grande y puede cambiar cómo funciona. Mira sus novedades y hazlo a mano.` };
+    const ops = [{ op: 'plugin.actualizar', archivo: p.archivo, version_actual: p.version }];
+    if ('no' in (await simular(ctx, null, ops))) return { tipo: 'manual', motivo: 'WordPress no deja actualizarlo desde fuera: puede ser la licencia, el espacio o la versión de PHP.' };
+    return { tipo: 'cambiar', peticiones: [{ objeto: null, ops }], vista: [{ etiqueta: p.nombre, antes: `Versión ${p.version}`, despues: `Versión ${p.disponible}` }], espera: {} };
+  },
+  // El plugin de Brain abre la portada y el panel tras actualizar, y vuelve a la versión anterior si algo falla.
+  comprobar: (p) => (p.status === 200 ? null : 'La portada no se abre bien después de actualizar.')
+};

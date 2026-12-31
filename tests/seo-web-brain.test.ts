@@ -15,3 +15,11 @@ describe('del diagnóstico al encargo', () => {
   });
   it('actualizar lleva cada plugin con su archivo', () => expect(encargoDeWeb('actualizar', [h('web.plugins_antiguos', null, { plugins: [{ archivo: 'a/a.php', nombre: 'A', tiene: '1', hay: '2' }] })])).toMatchObject({ paginas: 1, input: { plugins: [{ archivo: 'a/a.php' }] } }));
 });
+describe('teléfono distinto del de la ficha', () => {
+  const f = h('seo.nap_phone_mismatch', null, { web: '977 111 222', ficha: '+34977333444' });
+  it('mira las páginas vivas; el nombre y la dirección no son suyos', () => {
+    expect(encargoDeWeb('contacto', [f], ['https://a.es/'])).toEqual({ input: { viejo: '977 111 222', nuevo: '+34977333444', pages: [{ url: 'https://a.es/' }] }, paginas: 1 });
+    expect(encargoDeWeb('contacto', [f])).toBeNull();
+    expect(encargoDeWeb('contacto', [h('seo.nap_address_mismatch', null, { web: 'a', ficha: 'b' })], ['https://a.es/'])).toBeNull();
+  });
+});

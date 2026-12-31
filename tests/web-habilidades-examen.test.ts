@@ -51,10 +51,11 @@ const plano = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').t
 export function corrige(espera: Caso['espera'], plan: Plan): string[] {
   const fallos = espera.tipo.includes(plan.tipo) ? [] : [`salió «${plan.tipo}» y se esperaba ${espera.tipo.join(' o ')}`];
   if (plan.tipo !== 'cambiar') return fallos;
-  const todo = plano(plan.vista.flatMap((v) => [v.despues, ...(v.otras ?? [])]).join('\n'));
+  const vista = plan.vista.filter((v) => !v.eco);
+  const todo = plano(vista.flatMap((v) => [v.despues, ...(v.otras ?? [])]).join('\n'));
   for (const c of espera.contiene ?? []) if (!(Array.isArray(c) ? c : [c]).some((x) => todo.includes(plano(x)))) fallos.push(`falta «${[c].flat().join('» o «')}»`);
   for (const c of espera.noContiene ?? []) if (todo.includes(plano(c))) fallos.push(`no debía salir «${c}»`);
-  for (const v of plan.vista) for (const t of [v.despues, ...(v.otras ?? [])]) if (espera.largo?.[v.etiqueta] && t.length > espera.largo[v.etiqueta]) fallos.push(`«${v.etiqueta}» tiene ${t.length} letras`);
+  for (const v of vista) for (const t of [v.despues, ...(v.otras ?? [])]) if (espera.largo?.[v.etiqueta] && t.length > espera.largo[v.etiqueta]) fallos.push(`«${v.etiqueta}» tiene ${t.length} letras`);
   return fallos;
 }
 
