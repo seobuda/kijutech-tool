@@ -29,6 +29,11 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   imagen_principal: 'estructura',
   pie_corregido: 'contenido',
   actualizar_web: 'estructura',
+  menu_web: 'estructura',
+  migas_web: 'estructura',
+  contactos_medidos: 'otro',
+  categoria_presentada: 'contenido',
+  producto_descrito: 'contenido',
   mantenimiento_web: 'estructura',
   quitar_nofollow_interno: 'enlaces',
   enlaces_externos: 'enlaces',
@@ -414,6 +419,83 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Todo está al día y la portada, los servicios y los formularios funcionan.',
     error: 'Actualizar todo a la vez y no saber qué rompió la web.'
+  },
+  menu_web: {
+    para: 'Para que nadie pulse el menú y acabe en un error.',
+    que: 'El menú lleva a alguna página que ya no existe, o le falta un servicio.',
+    gana: 'Que la gente encuentre los servicios. El efecto en Google suele ser pequeño.',
+    concepto: ['¿Dónde está el menú?', 'En WordPress, en Apariencia → Menús. Algunas webs lo montan en el maquetador.'],
+    pasos: [
+      'Abre la web y pulsa cada enlace del menú.',
+      'Apunta los que dan error o llevan a otro sitio.',
+      'Cambia cada uno por la página buena, o quítalo si ya no existe.',
+      'Añade el servicio que falta, junto a los parecidos.',
+      'Guarda y míralo también en el móvil.'
+    ],
+    bien: 'Todos los enlaces del menú se abren y los servicios principales están.',
+    error: 'Llenar el menú con todas las páginas de la web.'
+  },
+  migas_web: {
+    para: 'Para que quien entra sepa dónde está y pueda volver atrás.',
+    que: 'Las páginas interiores no enseñan en qué parte de la web se está.',
+    gana: 'Una web más fácil de recorrer. En Google puede verse la ruta en vez de la dirección.',
+    concepto: ['¿Qué son las migas de pan?', 'La línea de arriba que dice «Inicio › Servicios › Reformas», con cada parte pulsable.'],
+    pasos: [
+      'Mira si el plugin de SEO de la web tiene migas de pan.',
+      'Actívalas ahí.',
+      'Ponlas arriba del título, con el estilo de la web.',
+      'Abre un servicio y un artículo y comprueba que se ven.',
+      'Pulsa cada parte para ver que lleva a su sitio.'
+    ],
+    bien: 'Las páginas interiores enseñan la ruta y se puede pulsar.',
+    error: 'Activarlas en dos plugins y que salgan repetidas.'
+  },
+  contactos_medidos: {
+    para: 'Para saber qué páginas traen clientes.',
+    que: 'La web tiene Tag Manager, pero no cuenta llamadas, WhatsApp ni formularios.',
+    gana: 'Decidir con datos. No trae más visitas por sí solo.',
+    concepto: ['¿Qué es Tag Manager?', 'La herramienta de Google que avisa cuando alguien hace algo en la web, como pulsar el teléfono.'],
+    pasos: [
+      'Abre el contenedor de la web en Tag Manager.',
+      'Crea un activador para teléfono, WhatsApp y correo.',
+      'Crea otro para los formularios enviados.',
+      'Manda cada aviso a Google Analytics.',
+      'Pruébalo en modo de vista previa y publícalo.'
+    ],
+    bien: 'Al pulsar el teléfono, Analytics lo apunta en tiempo real.',
+    error: 'Contar cada pulsación dos veces porque ya había otra etiqueta.'
+  },
+  categoria_presentada: {
+    para: 'Para que la categoría explique lo que vende.',
+    que: 'Estas categorías enseñan productos sin decir qué son ni cómo elegir.',
+    queUna: 'La categoría enseña productos sin decir qué son ni cómo elegir.',
+    gana: 'Más opciones de salir en búsquedas generales de ese producto. Tarda semanas.',
+    concepto: ['¿Dónde se escribe?', 'En Productos → Categorías, en el campo Descripción.'],
+    pasos: [
+      'Mira qué productos hay dentro.',
+      'Escribe un párrafo que diga qué se encuentra.',
+      'Escribe otro con lo que conviene mirar para elegir.',
+      'Guárdalo en la descripción de la categoría.',
+      'Abre la categoría y comprueba que se lee bien en el móvil.'
+    ],
+    bien: 'La categoría empieza con un texto corto y útil.',
+    error: 'Repetir la misma frase cambiando el nombre de la categoría.'
+  },
+  producto_descrito: {
+    para: 'Para que quien duda encuentre la respuesta en la ficha.',
+    que: 'Estos productos casi no tienen descripción.',
+    queUna: 'El producto casi no tiene descripción.',
+    gana: 'Más confianza al comprar y más opciones de salir en Google.',
+    concepto: ['¿Descripción corta o larga?', 'La corta sale junto al precio y resume. La larga va debajo y da los detalles.'],
+    pasos: [
+      'Reúne los datos del producto: medidas, material y uso.',
+      'Escribe en la corta qué es y para quién.',
+      'Escribe en la larga los detalles y las dudas habituales.',
+      'Si falta un dato, pídelo al cliente.',
+      'Guarda y mira la ficha en el móvil.'
+    ],
+    bien: 'Se entiende qué es, para quién y cómo es sin preguntar.',
+    error: 'Inventar un material o una medida, o copiar el texto del fabricante.'
   },
   mantenimiento_web: {
     para: 'Para que la web no dé sustos.',

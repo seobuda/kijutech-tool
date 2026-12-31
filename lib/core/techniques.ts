@@ -86,6 +86,11 @@ export const TECHNIQUES: Technique[] = [
   { key: 'pie_corregido', domain: 'seo', label: 'Poner al día el pie de la web', metric: 'clics', windowDays: 56 },
   { key: 'actualizar_web', domain: 'seo', label: 'Actualizar WordPress y sus plugins', metric: 'clics', windowDays: 56 },
   { key: 'mantenimiento_web', domain: 'seo', label: 'Revisar el mantenimiento de la web', metric: 'clics', windowDays: 56 },
+  { key: 'menu_web', domain: 'seo', label: 'Arreglar el menú', metric: 'clics', windowDays: 56 },
+  { key: 'migas_web', domain: 'seo', label: 'Poner migas de pan', metric: 'clics', windowDays: 56 },
+  { key: 'contactos_medidos', domain: 'seo', label: 'Contar los contactos', metric: 'clics', windowDays: 56 },
+  { key: 'categoria_presentada', domain: 'seo', label: 'Presentar una categoría de la tienda', metric: 'impresiones', windowDays: 56 },
+  { key: 'producto_descrito', domain: 'seo', label: 'Describir un producto', metric: 'impresiones', windowDays: 56 },
   { key: 'web_cambio', domain: 'web', label: 'Cambio en la web (diseño o funcionalidad)', metric: 'clics', windowDays: 56 },
   { key: 'otra', domain: 'otro', label: 'Otra técnica', metric: 'clics', windowDays: 56 }
 ];

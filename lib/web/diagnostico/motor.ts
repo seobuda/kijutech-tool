@@ -7,11 +7,12 @@ import { db } from '@/lib/db/drizzle';
 import { crawlPages, findings, projects, webSites, type WebSite } from '@/lib/db/schema';
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { lastCrawl, safeFetcher, type Fetcher } from '@/lib/core/crawler';
+import { publicFetch } from '@/lib/core/net';
 import { registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { HttpFn } from '@/lib/web/http';
 import { connection, connectorFor, getWebSettings } from '@/lib/web/store';
 import { llamar } from '@/lib/web/runs/protocolo';
-import { diagnosticar, mirados, TIPOS, type PaginaWeb, type Salud } from './reglas';
+import { aCiegas, cuentaContactos, diagnosticar, mirados, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { elegirPaginas } from './paginas';
 
 export const DIAGNOSTICO = 'web.diagnostico';
@@ -33,14 +34,29 @@ async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, 
   return { paginas: out, vistas };
 }
 
-export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { fetcher?: Fetcher; http?: HttpFn; hoy?: Date; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
+/** El contenedor de Tag Manager es público: dice si se cuentan llamadas y formularios. */
+async function contenedor(id: string): Promise<string | null> {
+  const r = await publicFetch(`https://www.googletagmanager.com/gtm.js?id=${id}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  return r?.ok ? (await r.text().catch(() => '')).slice(0, 3_000_000) : null;
+}
+async function medidos(portada: string, leer: (id: string) => Promise<string | null>): Promise<boolean | null> {
+  const ids = [...new Set(portada.match(/\bGTM-[A-Z0-9]{4,12}\b/g) ?? [])].slice(0, 3);
+  if (!ids.length) return null;
+  if (/id=["']kijutech-medicion["']/.test(portada)) return true;
+  const r: (boolean | null)[] = [];
+  for (const id of ids) { const js = await leer(id); r.push(js ? cuentaContactos(js) : null); }
+  return r.includes(true) ? true : r.includes(null) ? null : false;
+}
+
+export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; http?: HttpFn; hoy?: Date; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
   if (!site.projectId) return null;
   const run = await lastCrawl(site.projectId);
   const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
   const elegidas = elegirPaginas(`https://${site.domain}/`, filas);
   // Donde ya había un fallo se vuelve siempre: si no, nadie sabría que se ha arreglado.
   const con = await db.selectDistinct({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url))).limit(12);
-  const vende = new Map(elegirPaginas(`https://${site.domain}/`, filas, 500).map((p) => [p.url, p.vende]));
+  const todas = elegirPaginas(`https://${site.domain}/`, filas, 500);
+  const vende = new Map(todas.map((p) => [p.url, p.vende]));
   for (const { url } of con) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
   const { paginas, vistas } = await bajar(elegidas, dep.fetcher ?? safeFetcher, dep.signal);
   if (dep.signal?.aborted) return null;
@@ -50,8 +66,10 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { fe
   const conn = connectorFor(site);
   if (conn && cuentaSalud(site.env?.version)) salud = await llamar<Salud>(dep.http ?? (await connection(tenantId)).http, conn, '/salud', {}).catch(() => null);
   if (!fiables && !salud) return { paginas: 0, salud: false, fallos: 0 };
-  const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date());
-  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => !f.url || vistas.has(f.url));
+  const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), contactos: fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : null };
+  const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date(), mas);
+  const ciegos = new Set(aCiegas(mas));
+  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => !ciegos.has(f.kind) && (!f.url || vistas.has(f.url)));
   return { paginas: paginas.length, salud: Boolean(salud), fallos: fallos.length };
 }
 

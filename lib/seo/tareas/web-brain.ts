@@ -1,6 +1,6 @@
 // SEO · de lo que encuentra el diagnóstico de la web (lib/web/diagnostico) a lo que necesita cada habilidad de Brain. PURO.
 export type HalladoWeb = { kind: string; url: string | null; evidence: unknown };
-export const DE_WEB = new Set(['telefono', 'llamada', 'imagen_principal', 'nombres', 'pie', 'actualizar', 'imagenes', 'contacto']);
+export const DE_WEB = new Set(['telefono', 'llamada', 'imagen_principal', 'nombres', 'pie', 'actualizar', 'imagenes', 'contacto', 'menu', 'migas', 'medir_contactos', 'categoria', 'ficha_producto']);
 const MAX = 200;
 
 /** `vivas`: las páginas del último rastreo que contestan bien. */
@@ -25,6 +25,15 @@ export function encargoDeWeb(receta: string, hs: HalladoWeb[], vivas: string[] =
     const [viejo, nuevo] = [x?.web, x?.ficha];
     return typeof viejo === 'string' && typeof nuevo === 'string' && vivas.length ? { input: { viejo, nuevo, pages: vivas.slice(0, MAX - 1).map((url) => ({ url })) }, paginas: 1 } : null;
   }
+  if (receta === 'categoria') return sale(conUrl(de('web.categoria_sin_texto')));
+  if (receta === 'ficha_producto') return sale(conUrl(de('web.producto_sin_texto')));
+  if (receta === 'menu') {
+    const fuera = de('web.fuera_del_menu').flatMap((x) => lista(x.e.paginas)).map((url) => ({ url }));
+    return fuera.length || de('web.menu_roto').length ? { input: { paginas: fuera }, paginas: 1 } : null;
+  }
+  // Se comprueba en una página interior: en la portada no salen.
+  if (receta === 'migas') { const p = de('web.sin_migas')[0]?.e.pagina; return typeof p === 'string' ? { input: { url: p }, paginas: 1 } : null; }
+  if (receta === 'medir_contactos') return de('web.contactos_sin_medir').length ? { input: {}, paginas: 1 } : null;
   if (receta === 'pie') return de('web.anio_antiguo').length ? { input: { pie: true }, paginas: 1 } : null;
   if (receta === 'actualizar') { const plugins = lista(de('web.plugins_antiguos')[0]?.e.plugins); return plugins.length ? { input: { plugins }, paginas: plugins.length } : null; }
   return null;

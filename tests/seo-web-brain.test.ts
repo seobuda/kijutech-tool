@@ -7,6 +7,13 @@ describe('del diagnóstico al encargo', () => {
     expect(encargoDeWeb('telefono', [h('web.telefono_sin_enlace', 'https://a.es/x/', { telefonos: ['977 1'] }), h('web.telefono_sin_enlace', null, { telefonos: ['977 2'] }), h('web.sin_llamada', 'https://a.es/y/')]))
       .toEqual({ input: { pages: [{ url: 'https://a.es/x/', telefonos: ['977 1'] }], plantilla: { telefonos: ['977 2'] } }, paginas: 2 });
   });
+  it('menú, migas y contactos llevan lo que su habilidad pide', () => {
+    expect(encargoDeWeb('menu', [h('web.menu_roto', null, { rotas: ['https://a.es/x/'] }), h('web.fuera_del_menu', null, { paginas: ['https://a.es/y/'] })])).toEqual({ input: { paginas: [{ url: 'https://a.es/y/' }] }, paginas: 1 });
+    expect(encargoDeWeb('migas', [h('web.sin_migas', null, { pagina: 'https://a.es/y/' })])).toEqual({ input: { url: 'https://a.es/y/' }, paginas: 1 });
+    expect(encargoDeWeb('medir_contactos', [h('web.contactos_sin_medir', null)])).toEqual({ input: {}, paginas: 1 });
+    expect(encargoDeWeb('medir_contactos', [h('web.sin_medicion', null)])).toBeNull();
+    expect(encargoDeWeb('ficha_producto', [h('web.producto_sin_texto', 'https://a.es/p/')])).toMatchObject({ paginas: 1 });
+  });
   it('lo que no es suyo no se encarga', () => {
     expect(encargoDeWeb('nombres', [h('web.zoom_bloqueado', null)])).toBeNull();
     expect(encargoDeWeb('actualizar', [h('web.wordpress_antiguo', null)])).toBeNull();

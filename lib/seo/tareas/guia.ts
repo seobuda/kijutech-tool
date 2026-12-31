@@ -112,6 +112,8 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   telefono_pulsable: (p) => `Poner el teléfono pulsable en ${p}`,
   llamada_accion: (p) => `Añadir una forma de contactar en ${p}`,
   accesibilidad_web: (p) => `Quitar barreras de accesibilidad en ${p}`,
+  categoria_presentada: (p) => `Presentar la categoría ${p}`,
+  producto_descrito: (p) => `Describir el producto ${p}`,
   imagen_principal: (p) => `Cargar antes la imagen principal de ${p}`
 };
 /** El título general de una receta cuando es de una sola página (o no dice cuántas). */

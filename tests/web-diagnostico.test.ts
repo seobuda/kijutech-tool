@@ -1,6 +1,6 @@
 // Módulo Web · qué le falta a una web (31 dic 2026): aciertos y, sobre todo, cuándo NO debe avisar.
 import { describe, expect, it } from 'vitest';
-import { diagnosticar, mirados, mirarPagina, TIPOS } from '@/lib/web/diagnostico/reglas';
+import { aCiegas, cuentaContactos, diagnosticar, mirados, mirarPagina, TIPOS } from '@/lib/web/diagnostico/reglas';
 import { elegirPaginas } from '@/lib/web/diagnostico/paginas';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { raiz } from '@/lib/web/runs/rules';
@@ -58,6 +58,45 @@ describe('Diagnóstico de la web', () => {
     expect(k.map((f) => f.kind)).toEqual(['web.wordpress_antiguo', 'web.plugins_antiguos', 'web.sin_copias', 'web.errores_a_la_vista', 'web.tareas_atrasadas', 'web.correo_sin_configurar']);
     expect(k[1].value).toBe(1);
     expect(diagnosticar([], { wp: { version: '6.9', disponible: null }, plugins: [], copias: { plugin: 'UpdraftPlus' }, correo: { plugin_smtp: null }, formularios: [] }, HOY)).toEqual([]);
+  });
+  describe('estructura, tienda y contactos', () => {
+    const URLS = ['/', '/a/', '/b/', '/c/', '/d/', '/e/'].map((r) => `https://a.es${r}`);
+    const menu = (hs: string[]) => pag(BIEN).replace('<header>', `<header><nav>${hs.map((x) => `<a href="${x}">x</a>`).join('')}</nav>`);
+    const con = (hs: string[], mas: object, html = menu(hs)) => diagnosticar(URLS.slice(0, 4).map((url) => ({ url, vende: true, html })), null, HOY, mas);
+    const filas = URLS.map((url) => ({ url, statusCode: 200 }));
+    it('menú: enlaces rotos o movidos, sin confundir la barra final ni otra web', () => {
+      const f = con(['/a', 'https://www.a.es/b/', 'https://otra.es/c/'], { filas: [{ url: 'https://a.es/a/', statusCode: 404 }, { url: 'https://a.es/b/', statusCode: 301 }, { url: 'https://a.es/c/', statusCode: 404 }] });
+      expect(f).toMatchObject([{ kind: 'web.menu_roto', evidence: { rotas: ['https://a.es/a/'], movidas: ['https://a.es/b/'] } }]);
+      expect(con(['/a'], { filas })).toEqual([]);
+    });
+    it('fuera del menú: solo si casi todos los demás están', () => {
+      const venden = URLS.slice(1);
+      expect(con(['/a/', '/b/', '/c/', '/d/'], { filas, venden })).toMatchObject([{ kind: 'web.fuera_del_menu', evidence: { paginas: ['https://a.es/e/'] } }]);
+      expect(con(['/a/', '/b/'], { filas, venden })).toEqual([]);
+    });
+    it('migas: solo en webs grandes donde no se ven', () => {
+      const muchas = Array.from({ length: 20 }, (_, i) => ({ url: `https://a.es/p${i}/`, statusCode: 200 }));
+      expect(con([], { filas: muchas })).toMatchObject([{ kind: 'web.sin_migas', evidence: { pagina: 'https://a.es/a/' } }]);
+      expect(con([], { filas })).toEqual([]);
+      expect(con([], { filas: muchas }, pag(`<div class="rank-math-breadcrumb">Inicio</div>${BIEN}`))).toEqual([]);
+    });
+    it('tienda: ficha y categoría casi vacías', () => {
+      const t = (clase: string, x: string) => ver(`${BIEN}${x}`, {}).concat(diagnosticar([{ url: 'https://a.es/p/', vende: true, html: pag(`${BIEN}${x}`).replace('<body>', `<body class="${clase}">`) }], null, HOY).map((f) => f.kind));
+      expect(t('single-product', '<div id="tab-description">Mesa bonita</div>')).toEqual(['web.producto_sin_texto']);
+      expect(t('single-product', `<div id="tab-description">${'palabra '.repeat(60)}</div>`)).toEqual([]);
+      expect(t('archive tax-product_cat', '')).toEqual(['web.categoria_sin_texto']);
+    });
+    it('contactos: solo si el contenedor se entiende y no los cuenta', () => {
+      const js = (x: string) => `{"function":"_eq","arg0":["macro",0],"arg1":"${x}"}`;
+      expect(cuentaContactos(js('gtm.js'))).toBe(false);
+      expect(cuentaContactos(js('gtm.js') + js('gtm.linkClick'))).toBe(true);
+      expect(cuentaContactos(js('gtm.js') + js('envio_formulario'))).toBe(true);
+      expect(cuentaContactos('var x=1')).toBeNull();
+      expect(con([], { contactos: false }).map((f) => f.kind)).toEqual(['web.contactos_sin_medir']);
+      expect(con([], { contactos: null })).toEqual([]);
+      expect(aCiegas({})).toContain('web.contactos_sin_medir');
+      expect(aCiegas({ filas, contactos: true })).toEqual([]);
+    });
   });
   it('sin poder mirar algo no se da por arreglado', () => {
     const SANA = { wp: {}, plugins: [], copias: {}, correo: {}, formularios: [], depuracion_visible: false, tareas_atrasadas: 0 };
