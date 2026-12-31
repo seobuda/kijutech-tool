@@ -28,7 +28,7 @@ beforeAll(async () => {
   const [c] = await db.insert(clients).values({ tenantId, name: 'Cliente' }).returning();
   projectId = (await db.insert(projects).values({ tenantId, name: 'Proyecto', clientId: c.id, createdBy: u.id }).returning())[0].id;
   registerExecutionProvider('web', {
-    availability: async () => ({ ok: true, siteId: 's', antes: true }),
+    availability: async (_t: string, q: { recipe: string }) => ({ ok: true, siteId: 's', antes: q.recipe === 'rotas' }),
     request: async (_t, r) => { pedido = r; return { ok: true, id: '11111111-1111-4111-8111-111111111111' }; },
     summary: async () => null
   } as Parameters<typeof registerExecutionProvider>[1]);

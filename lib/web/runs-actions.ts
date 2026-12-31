@@ -6,7 +6,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import type { ExecBy } from '@/lib/core/executions';
 import { publicError } from '@/lib/errors';
 import { projectWebUrl } from '@/lib/core/project-web';
-import { ajustarWeb, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
+import { ajustarWeb, comprobarConexion, marcarPruebas, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { aceptar, aprobar, cancelar, corregir, deshacerTodo, deshacerUno, pausar, seguir } from '@/lib/web/runs/motor';
 import { WebError } from '@/lib/web/store';
 
@@ -69,6 +69,10 @@ export async function prepararConexionAction(projectId: string): Promise<{ ok: t
   } catch (e) {
     return { ok: false, error: e instanceof WebError ? e.userMessage : publicError(e, 'No se pudo generar el código') };
   }
+}
+/** Abre la web a lo que aún no está probado: solo un administrador. */
+export async function webDePruebasAction(siteId: string, si: boolean): Promise<Res> {
+  return hacer(requirePermission('admin'), [siteId], async (t, by) => { await marcarPruebas(t, siteId, si === true, by.name); return si === true ? 'Es una web de pruebas.' : 'Ya no es una web de pruebas.'; }, 'No se pudo guardar');
 }
 export async function comprobarConexionAction(siteId: string): Promise<Res> {
   return hacer(requirePermission('seo'), [siteId], async (t, by) => { const e = await comprobarConexion(t, siteId, by.name); return `Conectada con «${e.nombre}».`; }, 'No se pudo comprobar');

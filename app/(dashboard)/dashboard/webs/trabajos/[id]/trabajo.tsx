@@ -11,7 +11,7 @@ import { boton, Caja, Chip, TituloSeccion } from '@/components/ui/piezas';
 import { aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, corregirCambioAction, deshacerCambioAction, deshacerTrabajoAction, pausarTrabajoAction, seguirTrabajoAction } from '@/lib/web/runs-actions';
 import { VIVO } from '../estados';
 
-type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string };
+type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[] };
 export type Cambio = { id: string; url: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean };
 const CAMPO = 'w-full rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-brand';
 const SUAVE = 'inline-flex min-h-11 items-center px-2 text-sm font-medium underline underline-offset-2 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-brand';
@@ -64,6 +64,19 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
       </div>
       {c.motivo && <p className="text-sm font-medium">{c.motivo}</p>}
       {c.vista.length > 0 && <Vistas vista={c.vista} />}
+      {acciones.corregir && c.vista.some((v) => v.otras?.length) && (
+        <div className="space-y-1">
+          <p className="text-sm font-medium text-muted-foreground">Otras opciones</p>
+          <ul className="divide-y rounded-lg border">
+            {c.vista.flatMap((v) => v.otras ?? []).map((o) => (
+              <li key={o} className="flex flex-wrap items-center gap-x-3 px-3">
+                <span className="min-w-0 flex-1 basis-48 py-2 text-sm [overflow-wrap:anywhere]">{o}</span>
+                <button type="button" disabled={a.pendiente} aria-label={`Usar «${o}»`} onClick={() => a.enviar(() => corregirCambioAction(runId, c.id, `Título exacto: ${o}`))} className={SUAVE}>Usar este</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {(casilla || acciones.corregir || acciones.deshacer) && (
         <div className="flex flex-wrap items-center gap-2">
           {casilla}

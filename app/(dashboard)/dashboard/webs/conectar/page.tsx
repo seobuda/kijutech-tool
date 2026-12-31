@@ -6,6 +6,7 @@ import { boton, Chip, Pantalla, Titulo, Vacio } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { projectWebUrl } from '@/lib/core/project-web';
 import { getWebSettings } from '@/lib/web/store';
+import { AREAS } from '@/lib/core/areas-web';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { capacidadesDe, webDeProyecto } from '@/lib/web/runs/register';
 import { sabe } from '@/lib/web/runs/protocolo';
@@ -17,7 +18,8 @@ export const dynamic = 'force-dynamic';
 export default async function ConectarPage({ searchParams }: { searchParams: Promise<{ proyecto?: string }> }) {
   const user = await requirePagePermission('edit');
   const { proyecto } = await searchParams;
-  const [puede, ajustes, lista] = await Promise.all([
+  const [administra, puede, ajustes, lista] = await Promise.all([
+    checkPermission('admin').then((r) => r.ok),
     checkPermission('seo').then((r) => r.ok),
     getWebSettings(user.tenantId),
     db.select({ id: projects.id, name: projects.name }).from(projects).where(eq(projects.tenantId, user.tenantId)).orderBy(projects.name)
@@ -58,8 +60,8 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
           : !puede ? <Vacio titulo="La conecta el responsable de SEO" />
             : <Conectar
                 projectId={p.id} sinWordPress={site?.env?.noEsWordPress === true} admin={`${new URL(url).origin}/wp-admin/`}
-                site={site ? { id: site.id, preparada: Boolean(site.connectorKeyId), conectada: Boolean(site.checkedAt), activa: site.execEnabled, apagadas: site.recipesOff, version: String(site.env?.version ?? ''), editores: Array.isArray(site.env?.editores) ? (site.env.editores as string[]).join(', ') : '', soloLectura: site.env?.soloLectura === true } : null}
-                recetas={Object.values(RECETAS).map((r) => ({ key: r.key, accion: r.accion, sabe: sabe(caps, r.necesita) }))}
+                site={site ? { id: site.id, preparada: Boolean(site.connectorKeyId), conectada: Boolean(site.checkedAt), activa: site.execEnabled, apagadas: site.recipesOff, version: String(site.env?.version ?? ''), editores: Array.isArray(site.env?.editores) ? (site.env.editores as string[]).join(', ') : '', soloLectura: site.env?.soloLectura === true, pruebas: site.testSite } : null}
+                recetas={Object.values(RECETAS).filter((r) => r.fase === 'probada' || site?.testSite).map((r) => ({ key: r.key, area: AREAS[r.area], accion: r.accion, sabe: sabe(caps, r.necesita) }))} administra={administra}
               />}
     </Pantalla>
   );

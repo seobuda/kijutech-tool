@@ -141,10 +141,22 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     name: 'Revisar lo que ha hecho Brain',
     description: 'Enlaces, «nofollow», títulos, imágenes y encabezados se revisan después. Redirigir (también las direcciones rotas), retirar y mejorar textos se aprueban antes de publicar.',
     status: 'built',
-    file: 'lib/web/runs/recetas.ts',
+    file: 'lib/web/runs/motor.ts',
     when: 'Al terminar el trabajo. La tarea queda «Pendiente de revisar».',
     ai: 'Nada.',
     code: 'Enseña lo dudoso y cinco páginas al azar. Cada página o el trabajo entero se puede deshacer o repetir con una indicación. A las 24 horas, y cada semana durante un mes, mira si sigue puesto.',
     tables: ['web_runs', 'web_run_items']
+  },
+  {
+    id: 'web-habilidades',
+    lane: 'Brain ejecuta',
+    name: 'Las habilidades de Brain',
+    description: 'Cada trabajo es una habilidad en su carpeta, con su ficha y su versión. Mejorar una no toca las demás. Una nueva solo trabaja en las webs de prueba hasta que pasa su prueba real.',
+    status: 'built',
+    file: 'lib/web/habilidades/indice.ts',
+    when: 'En cada trabajo. Los tres primeros de una habilidad recién estrenada se aprueban antes de publicar.',
+    ai: 'Opus 5.6 escribe con la página entera, el negocio, la estrategia y las búsquedas reales delante. Una segunda pasada que empieza de cero revisa todo texto nuevo.',
+    code: 'Se guarda qué se aprobó, corrigió o deshizo, por habilidad y versión, para poder mejorarla. Ninguna se cambia sola. Topes de IA: 5 $ por trabajo, 10 $ al día y 90 $ al mes en webs.',
+    tables: ['web_runs', 'web_skill_notes', 'web_sites']
   },
 ];

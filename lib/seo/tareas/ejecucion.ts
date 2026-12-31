@@ -11,6 +11,7 @@ import { projectWebUrl } from '@/lib/core/project-web';
 import { destinosDelTexto } from '@/lib/seo/paginas/rules';
 import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
+import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
 import { claveUrl, puntoHecho } from '@/lib/seo/tareas/rules';
 import { answerTask, conBrainAhora } from '@/lib/seo/tareas/tareas';
@@ -126,7 +127,10 @@ export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy):
   if (await conBrainAhora(t)) return { ok: false, error: 'Brain ya está con esta tarea.' };
   const w = await trabajoDe(t);
   if (!w) return { ok: false, error: 'No queda nada que Brain pueda hacer en esta tarea.' };
-  const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: w.input, by });
+  // Lo que sabe SEO viaja con el encargo: quien lo ejecuta no puede preguntárselo.
+  const urls = [w.input.pages, w.input.links, w.input.pairs].flatMap((x) => (Array.isArray(x) ? (x as { url?: unknown }[]).map((y) => y.url) : [])).filter((u): u is string => typeof u === 'string');
+  const contexto = await contextoBrain(tenantId, t.projectId, urls);
+  const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: { ...w.input, contexto }, by });
   return r.ok ? { ok: true, id: r.id, projectId: t.projectId } : r;
 }
 

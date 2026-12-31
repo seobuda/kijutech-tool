@@ -81,6 +81,14 @@ export async function comprobarConexion(tenantId: string, siteId: string, by: st
   return e;
 }
 
+/** Solo en una web de pruebas trabajan las habilidades que aún no han pasado su prueba real. */
+export async function marcarPruebas(tenantId: string, siteId: string, si: boolean, by: string): Promise<void> {
+  const site = await getSite(tenantId, siteId);
+  if (!site) throw new WebError('Esa web ya no existe.');
+  await db.update(webSites).set({ testSite: si, updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
+  await logOperation(tenantId, site.id, { kind: 'ajustes', status: 'ok', summary: si ? 'Marcada como web de pruebas.' : 'Ya no es una web de pruebas.', by });
+}
+
 export async function ajustarWeb(tenantId: string, siteId: string, v: { activa: boolean; apagadas: string[] }, by: string): Promise<void> {
   const site = await getSite(tenantId, siteId);
   if (!site) throw new WebError('Esa web ya no existe.');
