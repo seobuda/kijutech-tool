@@ -152,7 +152,7 @@ class Kiju2_Seo {
 		foreach ( array_merge( $habia, $valores ) as $c => $v ) {
 			$no_distingue = 'noindex' === $c && false === $v && null === $queda[ $c ] && in_array( $fuente, array( 'seopress', 'conector' ), true );
 			if ( $queda[ $c ] !== $v && ! $no_distingue ) {
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'El plugin SEO guardó otro valor: se ha dejado como estaba.' );
+				throw new Kiju2_Error( 'kiju_guardado_distinto', 'El plugin SEO guardó otro valor: se ha dejado como estaba.', array(), "{$fuente}.{$c}" );
 			}
 		}
 	}
@@ -348,7 +348,7 @@ class Kiju2_Seo {
 			update_metadata( self::clase( $x ), self::id( $x ), self::JSONLD, wp_slash( $json ) );
 		}
 		if ( self::jsonld( $x ) !== $json ) {
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Los datos estructurados no se han guardado bien.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Los datos estructurados no se han guardado bien.', array(), self::JSONLD );
 		}
 	}
 

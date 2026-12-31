@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Kiju2_Guardar {
 	/** Ganchos que reescriben contenido al guardar. */
 	const FILTROS = array( 'content_save_pre', 'content_filtered_save_pre', 'excerpt_save_pre', 'title_save_pre', 'pre_comment_content' );
-	const METAS_ELEMENTOR = array( '_elementor_data', '_elementor_page_settings', '_elementor_version', '_elementor_template_type', '_elementor_edit_mode' );
+	const METAS_ELEMENTOR = array( '_elementor_data', '_elementor_page_settings', '_elementor_version', '_elementor_template_type', '_elementor_edit_mode', '_wp_page_template' );
 
 	/** Ejecuta $fn con permisos de edición sobre un tipo de contenido y sin filtros de HTML. */
 	public static function con_permisos( $tipo, $fn ) {
@@ -61,6 +61,29 @@ class Kiju2_Guardar {
 		}
 	}
 
+	/**
+	 * WordPress vuelve a escribir la fila ENTERA al guardar, y por el camino corrige columnas que nadie ha pedido tocar: quita el
+	 * espacio final de un título, da por cerrados unos comentarios sin valor, cambia una dirección repetida… Mientras dura $fn, de
+	 * esa entrada solo cambian las columnas de $libres; las demás se vuelven a escribir como estaban.
+	 */
+	private static function conservando( $antes, $libres, $fn ) {
+		$libres = array_merge( $libres, array( 'ID', 'post_modified', 'post_modified_gmt' ) );
+		$igual  = function ( $data, $postarr ) use ( $antes, $libres ) {
+			if ( isset( $postarr['ID'] ) && intval( $postarr['ID'] ) === intval( $antes['ID'] ) ) {
+				foreach ( array_diff( array_keys( array_intersect_key( $data, $antes ) ), $libres ) as $k ) {
+					$data[ $k ] = wp_slash( $antes[ $k ] );
+				}
+			}
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $igual, PHP_INT_MAX, 2 );
+		try {
+			return $fn();
+		} finally {
+			remove_filter( 'wp_insert_post_data', $igual, PHP_INT_MAX );
+		}
+	}
+
 	public static function fila( $id ) {
 		global $wpdb;
 		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID = %d", $id ), ARRAY_A );
@@ -75,7 +98,8 @@ class Kiju2_Guardar {
 		$antes   = self::fila( $id );
 		$publica = isset( $cols['post_status'] ) && 'publish' === $cols['post_status'];
 		$libres  = array( 'post_modified', 'post_modified_gmt' );
-		$datos   = array_merge( array( 'ID' => $id ), $cols );
+		// Sin «page_template», WordPress no comprueba la plantilla: si es de un tema que ya no está, rechazaría el guardado.
+		$datos   = array_merge( array( 'ID' => $id, 'page_template' => '' ), $cols );
 		if ( isset( $cols['post_status'] ) ) {
 			// WordPress pone la fecha al publicar un borrador sin fecha y crea su dirección si no la tenía.
 			$libres[] = 'post_date';
@@ -92,8 +116,12 @@ class Kiju2_Guardar {
 		try {
 			$r = self::con_permisos(
 				$post->post_type,
-				function () use ( $datos ) {
-					return wp_update_post( wp_slash( $datos ), true );
+				function () use ( $datos, $antes, $cols ) {
+					$fn = function () use ( $datos ) {
+						return wp_update_post( wp_slash( $datos ), true );
+					};
+					// Al cambiar el estado, WordPress sí tiene que poder poner la fecha y la dirección.
+					return isset( $cols['post_status'] ) ? $fn() : self::conservando( $antes, array_keys( $cols ), $fn );
 				}
 			);
 		} catch ( \Throwable $e ) {
@@ -102,15 +130,15 @@ class Kiju2_Guardar {
 		}
 		clean_post_cache( $id );
 		$ahora = self::fila( $id );
-		$bien  = ! is_wp_error( $r ) && $r && $ahora;
-		foreach ( $bien ? $antes : array() as $k => $v ) {
+		$mal   = ! is_wp_error( $r ) && $r && $ahora ? array() : array( is_wp_error( $r ) ? 'wp_error:' . $r->get_error_code() : 'wp_update_post' );
+		foreach ( $mal ? array() : $antes as $k => $v ) {
 			if ( ! in_array( $k, $libres, true ) && (string) $ahora[ $k ] !== (string) ( array_key_exists( $k, $cols ) ? $cols[ $k ] : $v ) ) {
-				$bien = false;
+				$mal[] = "wp_posts.{$k}";
 			}
 		}
-		if ( ! $bien ) {
+		if ( $mal ) {
 			self::reponer( $antes );
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó algo distinto de lo pedido: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó algo distinto de lo pedido: se ha dejado como estaba.', array(), implode( ', ', $mal ) );
 		}
 		return $antes;
 	}
@@ -145,7 +173,7 @@ class Kiju2_Guardar {
 			$crudo = null;
 		}
 		if ( ! is_array( $crudo ) || ! Kiju2_Documento::iguales( $crudo, json_decode( wp_json_encode( $arbol ), true ) ) ) {
-			throw new Kiju2_Error( 'kiju_no_editable', 'Al guardar, Elementor perdería o cambiaría otras partes de esta página (suele ser un widget de un plugin apagado).' );
+			throw new Kiju2_Error( 'kiju_no_editable', 'Al guardar, Elementor perdería o cambiaría otras partes de esta página (suele ser un widget de un plugin apagado).', array(), is_array( $crudo ) ? 'elements.' . Kiju2_Documento::diferencia( $crudo, json_decode( wp_json_encode( $arbol ), true ) ) : 'elements' );
 		}
 	}
 
@@ -183,8 +211,15 @@ class Kiju2_Guardar {
 		try {
 			$ok = self::con_permisos(
 				$post->post_type,
-				function () use ( $post, $arbol ) {
-					return self::documento( $post )->save( array( 'elements' => $arbol ) );
+				function () use ( $post, $arbol, $antes ) {
+					// Elementor rehace post_content (el texto plano para buscadores) con su propio wp_update_post().
+					return self::conservando(
+						$antes,
+						array( 'post_content' ),
+						function () use ( $post, $arbol ) {
+							return self::documento( $post )->save( array( 'elements' => $arbol ) );
+						}
+					);
 				}
 			);
 		} catch ( \Throwable $e ) {
@@ -203,17 +238,28 @@ class Kiju2_Guardar {
 			clean_post_cache( $id );
 			$ahora = self::fila( $id );
 		}
-		$bien  = $ok && is_array( $queda ) && Kiju2_Documento::iguales( $queda, json_decode( wp_json_encode( $arbol ), true ) );
+		if ( null !== $metas['_wp_page_template'] && get_post_meta( $id, '_wp_page_template', true ) !== $metas['_wp_page_template'] ) {
+			// WordPress pone «default» si la plantilla es de un tema que ahora no está: se deja la que tenía.
+			$wpdb->update( $wpdb->postmeta, array( 'meta_value' => $metas['_wp_page_template'] ), array( 'post_id' => $id, 'meta_key' => '_wp_page_template' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
+			wp_cache_delete( $id, 'post_meta' );
+		}
+		$pedido = json_decode( wp_json_encode( $arbol ), true );
+		$mal    = $ok ? array() : array( 'Document::save' );
+		if ( ! is_array( $queda ) || ! Kiju2_Documento::iguales( $queda, $pedido ) ) {
+			$mal[] = '_elementor_data' . ( is_array( $queda ) ? ': elements.' . Kiju2_Documento::diferencia( $queda, $pedido ) : '' );
+		}
 		foreach ( $antes as $k => $v ) {
-			// Elementor rehace post_content (el texto plano para buscadores) a partir de sus datos.
 			if ( ! in_array( $k, array( 'post_content', 'post_modified', 'post_modified_gmt' ), true ) && (string) $ahora[ $k ] !== (string) $v ) {
-				$bien = false;
+				$mal[] = "wp_posts.{$k}";
 			}
 		}
 		$ajustes = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_elementor_page_settings' ORDER BY meta_id LIMIT 1", $id ) );
-		if ( ! $bien || $ajustes !== $metas['_elementor_page_settings'] ) {
+		if ( $ajustes !== $metas['_elementor_page_settings'] ) {
+			$mal[] = '_elementor_page_settings';
+		}
+		if ( $mal ) {
 			$vuelta();
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Elementor guardó algo distinto de lo pedido: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Elementor guardó algo distinto de lo pedido: se ha dejado como estaba.', array(), implode( ', ', $mal ) );
 		}
 		return $vuelta;
 	}

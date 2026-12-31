@@ -52,7 +52,7 @@ class Kiju2_Medicion {
 			delete_option( self::OPCION );
 		}
 		if ( self::fresco() !== $si ) {
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'La web no ha guardado el ajuste de medición.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'La web no ha guardado el ajuste de medición.', array(), self::OPCION );
 		}
 	}
 

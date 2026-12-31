@@ -262,7 +262,7 @@ class Kiju2_Estructura {
 		$f = Kiju2_Guardar::fila( $id );
 		if ( $f['post_content'] !== $p->post_content || $f['post_name'] !== $p->post_name ) {
 			wp_delete_post( $id, true );
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó esa parte del tema de otra forma: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó esa parte del tema de otra forma: se ha dejado como estaba.', array(), $f['post_name'] !== $p->post_name ? 'wp_posts.post_name' : 'wp_posts.post_content' );
 		}
 		return intval( $id );
 	}
@@ -298,7 +298,7 @@ class Kiju2_Estructura {
 			wp_cache_delete( "widget_{$m[1]}", 'options' );
 			wp_cache_delete( 'alloptions', 'options' );
 			if ( get_option( "widget_{$m[1]}" ) !== $nuevo ) {
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó el widget de otra forma: se ha dejado como estaba.' );
+				throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó el widget de otra forma: se ha dejado como estaba.', array(), "widget_{$m[1]}" );
 			}
 		} catch ( \Throwable $e ) {
 			self::reponer_widget( $fila );

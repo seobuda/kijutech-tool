@@ -626,13 +626,13 @@ class Kiju2_Operar {
 			self::purgar( $obj );
 			if ( $mal ) {
 				self::apuntar( 'operar', $obj, 'error', array( 'fallo' => substr( $e->getMessage(), 0, 300 ) ) );
-				throw new Kiju2_Error( 'kiju_a_medias', 'Otro plugin ha fallado al guardar y puede haber quedado algo a medias: revisa la página.' );
+				throw new Kiju2_Error( 'kiju_a_medias', 'Otro plugin ha fallado al guardar y puede haber quedado algo a medias: revisa la página.', array(), $e instanceof Kiju2_Error ? $e->detalle : Kiju2_Error::donde( $e ) );
 			}
 			if ( $e instanceof Kiju2_Error ) {
 				throw $e;
 			}
 			self::apuntar( 'operar', $obj, 'error', array( 'fallo' => substr( $e->getMessage(), 0, 300 ) ) );
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al guardar: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al guardar: se ha dejado como estaba.', array(), Kiju2_Error::donde( $e ) );
 		}
 	}
 
@@ -656,7 +656,7 @@ class Kiju2_Operar {
 		try {
 			$pon( $alt );
 			if ( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) !== $alt ) {
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'El texto de la imagen no se ha guardado bien.' );
+				throw new Kiju2_Error( 'kiju_guardado_distinto', 'El texto de la imagen no se ha guardado bien.', array(), '_wp_attachment_image_alt' );
 			}
 		} catch ( \Throwable $e ) {
 			try {
@@ -738,7 +738,7 @@ class Kiju2_Operar {
 					}
 					$hechas[] = $p;
 					if ( 'vigente' !== Kiju2_Redirecciones::estado( $p ) ) {
-						throw new Kiju2_Error( 'kiju_guardado_distinto', 'La redirección se guardó distinta: se ha quitado.' );
+						throw new Kiju2_Error( 'kiju_guardado_distinto', 'La redirección se guardó distinta: se ha quitado.', array(), 'redireccion' );
 					}
 					$d['redireccion'] = $p;
 					global $wpdb;
@@ -772,7 +772,7 @@ class Kiju2_Operar {
 				throw $e;
 			}
 			self::apuntar( 'redirigir', null, 'error', array( 'fallo' => substr( $e->getMessage(), 0, 300 ) ) );
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al crear la redirección: no se ha dejado ninguna.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al crear la redirección: no se ha dejado ninguna.', array(), Kiju2_Error::donde( $e ) );
 		} finally {
 			if ( $candado ) {
 				Kiju2_Almacen::liberar( $candado );
@@ -913,8 +913,14 @@ class Kiju2_Operar {
 		}
 		try {
 			$fila = Kiju2_Guardar::fila( $id );
-			if ( 'draft' !== $fila['post_status'] || $fila['post_content'] !== $datos['post_content'] || $fila['post_title'] !== $datos['post_title'] ) {
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó algo distinto de lo pedido.' );
+			$mal  = array();
+			foreach ( array( 'post_status' => 'draft', 'post_content' => $datos['post_content'], 'post_title' => $datos['post_title'] ) as $k => $v ) {
+				if ( $fila[ $k ] !== $v ) {
+					$mal[] = "wp_posts.{$k}";
+				}
+			}
+			if ( $mal ) {
+				throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó algo distinto de lo pedido.', array(), implode( ', ', $mal ) );
 			}
 			if ( $origen ) {
 				self::copiar_extra( $origen, $id );
@@ -957,7 +963,7 @@ class Kiju2_Operar {
 		if ( ! $retirado ) {
 			return new Kiju2_Error( 'kiju_a_medias', 'Otro plugin ha fallado y puede haber quedado un borrador suelto: bórralo a mano.' );
 		}
-		return $e instanceof Kiju2_Error ? $e : new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al crear el contenido: no se ha creado.' );
+		return $e instanceof Kiju2_Error ? $e : new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al crear el contenido: no se ha creado.', array(), Kiju2_Error::donde( $e ) );
 	}
 
 	/** Duplicar: metadatos (menos los que son de esa página concreta), términos y, en Elementor, su contenido con save(). */

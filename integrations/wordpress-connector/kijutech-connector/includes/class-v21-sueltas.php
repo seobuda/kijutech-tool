@@ -92,7 +92,7 @@ class Kiju2_Sueltas {
 			if ( self::pendiente( $clave ) ) {
 				throw self::a_medias();
 			}
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Algo ha fallado en la web al hacer el cambio: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Algo ha fallado en la web al hacer el cambio: se ha dejado como estaba.', array(), Kiju2_Error::donde( $e ) );
 		} finally {
 			Kiju2_Almacen::liberar( $candado );
 		}
@@ -180,7 +180,15 @@ class Kiju2_Sueltas {
 		if ( ! in_array( $e, array( 'vigente', 'a_medias' ), true ) ) {
 			return array( 'divergido', 'editado_despues' );
 		}
-		$motivo = $h::revertir( $f->datos['suelta'], self::guardar( $f->id, $f->datos['ver'] ) );
+		try {
+			$motivo = $h::revertir( $f->datos['suelta'], self::guardar( $f->id, $f->datos['ver'] ) );
+		} catch ( Kiju2_Error $e ) {
+			if ( 'kiju_a_medias' === $e->codigo && 'antes' === $h::estado( $f->datos['suelta'] ) ) {
+				// Ya está como antes: el error solo avisa de que la web sigue mal.
+				Kiju2_Almacen::actualizar( $f->id, array( 'estado' => 'deshecho', 'deshecho' => current_time( 'mysql', true ) ) );
+			}
+			throw $e;
+		}
 		return $motivo ? array( 'divergido', $motivo ) : array( 'deshecho', null );
 	}
 }

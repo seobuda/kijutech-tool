@@ -236,12 +236,13 @@ class Kiju2_Almacen {
 		global $wpdb;
 		$t   = Kiju_Connector_Log::table();
 		$out = array();
-		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id, created_at, operation, post_id, status, objeto FROM {$t} WHERE id > %d ORDER BY id ASC LIMIT %d", $desde, $limite ) ) as $f ) {
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id, created_at, operation, post_id, status, objeto, detail FROM {$t} WHERE id > %d ORDER BY id ASC LIMIT %d", $desde, $limite ) ) as $f ) {
 			$o = $f->objeto ? json_decode( $f->objeto, true ) : null;
 			if ( ! $o && intval( $f->post_id ) ) {
 				$o = array( 'tipo' => 'entrada', 'id' => intval( $f->post_id ) );
 			}
-			$out[] = array( 'id' => intval( $f->id ), 'fecha' => str_replace( ' ', 'T', $f->created_at ) . 'Z', 'operacion' => $f->operation, 'objeto' => $o, 'estado' => $f->status );
+			$motivo = Kiju_Connector_Log::motivo( $f->detail );
+			$out[]  = array( 'id' => intval( $f->id ), 'fecha' => str_replace( ' ', 'T', $f->created_at ) . 'Z', 'operacion' => $f->operation, 'objeto' => $o, 'estado' => $f->status ) + ( $motivo ? array( 'detalle' => $motivo ) : array() );
 		}
 		return $out;
 	}

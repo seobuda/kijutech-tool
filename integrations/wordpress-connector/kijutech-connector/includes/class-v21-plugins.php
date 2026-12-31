@@ -433,7 +433,7 @@ class Kiju2_Plugins {
 	/**
 	 * Con $clave vacía, en la misma petición que ha fallado: se deja todo como estaba. Con clave es otra petición, más tarde: si
 	 * alguien ha tocado entretanto el plugin, manda lo suyo, y de los activos solo se repone este plugin.
-	 * La caja se borra al terminar: si no está, ya se repuso.
+	 * La caja se borra al reponer: si no está, ya se repuso. Si manda lo de una persona se queda, por si hace falta, y la retira la purga.
 	 */
 	public static function recuperar( $d, $clave, $guardar ) {
 		self::cargar();
@@ -461,8 +461,8 @@ class Kiju2_Plugins {
 				if ( $hay !== $quiero ) {
 					update_option( 'active_plugins', $quiero );
 				}
+				Kiju2_Caja::borrar( $d['caja'] );
 			}
-			Kiju2_Caja::borrar( $d['caja'] );
 		} finally {
 			if ( $tarde ) {
 				WP_Upgrader::release_lock( 'auto_updater' );

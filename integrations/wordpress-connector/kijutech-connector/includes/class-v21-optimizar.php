@@ -28,7 +28,7 @@ class Kiju2_Optimizar {
 		clean_post_cache( $id );
 		wp_cache_delete( $id, 'post_meta' );
 		if ( self::meta_cruda( $id ) !== $crudo ) {
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Los datos de la imagen no se han guardado bien.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Los datos de la imagen no se han guardado bien.', array(), '_wp_attachment_metadata' );
 		}
 	}
 

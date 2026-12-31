@@ -70,6 +70,27 @@ foreach ( array( 'falla', 'muere', 'agota' ) as $kiju_que ) {
 	}
 }
 
+// Otro plugin que cambia algo por su cuenta después de guardar: «arbol», «ajustes» o «fila».
+if ( get_option( 'kiju_b_tuerce' ) ) {
+	add_action(
+		'elementor/document/after_save',
+		function ( $doc ) {
+			global $wpdb;
+			$id  = $doc->get_main_id();
+			$que = get_option( 'kiju_b_tuerce' );
+			if ( 'arbol' === $que ) {
+				$a = json_decode( get_post_meta( $id, '_elementor_data', true ), true );
+				$a[0]['elements'][0]['settings']['title'] = 'Secreto de otro plugin';
+				update_post_meta( $id, '_elementor_data', wp_slash( wp_json_encode( $a ) ) );
+			} elseif ( 'ajustes' === $que ) {
+				update_post_meta( $id, '_elementor_page_settings', array( 'secreto' => 'x' ) );
+			} else {
+				$wpdb->update( $wpdb->posts, array( 'menu_order' => 77 ), array( 'ID' => $id ) );
+			}
+		}
+	);
+}
+
 if ( get_option( 'kiju_b_idiomas' ) ) {
 	define( 'POLYLANG_VERSION', '0' );
 }

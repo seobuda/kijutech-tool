@@ -258,6 +258,24 @@ class Kiju2_Documento {
 		return self::normal( $a ) === self::normal( $b );
 	}
 
+	/** Dónde difieren dos árboles que no son iguales(): «3.elements.0.settings.title». Solo claves, nunca valores. */
+	public static function diferencia( $a, $b ) {
+		return self::ruta_distinta( self::normal( $a ), self::normal( $b ) );
+	}
+
+	private static function ruta_distinta( $a, $b ) {
+		if ( ! is_array( $a ) || ! is_array( $b ) ) {
+			return $a === $b ? null : '';
+		}
+		foreach ( array_keys( $a + $b ) as $k ) {
+			$r = array_key_exists( $k, $a ) && array_key_exists( $k, $b ) ? self::ruta_distinta( $a[ $k ], $b[ $k ] ) : '';
+			if ( null !== $r ) {
+				return $k . ( '' === $r ? '' : ".{$r}" );
+			}
+		}
+		return array_keys( $a ) === array_keys( $b ) ? null : 'orden';
+	}
+
 	/** ¿Sigue igual un elemento que añadió el conector? De un widget de texto suelto solo se mira su texto. */
 	public static function mismo( $el, $puesto ) {
 		if ( isset( $puesto['settings']['editor'] ) ) {

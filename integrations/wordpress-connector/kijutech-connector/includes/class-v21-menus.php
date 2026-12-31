@@ -331,7 +331,7 @@ class Kiju2_Menus {
 		);
 		$e = self::estado( $obj, $d );
 		if ( $e !== ( $ida ? 'vigente' : 'original' ) ) {
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'El menú no ha quedado como se pidió: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'El menú no ha quedado como se pidió: se ha dejado como estaba.', array(), "menu.{$d['accion']}" );
 		}
 	}
 

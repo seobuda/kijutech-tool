@@ -506,6 +506,52 @@ def g_elementor():
     ok(id in [x['objeto']['id'] for x in m[D['ids']['png']]['usado_en']], 'elementor: sale en dónde se usa', m[D['ids']['png']])
 
 
+def g_guardar():
+    """WordPress corrige la fila entera al guardar: lo que nadie ha pedido se queda como estaba. Y si algo difiere, se dice qué."""
+    datos = json.dumps([{'id': 'ca00001', 'elType': 'container', 'settings': {}, 'isInner': False, 'elements': [
+        {'id': 'ca00002', 'elType': 'widget', 'widgetType': 'heading', 'settings': {'title': 'Oficinas & más'}, 'elements': []},
+        {'id': 'ca00003', 'elType': 'widget', 'widgetType': 'text-editor', 'settings': {'editor': '<p>Final de la página.</p>'}, 'elements': []}]}])
+    crea = lambda ed, col: php(f"global $wpdb; $r = wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Oficinas','post_content'=>'<p>Final de la página.</p>'));"
+                               + (f"update_post_meta($r,'_elementor_edit_mode','builder'); update_post_meta($r,'_elementor_template_type','wp-page'); update_post_meta($r,'_elementor_version',ELEMENTOR_VERSION); update_post_meta($r,'_elementor_page_settings',array('hide_title'=>'yes')); update_post_meta($r,'_elementor_data',wp_slash(getenv('DATOS')));" if ed else '')
+                               + f"$c = json_decode(getenv('COL'), true); if (isset($c['plantilla'])) {{ update_post_meta($r,'_wp_page_template',$c['plantilla']); unset($c['plantilla']); }} if ($c) {{ $wpdb->update($wpdb->posts,$c,array('ID'=>$r)); }} clean_post_cache($r);", DATOS=datos, COL=json.dumps(col))
+    fila = lambda id: php(f"global $wpdb; $r = $wpdb->get_row('SELECT * FROM '.$wpdb->posts.' WHERE ID={id}', ARRAY_A); unset($r['post_modified'],$r['post_modified_gmt'],$r['post_content']); $r['plantilla'] = get_post_meta({id},'_wp_page_template',true); $r['ajustes'] = get_post_meta({id},'_elementor_page_settings',true);")
+    seccion = {'tipo': 'pasos', 'titulo': 'Cómo trabajamos', 'texto': 'Entrada.', 'elementos': [{'titulo': f'Paso {i}', 'texto': f'Texto {i}.'} for i in range(4)]}
+    hechas = []
+    for n, col in {'normal': {}, 'un borrador con su dirección': {'post_name': 'kiju-repe'}, 'título con espacio': {'post_title': 'Oficinas '}, 'comentarios sin valor': {'comment_status': '', 'ping_status': ''},
+                   'avisos pendientes': {'to_ping': 'x', 'pinged': 'y'}, 'plantilla perdida': {'plantilla': 'no-existe.php'}, 'fecha futura': {'post_date': '2035-01-01 10:00:00', 'post_date_gmt': '2035-01-01 10:00:00'}}.items():
+        if 'dirección' in n:
+            hechas.append(php("$r = wp_insert_post(array('post_type'=>'page','post_status'=>'draft','post_title'=>'Copia','post_name'=>'kiju-repe','post_content'=>'x'));"))
+        for ed in (True, False):
+            id = crea(ed, col)
+            hechas.append(id)
+            f, c0 = fila(id), leer(id)
+            q = c0['segmentos'][-1]
+            e, r = operar(obj(id), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': seccion})
+            m = f'guardar {"Elementor" if ed else "clásico"}, {n}'
+            ok(e == 200 and fila(id) == f and 'Paso 3' in json.dumps(leer(id), ensure_ascii=False), m, (r, fila(id), f))
+            if e == 200:
+                ok(deshacer(r['cambios'][0]['id'])[1]['estado'] == 'deshecho' and fila(id) == f and leer(id)['segmentos'] == c0['segmentos'], f'{m}: deshacer', (fila(id), f))
+    id = hechas[0]
+    q = leer(id)['segmentos'][-1]
+    op = {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': seccion}
+    a = foto(id)
+    for que, detalle in (('arbol', '_elementor_data: elements.0.elements.0.settings.title'), ('ajustes', '_elementor_page_settings'), ('fila', 'wp_posts.menu_order')):
+        opcion('kiju_b_tuerce', que)
+        e, r = operar(obj(id), op)
+        opcion('kiju_b_tuerce', None)
+        x = v2('registro', {'limite': 200})[1]['filas'][-1]
+        ok(e == 500 and r['code'] == 'kiju_guardado_distinto' and r.get('detalle') == detalle and x.get('detalle') == detalle and x['estado'] == 'rechazado', f'detalle: {que}', (r, x))
+        ok('Secreto' not in json.dumps(r) and leer(id)['huella'] and fila(id)['ajustes'] == {'hide_title': 'yes'} and fila(id)['menu_order'] == '0', f'detalle: {que}, sin contenido y como estaba', fila(id))
+    opcion('kiju_b_falla', 'elementor/document/after_save')
+    e, r = operar(obj(id), op)
+    ok(e == 500 and re.fullmatch(r'Exception: mu-plugins/kiju-pruebas-b\.php:\d+', r.get('detalle', '')), 'detalle: falla otro plugin, dónde', r)
+    p = php("require_once ABSPATH.'wp-admin/includes/template.php'; wp_set_current_user(1); ob_start(); Kiju_Connector_Admin::page(); $r = ob_get_clean();")
+    ok('<code>_elementor_page_settings</code>' in p and '<code>Exception: mu-plugins/' in p, 'detalle: sale en los ajustes')
+    e, r = operar(obj(id), {**op, 'hash': '0' * 16})
+    ok(e == 409 and 'detalle' not in r, 'detalle: solo cuando algo difiere', r)
+    php('foreach (json_decode(getenv("IDS")) as $i) { wp_delete_post($i, true); }', IDS=json.dumps(hechas))
+
+
 def g_repetir():
     """Crear dos veces con la misma clave, y dos enlaces en el mismo párrafo dentro de una petición."""
     cuantos = lambda: php("global $wpdb; $r = (int) $wpdb->get_var(\"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_title='Una sola vez' AND post_type='post' AND post_status<>'trash'\");")
@@ -874,7 +920,13 @@ def g_plugins():
     x = arbol()
     caducar(k)
     php('Kiju2_Sueltas::recoger();')
-    ok(arbol() == x and not filas_a_medias() and not cajas('antes'), 'plugin: la versión que puso una persona no se pisa, y queda resuelto', (filas_a_medias(), cajas('antes')))
+    ok(arbol() == x and not filas_a_medias() and len(cajas('antes')) == 1, 'plugin: la versión que puso una persona no se pisa, queda resuelto y se guarda la copia', (filas_a_medias(), cajas('antes')))
+    sh('sh', '-c', f"touch -d '-29 days' {carpeta()}/antes-*")
+    php('Kiju2_Caja::purgar();')
+    ok(len(cajas('antes')) == 1, 'plugin: esa copia sigue a los 29 días')
+    sh('sh', '-c', f"touch -d '-31 days' {carpeta()}/antes-*")
+    php('Kiju2_Caja::purgar();')
+    ok(not cajas('antes'), 'plugin: y la retira la purga a los 30')
     php("require_once ABSPATH.'wp-admin/includes/plugin.php'; activate_plugin('contact-form-7/wp-contact-form-7.php');")
     instalar(n)
     antes = arbol()
@@ -918,6 +970,7 @@ def g_plugins():
     php("$f = WP_PLUGIN_DIR.'/kiju-malo'; @mkdir($f); file_put_contents($f.'/kiju-malo.php', \"<?php\\n/* Plugin Name: Malo */\\nadd_action('template_redirect', function () { no_existe(); });\"); update_option('active_plugins', array_merge(get_option('active_plugins'), array('kiju-malo/kiju-malo.php')));")
     e, r = deshacer(c)
     ok(e == 500 and r['code'] == 'kiju_a_medias' and 'sigue fallando' in r['message'], 'plugin: deshacer con la web ya rota lo dice', r)
+    ok(marca(c)[0] == 'deshecho' and not cajas('antes'), 'plugin: y el cambio cuenta como deshecho', marca(c))
     php("update_option('active_plugins', array_values(array_diff(get_option('active_plugins'), array('kiju-malo/kiju-malo.php')))); unlink(WP_PLUGIN_DIR.'/kiju-malo/kiju-malo.php'); rmdir(WP_PLUGIN_DIR.'/kiju-malo');")
     ok(arbol() == antes and deshacer(c)[1].get('estado') == 'ya_deshecho', 'plugin: y queda la anterior entera')
     # Falla escribir un archivo al reponer (no una carpeta): también es «a medias», y la limpieza lo termina.
@@ -960,7 +1013,8 @@ def g_plugins():
             hacer()
             x = arbol()
             php('Kiju2_Sueltas::recoger();')
-            ok(arbol() == x != antes and not filas_a_medias() and not cajas('antes'), f'plugin: corte en {h} y alguien {que}: no se repone', (filas_a_medias(), arbol()))
+            ok(arbol() == x != antes and not filas_a_medias() and len(cajas('antes')) == 1, f'plugin: corte en {h} y alguien {que}: no se repone', (filas_a_medias(), cajas('antes'), arbol()))
+            sh('sh', '-c', f'rm -f {carpeta()}/antes-*')
             instalar(n)
             sh('rm', '-rf', f'{d}/incluye')
             antes = arbol()
@@ -968,6 +1022,7 @@ def g_plugins():
     sh('rm', '-rf', d)
     php('Kiju2_Sueltas::recoger();')
     ok(sh('sh', '-c', f'test -d {d} && echo si || echo no').decode().strip() == 'no' and not filas_a_medias(), 'plugin: ya puesta la nueva y borrada por FTP: no se repone')
+    sh('sh', '-c', f'rm -f {carpeta()}/antes-*')
     instalar(n)
     antes = arbol()
     # La web ya fallaba: no se toca.

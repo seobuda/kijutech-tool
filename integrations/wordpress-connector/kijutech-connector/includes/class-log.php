@@ -49,9 +49,15 @@ class Kiju_Connector_Log {
 		);
 	}
 
+	/** Por qué se rechazó y qué difería, para enseñarlo: códigos y nombres de campos. */
+	public static function motivo( $detail ) {
+		$d = json_decode( (string) $detail, true );
+		return is_array( $d ) && ! empty( $d['detalle'] ) && is_string( $d['detalle'] ) ? $d['detalle'] : null;
+	}
+
 	public static function recent( $limit = 50 ) {
 		global $wpdb;
 		$table = self::table();
-		return $wpdb->get_results( $wpdb->prepare( "SELECT id, created_at, operation, post_id, status FROM {$table} ORDER BY id DESC LIMIT %d", intval( $limit ) ), ARRAY_A );
+		return $wpdb->get_results( $wpdb->prepare( "SELECT id, created_at, operation, post_id, status, detail FROM {$table} ORDER BY id DESC LIMIT %d", intval( $limit ) ), ARRAY_A );
 	}
 }

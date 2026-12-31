@@ -25,11 +25,26 @@ class Kiju2_Error extends Exception {
 
 	public $codigo;
 	public $errores = array();
+	/** Qué difiere en un guardado rechazado: nombres de campos o rutas, nunca su contenido. */
+	public $detalle;
 
-	public function __construct( $codigo, $mensaje, $errores = array() ) {
+	public function __construct( $codigo, $mensaje, $errores = array(), $detalle = null ) {
 		parent::__construct( $mensaje );
 		$this->codigo  = $codigo;
 		$this->errores = $errores;
+		$this->detalle = null === $detalle ? null : substr( preg_replace( '~[^\w.,:@ \-/\\\\]~', '?', $detalle ), 0, 300 );
+	}
+
+	/** El mismo detalle para un fallo ajeno: su clase y dónde saltó, sin la ruta del servidor ni el mensaje, que puede llevar datos. */
+	public static function donde( $e ) {
+		$f = str_replace( '\\', '/', $e->getFile() );
+		foreach ( array( WP_CONTENT_DIR, ABSPATH ) as $raiz ) {
+			$raiz = trailingslashit( str_replace( '\\', '/', $raiz ) );
+			if ( 0 === strpos( $f, $raiz ) ) {
+				return strtok( get_class( $e ), "\0" ) . ': ' . substr( $f, strlen( $raiz ) ) . ':' . $e->getLine();
+			}
+		}
+		return strtok( get_class( $e ), "\0" ) . ': ' . basename( $f ) . ':' . $e->getLine();
 	}
 
 	public function estado() {

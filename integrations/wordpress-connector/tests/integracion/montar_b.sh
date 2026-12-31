@@ -8,7 +8,7 @@ export MSYS_NO_PATHCONV=1
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 RAIZ="$(cd "$AQUI/../.." && pwd)"
 case "$(uname -s)" in MINGW*|MSYS*) AQUI="$(cygpath -m "$AQUI")"; RAIZ="$(cygpath -m "$RAIZ")";; esac
-IMG_WP=wordpress:php8.3-apache
+IMG_WP=${IMG_WP:-wordpress:php8.3-apache} # Otra versión de PHP: IMG_WP=wordpress:php8.1-apache bash montar_b.sh
 quitar() {
   docker rm -f kiju_wp_test_b kiju_wp_db_b >/dev/null 2>&1 || true
   docker volume rm kiju_wp_datos_b kiju_wp_html_b >/dev/null 2>&1 || true

@@ -54,13 +54,16 @@ class Kiju2_Rest {
 			}
 			return self::responder( self::$ruta( $c ) );
 		} catch ( Kiju2_Error $e ) {
-			if ( 'operar' === $ruta && empty( $c['simular'] ) ) {
+			if ( ( 'operar' === $ruta && empty( $c['simular'] ) ) || ( 'deshacer' === $ruta && null !== $e->detalle ) ) {
 				$o = isset( $c['objeto']['tipo'], $c['objeto']['id'] ) && is_scalar( $c['objeto']['tipo'] ) ? array( 'tipo' => substr( (string) $c['objeto']['tipo'], 0, 16 ), 'id' => intval( $c['objeto']['id'] ) ) : null;
-				Kiju2_Operar::apuntar( 'operar', $o, 'rechazado', array( 'codigo' => $e->codigo ) );
+				Kiju2_Operar::apuntar( $ruta, $o, 'rechazado', array( 'codigo' => $e->codigo ) + ( null === $e->detalle ? array() : array( 'detalle' => $e->detalle ) ) );
 			}
 			$cuerpo = array( 'code' => $e->codigo, 'message' => $e->getMessage(), 'data' => array( 'status' => $e->estado() ) );
 			if ( 'operar' === $ruta ) {
 				$cuerpo += array( 'ok' => false, 'simulado' => ! empty( $c['simular'] ), 'repetido' => false, 'cambios' => array(), 'errores' => $e->errores );
+			}
+			if ( null !== $e->detalle ) {
+				$cuerpo['detalle'] = $e->detalle;
 			}
 			return self::responder( $cuerpo, $e->estado() );
 		} catch ( \Throwable $e ) {

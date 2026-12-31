@@ -137,7 +137,7 @@ class Kiju_Connector_Admin {
 				<?php else : ?>
 					—
 				<?php endif; ?>
-				</td><td><?php echo esc_html( $row['status'] ); ?></td></tr>
+				</td><td><?php echo esc_html( $row['status'] ); ?><?php $motivo = Kiju_Connector_Log::motivo( $row['detail'] ); ?><?php if ( $motivo ) : ?> <code><?php echo esc_html( $motivo ); ?></code><?php endif; ?></td></tr>
 			<?php endforeach; ?>
 			<?php if ( ! $filas ) : ?>
 				<tr><td colspan="4">Todavía no hay ninguna.</td></tr>

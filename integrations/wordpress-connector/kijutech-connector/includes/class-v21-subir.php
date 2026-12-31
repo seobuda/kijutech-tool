@@ -132,7 +132,7 @@ class Kiju2_Subir {
 				}
 			);
 			if ( ! is_file( get_attached_file( $d['id'] ) ) || (string) get_post_meta( $d['id'], '_wp_attachment_image_alt', true ) !== $p['marca'] ) {
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'La imagen no se ha guardado como se esperaba: se ha quitado.' );
+				throw new Kiju2_Error( 'kiju_guardado_distinto', 'La imagen no se ha guardado como se esperaba: se ha quitado.', array(), is_file( get_attached_file( $d['id'] ) ) ? '_wp_attachment_image_alt' : 'archivo' );
 			}
 			$d['huella'] = self::huella( $d['id'] );
 		} catch ( \Throwable $e ) {

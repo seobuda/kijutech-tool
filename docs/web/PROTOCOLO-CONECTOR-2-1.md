@@ -78,17 +78,28 @@ Una operación solo se declara en `/sitio` si esa web la admite de verdad. `simu
 | `medicion.contactos` | `hash, activo` | Apunta en `dataLayer` los toques en teléfono, correo y WhatsApp y los envíos de formulario: `{event:"kiju_contacto", tipo}`. Sin datos personales. Con Gravity Forms usa la cookie `kiju_contacto=1` (dos minutos, sin identificar a nadie) |
 | `producto.campos` | `hash, descripcion?, descripcion_corta?` | Solo textos: nunca precio, impuestos ni existencias |
 | `copia.crear` | `motivo` | Copia comprimida de las tablas de contenido y ajustes (sin usuarios, comentarios, pedidos, envíos de formularios, revisiones, sesiones ni claves del conector; hasta 200 MB). De los contenidos solo salen los tipos públicos y los de estructura (menús, plantillas, bloques, campos, formularios); un tipo de un plugin apagado o desconocido se queda fuera. No salen los ajustes que por su nombre guardan contraseñas o claves (correo, pasarelas, licencias). **Límite:** una clave metida entre las opciones de un tema o de un plugin con otro nombre sí sale. Se guarda en una carpeta no accesible desde fuera. Conserva las 5 últimas. Devuelve `{nombre, kb, tablas}` |
-| `plugin.actualizar` | `archivo, version_actual` | Uno cada vez, desde wordpress.org o su propio canal oficial ya configurado. Copia la carpeta antes; tras actualizar abre la portada y el panel, y si algo falla repone la anterior y devuelve error. Deshacer repone los archivos de la versión anterior, no lo que el plugin haya cambiado en la base de datos; también mira la web después y, si con la anterior deja de funcionar, deja la que había (`kiju_guardado_distinto`). Si la web ya fallaba antes de deshacer y sigue fallando, la anterior se queda puesta y responde `kiju_a_medias`. Si la web no puede abrirse a sí misma o ya da errores, no se toca (`kiju_no_editable`) |
+| `plugin.actualizar` | `archivo, version_actual` | Uno cada vez, desde wordpress.org o su propio canal oficial ya configurado. Copia la carpeta antes; tras actualizar abre la portada y el panel, y si algo falla repone la anterior y devuelve error. Deshacer repone los archivos de la versión anterior, no lo que el plugin haya cambiado en la base de datos; también mira la web después y, si con la anterior deja de funcionar, deja la que había (`kiju_guardado_distinto`). Si la web ya fallaba antes de deshacer y sigue fallando, la anterior se queda puesta, el cambio cuenta como deshecho y responde `kiju_a_medias`. Si la web no puede abrirse a sí misma o ya da errores, no se toca (`kiju_no_editable`) |
 
 `imagen.optimizar`, `imagen.subir`, `copia.crear` y `plugin.actualizar` van solas en su petición. Si una falla y no se puede reponer del todo, responde
 `kiju_a_medias`: la copia de los originales se conserva y se reintenta sola cada hora (o al repetir la clave). En un plugin,
-si entretanto alguien lo ha borrado o ha instalado otra versión (o la misma, a mano), no se repone nada: manda lo suyo. `hash` sale de: `/medios` o
+si entretanto alguien lo ha borrado o ha instalado otra versión (o la misma, a mano), no se repone nada: manda lo suyo (y la copia se guarda 30 días). `hash` sale de: `/medios` o
 `extras.archivo.hash` (`imagen.optimizar`), `imagenes[]` (`imagen.carga`), `hash_campos` (`termino.campos`),
 `extras.terminos[<taxonomia>].hash` (`contenido.terminos`), `extras.producto.hash` (`producto.campos`), `extras.precarga`,
 `extras.hreflang` y `/ajustes` los suyos. Lo puesto con `imagen.carga` se lee en `extras.carga`.
 
 Lecturas de estado de web entera (`estilo`, `migas`, `boton_fijo`, `medicion`): `/ajustes` `{}` → `{estilo:{css, hash}, migas:{activo, hash}, boton_fijo:{…, hash}, medicion:{activo, hash}}`.
 En `/leer`, los valores propios de una entrada salen en `extras:{estilo:{css,hash}, precarga:{url,hash}, hreflang:{idiomas,hash}}`.
+
+## Qué difería: `detalle` (2.1.1)
+Un guardado rechazado puede llevar en la respuesta el campo opcional `detalle` (texto de hasta 300 caracteres), y `/registro` lo repite en
+su fila; también sale en Ajustes → Kijutech → Últimas operaciones. Lleva solo nombres de campos, rutas o códigos, separados por comas; nunca contenido ni datos personales:
+- Columnas y metadatos: `wp_posts.post_name`, `_elementor_page_settings`, `yoast.titulo`.
+- Ruta dentro de Elementor, contando desde 0: `_elementor_data: elements.3.settings.title`. Con `kiju_no_editable`, lo que Elementor cambiaría al guardar.
+- `Document::save` (Elementor no ha querido guardar) o `wp_error:<código>`.
+- Si ha fallado otro plugin, la clase del error y dónde saltó: `TypeError: plugins/x/y.php:120`.
+
+Al guardar, WordPress reescribe la fila entera de la entrada. Desde la 2.1.1 las columnas que nadie ha pedido cambiar (dirección, título,
+comentarios, estado…) se escriben como estaban, en vez de rechazar el guardado porque WordPress las corrija.
 
 ## Seguridad que se añade
 - Los permisos nuevos (`edit_theme_options`, `upload_files`, `update_plugins`) se conceden al usuario del conector solo durante esa operación.

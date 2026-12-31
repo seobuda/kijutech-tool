@@ -417,7 +417,7 @@ class Kiju2_Valores {
 		}
 		self::soltar_cache( $x );
 		if ( self::leer( $op, $donde, $x ) !== $v ) {
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'La web guardó un valor distinto del pedido: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'La web guardó un valor distinto del pedido: se ha dejado como estaba.', array(), $op . ( 'contenido.terminos' === $op ? ".{$donde}" : '' ) );
 		}
 	}
 
@@ -447,9 +447,12 @@ class Kiju2_Valores {
 				$wp_filter[ $h ] = $f; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 			}
 		}
-		if ( is_wp_error( $r ) || self::columnas( $x ) !== array_merge( $antes, $v ) ) {
+		$quiero = array_merge( $antes, $v );
+		$queda  = self::columnas( $x );
+		if ( is_wp_error( $r ) || $queda !== $quiero ) {
+			$mal = is_wp_error( $r ) ? 'wp_error:' . $r->get_error_code() : 'termino.' . implode( ', termino.', array_keys( array_diff_assoc( $quiero, $queda ) ) );
 			$reponer();
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó algo distinto de lo pedido: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress guardó algo distinto de lo pedido: se ha dejado como estaba.', array(), $mal );
 		}
 	}
 

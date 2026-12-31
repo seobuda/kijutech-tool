@@ -119,7 +119,7 @@ class Kiju2_Estilos {
 			unset( $e ); // Otro plugin falla al enterarse, ya guardado: abajo se comprueba el valor.
 		}
 		if ( self::valor( $d['que'], $x ) !== $v ) {
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'No se ha guardado bien: se ha dejado como estaba.' );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'No se ha guardado bien: se ha dejado como estaba.', array(), $d['que'] );
 		}
 	}
 
