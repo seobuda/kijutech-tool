@@ -1,7 +1,7 @@
 # Estreno de «Que lo haga Brain» en dos webs reales de la agencia
 **Fecha:** 2026-12-31  
 **Rama:** fix/estreno-webs  
-**Commit:** 3fa96e8a
+**Commit:** 3a59920e
 
 ## Qué se construyó
 Pruebas con los botones de Brain en producción (`03126151`, plugin 2.0.1) sobre muynoni.com (Divi 4) y decoranwo.com (Elementor), como lo haría el responsable de SEO: conectar, auditar en Salud web, aprobar en Arreglos, «Que lo haga Brain», mirar la web y deshacer.
@@ -19,7 +19,7 @@ Arreglos:
 - `class-v2-html.php`: esa envoltura no cuenta como bloque; lo nuevo se inserta donde toca.
 - `lib/web/runs/recetas.ts`, `motor.ts`, `rules.ts`: el H1 se decide con la página pública; un H1 ajeno que no es el título nunca hace bajar el bueno; solo se trabaja con textos visibles; una página de otro editor se dice sin gastar IA; los datos que faltan salen cortos.
 - `lib/seo/plan/plan.ts`, `plan-actions.ts`, `tareas.ts`: al aprobar, la tarea aparece ya, a nombre de quien se eligió y con el número real de páginas.
-- `seo-nav.tsx`: con varios proyectos del mismo cliente se ve el nombre del proyecto. `webs/conectar`: «Añadir otra web». `trabajo.tsx`: textos correctos tras deshacer.
+- `seo-nav.tsx`: con varios proyectos del mismo cliente se ve el nombre del proyecto. `webs/conectar`: «Añadir una web», que al terminar vuelve a conectarla. `trabajo.tsx`: textos correctos tras deshacer.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -34,7 +34,7 @@ Ninguna.
 - Actualizar el plugin a 2.0.2 en las dos webs y repetir H1, Divi con bloques y texto de imágenes.
 
 ## Pendientes detectados
-- BRAIN-EJECUTA. Base `03126151`. Pruebas del plugin: 383 bien en textos, incluida la mezcla de Divi. Falta la batería completa y las revisiones sobre el commit final.
+- BRAIN-EJECUTA. Base `03126151`. Construyó Opus 5.6. `revisor-codigo` (Sonnet) y `auditor-ux` (Fable) aprobaron `79081175`; sus mejoras están en `3a59920e`.
 - Sin probar en una web real: redirecciones, retirar páginas, títulos y texto de imágenes.
 - «Ampliar el contenido» propone páginas que no lo necesitan (pago, pedido fallido, contacto).
 - Con el mismo H1 de plantilla en 40 páginas, Arreglos debería proponer una sola tarea.
