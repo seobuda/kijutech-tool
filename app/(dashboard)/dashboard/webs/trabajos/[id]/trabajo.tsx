@@ -207,7 +207,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
         </details>
       )}
       {sin.length > 0 && (
-        <details className="group/d">
+        <details className="group/d" open={sin.length === cambios.length && sin.length <= 5}>
           <summary className={PLIEGUE}><Flecha />No hacía falta ({sin.length})</summary>
           <Lista>{sin.map((c) => <Tarjeta key={c.id} runId={id} c={{ ...c, vista: [] }} acciones={{}} />)}</Lista>
         </details>
