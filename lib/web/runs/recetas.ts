@@ -59,15 +59,17 @@ async function abrir(ctx: Ctx, url: string): Promise<{ pagina: Leido } | { plan:
 }
 const NO_SE_TOCA: Record<string, string> = {
   editor_sin_soporte: 'Brain todavía no sabe cambiar los textos de esta página: está hecha con otro editor.',
-  elementor_inactivo: 'La página es de Elementor y el plugin está apagado en la web.',
+  elementor_inactivo: 'La página es de Elementor y Elementor está desactivado en la web.',
   pagina_de_entradas: 'Es la página del blog: su contenido son los artículos.',
-  termino_solo_meta: 'Es una categoría: Brain solo cambia su título y su descripción.'
+  termino_solo_meta: 'Es una categoría o una etiqueta: Brain solo cambia su título y su descripción.'
 };
 /** La página, si además se pueden tocar sus textos. Si no, se dice por qué sin gastar IA. */
-async function abrirTextos(ctx: Ctx, url: string): Promise<{ pagina: Leido; html: string | null } | { plan: Plan }> {
+async function abrirTextos(ctx: Ctx, url: string, yaEsta?: (p: Leido) => Plan | null): Promise<{ pagina: Leido; html: string | null } | { plan: Plan }> {
   const a = await abrir(ctx, url);
   if ('plan' in a) return a;
-  if (a.pagina.editable === false) return { plan: { tipo: 'manual', motivo: NO_SE_TOCA[a.pagina.motivo ?? ''] ?? 'Esta página no se puede cambiar desde fuera.' } };
+  const ya = yaEsta?.(a.pagina);
+  if (ya) return { plan: ya };
+  if (a.pagina.editable === false) return { plan: { tipo: 'manual', motivo: NO_SE_TOCA[a.pagina.motivo ?? ''] ?? 'Brain no puede cambiar los textos de esta página: hazlo en WordPress.' } };
   // Lo que está oculto en el maquetador no lo ve nadie: ni se mejora ni se le ponen enlaces.
   const html = await ctx.publica(url);
   return { pagina: { ...a.pagina, segmentos: soloVisibles(a.pagina.segmentos, html) }, html };
@@ -100,10 +102,9 @@ const enlaces: Receta = {
     const to = txt(e.datos.to);
     const anchor = txt(e.datos.anchor);
     if (mismaUrl(e.url, to)) return { tipo: 'omitir', motivo: 'La página se enlazaría a sí misma.' };
-    const a = await abrirTextos(ctx, e.url);
+    const a = await abrirTextos(ctx, e.url, (x) => (x.enlaces.some((l) => mismaUrl(l.url, to, x.url) && !/\bnofollow\b/i.test(l.rel ?? '')) ? { tipo: 'ya', motivo: 'El enlace ya estaba puesto.' } : null));
     if ('plan' in a) return a.plan;
     const p = a.pagina;
-    if (p.enlaces.some((l) => mismaUrl(l.url, to, p.url) && !/\bnofollow\b/i.test(l.rel ?? ''))) return { tipo: 'ya', motivo: 'El enlace ya estaba puesto.' };
     const url = comoEnlace(ctx, to);
     const directo = buscarAncla(p.segmentos, anchor);
     const poner = (l: NonNullable<ReturnType<typeof buscarAncla>>, dudoso: string | null): Plan => ({
@@ -214,9 +215,9 @@ const encabezados: Receta = {
     // Solo se bajan todos los del contenido si el de fuera es de verdad el título de la página, no un «0 comentarios».
     const titulo = ajenos.find((x) => [p.titulo, p.h1].some((t) => t && norm(t) === norm(x)));
     const extra = ajenos.find((x) => x !== titulo);
-    if (extra) return { tipo: 'manual', motivo: `El H1 «${extra.slice(0, 60)}» lo pone el tema: se arregla una vez en su plantilla.` };
+    if (extra) return { tipo: 'manual', motivo: `El H1 «${extra.length > 60 ? `${extra.slice(0, 60)}…` : extra}» no está en el contenido: suele ponerlo la plantilla del tema.` };
     const sobran = (titulo ? h1 : h1.slice(1)).filter((s) => s.editable);
-    if (!sobran.length) return { tipo: 'manual', motivo: 'Brain no puede cambiar el H1 que sobra desde fuera.' };
+    if (!sobran.length) return { tipo: 'manual', motivo: 'Brain no puede cambiar el H1 que sobra: cámbialo en WordPress.' };
     return {
       tipo: 'cambiar',
       peticiones: [{ objeto: p.objeto, ops: sobran.map((s) => ({ op: 'texto.nivel', ref: s.ref, hash: s.hash, nivel: 2 })) }],
@@ -357,9 +358,9 @@ const mejorar: Receta = {
 /** Un dato que falta, para leer de un vistazo: sin aclaraciones, sin punto final y sin cortar palabras. */
 const corto = (s: string) => {
   const x = s.replace(/\s*[(:;].*$/s, '').replace(/[.\s]+$/, '');
-  return x.length <= 70 ? x : `${x.slice(0, 70).replace(/\s+\S*$/, '')}…`;
+  return x.length <= 45 ? x : `${x.slice(0, 45).replace(/\s+\S*$/, '')}…`;
 };
-const filasTexto = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => corto(txt(x, 400))).filter(Boolean).slice(0, 4) : []);
+const filasTexto = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => corto(txt(x, 400))).filter(Boolean).slice(0, 3) : []);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export const RECETAS: Record<string, Receta> = Object.fromEntries([enlaces, meta, encabezados, alt, redirigir, retirar, mejorar].map((r) => [r.key, r]));

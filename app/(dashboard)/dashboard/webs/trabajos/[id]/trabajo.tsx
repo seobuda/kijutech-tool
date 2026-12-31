@@ -105,7 +105,8 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
   const bien = cambios.filter((c) => ['comprobado', 'aceptado'].includes(c.estado));
   const mirar = revisa ? bien.filter((c) => c.dudoso || c.muestra).sort((x, y) => Number(y.dudoso) - Number(x.dudoso)) : [];
   const resto = estado === 'lista' ? [] : bien.filter((c) => !mirar.includes(c));
-  const mano = cambios.filter((c) => ['falta', 'manual', 'deshecho'].includes(c.estado) || (!vivo && c.estado === 'aplicando'));
+  const vueltas = cambios.filter((c) => c.estado === 'deshecho' && !c.tocada);
+  const mano = cambios.filter((c) => !vueltas.includes(c) && ['falta', 'manual', 'deshecho'].includes(c.estado) || (!vivo && c.estado === 'aplicando'));
   const sin = cambios.filter((c) => ['omitido', 'descartado'].includes(c.estado));
   const van = cambios.filter((c) => !['pendiente', 'preparado', 'aplicando'].includes(c.estado) || (estado === 'preparando' && c.estado === 'preparado')).length;
   const sinHacer = !vivo && estado !== 'lista' ? cambios.filter((c) => ['pendiente', 'preparado'].includes(c.estado)).length : 0;
@@ -141,8 +142,15 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
       )}
       {mano.length > 0 && (
         <section className="space-y-3">
-          <TituloSeccion>{mano.every((c) => c.estado === 'deshecho' && !c.tocada) ? 'Han vuelto a como estaban' : revisa || ACABADO.includes(estado) ? 'Falta hacerlo a mano' : 'Brain no ha podido'}</TituloSeccion>
+          <TituloSeccion>{revisa || ACABADO.includes(estado) ? 'Falta hacerlo a mano' : 'Brain no ha podido'}</TituloSeccion>
           <Lista>{mano.map((c) => <Tarjeta key={c.id} runId={id} c={{ ...c, vista: [] }} acciones={{ corregir: puede && revisa && c.estado !== 'manual', deshacer: puede && c.tocada && (revisa || estado === 'pausada') }} />)}</Lista>
+        </section>
+      )}
+
+      {vueltas.length > 0 && (
+        <section className="space-y-3">
+          <TituloSeccion>{vueltas.length === 1 ? 'Ha vuelto a como estaba' : 'Han vuelto a como estaban'}</TituloSeccion>
+          <Lista>{vueltas.map((c) => <Tarjeta key={c.id} runId={id} c={{ ...c, vista: [] }} acciones={{ corregir: puede && revisa }} />)}</Lista>
         </section>
       )}
 

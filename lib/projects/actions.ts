@@ -28,7 +28,9 @@ const createProjectSchema = z.object({
   monthlyHours: z.preprocess(emptyToUndefined, z.coerce.number().min(0).max(1000).optional()),
   location: z.preprocess(emptyToUndefined, z.string().max(255).optional()),
   // Cuentas del alcance, separadas por comas (el formulario las junta en un campo oculto).
-  assets: z.preprocess(emptyToUndefined, z.string().max(4000).optional())
+  assets: z.preprocess(emptyToUndefined, z.string().max(4000).optional()),
+  // Viene de «Conectar una web»: al crearlo se sigue por ahí.
+  luego: z.preprocess(emptyToUndefined, z.literal('conectar').optional().catch(undefined))
 });
 
 const assetList = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
@@ -59,6 +61,7 @@ export const createProject = validatedActionWithUser(
     const domain = await primaryDomainOf(user.tenantId, row.id);
     if (domain) await db.update(projects).set({ domain }).where(eq(projects.id, row.id));
 
+    if (data.luego === 'conectar') redirect(`/dashboard/webs/conectar?proyecto=${row.id}`);
     // 13 dic 2026: un proyecto SEO nuevo entra en su Resumen («Empezar análisis» a la vista) en vez de volver a la lista.
     redirect(data.service === 'seo' ? `/dashboard/projects/${row.id}` : '/dashboard/projects');
   },

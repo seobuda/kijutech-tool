@@ -45,7 +45,7 @@ export async function approvePlanItemAction(projectId: string, itemId: string, o
           };
     const r = await approvePlanItem(user.tenantId, projectId, itemId, user.name || user.email, o);
     // La tarea aparece ya en «Qué hacer», a nombre de quien se eligió. Si falla, la crea el repaso de cada noche.
-    if (r.ok) await tareaDePropuesta(user.tenantId, projectId, itemId, o.assigneeId ?? null, { name: user.name || user.email, userId: user.id }).catch((e) => console.error('[seo] tarea de la propuesta:', e instanceof Error ? e.message : e));
+    await tareaDePropuesta(user.tenantId, projectId, itemId, o.assigneeId ?? null, { name: user.name || user.email, userId: user.id }).catch((e) => console.error('[seo] tarea de la propuesta:', e instanceof Error ? e.message : e));
     revalidatePath(PATH(projectId));
     revalidatePath(`/dashboard/projects/${projectId}/tareas`);
     return r.ok ? { ok: true, message: r.message, url: r.url } : { ok: false, error: r.message };

@@ -25,6 +25,8 @@ type Props = {
   scope?: string[];
   /** Cliente ya elegido al crear (desde la ficha del cliente): id o nombre. */
   defaultClient?: string;
+  /** Al crearlo se sigue por «Conectar una web». */
+  conectar?: boolean;
 };
 
 const SERVICES = [
@@ -55,7 +57,7 @@ const KIND_LABEL: Record<string, string> = {
 const selectClass =
   'w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
 
-export function ProjectForm({ project, clients, scope, defaultClient }: Props) {
+export function ProjectForm({ project, clients, scope, defaultClient, conectar }: Props) {
   const isEditing = Boolean(project);
   const action = isEditing ? updateProject : createProject;
   const [state, formAction, isPending] = useActionState<ActionState, FormData>(action, {});
@@ -153,6 +155,7 @@ export function ProjectForm({ project, clients, scope, defaultClient }: Props) {
             </Label>
             <Input id="location" name="location" placeholder="Ej.: Bilbao y Gran Bilbao" defaultValue={project?.location ?? ''} />
           </div>
+          {conectar && <input type="hidden" name="luego" value="conectar" />}
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Alcance del proyecto</legend>
             {!client ? (
@@ -200,7 +203,7 @@ export function ProjectForm({ project, clients, scope, defaultClient }: Props) {
               )}
             </Button>
             <Button asChild variant="ghost">
-              <Link href={project && project.service === 'seo' ? `/dashboard/projects/${project.id}` : '/dashboard/projects'}>Cancelar</Link>
+              <Link href={conectar ? '/dashboard/webs/conectar' : project && project.service === 'seo' ? `/dashboard/projects/${project.id}` : '/dashboard/projects'}>Cancelar</Link>
             </Button>
           </div>
         </form>

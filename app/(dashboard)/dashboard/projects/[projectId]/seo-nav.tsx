@@ -97,7 +97,7 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
 
   // Un cliente con varias webs: sin el nombre del proyecto no se sabe en cuál se está trabajando.
   const varios = current?.clientName ? list.filter((p) => p.clientName === current.clientName).length > 1 : false;
-  const nombre = current ? (varios ? current.name : (current.clientName ?? current.name)) : null;
+  const nombre = current ? (varios ? `${current.clientName} · ${current.name}` : (current.clientName ?? current.name)) : null;
 
   return (
     <div className="flex flex-col gap-2">

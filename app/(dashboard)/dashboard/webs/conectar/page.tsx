@@ -28,7 +28,7 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
     const filas = (await Promise.all(lista.map(async (x) => { const url = await projectWebUrl(user.tenantId, x.id); return { ...x, url, site: url ? await webDeProyecto(user.tenantId, x.id, url) : null }; }))).filter((x) => x.url);
     return (
       <Pantalla>
-        <Titulo contexto={cabecera} acciones={<Link href="/dashboard/projects/new" className={boton()}>Añadir otra web</Link>}>Conectar una web</Titulo>
+        <Titulo contexto={cabecera} acciones={<Link href="/dashboard/projects/new?luego=conectar" className={boton()}>Añadir una web</Link>}>Conectar una web</Titulo>
         {!filas.length && <Vacio titulo="Ningún proyecto tiene web" accion={<Link href="/dashboard/projects" className={boton('principal')}>Ver proyectos</Link>} />}
         {filas.length > 0 && (
           <ul className="divide-y rounded-xl border bg-card">
