@@ -232,8 +232,8 @@ class Kiju2_Rastro {
 	/** Actualiza el seguimiento de un cambio anterior tras aplicar otras sustituciones en su campo. Null si lo han tapado. */
 	public static function mover( $d, $sitio, $reps, $h_nuevo ) {
 		$rango = self::mapear( $sitio[1], $sitio[2], $reps, 'seg' === $d['tipo'] || 'nuevo' === $d['tipo'] );
-		if ( ! $rango ) {
-			return null;
+		if ( ! $rango || ( $rango[0] === $rango[1] && $sitio[1] < $sitio[2] ) ) {
+			return null; // Tapado o borrado entero.
 		}
 		foreach ( $d['frags'] as $i => $f ) {
 			$ini = $sitio[1] + $f['off'];

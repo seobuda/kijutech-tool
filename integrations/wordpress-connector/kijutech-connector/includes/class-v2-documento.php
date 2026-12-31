@@ -38,7 +38,7 @@ class Kiju2_Documento {
 			$this->leer_elementor();
 		} elseif ( in_array( $this->editor, Kiju2_Objeto::EDITORES, true ) && kiju2_utf8( $post->post_content ) ) {
 			$this->campos['c'] = (string) $post->post_content;
-			$this->info['c']   = array( 'modo' => $this->editor, 'llano' => false, 'hn' => null );
+			$this->info['c']   = array( 'modo' => isset( $post->kiju_modo ) ? $post->kiju_modo : $this->editor, 'llano' => false, 'hn' => null );
 		}
 	}
 
@@ -256,6 +256,14 @@ class Kiju2_Documento {
 	 */
 	public static function iguales( $a, $b ) {
 		return self::normal( $a ) === self::normal( $b );
+	}
+
+	/** ¿Sigue igual un elemento que añadió el conector? De un widget de texto suelto solo se mira su texto. */
+	public static function mismo( $el, $puesto ) {
+		if ( isset( $puesto['settings']['editor'] ) ) {
+			return isset( $el['settings']['editor'] ) && $el['settings']['editor'] === $puesto['settings']['editor'];
+		}
+		return self::iguales( array( $el ), array( $puesto ) );
 	}
 
 	private static function normal( $els ) {

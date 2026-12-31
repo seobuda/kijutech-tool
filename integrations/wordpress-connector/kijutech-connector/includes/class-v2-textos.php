@@ -20,6 +20,12 @@ class Kiju2_Textos {
 
 	public static function compilar( $doc, $op ) {
 		$base = array( 'reps' => array(), 'region' => null, 'arbol' => null, 'widget' => null, 'alt' => null, 'antes' => null, 'despues' => null );
+		if ( 0 === strpos( $op['op'], 'seccion.' ) ) {
+			return Kiju2_Secciones::compilar( $doc, $op ) + $base;
+		}
+		if ( 0 === strpos( $op['op'], 'menu.' ) ) {
+			return Kiju2_Menus::compilar( $doc, $op ) + $base;
+		}
 		switch ( $op['op'] ) {
 			case 'texto.enlace':
 				$r = self::enlazar( $doc, $op );
@@ -45,7 +51,7 @@ class Kiju2_Textos {
 		return $r + $base;
 	}
 
-	private static function pedir_hash( $op, $real ) {
+	public static function pedir_hash( $op, $real ) {
 		if ( ! isset( $op['hash'] ) || ! is_string( $op['hash'] ) ) {
 			throw new Kiju2_Error( 'kiju_valor', 'Falta el hash de lo que se quiere cambiar.' );
 		}
@@ -54,12 +60,12 @@ class Kiju2_Textos {
 		}
 	}
 
-	private static function sin_cambios() {
+	public static function sin_cambios() {
 		return new Kiju2_Error( 'kiju_valor', 'El valor nuevo es igual que el actual.' );
 	}
 
 	/** array( campo, lector, segmento ) ya comprobados. */
-	private static function segmento( $doc, $op ) {
+	public static function segmento( $doc, $op ) {
 		list( $campo, $clase, $n ) = Kiju2_Documento::partir( isset( $op['ref'] ) ? $op['ref'] : null );
 		if ( '' !== $clase ) {
 			throw new Kiju2_Error( 'kiju_valor', 'Esa referencia no es de un texto.' );
@@ -159,7 +165,7 @@ class Kiju2_Textos {
 	}
 
 	/** Trozo completo al lado del que cabe un párrafo: fuera de listas, tablas, citas y botones. */
-	private static function sitio( $h, $s ) {
+	public static function sitio( $h, $s ) {
 		$b = $s['bloque'];
 		if ( null !== $b ) {
 			$hijos  = array( 'core/list-item', 'core/button' );
@@ -331,10 +337,15 @@ class Kiju2_Textos {
 				throw new Kiju2_Error( 'kiju_valor', 'El rel solo lleva palabras en minúscula.' );
 			}
 		}
-		if ( 'a' !== $clase || ( ! $quitar && null === $url && null === $rel ) ) {
+		$aria  = isset( $op['aria'] ) && ! $quitar ? Kiju2_Objeto::linea( $op['aria'], 200, 'Nombre accesible' ) : null;
+		$texto = isset( $op['texto'] ) && ! $quitar ? Kiju2_Objeto::linea( $op['texto'], 200, 'Texto del enlace' ) : null;
+		if ( 'a' !== $clase || '' === $texto || ( ! $quitar && null === $url && null === $rel && null === $aria && null === $texto ) ) {
 			throw new Kiju2_Error( 'kiju_valor', 'Falta qué cambiar del enlace.' );
 		}
 		if ( isset( $doc->controles[ $op['ref'] ] ) ) {
+			if ( null !== $texto || null !== $aria ) {
+				return self::enlace_control_mas( $doc, $doc->controles[ $op['ref'] ], $op, $texto, $aria, null !== $url || null !== $rel );
+			}
 			return self::enlace_control( $doc->controles[ $op['ref'] ], $op, $url, $rel, $quitar );
 		}
 		$h = isset( $doc->campos[ $campo ] ) ? $doc->html( $campo ) : null;
@@ -350,6 +361,12 @@ class Kiju2_Textos {
 		if ( 'atributo' === $e['clase'] ) {
 			if ( null !== $rel ) {
 				throw new Kiju2_Error( 'kiju_sin_capacidad', 'Ese módulo de Divi no guarda el rel.' );
+			}
+			if ( null !== $aria ) {
+				throw new Kiju2_Error( 'kiju_sin_capacidad', 'Ese módulo de Divi no guarda un nombre accesible: cambia su texto.' );
+			}
+			if ( null !== $texto ) {
+				return self::texto_divi( $campo, $h, $e, $v, $url, $texto );
 			}
 			if ( null !== $url && preg_match( '~%(22|9[123])~', $url ) ) {
 				throw new Kiju2_Error( 'kiju_valor', 'Divi no admite esos caracteres en la dirección.' );
@@ -370,7 +387,7 @@ class Kiju2_Textos {
 			$reps = array( array( $campo, $e['ini'], $e['fin'], '', true ), array( $campo, $e['cierre_ini'], $e['cierre_fin'], '', true ) );
 		} else {
 			$at = Kiju2_Html::atributos( $tag );
-			foreach ( array( 'href' => $url, 'rel' => $rel ) as $k => $nuevo ) {
+			foreach ( array( 'href' => $url, 'rel' => $rel, 'aria-label' => $aria ) as $k => $nuevo ) {
 				$actual = isset( $at[ $k ] ) ? Kiju2_Html::decodificar( $at[ $k ]['valor'] ) : null;
 				if ( null === $nuevo || $actual === $nuevo || ( '' === $nuevo && null === $actual ) ) {
 					continue;
@@ -388,16 +405,110 @@ class Kiju2_Textos {
 					$reps[] = array( $campo, $e['ini'] + $at[ $k ]['ini'], $e['ini'] + $at[ $k ]['fin'], Kiju2_Objeto::atributo( $nuevo ), true );
 				}
 			}
-			if ( 2 === count( $reps ) && $reps[0][1] === $reps[1][1] && $reps[0][2] === $reps[1][2] ) {
-				$reps = array( array( $campo, $reps[0][1], $reps[0][2], $reps[0][3] . $reps[1][3], true ) );
+			$nuevos = array(); // Los atributos que no estaban van todos en el mismo sitio: una sola inserción.
+			foreach ( $reps as $i => $r ) {
+				if ( $r[1] === $r[2] ) {
+					$nuevos[] = $r[3];
+					unset( $reps[ $i ] );
+				}
+			}
+			$reps = array_values( $reps );
+			if ( $nuevos ) {
+				$reps[] = array( $campo, $e['ini'] + 2, $e['ini'] + 2, implode( '', $nuevos ), true );
+			}
+			if ( null !== $texto && $texto !== $v['texto'] ) {
+				$reps[] = self::texto_enlace( $campo, $h, $e, $texto );
 			}
 		}
 		if ( ! $reps ) {
 			throw self::sin_cambios();
 		}
 		$dentro = substr( $h->h, $e['fin'], $e['cierre_ini'] - $e['fin'] );
-		$otro   = $quitar ? $dentro : self::sobre( $tag, $reps, $e['ini'] ) . $dentro . '</a>';
+		$otro   = $quitar ? $dentro : self::sobre( $tag . $dentro . '</a>', $reps, $e['ini'] );
 		return array( 'reps' => $reps, 'region' => self::region_de( $campo, $h, $e['ini'], $e['cierre_fin'] ), 'antes' => $tag . $dentro . '</a>', 'despues' => $otro );
+	}
+
+	/** Cambia el único tramo de texto de un enlace; sus etiquetas (negrita, icono) se quedan. */
+	private static function texto_enlace( $campo, $h, $e, $texto ) {
+		$dentro = substr( $h->h, $e['fin'], $e['cierre_ini'] - $e['fin'] );
+		$nuevo  = self::linea_html( $texto, '', false );
+		$tramos = array();
+		foreach ( preg_split( '~(<!--.*?-->|<(?:svg|style|script)\b.*?</(?:svg|style|script)>|</?[a-zA-Z](?:[^>"\']++|"[^"]*+"|\'[^\']*+\')*+>)~s', $dentro, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_OFFSET_CAPTURE ) as $i => $t ) {
+			if ( 0 === $i % 2 && '' !== trim( $t[0] ) ) {
+				$tramos[] = $t;
+			}
+		}
+		if ( 1 !== count( $tramos ) || self::en_json( $h, $e['bloque'], Kiju2_Html::plano( $dentro ) ) ) {
+			throw new Kiju2_Error( 'kiju_no_editable', $tramos ? 'El texto de ese enlace está partido en trozos: cambia el párrafo entero.' : 'Ese enlace no tiene texto: ponle un nombre accesible con «aria».' );
+		}
+		$ini = $e['fin'] + $tramos[0][1] + strlen( $tramos[0][0] ) - strlen( ltrim( $tramos[0][0] ) );
+		return array( $campo, $ini, $ini + strlen( trim( $tramos[0][0] ) ), $nuevo, true );
+	}
+
+	/** El texto de un botón de Divi es otro atributo del mismo módulo. */
+	private static function texto_divi( $campo, $h, $e, $v, $url, $texto ) {
+		$tok   = substr( $h->h, $e['ini'], $e['fin'] - $e['ini'] );
+		$at    = Kiju2_Html::atributos( $tok );
+		$clave = null;
+		foreach ( Kiju2_Html::DIVI_ENLACES as $k => $t ) {
+			if ( isset( $at[ $k ] ) && $e['ini'] + (int) $at[ $k ]['ini'] === $e['v_ini'] ) {
+				$clave = $t;
+			}
+		}
+		if ( ! $clave || ! isset( $at[ $clave ]['ini'] ) || preg_match( '~%(22|9[123])~', $texto . $url ) ) {
+			throw new Kiju2_Error( 'kiju_no_editable', 'El texto de ese módulo de Divi no se puede cambiar así.' );
+		}
+		$reps = array();
+		if ( $texto !== $v['texto'] ) {
+			$reps[] = array( $campo, $e['ini'] + $at[ $clave ]['ini'], $e['ini'] + $at[ $clave ]['fin'], Kiju2_Html::divi_codificar( Kiju2_Objeto::atributo( $texto ) ), true );
+		}
+		if ( null !== $url && $url !== $v['url'] ) {
+			$reps[] = array( $campo, $e['v_ini'], $e['v_fin'], Kiju2_Html::divi_codificar( Kiju2_Objeto::atributo( $url ) ), true );
+		}
+		if ( ! $reps ) {
+			throw self::sin_cambios();
+		}
+		return array( 'reps' => $reps, 'region' => array( $campo, $e['ini'], $e['fin'], 'etiqueta' ), 'antes' => array( 'texto' => $v['texto'], 'url' => $v['url'] ), 'despues' => array( 'texto' => $texto, 'url' => null === $url ? $v['url'] : $url ) );
+	}
+
+	/** Botones de Elementor: el texto vive en otro ajuste del mismo elemento y el nombre accesible en los atributos del enlace. */
+	private static function enlace_control_mas( $doc, $c, $op, $texto, $aria, $otros ) {
+		$v = Kiju2_Documento::enlace_control( $c );
+		self::pedir_hash( $op, $v['hash'] );
+		if ( $otros || ( null !== $texto && null !== $aria ) ) {
+			throw new Kiju2_Error( 'kiju_valor', 'En Elementor, el texto, el nombre accesible y la dirección van en operaciones separadas.' );
+		}
+		if ( null !== $aria ) {
+			if ( '' === $aria || preg_match( '~[,|]~', $aria ) ) {
+				throw new Kiju2_Error( 'kiju_valor', 'Elementor no admite comas ni «|» en el nombre accesible, y no puede ir vacío.' );
+			}
+			$nuevo  = $c['valor'];
+			$atrs   = isset( $nuevo['custom_attributes'] ) ? (string) $nuevo['custom_attributes'] : '';
+			$atrs   = array_filter( explode( ',', $atrs ), function ( $x ) {
+				return '' !== trim( $x ) && ! preg_match( '~^\s*aria-label\s*(\||$)~i', $x );
+			} );
+			$atrs[] = 'aria-label|' . $aria;
+
+			$nuevo['custom_attributes'] = implode( ',', $atrs );
+			if ( $nuevo == $c['valor'] ) { // phpcs:ignore -- Mismo contenido, sin mirar el orden.
+				throw self::sin_cambios();
+			}
+			return array( 'arbol' => array( $c['id'], $c['ruta'], $c['valor'], $nuevo ), 'antes' => null, 'despues' => $aria );
+		}
+		$base = false === strrpos( $c['ruta'], '.' ) ? '' : substr( $c['ruta'], 0, strrpos( $c['ruta'], '.' ) + 1 );
+		foreach ( array( 'text', 'title', 'title_text', 'button_text', 'item_title', 'link_text' ) as $k ) {
+			$campo = "el:{$c['id']}:{$base}{$k}";
+			$h     = isset( $doc->campos[ $campo ] ) ? $doc->html( $campo ) : null;
+			if ( $h && 1 === count( $h->segmentos ) && $h->segmentos[0]['editable'] ) {
+				$s     = $h->segmentos[0];
+				$nuevo = self::linea_html( $texto, '', false );
+				if ( $nuevo === $s['html'] ) {
+					throw self::sin_cambios();
+				}
+				return array( 'reps' => array( array( $campo, $s['ini'], $s['fin'], $nuevo, true ) ), 'region' => self::region( $campo, $s ), 'antes' => $s['texto'], 'despues' => $texto );
+			}
+		}
+		throw new Kiju2_Error( 'kiju_no_editable', 'Ese elemento no tiene un texto propio que cambiar.' );
 	}
 
 	private static function sobre( $texto, $reps, $base ) {
@@ -648,12 +759,24 @@ class Kiju2_Textos {
 		$out = array();
 		foreach ( $bloques as $b ) {
 			$t = is_array( $b ) && isset( $b['tipo'] ) ? $b['tipo'] : null;
+			if ( 'boton' === $t ) {
+				$x = array( 'texto' => self::linea_html( isset( $b['texto'] ) ? Kiju2_Objeto::linea( $b['texto'], 80, 'Texto del botón' ) : null, '', false ), 'url' => Kiju2_Objeto::atributo( Kiju2_Objeto::url_nueva( isset( $b['url'] ) ? $b['url'] : null ) ) );
+				// La clase con la que cada editor da a un enlace el aspecto de los botones de la web.
+				$cl2   = 'elementor' === $editor ? 'elementor-button elementor-size-sm' : ( 'divi4' === $editor ? 'et_pb_button' : 'button wp-element-button' );
+				$out[] = $gb ? Kiju2_Secciones::gb_boton( $x ) : "<p><a class=\"{$cl2}\" href=\"{$x['url']}\">{$x['texto']}</a></p>";
+				continue;
+			}
+			if ( 'imagen' === $t ) {
+				$x     = Kiju2_Secciones::imagen( $b );
+				$out[] = $gb ? Kiju2_Secciones::gb_imagen( $x ) : ( $suelto ? Kiju2_Secciones::img( $x ) : '<p>' . Kiju2_Secciones::img( $x ) . '</p>' );
+				continue;
+			}
 			if ( 'p' === $t ) {
 				$h     = self::linea_html( isset( $b['html'] ) ? $b['html'] : null );
 				$out[] = $gb ? "<!-- wp:paragraph -->\n<p>{$h}</p>\n<!-- /wp:paragraph -->" : ( $suelto ? $h : "<p>{$h}</p>" );
-			} elseif ( 'h2' === $t || 'h3' === $t ) {
+			} elseif ( in_array( $t, array( 'h2', 'h3', 'h4' ), true ) ) {
 				$h     = self::linea_html( isset( $b['html'] ) ? $b['html'] : null, '', false );
-				$out[] = $gb ? '<!-- wp:heading' . ( 'h3' === $t ? ' {"level":3}' : '' ) . " -->\n<{$t} class=\"wp-block-heading\">{$h}</{$t}>\n<!-- /wp:heading -->" : "<{$t}>{$h}</{$t}>";
+				$out[] = $gb ? '<!-- wp:heading' . ( 'h2' === $t ? '' : ' {"level":' . $t[1] . '}' ) . " -->\n<{$t} class=\"wp-block-heading\">{$h}</{$t}>\n<!-- /wp:heading -->" : "<{$t}>{$h}</{$t}>";
 			} elseif ( ( 'ul' === $t || 'ol' === $t ) && ! empty( $b['items'] ) && is_array( $b['items'] ) ) {
 				$li = array();
 				foreach ( $b['items'] as $x ) {
@@ -662,7 +785,7 @@ class Kiju2_Textos {
 				}
 				$out[] = $gb ? '<!-- wp:list' . ( 'ol' === $t ? ' {"ordered":true}' : '' ) . " -->\n<{$t}{$cl}>" . implode( "\n\n", $li ) . "</{$t}>\n<!-- /wp:list -->" : "<{$t}>\n" . implode( "\n", $li ) . "\n</{$t}>";
 			} else {
-				throw new Kiju2_Error( 'kiju_valor', 'Bloque no válido: p, h2, h3, ul u ol.' );
+				throw new Kiju2_Error( 'kiju_valor', 'Bloque no válido: p, h2, h3, h4, ul, ol, boton o imagen.' );
 			}
 		}
 		return implode( 'elementor' === $editor ? "\n" : "\n\n", $out );

@@ -50,6 +50,7 @@ class Kiju_Connector_Admin {
 		} elseif ( 'ajustes' === $que ) {
 			$si = isset( $_POST['grupos'] ) && is_array( $_POST['grupos'] ) ? array_map( 'sanitize_key', wp_unslash( $_POST['grupos'] ) ) : array();
 			update_option( 'kiju_connector_apagados', array_values( array_diff( array_keys( Kiju2_Alta::GRUPOS ), $si ) ), false );
+			update_option( 'kiju_connector_encendidos', array_values( array_intersect( Kiju2_Alta::NACEN_APAGADOS, $si ) ), false );
 			update_option( 'kiju_connector_read_only', ! empty( $_POST['solo_lectura'] ) );
 			update_option( 'kiju_connector_autoactualizar', empty( $_POST['autoactualizar'] ) ? 0 : 1, false );
 		}

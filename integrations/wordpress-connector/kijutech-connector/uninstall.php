@@ -9,7 +9,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-foreach ( array( 'key_id', 'secret', 'secret_prev', 'user', 'read_only', 'origen', 'visto', 'apagados', 'autoactualizar', 'esquema' ) as $kiju_o ) {
+foreach ( array( 'key_id', 'secret', 'secret_prev', 'user', 'read_only', 'origen', 'visto', 'apagados', 'autoactualizar', 'esquema', 'css', 'migas', 'boton', 'medicion', 'encendidos' ) as $kiju_o ) {
 	delete_option( 'kiju_connector_' . $kiju_o );
 }
 global $wpdb;

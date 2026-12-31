@@ -30,6 +30,48 @@ class Kiju_Connector_Cache {
 		return $out;
 	}
 
+	/** Algo que se ve en toda la web (menú, plantilla, estilo): se vacían las cachés enteras. Nunca lanza: el cambio ya está guardado. */
+	public static function purge_all( $obj = null ) {
+		$done  = array();
+		$pasos = array(
+			'elementor'      => array( class_exists( '\Elementor\Plugin' ), function () {
+				\Elementor\Plugin::$instance->files_manager->clear_cache();
+			} ),
+			'divi'           => array( class_exists( 'ET_Core_PageResource' ) && method_exists( 'ET_Core_PageResource', 'remove_static_resources' ), function () {
+				ET_Core_PageResource::remove_static_resources( 'all', 'all' );
+			} ),
+			'wp-rocket'      => array( function_exists( 'rocket_clean_domain' ), 'rocket_clean_domain' ),
+			'litespeed'      => array( defined( 'LSCWP_V' ), function () {
+				do_action( 'litespeed_purge_all' );
+			} ),
+			'w3-total-cache' => array( function_exists( 'w3tc_flush_all' ), 'w3tc_flush_all' ),
+			'wp-super-cache' => array( function_exists( 'wp_cache_clear_cache' ), 'wp_cache_clear_cache' ),
+			'siteground'     => array( function_exists( 'sg_cachepress_purge_everything' ), 'sg_cachepress_purge_everything' ),
+			'wordpress'      => array( true, function () use ( $obj ) {
+				if ( $obj && ! empty( $obj['id'] ) && isset( $obj['post'] ) ) {
+					clean_post_cache( $obj['id'] );
+				}
+				if ( $obj && 'menu' === $obj['tipo'] ) {
+					do_action( 'wp_update_nav_menu', $obj['id'] ); // Los temas y las cachés que guardan el menú pintado escuchan aquí.
+				}
+			} ),
+		);
+		foreach ( $pasos as $n => $p ) {
+			if ( ! $p[0] ) {
+				continue;
+			}
+			ob_start();
+			try {
+				call_user_func( $p[1] );
+				$done[] = $n;
+			} catch ( \Throwable $e ) {
+				$done[] = 'fallo';
+			}
+			ob_end_clean();
+		}
+		return $done;
+	}
+
 	public static function purge( $post_id ) {
 		$post_id = intval( $post_id );
 		$done    = array();

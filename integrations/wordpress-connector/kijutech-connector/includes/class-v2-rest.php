@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Kiju2_Rest {
-	const RUTAS = array( 'resolver', 'contenidos', 'leer', 'operar', 'deshacer', 'comprobar', 'registro', 'rotar' );
+	const RUTAS = array( 'resolver', 'contenidos', 'leer', 'operar', 'deshacer', 'comprobar', 'registro', 'rotar', 'estructura', 'ajustes', 'medios', 'salud' );
 
 	public static function registrar() {
 		$firma = array( __CLASS__, 'permiso' );
@@ -139,21 +139,27 @@ class Kiju2_Rest {
 	}
 
 	private static function fecha( $p ) {
+		if ( ! $p->ID ) {
+			return null;
+		}
 		$f = '0000-00-00 00:00:00' === $p->post_modified_gmt ? get_gmt_from_date( $p->post_modified ) : $p->post_modified_gmt;
 		return str_replace( ' ', 'T', $f ) . 'Z';
 	}
 
 	private static function leer( $c ) {
 		$obj = Kiju2_Objeto::abrir( isset( $c['objeto'] ) ? $c['objeto'] : null );
+		if ( 'menu' === $obj['tipo'] ) {
+			return Kiju2_Menus::leer( $obj['termino'] );
+		}
 		if ( 'termino' === $obj['tipo'] ) {
 			$t = $obj['termino'];
-			return array( 'objeto' => Kiju2_Objeto::referencia( $t ), 'url' => Kiju2_Objeto::url( $t ), 'titulo' => $t->name, 'slug' => $t->slug, 'estado' => 'publish', 'editor' => null, 'modificado' => null, 'huella' => Kiju2_Html::hash( wp_json_encode( array( $t->name, $t->slug, $t->description ) ) ), 'segmentos' => array(), 'imagenes' => array(), 'enlaces' => array(), 'meta' => self::meta( $t ), 'datos_estructurados' => self::jsonld( $t ), 'extracto' => $t->description, 'h1' => null, 'editable' => false, 'motivo' => 'termino_solo_meta' );
+			return array( 'objeto' => Kiju2_Objeto::referencia( $t ), 'url' => Kiju2_Objeto::url( $t ), 'titulo' => $t->name, 'slug' => $t->slug, 'estado' => 'publish', 'editor' => null, 'modificado' => null, 'huella' => Kiju2_Html::hash( wp_json_encode( array( $t->name, $t->slug, $t->description ) ) ), 'segmentos' => array(), 'imagenes' => array(), 'enlaces' => array(), 'meta' => self::meta( $t ), 'datos_estructurados' => self::jsonld( $t ), 'extracto' => $t->description, 'h1' => null, 'editable' => false, 'motivo' => 'termino_solo_meta', 'descripcion' => $t->description, 'hash_campos' => Kiju2_Valores::hash_termino( $t ), 'extras' => self::extras( $t ) );
 		}
 		$p   = $obj['post'];
 		$out = array( 'objeto' => Kiju2_Objeto::referencia( $p ), 'url' => Kiju2_Objeto::url( $p ), 'titulo' => Kiju2_Html::plano( $p->post_title ), 'slug' => $p->post_name, 'estado' => $p->post_status, 'editor' => null, 'modificado' => self::fecha( $p ) );
 		if ( 'medio' === $obj['tipo'] ) {
 			$im = Kiju2_Textos::imagen_medio( $p );
-			return $out + array( 'huella' => $im['hash'], 'segmentos' => array(), 'imagenes' => array( $im ), 'enlaces' => array(), 'meta' => null, 'extracto' => $p->post_excerpt, 'h1' => null, 'editable' => true, 'motivo' => null );
+			return $out + array( 'huella' => $im['hash'], 'segmentos' => array(), 'imagenes' => array( $im ), 'enlaces' => array(), 'meta' => null, 'extracto' => $p->post_excerpt, 'h1' => null, 'editable' => true, 'motivo' => null, 'extras' => Kiju2_Cabeza::extras( $p ) );
 		}
 		$doc           = new Kiju2_Documento( $p );
 		$motivo        = Kiju2_Objeto::impedimento( $p, $doc->editor );
@@ -177,10 +183,38 @@ class Kiju2_Rest {
 			'campos_hash'         => Kiju2_Operar::hash_campos( $p ),
 			'editable'            => null === $motivo,
 			'motivo'              => $motivo,
-		);
+			'extras'              => self::extras( $p ),
+		) + ( 'wp_navigation' === $p->post_type ? Kiju2_Menus::leer_bloques( $p ) : array() );
+	}
+
+	/** Valores propios de ese contenido que no están en su texto (ampliación 2.1). */
+	private static function extras( $x ) {
+		return array(
+			'estilo' => Kiju2_Estilos::leer( $x ),
+		) + ( Kiju2_Estructura::es_pagina( $x ) ? Kiju2_Cabeza::extras( $x ) : array() );
+	}
+
+	/** Los de toda la web. */
+	private static function ajustes( $c ) {
+		return Kiju2_Estilos::ajustes() + array( 'medicion' => Kiju2_Medicion::leer() );
+	}
+
+	private static function medios( $c ) {
+		return Kiju2_Medios::listar( $c );
+	}
+
+	private static function salud( $c ) {
+		return Kiju2_Salud::leer();
+	}
+
+	private static function estructura( $c ) {
+		return Kiju2_Estructura::todo();
 	}
 
 	private static function meta( $x ) {
+		if ( ! Kiju2_Estructura::es_pagina( $x ) ) {
+			return null;
+		}
 		try {
 			return Kiju2_Seo::leer( $x );
 		} catch ( Kiju2_Error $e ) {
@@ -189,7 +223,7 @@ class Kiju2_Rest {
 	}
 
 	private static function jsonld( $x ) {
-		$j = Kiju2_Seo::jsonld( $x );
+		$j = Kiju2_Estructura::es_pagina( $x ) ? Kiju2_Seo::jsonld( $x ) : null;
 		return $j ? json_decode( $j, true ) : null;
 	}
 

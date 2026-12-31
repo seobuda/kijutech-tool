@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Kijutech Connector
  * Description:       Conecta esta web con Brain, la herramienta de Kijutech: lee sus páginas y aplica cambios concretos (textos, enlaces, imágenes, datos para Google y redirecciones) con petición firmada, comprobación y vuelta atrás. No ejecuta código ni consultas que lleguen de fuera.
- * Version:           2.0.2
+ * Version:           2.1.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Kijutech
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'KIJU_CONNECTOR_VERSION', '2.0.2' );
+define( 'KIJU_CONNECTOR_VERSION', '2.1.0' );
 define( 'KIJU_CONNECTOR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KIJU_CONNECTOR_ROLE', 'kiju_connector' );
 define( 'KIJU_CONNECTOR_NS', 'kijutech/v1' );
@@ -35,9 +35,12 @@ spl_autoload_register(
 		if ( 0 === strpos( $clase, 'Kiju_Connector_' ) && in_array( substr( $clase, 15 ), $v1, true ) ) {
 			require_once KIJU_CONNECTOR_DIR . 'includes/class-' . strtolower( substr( $clase, 15 ) ) . '.php';
 		} elseif ( preg_match( '/^Kiju2_([A-Z][a-z]+)$/', $clase, $m ) ) {
-			$f = KIJU_CONNECTOR_DIR . 'includes/class-v2-' . strtolower( $m[1] ) . '.php';
-			if ( is_file( $f ) ) {
-				require_once $f;
+			foreach ( array( 'v2', 'v21' ) as $v ) {
+				$f = KIJU_CONNECTOR_DIR . "includes/class-{$v}-" . strtolower( $m[1] ) . '.php';
+				if ( is_file( $f ) ) {
+					require_once $f;
+					break;
+				}
 			}
 		}
 	}
@@ -57,6 +60,8 @@ add_action(
 		Kiju_Connector_Auth::cleanup_nonces();
 		if ( get_option( 'kiju_connector_esquema' ) ) {
 			Kiju2_Almacen::purgar();
+			Kiju2_Sueltas::recoger();
+			Kiju2_Caja::purgar();
 		}
 	}
 );
@@ -68,5 +73,7 @@ add_action( 'admin_init', array( 'Kiju2_Alta', 'al_dia' ) );
 add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), array( 'Kiju_Connector_Admin', 'enlace' ) );
 add_action( 'template_redirect', array( 'Kiju2_Redirecciones', 'servir' ), 0 );
 add_action( 'wp', array( 'Kiju2_Seo', 'enganchar' ) );
+add_action( 'wp', array( 'Kiju2_Estilos', 'enganchar' ) );
+add_action( 'wp', array( 'Kiju2_Cabeza', 'enganchar' ) );
 Kiju2_Alta::cerrar_puertas();
 Kiju2_Actualizar::enganchar();

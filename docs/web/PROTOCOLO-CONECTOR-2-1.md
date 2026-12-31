@@ -42,6 +42,19 @@ Una operación solo se declara en `/sitio` si esa web la admite de verdad. `simu
 `texto.insertar` admite además los bloques `{tipo:"boton", texto, url}`, `{tipo:"h4"}` e `{tipo:"imagen", medio_id, alt}`.
 `contenido.crear` admite además `secciones:[…]` y `editor?` para crear la página con el maquetador que usa la web.
 
+### Aclaraciones de la parte A (31 dic, tras construirla)
+- **Hash**: `menu.*` usa el `hash` del menú (`/estructura` o `/leer`); `estilo`, `migas.poner` y `boton_fijo`, el de `/ajustes` o `extras`.
+- **Menú clásico**: una petición admite varias `menu.editar` de elementos distintos, pero solo una operación que cambie el orden.
+  **Menú de bloques**: los `id` (`n0`, `n1`…) son posiciones y solo valen con el `hash` con el que se leyeron.
+- **Parte del tema** (`wp_template_part`): `id` = `tema//nombre`. Al cambiarla nace una copia en la web, como hace WordPress; al deshacer se quita.
+- **Dónde cae una sección**: junto a la sección principal que contiene el `ref`, nunca en medio de una fila. En Divi, siempre junto a la sección
+  entera. Con Divi 5 no hay secciones.
+- **`enlace.editar`**: `aria` no existe en los módulos de Divi (`kiju_sin_capacidad`). En botones de Elementor, `url`, `texto` y `aria` van en
+  operaciones separadas. Un texto partido entre etiquetas no se cambia (`kiju_no_editable`).
+- **`estilo`** no se admite en plantillas ni menús. Si lleva algo prohibido se rechaza entero (`kiju_valor`), no se recorta; tampoco admite `<`.
+- **`boton_fijo`** con `activo:false` borra el texto y la dirección guardados.
+- `/estructura` añade `editor` a cada plantilla y el motivo `apagado` si el grupo «Menús y plantillas» está apagado.
+
 ## B. Imágenes, velocidad, idiomas, medición y mantenimiento
 
 ### Rutas
@@ -55,7 +68,7 @@ Una operación solo se declara en `/sitio` si esa web la admite de verdad. `simu
 ### Operaciones
 | op | Campos | Notas |
 |---|---|---|
-| `imagen.optimizar` | `hash, max_ancho≤2560, calidad 60…90` | `objeto` = medio. Recomprime en la misma dirección y formato, con sus tamaños. Guarda el original para deshacer. No hace nada si ahorra menos del 10 % |
+| `imagen.optimizar` | `hash, max_ancho≤2560, calidad 60…90` | `objeto` = medio. Recomprime en la misma dirección y formato, con sus tamaños. Guarda el original para deshacer. Si ahorra menos del 10 % no hace nada y responde `kiju_valor`. `max_ancho` desde 320. No toca imágenes animadas ni las que perderían el giro o el perfil de color |
 | `imagen.subir` | `nombre, mime, datos(base64 ≤ 6 MB), alt` | Sin `objeto`. Solo jpg, png o webp reales, comprobados por contenido. Deshacer: a la papelera |
 | `imagen.carga` | `ref, hash, carga:"diferida"\|"normal", prioridad?:"alta"\|null` | Atributos `loading` y `fetchpriority` de esa imagen al pintarla |
 | `precarga` | `hash, url\|null` | Precarga la imagen principal de ese objeto. Solo de la propia web |
@@ -64,14 +77,19 @@ Una operación solo se declara en `/sitio` si esa web la admite de verdad. `simu
 | `contenido.terminos` | `hash, taxonomia, terminos[]` | Asigna categorías existentes a una entrada |
 | `medicion.contactos` | `hash, activo` | Apunta en `dataLayer` los toques en teléfono, correo y WhatsApp y los envíos de formulario: `{event:"kiju_contacto", tipo}`. Sin datos personales |
 | `producto.campos` | `hash, descripcion?, descripcion_corta?` | Solo textos: nunca precio, impuestos ni existencias |
-| `copia.crear` | `motivo` | Copia comprimida de las tablas de contenido y ajustes (no usuarios) en una carpeta no accesible desde fuera. Conserva las 5 últimas. Devuelve `{nombre, kb, tablas}` |
-| `plugin.actualizar` | `archivo, version_actual` | Uno cada vez, desde wordpress.org o su propio canal oficial ya configurado. Copia la carpeta antes; tras actualizar abre la portada y el panel, y si algo falla repone la anterior y devuelve error. Deshacer repone la versión anterior |
+| `copia.crear` | `motivo` | Copia comprimida de las tablas de contenido y ajustes (sin usuarios, comentarios, pedidos, envíos de formularios, revisiones, sesiones ni claves del conector; hasta 200 MB) en una carpeta no accesible desde fuera. Conserva las 5 últimas. Devuelve `{nombre, kb, tablas}` |
+| `plugin.actualizar` | `archivo, version_actual` | Uno cada vez, desde wordpress.org o su propio canal oficial ya configurado. Copia la carpeta antes; tras actualizar abre la portada y el panel, y si algo falla repone la anterior y devuelve error. Deshacer repone los archivos de la versión anterior, no lo que el plugin haya cambiado en la base de datos. Si la web no puede abrirse a sí misma o ya da errores, no se toca (`kiju_no_editable`) |
+
+`imagen.optimizar`, `imagen.subir`, `copia.crear` y `plugin.actualizar` van solas en su petición. `hash` sale de: `/medios` o
+`extras.archivo.hash` (`imagen.optimizar`), `imagenes[]` (`imagen.carga`), `hash_campos` (`termino.campos`),
+`extras.terminos[<taxonomia>].hash` (`contenido.terminos`), `extras.producto.hash` (`producto.campos`), `extras.precarga`,
+`extras.hreflang` y `/ajustes` los suyos. Lo puesto con `imagen.carga` se lee en `extras.carga`.
 
 Lecturas de estado de web entera (`estilo`, `migas`, `boton_fijo`, `medicion`): `/ajustes` `{}` → `{estilo:{css, hash}, migas:{activo, hash}, boton_fijo:{…, hash}, medicion:{activo, hash}}`.
 En `/leer`, los valores propios de una entrada salen en `extras:{estilo:{css,hash}, precarga:{url,hash}, hreflang:{idiomas,hash}}`.
 
 ## Seguridad que se añade
 - Los permisos nuevos (`edit_theme_options`, `upload_files`, `update_plugins`) se conceden al usuario del conector solo durante esa operación.
-- Grupos que se pueden apagar en Ajustes → Kijutech: «Menús y plantillas», «Secciones y estilos», «Imágenes», «Medición», «Actualizaciones» (nace apagado).
+- Grupos que se pueden apagar en Ajustes → Kijutech: «Menús y plantillas», «Secciones y estilos», «Imágenes», «Medición», «Copias», «Actualizaciones» (nace apagado).
 - El plugin nunca descarga de una dirección que mande Brain, ni ejecuta código recibido.
 - Las copias se guardan con nombre aleatorio, cabecera que impide abrirlas y sin listado de carpeta.

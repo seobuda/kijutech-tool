@@ -13,6 +13,30 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Kiju2_Operar {
 	const MAX_OPS = 50;
 	const TEXTO   = array( 'texto.enlace', 'texto.sustituir', 'texto.insertar', 'texto.borrar', 'texto.nivel', 'enlace.editar', 'imagen.alt' );
+	/**
+	 * Operaciones de la ampliación 2.1 con su propio almacén: operación → clase. Cada clase tiene
+	 *   planificar( $obj, $op ) → array( 'antes', 'despues', 'mas' => $d ), con $d['clase'] y lo necesario para rehacer y deshacer;
+	 *   poner( $obj, $d, 'ida' | 'vuelta' | 'reponer' ), que escribe y relee («reponer»: falló a medias, todo como estaba);
+	 *   estado( $obj, $d ) → 'vigente' | 'original' | 'otro'.
+	 */
+	const MAS = array(
+		'menu.anadir' => 'Kiju2_Menus',
+		'menu.editar' => 'Kiju2_Menus',
+		'menu.quitar' => 'Kiju2_Menus',
+		'menu.mover'  => 'Kiju2_Menus',
+		'estilo'      => 'Kiju2_Estilos',
+		'migas.poner' => 'Kiju2_Estilos',
+		'boton_fijo'  => 'Kiju2_Estilos',
+		'imagen.carga'       => 'Kiju2_Valores',
+		'precarga'           => 'Kiju2_Valores',
+		'hreflang'           => 'Kiju2_Valores',
+		'termino.campos'     => 'Kiju2_Valores',
+		'contenido.terminos' => 'Kiju2_Valores',
+		'producto.campos'    => 'Kiju2_Valores',
+		'medicion.contactos' => 'Kiju2_Medicion',
+	);
+	/** De esas, las que valen sin «objeto»: son de toda la web. */
+	const DE_LA_WEB = array( 'estilo', 'migas.poner', 'boton_fijo', 'medicion.contactos' );
 	/** Segundos sin latido tras los que se considera que nadie tiene la página abierta en el editor. */
 	const ABIERTA = 150;
 
@@ -77,6 +101,9 @@ class Kiju2_Operar {
 		global $wpdb;
 		$filas   = Kiju2_Almacen::de_clave( $clave );
 		$puestos = array();
+		if ( $filas && isset( $filas[0]->datos['suelta'] ) ) {
+			return Kiju2_Sueltas::retomar( $clave, $filas[0] );
+		}
 		foreach ( $filas as $f ) {
 			$d = $f->datos;
 			if ( 'vigente' !== $f->estado && array_key_exists( 'crear', $d ) ) {
@@ -134,6 +161,9 @@ class Kiju2_Operar {
 				throw new Kiju2_Error( 'kiju_sin_capacidad', 'Esta web no hace esa operación (o está apagada en sus ajustes).' );
 			}
 		}
+		if ( Kiju2_Sueltas::hay( $nombres ) ) {
+			return Kiju2_Sueltas::ejecutar( $clave, $objeto, $ops );
+		}
 		if ( array( 'redireccion.crear' ) === array_values( $nombres ) ) {
 			return self::redirigir( $clave, $ops );
 		}
@@ -143,16 +173,31 @@ class Kiju2_Operar {
 		if ( array_intersect( array( 'redireccion.crear', 'contenido.crear' ), $nombres ) ) {
 			throw new Kiju2_Error( 'kiju_valor', 'Crear contenido o redirecciones va en una petición aparte.' );
 		}
+		if ( null === $objeto && ! array_diff( $nombres, self::DE_LA_WEB ) ) {
+			$objeto = array( 'tipo' => 'web', 'id' => 0 );
+		}
 		$obj     = Kiju2_Objeto::abrir( $objeto );
 		$candado = $clave ? Kiju2_Almacen::bloquear( $obj['tipo'], $obj['id'] ) : null;
+		$copia   = null;
 		try {
 			$obj  = Kiju2_Objeto::abrir( $objeto );
 			$plan = self::planificar( $obj, $ops );
 			if ( ! $clave ) {
 				return self::respuesta( $obj, $plan, true, array() );
 			}
-			return self::aplicar( $clave, $obj, $plan );
+			if ( ! empty( $obj['del_tema'] ) ) {
+				// La plantilla vive en un archivo del tema: WordPress la edita sobre una copia guardada en la web.
+				$copia = Kiju2_Estructura::copiar_del_tema( $obj );
+				$obj   = Kiju2_Objeto::abrir( array( 'tipo' => 'plantilla', 'id' => $copia ) );
+				$plan  = self::planificar( $obj, $ops );
+			}
+			$r     = self::aplicar( $clave, $obj, $plan );
+			$copia = null;
+			return $r;
 		} finally {
+			if ( $copia ) {
+				Kiju2_Estructura::soltar_copia( $copia );
+			}
 			if ( $candado ) {
 				Kiju2_Almacen::liberar( $candado );
 			}
@@ -166,7 +211,7 @@ class Kiju2_Operar {
 	/** Valida todas las operaciones contra el contenido original y calcula el resultado, sin guardar nada. */
 	private static function planificar( $obj, $ops ) {
 		$x       = self::x( $obj );
-		$post    = 'entrada' === $obj['tipo'] ? $x : null;
+		$post    = $x instanceof WP_Post && 'medio' !== $obj['tipo'] ? $x : null;
 		$doc     = $post ? new Kiju2_Documento( $post ) : null;
 		$motivo  = $post ? Kiju2_Objeto::impedimento( $post, $doc->editor ) : null;
 		$cambios = array();
@@ -176,7 +221,8 @@ class Kiju2_Operar {
 			$n = $op['op'];
 			try {
 				$c = array( 'op' => $n, 'ref' => isset( $op['ref'] ) && is_string( $op['ref'] ) ? $op['ref'] : '' );
-				if ( in_array( $n, self::TEXTO, true ) ) {
+				Kiju2_Estructura::admite( $obj, $n );
+				if ( in_array( $n, self::TEXTO, true ) || 0 === strpos( $n, 'seccion.' ) || ( $post && 0 === strpos( $n, 'menu.' ) ) ) {
 					if ( 'medio' === $obj['tipo'] && 'imagen.alt' === $n ) {
 						$c += Kiju2_Textos::compilar( $x, $op );
 					} elseif ( ! $post ) {
@@ -192,6 +238,16 @@ class Kiju2_Operar {
 						$k = 'el:' . $c['arbol'][0] . ':' . $c['arbol'][1];
 					} else {
 						$k = null;
+					}
+				} elseif ( isset( self::MAS[ $n ] ) ) {
+					$c += call_user_func( array( self::MAS[ $n ], 'planificar' ), $obj, $op );
+					$k  = $n;
+					foreach ( isset( $c['toca'] ) ? $c['toca'] : array() as $t ) {
+						if ( isset( $usados[ $t ] ) ) {
+							throw new Kiju2_Error( 'kiju_valor', 'Dos operaciones de la misma petición cambian lo mismo.' );
+						}
+						$usados[ $t ] = true;
+						$k            = null;
 					}
 				} else {
 					$k  = $n;
@@ -218,6 +274,7 @@ class Kiju2_Operar {
 		if ( $errores ) {
 			throw new Kiju2_Error( $errores[0]['codigo'], $errores[0]['mensaje'], $errores );
 		}
+		Kiju2_Valores::compatibles( $cambios );
 		$plan = self::montar( $doc, $cambios );
 		if ( $plan['arbol'] ) {
 			Kiju2_Guardar::con_permisos(
@@ -365,6 +422,10 @@ class Kiju2_Operar {
 				}
 				$toca = true;
 			}
+			if ( ! empty( $c['fuera'] ) ) {
+				Kiju2_Documento::quitar( $arbol, $c['fuera']['elemento']['id'] );
+				$toca = true;
+			}
 		}
 		$plan['arbol'] = $toca ? $arbol : null;
 		return $plan;
@@ -423,7 +484,7 @@ class Kiju2_Operar {
 			$campo      = $c['region'][0];
 			$d['texto'] = Kiju2_Rastro::crear( $plan['lectores'][ $campo ], $c['region'], $c['reps'], $plan['reps'][ $campo ], $plan['doc']->campos[ $campo ] );
 		}
-		foreach ( array( 'arbol', 'widget', 'alt', 'seo', 'jsonld', 'estado', 'columnas' ) as $k ) {
+		foreach ( array( 'arbol', 'widget', 'fuera', 'alt', 'seo', 'jsonld', 'estado', 'columnas', 'mas' ) as $k ) {
 			if ( ! empty( $c[ $k ] ) ) {
 				$d[ $k ] = $c[ $k ];
 			}
@@ -511,6 +572,14 @@ class Kiju2_Operar {
 					};
 					Kiju2_Seo::poner_jsonld( $x, $despues );
 				}
+				if ( ! empty( $c['mas'] ) ) {
+					$d        = $c['mas'];
+					$sentido  = isset( $c['sentido'] ) ? $c['sentido'] : 'ida';
+					$vuelta[] = function () use ( $obj, $d, $sentido ) {
+						self::mas( $d, 'poner', array( $obj, $d, 'ida' === $sentido ? 'reponer' : 'ida' ) );
+					};
+					self::mas( $d, 'poner', array( $obj, $d, $sentido ) );
+				}
 			}
 			if ( null !== $estado ) {
 				Kiju2_Guardar::post( get_post( $x->ID ), array( 'post_status' => $estado ) );
@@ -536,6 +605,14 @@ class Kiju2_Operar {
 			self::apuntar( 'operar', $obj, 'error', array( 'fallo' => substr( $e->getMessage(), 0, 300 ) ) );
 			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al guardar: se ha dejado como estaba.' );
 		}
+	}
+
+	/** Llama a la clase que guardó ese cambio; solo las de la lista. */
+	private static function mas( $d, $metodo, $args ) {
+		if ( ! in_array( $d['clase'], self::MAS, true ) ) {
+			throw new Kiju2_Error( 'kiju_sin_capacidad', 'Esta versión del conector no conoce ese cambio.' );
+		}
+		return call_user_func_array( array( $d['clase'], $metodo ), $args );
 	}
 
 	private static function poner_alt( $id, $alt ) {
@@ -578,12 +655,14 @@ class Kiju2_Operar {
 		} elseif ( 'termino' === $obj['tipo'] ) {
 			clean_term_cache( $obj['id'] );
 			$out[] = 'wordpress';
+		} else {
+			$out = Kiju_Connector_Cache::purge_all( $obj );
 		}
 		return $out;
 	}
 
 	public static function apuntar( $que, $obj, $estado, $detalle ) {
-		$ref = $obj && isset( $obj['tipo'], $obj['id'] ) ? array( 'tipo' => $obj['tipo'], 'id' => $obj['id'] ) : null;
+		$ref = $obj && isset( $obj['tipo'], $obj['id'] ) ? Kiju2_Estructura::hacia_fuera( $obj['tipo'], $obj['id'] ) : null;
 		Kiju_Connector_Log::add( $que, $ref && 'entrada' === $ref['tipo'] ? $ref['id'] : 0, $estado, $detalle, $ref );
 	}
 
@@ -750,9 +829,9 @@ class Kiju2_Operar {
 			$datos['ping_status']    = $origen->ping_status;
 			$datos['post_excerpt']   = isset( $op['extracto'] ) ? $datos['post_excerpt'] : $origen->post_excerpt;
 		} else {
-			$gb                    = function_exists( 'use_block_editor_for_post_type' ) && use_block_editor_for_post_type( $tipo );
-			$datos['post_content'] = Kiju2_Textos::bloques( isset( $op['bloques'] ) ? $op['bloques'] : null, $gb ? 'gutenberg' : 'clasico', false );
-			$datos['post_author']  = self::autor( $tipo );
+			list( $datos['post_content'], $arbol, $metas ) = Kiju2_Secciones::pagina( $op, $tipo );
+
+			$datos['post_author'] = self::autor( $tipo );
 		}
 		if ( ! empty( $op['padre'] ) ) {
 			$p = get_post( intval( $op['padre'] ) );
@@ -811,6 +890,13 @@ class Kiju2_Operar {
 			if ( $origen ) {
 				self::copiar_extra( $origen, $id );
 			}
+			foreach ( $origen ? array() : $metas as $k => $v ) {
+				update_post_meta( $id, $k, $v );
+			}
+			if ( ! $origen && $arbol ) {
+				clean_post_cache( $id );
+				Kiju2_Guardar::elementor( get_post( $id ), $arbol );
+			}
 			if ( $cats ) {
 				wp_set_object_terms( $id, $cats, $tax );
 			}
@@ -820,12 +906,13 @@ class Kiju2_Operar {
 		} catch ( \Throwable $e ) {
 			throw self::no_creado( self::a_la_papelera( $id ), $e );
 		}
+		// Primero se apunta y después se quita la marca: un corte entre las dos cosas no puede acabar en dos borradores.
+		$wpdb->update( Kiju2_Almacen::t( 'cambios' ), array( 'objeto_id' => $id, 'estado' => 'vigente', 'datos' => wp_json_encode( array( 'ver' => $ver, 'crear' => $hue ) ) ), array( 'id' => $cambio ) );
 		try {
 			delete_post_meta( $id, '_kiju_clave' );
 		} catch ( \Throwable $e ) {
 			unset( $e ); // El contenido ya está bien creado: la marca sobrante no molesta.
 		}
-		$wpdb->update( Kiju2_Almacen::t( 'cambios' ), array( 'objeto_id' => $id, 'estado' => 'vigente', 'datos' => wp_json_encode( array( 'ver' => $ver, 'crear' => $hue ) ) ), array( 'id' => $cambio ) );
 		$ref                          = Kiju2_Objeto::referencia( $post );
 		$r['cambios'][0]['id']        = $cambio;
 		$r['cambios'][0]['objeto']    = $ref;
@@ -930,6 +1017,10 @@ class Kiju2_Operar {
 
 	private static function revertir( $f ) {
 		$d = $f->datos;
+		if ( isset( $d['suelta'] ) ) {
+			list( $e, $motivo ) = Kiju2_Sueltas::revertir( $f );
+			return 'divergido' === $e ? self::divergido( $motivo ) : self::hecho( $f, $e );
+		}
 		if ( isset( $d['redireccion'] ) ) {
 			$e = Kiju2_Redirecciones::estado( $d['redireccion'] );
 			if ( 'divergido' === $e ) {
@@ -962,7 +1053,18 @@ class Kiju2_Operar {
 		$quedan = 0; // Partes de este cambio que siguen puestas.
 		$partes = 0;
 		$otros  = array();
-		if ( isset( $d['texto'] ) || isset( $d['arbol'] ) || isset( $d['widget'] ) ) {
+		if ( isset( $d['mas'] ) ) {
+			$partes++;
+			$e = self::mas( $d['mas'], 'estado', array( $obj, $d['mas'] ) );
+			if ( 'otro' === $e ) {
+				return self::divergido( 'valor_editado' );
+			}
+			if ( 'vigente' === $e ) {
+				$plan['cambios'][] = array( 'mas' => $d['mas'], 'sentido' => 'vuelta' );
+				$quedan++;
+			}
+		}
+		if ( isset( $d['texto'] ) || isset( $d['arbol'] ) || isset( $d['widget'] ) || isset( $d['fuera'] ) ) {
 			$partes++;
 			$doc    = new Kiju2_Documento( $x );
 			$cambio = array( 'op' => 'deshacer', 'ref' => '', 'antes' => null, 'despues' => null );
@@ -983,11 +1085,21 @@ class Kiju2_Operar {
 				} elseif ( wp_json_encode( $v ) !== wp_json_encode( $d['arbol'][2] ) ) {
 					return self::divergido( 'ajuste_editado' );
 				}
+			} elseif ( isset( $d['fuera'] ) ) {
+				if ( ! Kiju2_Documento::buscar( $arbol, $d['fuera']['elemento']['id'] ) ) {
+					if ( ! Kiju2_Secciones::reponer_en( $arbol, $d['fuera'] ) ) {
+						return self::divergido( 'sitio_editado' );
+					}
+					$plan['arbol'] = $arbol;
+					$plan['doc']   = $doc;
+					$quedan++;
+				}
 			} else {
 				$el = Kiju2_Documento::buscar( $arbol, $d['widget']['elemento']['id'] );
 				if ( $el ) {
-					if ( ! isset( $el['settings']['editor'] ) || $el['settings']['editor'] !== $d['widget']['elemento']['settings']['editor'] ) {
-						return self::divergido( 'texto_editado' );
+					if ( ! Kiju2_Documento::mismo( $el, $d['widget']['elemento'] ) ) {
+						$por = self::dentro_de( $f, $d['widget']['elemento'] );
+						return self::divergido( $por ? 'otro_cambio_encima' : 'texto_editado', $por );
 					}
 					Kiju2_Documento::quitar( $arbol, $el['id'] );
 					$plan['arbol'] = $arbol;
@@ -1044,8 +1156,23 @@ class Kiju2_Operar {
 				Kiju2_Almacen::actualizar( $o->id, array( 'datos' => $datos ) );
 			}
 		}
+		if ( 'plantilla' === $obj['tipo'] ) {
+			Kiju2_Estructura::soltar_copia( $obj['id'] );
+		}
 		self::purgar( $obj );
 		return self::hecho( $f );
+	}
+
+	/** Cambios nuestros posteriores y vigentes en los elementos de una sección de Elementor. */
+	private static function dentro_de( $f, $elemento ) {
+		$out = array();
+		foreach ( Kiju2_Almacen::vigentes( $f->tipo, $f->objeto_id ) as $o ) {
+			$id = isset( $o->datos['arbol'] ) ? $o->datos['arbol'][0] : ( isset( $o->datos['texto'] ) && 0 === strpos( $o->datos['texto']['campo'], 'el:' ) ? explode( ':', $o->datos['texto']['campo'] )[1] : null );
+			if ( $o->id > $f->id && $id && Kiju2_Documento::buscar( array( $elemento ), $id ) ) {
+				$out[] = $o->id;
+			}
+		}
+		return array_reverse( $out );
 	}
 
 	private static function mismos( $a, $b ) {
@@ -1079,6 +1206,9 @@ class Kiju2_Operar {
 	private static function estado( $f ) {
 		static $docs = array();
 		$d           = $f->datos;
+		if ( isset( $d['suelta'] ) ) {
+			return Kiju2_Sueltas::estado( $f );
+		}
 		if ( isset( $d['redireccion'] ) ) {
 			return $d['redireccion']['id'] && 'vigente' === Kiju2_Redirecciones::estado( $d['redireccion'] ) ? 'vigente' : 'divergido';
 		}
@@ -1095,7 +1225,10 @@ class Kiju2_Operar {
 		}
 		$x    = $docs[ $k ][0];
 		$bien = true;
-		if ( isset( $d['texto'] ) || isset( $d['arbol'] ) || isset( $d['widget'] ) ) {
+		if ( isset( $d['mas'] ) ) {
+			$bien = 'vigente' === self::mas( $d['mas'], 'estado', array( Kiju2_Objeto::abrir( array( 'tipo' => $f->tipo, 'id' => $f->objeto_id ) ), $d['mas'] ) );
+		}
+		if ( isset( $d['texto'] ) || isset( $d['arbol'] ) || isset( $d['widget'] ) || isset( $d['fuera'] ) ) {
 			if ( ! $docs[ $k ][1] ) {
 				$docs[ $k ][1] = new Kiju2_Documento( $x );
 			}
@@ -1104,9 +1237,11 @@ class Kiju2_Operar {
 				$bien = ! isset( $d['tapado_por'] ) && null !== Kiju2_Rastro::localizar( $doc, $d['texto'] );
 			} elseif ( isset( $d['arbol'] ) ) {
 				$bien = wp_json_encode( Kiju2_Documento::valor( $doc->arbol, $d['arbol'][0], $d['arbol'][1] ) ) === wp_json_encode( $d['arbol'][3] );
+			} elseif ( isset( $d['fuera'] ) ) {
+				$bien = is_array( $doc->arbol ) && ! Kiju2_Documento::buscar( $doc->arbol, $d['fuera']['elemento']['id'] );
 			} else {
 				$el   = Kiju2_Documento::buscar( $doc->arbol, $d['widget']['elemento']['id'] );
-				$bien = $el && isset( $el['settings']['editor'] ) && $el['settings']['editor'] === $d['widget']['elemento']['settings']['editor'];
+				$bien = $el && Kiju2_Documento::mismo( $el, $d['widget']['elemento'] );
 			}
 		}
 		if ( isset( $d['alt'] ) ) {

@@ -14,6 +14,10 @@ class Kiju2_Almacen {
 	const MAX_FILAS = 5000;
 	const COLGADA   = 120;
 
+	/** Clave y candado de esta petición, para los trabajos que duran más que COLGADA. */
+	private static $clave_viva   = null;
+	private static $candado_vivo = null;
+
 	public static function t( $n ) {
 		global $wpdb;
 		return $wpdb->prefix . 'kiju_' . $n;
@@ -91,7 +95,8 @@ class Kiju2_Almacen {
 	 */
 	public static function empezar( $clave, $huella ) {
 		global $wpdb;
-		$t = self::t( 'peticiones' );
+		self::$clave_viva = $clave;
+		$t                = self::t( 'peticiones' );
 		if ( 1 === intval( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$t} (clave, huella, estado, creada) VALUES (%s, %s, 'en_curso', %s)", $clave, $huella, current_time( 'mysql', true ) ) ) ) ) {
 			return null;
 		}
@@ -183,11 +188,29 @@ class Kiju2_Almacen {
 		if ( 1 !== intval( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $n, (string) time() ) ) ) ) {
 			throw new Kiju2_Error( 'kiju_ocupada', 'Ya se está cambiando ese contenido: inténtalo en un minuto.' );
 		}
+		self::$candado_vivo = $n;
 		return $n;
+	}
+
+	/** Un trabajo largo sigue vivo: que nadie lo dé por colgado ni le quite el candado. */
+	public static function latir() {
+		static $ultimo = 0;
+		if ( time() - $ultimo < 10 ) {
+			return;
+		}
+		global $wpdb;
+		$ultimo = time();
+		if ( self::$clave_viva ) {
+			$wpdb->update( self::t( 'peticiones' ), array( 'creada' => current_time( 'mysql', true ) ), array( 'clave' => self::$clave_viva, 'estado' => 'en_curso' ) );
+		}
+		if ( self::$candado_vivo ) {
+			$wpdb->update( $wpdb->options, array( 'option_value' => (string) time() ), array( 'option_name' => self::$candado_vivo ) );
+		}
 	}
 
 	public static function liberar( $n ) {
 		global $wpdb;
+		self::$candado_vivo = null;
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s", $n ) );
 	}
 

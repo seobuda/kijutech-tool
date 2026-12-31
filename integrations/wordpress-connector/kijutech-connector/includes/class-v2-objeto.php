@@ -23,6 +23,10 @@ class Kiju2_Objeto {
 
 	/** Referencia de Brain → array( 'tipo', 'id', 'post' | 'termino' ). Lanza kiju_no_objeto. */
 	public static function abrir( $o ) {
+		$otro = Kiju2_Estructura::abrir( $o );
+		if ( $otro ) {
+			return $otro;
+		}
 		$tipo = is_array( $o ) && isset( $o['tipo'] ) && is_string( $o['tipo'] ) ? $o['tipo'] : '';
 		$id   = is_array( $o ) && isset( $o['id'] ) && is_scalar( $o['id'] ) ? intval( $o['id'] ) : 0;
 		if ( $id > 0 && 'termino' === $tipo ) {
@@ -34,7 +38,7 @@ class Kiju2_Objeto {
 			clean_post_cache( $id );
 			wp_cache_delete( $id, 'post_meta' );
 			$p    = get_post( $id );
-			$vale = 'medio' === $tipo ? array( 'attachment' ) : self::tipos();
+			$vale = 'medio' === $tipo ? array( 'attachment' ) : array_merge( self::tipos(), array( 'wp_navigation' ) );
 			if ( $p && in_array( $p->post_type, $vale, true ) && ! in_array( $p->post_status, array( 'trash', 'auto-draft' ), true ) ) {
 				return array( 'tipo' => $tipo, 'id' => $id, 'post' => $p );
 			}
@@ -43,6 +47,10 @@ class Kiju2_Objeto {
 	}
 
 	public static function referencia( $x ) {
+		$otra = Kiju2_Estructura::referencia( $x );
+		if ( false !== $otra ) {
+			return $otra;
+		}
 		if ( $x instanceof WP_Term ) {
 			return array( 'tipo' => 'termino', 'id' => $x->term_id, 'subtipo' => $x->taxonomy, 'idioma' => self::idioma( $x ) );
 		}
@@ -105,7 +113,7 @@ class Kiju2_Objeto {
 		if ( 'elementor' === $editor && ! class_exists( '\Elementor\Plugin' ) ) {
 			return 'elementor_inactivo';
 		}
-		if ( intval( get_option( 'page_for_posts' ) ) === $post->ID ) {
+		if ( $post->ID && intval( get_option( 'page_for_posts' ) ) === $post->ID ) {
 			return 'pagina_de_entradas';
 		}
 		return kiju2_utf8( $post->post_content ) ? null : 'codificacion';
@@ -229,6 +237,9 @@ class Kiju2_Objeto {
 	}
 
 	public static function url( $x ) {
+		if ( false !== Kiju2_Estructura::referencia( $x ) ) {
+			return home_url( '/' ); // Un menú o una plantilla no tienen página propia: se ven en toda la web.
+		}
 		$u = $x instanceof WP_Term ? get_term_link( $x ) : ( 'attachment' === $x->post_type ? wp_get_attachment_url( $x->ID ) : get_permalink( $x ) );
 		return is_string( $u ) ? $u : '';
 	}

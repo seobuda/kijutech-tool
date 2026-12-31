@@ -16,11 +16,18 @@ class Kiju2_Alta {
 	const GRUPOS  = array(
 		'textos'         => array( 'Textos y encabezados', array( 'texto.sustituir', 'texto.insertar', 'texto.borrar', 'texto.nivel' ) ),
 		'enlaces'        => array( 'Enlaces', array( 'texto.enlace', 'enlace.editar' ) ),
-		'imagenes'       => array( 'Textos alternativos de imágenes', array( 'imagen.alt' ) ),
-		'seo'            => array( 'Título, descripción y datos para Google', array( 'meta', 'datos_estructurados' ) ),
+		'imagenes'       => array( 'Imágenes: textos alternativos, peso, carga y subida', array( 'imagen.alt', 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga' ) ),
+		'seo'            => array( 'Título, descripción y datos para Google', array( 'meta', 'datos_estructurados', 'hreflang' ) ),
 		'redirecciones'  => array( 'Redirecciones', array( 'redireccion.crear' ) ),
-		'contenidos'     => array( 'Crear borradores, publicar y despublicar', array( 'contenido.crear', 'contenido.estado', 'contenido.campos' ) ),
+		'contenidos'     => array( 'Contenidos, categorías y productos: crear borradores, publicar y cambiar sus textos', array( 'contenido.crear', 'contenido.estado', 'contenido.campos', 'contenido.terminos', 'termino.campos', 'producto.campos' ) ),
+		'estructura'     => array( 'Menús y plantillas', array( 'menu.anadir', 'menu.editar', 'menu.quitar', 'menu.mover' ) ),
+		'secciones'      => array( 'Secciones y estilos', array( 'seccion.insertar', 'seccion.borrar', 'estilo', 'migas.poner', 'boton_fijo' ) ),
+		'medicion'       => array( 'Medición: apuntar los contactos (teléfono, correo, WhatsApp y formularios), sin datos personales', array( 'medicion.contactos' ) ),
+		'copias'         => array( 'Copias de los contenidos y ajustes, sin usuarios', array( 'copia.crear' ) ),
+		'actualizaciones' => array( 'Actualizaciones: poner al día un plugin, con copia y vuelta atrás', array( 'plugin.actualizar' ) ),
 	);
+	/** Grupos que un administrador tiene que encender. */
+	const NACEN_APAGADOS = array( 'actualizaciones' );
 	/** Permisos del protocolo 1, dentro de su petición firmada. */
 	const PERMISOS_1 = array( 'read', 'edit_posts', 'edit_others_posts', 'edit_published_posts', 'edit_pages', 'edit_others_pages', 'edit_published_pages' );
 
@@ -197,13 +204,14 @@ class Kiju2_Alta {
 	// --- Capacidades -----------------------------------------------------------------------------------------------------------
 
 	public static function apagados() {
-		return array_values( array_intersect( (array) get_option( 'kiju_connector_apagados', array() ), array_keys( self::GRUPOS ) ) );
+		$sin = array_diff( self::NACEN_APAGADOS, (array) get_option( 'kiju_connector_encendidos', array() ) );
+		return array_values( array_unique( array_merge( array_intersect( (array) get_option( 'kiju_connector_apagados', array() ), array_keys( self::GRUPOS ) ), $sin ) ) );
 	}
 
 	public static function encendida( $op ) {
 		foreach ( self::GRUPOS as $g => $d ) {
 			if ( in_array( $op, $d[1], true ) ) {
-				return ! in_array( $g, self::apagados(), true );
+				return ! in_array( $g, self::apagados(), true ) && Kiju2_Sueltas::admite( $op );
 			}
 		}
 		return false;
@@ -238,7 +246,10 @@ class Kiju2_Alta {
 				if ( ! self::encendida( $op ) || ( 'meta' === $op && count( Kiju2_Seo::activos() ) > 1 ) ) {
 					continue;
 				}
-				if ( 0 === strpos( $op, 'texto.' ) ) {
+				if ( ! Kiju2_Estructura::cabe( $op ) ) {
+					continue;
+				}
+				if ( 0 === strpos( $op, 'texto.' ) || 0 === strpos( $op, 'seccion.' ) ) {
 					foreach ( self::editores() as $e ) {
 						$out[] = "{$op}@{$e}";
 					}

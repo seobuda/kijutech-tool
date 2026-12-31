@@ -16,7 +16,7 @@ add_action(
 			$dec = function ( $v ) {
 				return str_replace( array( '%22', '%91', '%93', '%92' ), array( '"', '[', ']', '\\' ), $v );
 			};
-			$x   = '<div class="' . esc_attr( $t ) . '">';
+			$x   = '<div class="' . esc_attr( trim( $t . ' ' . ( isset( $a['module_class'] ) ? $a['module_class'] : '' ) ) ) . '">';
 			if ( ! empty( $a['src'] ) ) {
 				$x .= '<img src="' . esc_url( $dec( $a['src'] ) ) . '" alt="' . esc_attr( html_entity_decode( $dec( isset( $a['alt'] ) ? $a['alt'] : '' ), ENT_QUOTES ) ) . '" />';
 			}
@@ -28,7 +28,7 @@ add_action(
 			}
 			return $x . do_shortcode( shortcode_unautop( $c ) ) . '</div>';
 		};
-		foreach ( array( 'section', 'row', 'column', 'text', 'blurb', 'image', 'button', 'toggle', 'accordion', 'accordion_item', 'code', 'fullwidth_header' ) as $m ) {
+		foreach ( array( 'section', 'row', 'column', 'text', 'blurb', 'image', 'button', 'toggle', 'accordion', 'accordion_item', 'code', 'fullwidth_header', 'testimonial' ) as $m ) {
 			add_shortcode( "et_pb_{$m}", $caja );
 		}
 		add_shortcode(
@@ -45,6 +45,22 @@ add_action(
 		);
 	}
 );
+
+// Plantillas de Divi y una zona de widgets, solo mientras corre prueba_21a.py.
+if ( get_option( 'kiju_prueba_21a' ) ) {
+	add_action(
+		'init',
+		function () {
+			register_post_type( 'et_header_layout', array( 'public' => false, 'label' => 'Cabeceras de Divi' ) );
+			register_sidebar( array( 'id' => 'kiju-pie', 'name' => 'Pie de prueba' ) );
+		},
+		5
+	);
+	add_action( 'wp_footer', function () {
+		dynamic_sidebar( 'kiju-pie' );
+		wp_nav_menu( array( 'menu' => 'kiju-principal', 'fallback_cb' => false ) );
+	} );
+}
 
 // Actualización: manifiesto y zip servidos desde wp-content/uploads/kiju-act/ (los deja la prueba) y clave pública de prueba.
 $kiju_act = WP_CONTENT_DIR . '/uploads/kiju-act';
@@ -88,6 +104,15 @@ add_action(
 			foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT meta_key k, meta_value v FROM {$wpdb->postmeta} WHERE post_id=%d ORDER BY meta_key, meta_id", $id ) ) as $m ) {
 				$r['metas']->{$m->k} = $m->v;
 			}
+		} elseif ( 'foto' === $_GET['kiju_prueba'] ) {
+			// Todo lo que una operación de estructura podría tocar, en crudo.
+			$r = array(
+				'posts'  => $wpdb->get_results( "SELECT * FROM {$wpdb->posts} WHERE post_type IN ('nav_menu_item','wp_navigation','wp_template_part','elementor_library','et_header_layout','page','post') ORDER BY ID", ARRAY_A ),
+				'metas'  => $wpdb->get_results( "SELECT m.post_id, m.meta_key, m.meta_value FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE p.post_type IN ('nav_menu_item','wp_navigation','wp_template_part') OR ( p.post_type = 'elementor_library' AND m.meta_key = '_elementor_data' ) ORDER BY m.post_id, m.meta_key", ARRAY_A ),
+				'termin' => $wpdb->get_results( "SELECT r.*, t.taxonomy, t.count FROM {$wpdb->term_relationships} r JOIN {$wpdb->term_taxonomy} t USING (term_taxonomy_id) WHERE t.taxonomy IN ('nav_menu','wp_theme','wp_template_part_area') ORDER BY 1, 2", ARRAY_A ),
+				'tmeta'  => $wpdb->get_results( "SELECT term_id, meta_key, meta_value FROM {$wpdb->termmeta} ORDER BY 1, 2", ARRAY_A ),
+				'opc'    => $wpdb->get_results( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE 'widget%' OR option_name = 'sidebars_widgets' OR option_name IN ('kiju_connector_css','kiju_connector_migas','kiju_connector_boton','nav_menu_options') ORDER BY 1", ARRAY_A ),
+			);
 		} elseif ( 'editar' === $_GET['kiju_prueba'] ) {
 			// Una persona cambia un texto: directo en la base de datos, como lo dejaría el editor.
 			if ( ! empty( $c['elementor'] ) ) {

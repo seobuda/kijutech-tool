@@ -267,6 +267,9 @@ class Kiju2_Html {
 				$this->enlaces[] = array( 'clase' => 'a', 'ini' => $a['ini'], 'fin' => $a['fin'], 'cierre_ini' => $ini, 'cierre_fin' => $fin, 'bloque' => $this->bloque_actual(), 'global' => $this->en_global() );
 			}
 			if ( 'img' === $n ) {
+				if ( preg_match( '~\G[ \t]*(?:\r?\n[ \t]*\r?\n|\z)~', $this->h, $x, 0, $fin ) ) {
+					$this->fines[ $fin ] = true; // Una imagen suelta en su propio párrafo no es un texto, pero ahí acaba algo entero.
+				}
 				$this->imagenes[] = array( 'clase' => 'img', 'ini' => $ini, 'fin' => $fin, 'bloque' => $this->bloque_actual(), 'global' => $this->en_global() );
 			}
 			return $fin;

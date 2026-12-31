@@ -68,6 +68,9 @@ class Kiju2_Guardar {
 
 	/** Cambia columnas de una entrada y exige que solo cambien esas (y las fechas de modificación). */
 	public static function post( $post, $cols ) {
+		if ( isset( $post->kiju_widget ) ) {
+			return Kiju2_Estructura::guardar_widget( $post, $cols['post_content'] );
+		}
 		$id      = $post->ID;
 		$antes   = self::fila( $id );
 		$publica = isset( $cols['post_status'] ) && 'publish' === $cols['post_status'];
@@ -115,6 +118,10 @@ class Kiju2_Guardar {
 	/** Vuelve a poner la fila tal cual estaba, sin pasar por filtros. Solo para deshacer un guardado que salió mal. */
 	public static function reponer( $fila ) {
 		global $wpdb;
+		if ( isset( $fila['kiju_widget'] ) ) {
+			Kiju2_Estructura::reponer_widget( $fila );
+			return;
+		}
 		$wpdb->update( $wpdb->posts, $fila, array( 'ID' => $fila['ID'] ) );
 		clean_post_cache( $fila['ID'] );
 	}
