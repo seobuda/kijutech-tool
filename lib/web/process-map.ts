@@ -151,7 +151,7 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     id: 'web-habilidades',
     lane: 'Brain ejecuta',
     name: 'Las habilidades de Brain',
-    description: 'Cada trabajo es una habilidad en su carpeta, con su ficha y su versión. Mejorar una no toca las demás. Una nueva solo trabaja en las webs de prueba hasta que pasa su prueba real.',
+    description: 'Cada trabajo es una habilidad en su carpeta, con su ficha y su versión. Mejorar una no toca las demás. Una nueva solo trabaja en las webs de prueba hasta que pasa su prueba real. En prueba: enlaces con rodeo, canonical, páginas ocultas o vacías, enlaces rotos a otras webs, enlaces que no dicen adónde llevan, menú, migas de pan, medir contactos, versiones en otros idiomas, categorías y fichas de producto.',
     status: 'built',
     file: 'lib/web/habilidades/indice.ts',
     when: 'En cada trabajo. Los tres primeros de una habilidad recién estrenada se aprueban antes de publicar.',
@@ -159,4 +159,16 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     code: 'Se guarda qué se aprobó, corrigió o deshizo, por habilidad y versión, para poder mejorarla. Ninguna se cambia sola. Topes de IA: 5 $ por trabajo, 10 $ al día y 90 $ al mes en webs.',
     tables: ['web_runs', 'web_skill_notes', 'web_sites']
   },
+  {
+    id: 'web-diagnostico',
+    lane: 'Brain ejecuta',
+    name: 'Qué le falta a cada web',
+    description: 'Mira cada semana la portada y las páginas que venden de las webs conectadas: teléfonos sin enlace, páginas sin contacto, botones sin nombre, textos legales, medición, imagen principal, versiones, copias y correo.',
+    status: 'built',
+    file: 'lib/web/diagnostico/motor.ts',
+    when: 'Cada día, solo las webs que llevan una semana sin mirarse.',
+    ai: 'Nada.',
+    code: 'Reglas fijas sobre el código de hasta 12 páginas y lo que cuenta el plugin. Si contestan menos del 70 % de las páginas, no da nada por arreglado. Lo que encuentra entra como fallo y de ahí salen las tareas de SEO de siempre.',
+    tables: ['web_sites']
+  }
 ];

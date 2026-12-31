@@ -17,6 +17,7 @@ import 'server-only';
 import { isIdentifiedPerson, proposeChange, registerChangeExecutor, registerTools, type AgentTool, type DecidedBy, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { findCoreClient } from '@/lib/core/clients';
 import { registerWebRuns } from '@/lib/web/runs/register';
+import { registerWebDiagnostico } from '@/lib/web/diagnostico/motor';
 import { compactSchema, markupLost, type PatchOp } from '@/lib/web/page-schema';
 import { isHumanExecutor, mustAskHuman, normalizeDomain, type Ownership } from '@/lib/web/rules';
 import { applyPatchVerified, checkDeployment, listBackups, previewDomain, previewPatch, readPageSchema, restoreBackup, runProvision } from '@/lib/web/service';
@@ -314,6 +315,7 @@ export function registerWebCapabilities(): void {
   registered = true;
   registerTools([listar, crear, estado, esquema, proponer, copias, restaurar]);
   registerWebRuns(); // «Que lo haga Brain» (30 dic 2026)
+  registerWebDiagnostico(); // qué le falta a cada web conectada (31 dic 2026)
   registerChangeExecutor('web_crear_sitio', execCreate);
   registerChangeExecutor('web_wp_proponer_parche', execPatch);
   registerChangeExecutor('web_wp_restaurar', execRestore);
