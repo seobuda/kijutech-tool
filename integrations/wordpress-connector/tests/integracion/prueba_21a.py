@@ -344,6 +344,13 @@ def g_colores():
         a, = hazlo('cuatro pasos', obj(ids[0]), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': {'tipo': 'pasos', 'elementos': [{'titulo': f'P{i}', 'texto': 'x'} for i in range(4)]}}) or [0]
         ok('"grid_columns_grid":{"unit":"fr","size":4' in php_r(f"$r = get_post_meta({ids[0]}, '_elementor_data', true);"), 'cuatro pasos: en una fila')
         deshacer(a)
+        # Donde la tableta no baja a dos columnas, cuatro van de dos en dos.
+        for ed, si in (('clasico', '100%/2 - 24px'), ('gutenberg', None), ('divi4', '1_4,1_4,1_4,1_4')):
+            q = seg(leer(D['ids'][ed]), 'Nuestros servicios')
+            a, = hazlo(f'cuatro en {ed}', obj(D['ids'][ed]), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': {'tipo': 'pasos', 'elementos': [{'titulo': f'P{i}', 'texto': 'x'} for i in range(4)]}}) or [0]
+            t = crudo(D['ids'][ed])['fila']['post_content']
+            ok(si in t if si else t[t.find('kiju-seccion-pasos'):].split('<!-- /wp:group')[0].count('<!-- wp:columns') == 2, f'cuatro en {ed}: reparto', t[t.find('kiju-seccion') - 200:][:900])
+            deshacer(a)
         # El color de la web no es un blanco roto: se usa el siguiente que sirva.
         q = seg(leer(ids[0]), 'Final de la página.')
         a, = hazlo('colores: marca', obj(ids[0]), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': SECCIONES['llamada']}) or [0]

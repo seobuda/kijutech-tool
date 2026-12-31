@@ -115,17 +115,30 @@ class Kiju2_Secciones {
 			}
 			$o['imagen'] = self::imagen( isset( $s['imagen'] ) ? $s['imagen'] : null );
 		}
-		$n = isset( $s['columnas'] ) ? $s['columnas'] : max( 1, min( 'datos' === $tipo || 4 === count( $o['elementos'] ) ? 4 : 3, count( $o['elementos'] ) ) ); // Cuatro van en una fila: con tres columnas, una se quedaría sola.
+		$n = isset( $s['columnas'] ) ? $s['columnas'] : max( 1, min( 'datos' === $tipo ? 4 : 3, count( $o['elementos'] ) ) );
 		if ( ! is_int( $n ) || $n < 1 || $n > 4 ) {
 			throw self::mal( 'Las columnas van de 1 a 4.' );
 		}
 		$o['columnas'] = 'preguntas' === $tipo ? 1 : $n;
+		$o['a_medida'] = isset( $s['columnas'] ) || 'datos' === $tipo;
 		if ( 'pasos' === $tipo ) {
 			foreach ( $o['elementos'] as $i => $e ) {
 				$o['elementos'][ $i ]['titulo'] = ( $i + 1 ) . '. ' . $e['titulo'];
 			}
 		}
 		return $o;
+	}
+
+	/** Columnas sin que se quede un elemento solo en la última fila. Cuatro, solo donde el editor las pasa a dos en tableta. */
+	private static function columnas( $s, $caben_cuatro ) {
+		$n = count( $s['elementos'] );
+		if ( $s['a_medida'] || $n < 4 || 1 !== $n % 3 ) {
+			return $s['columnas'];
+		}
+		if ( $caben_cuatro ) {
+			return 1 === $n % 4 ? 3 : 4;
+		}
+		return 4 === $n ? 2 : 3;
 	}
 
 	private static function clases( $s ) {
@@ -204,7 +217,7 @@ class Kiju2_Secciones {
 			}
 		}
 		if ( $celdas ) {
-			$x[] = self::gb_columnas( $celdas, $s['columnas'], 'tarjetas' === $s['tipo'] );
+			$x[] = self::gb_columnas( $celdas, self::columnas( $s, false ), 'tarjetas' === $s['tipo'] );
 		}
 		if ( $s['boton'] ) {
 			$x[] = self::gb_boton( $s['boton'], $marca ? array( $letra, $hex ) : null );
@@ -264,7 +277,7 @@ class Kiju2_Secciones {
 		$rejilla = function ( $n, $dentro ) {
 			return "<div style=\"display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(max(200px,calc(100%/{$n} - 24px)),1fr))\">{$dentro}</div>";
 		};
-		$x      .= $celdas ? $rejilla( $s['columnas'], $celdas ) : '';
+		$x      .= $celdas ? $rejilla( self::columnas( $s, false ), $celdas ) : '';
 		$x      .= $s['boton'] ? '<p><a class="button wp-element-button" href="' . $s['boton']['url'] . '"' . ( $marca ? " style=\"color:{$hex};background-color:{$letra}\"" : '' ) . ">{$s['boton']['texto']}</a></p>" : '';
 		if ( $s['imagen'] ) {
 			$x = $rejilla( 2, "<div>{$x}</div><div>" . self::img( $s['imagen'] ) . '</div>' );
@@ -319,8 +332,9 @@ class Kiju2_Secciones {
 			$x = self::d_fila( array( $intro . $boton, self::d( 'image', array( 'src' => $s['imagen']['src'], 'alt' => $s['imagen']['alt'] ) ) ), 2 );
 		} else {
 			$x = ! $celdas ? self::d_fila( array( $intro . $boton ), 1 ) : ( $intro ? self::d_fila( array( $intro ), 1 ) : '' );
-			foreach ( array_chunk( $celdas, $s['columnas'] ) as $f ) {
-				$x .= self::d_fila( $f, $s['columnas'] );
+			$n = self::columnas( $s, true );
+			foreach ( array_chunk( $celdas, $n ) as $f ) {
+				$x .= self::d_fila( $f, $n );
 			}
 			$x .= $celdas && $boton ? self::d_fila( array( $boton ), 1 ) : '';
 		}
@@ -478,7 +492,7 @@ class Kiju2_Secciones {
 			$x[] = self::el( 'widget', array( 'tabs' => $tabs, 'title_html_tag' => 'h3' ) + $color( array( 'title_color' => array( 'titulo', 'title_' ), 'content_color' => array( 'texto', 'content_' ) ) ), array(), 'accordion' );
 		}
 		if ( $celdas ) {
-			$x = array_merge( $x, self::el_rejilla( $celdas, $s['columnas'] ) );
+			$x = array_merge( $x, self::el_rejilla( $celdas, self::columnas( $s, self::con_cajas() ) ) );
 		}
 		if ( $s['boton'] ) {
 			$x[] = self::el( 'widget', array( 'text' => $s['boton']['texto'], 'link' => self::el_enlace( $s['boton']['url'] ) ) + ( $marca ? array( 'background_background' => 'classic', 'background_color' => $letra, 'button_text_color' => $hex ) : array() ), array(), 'button' );
