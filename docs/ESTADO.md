@@ -3839,7 +3839,8 @@ Diseño: [DISENO-EJECUCIONES](web/DISENO-EJECUCIONES.md). Plugin: [PROTOCOLO-CON
 - **Recetas**: enlaces, títulos y descripciones, encabezados, textos de imágenes (se revisan después); redirigir, retirar y mejorar textos (se aprueban antes).
 - **Frenos**: 3 fallos seguidos, 2 de las 5 primeras, página rota, web sin contestar. IA: 2 $ por trabajo y 5 $ al día.
 - **Quién lo hace**: `lib/seo/tareas/ejecutor.ts`. Una técnica sin decidir hace fallar `tests/seo-ejecutor.test.ts`.
-- **Estrategia**: se propone sin web conectada, no se pone en marcha.
+- **Estrategia**: se propone sin web conectada, no se pone en marcha. Si no hay web o no es WordPress, no se exige; también lo puede decir una persona («No es WordPress»).
+- **Plugin**: se descarga en `/api/conector/wordpress`, firmado. Al cambiarlo hay que volver a empaquetar y firmar (`tests/conector-descarga.test.ts` lo exige).
 - **Permiso `seo`** y rol `responsable_seo`: estrategia, ajustes de SEO y webs de clientes. Sin usuarios, claves generales ni borrar webs. El rol se cambia en Usuarios (solo super admin).
 - **Encender**: Webs → Ajustes, módulo encendido y modo real. Por web y por tipo, en Webs → Conectar una web.
 - **Prueba contra WordPress real en local**: `tests/web-runs-vivo.test.ts` con `KIJU_WP_TEST`.
