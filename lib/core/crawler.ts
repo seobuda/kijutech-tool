@@ -79,9 +79,21 @@ const sleep = (ms: number, signal?: AbortSignal) =>
     });
   });
 
+/** robots.txt y los mapas suelen redirigir (WordPress lleva /sitemap.xml a otro archivo): se siguen hasta tres saltos, sin salir de la web. */
+async function siguiendo(fetcher: Fetcher, url: string): Promise<Awaited<ReturnType<Fetcher>>> {
+  let r = await fetcher(url);
+  for (let n = 0, actual = url; n < 3 && r.status >= 300 && r.status < 400 && r.location; n++) {
+    const a = URL.canParse(r.location, actual) ? new URL(r.location, actual).href : null;
+    if (!a || !sameSite(a, url)) break;
+    actual = a;
+    r = await fetcher(actual);
+  }
+  return r;
+}
+
 async function initRun(run: CrawlRun, fetcher: Fetcher): Promise<CrawlState> {
   const origin = new URL(run.rootUrl).origin;
-  const robotsRes = await fetcher(`${origin}/robots.txt`);
+  const robotsRes = await siguiendo(fetcher, `${origin}/robots.txt`);
   const robotsTxt = robotsRes.status === 200 && robotsRes.body ? robotsRes.body.slice(0, 500_000) : '';
   const robots = parseRobots(robotsTxt, 'KijutechBot');
   // Sitemaps: los de robots.txt y, si no hay, /sitemap.xml. Índices de sitemaps: un nivel.
@@ -89,7 +101,7 @@ async function initRun(run: CrawlRun, fetcher: Fetcher): Promise<CrawlState> {
   const fromSitemap = new Set<string>();
   const queue = [...sitemapUrls];
   for (let i = 0; i < queue.length && i < 20 && fromSitemap.size < run.maxPages * 2; i++) {
-    const r = await fetcher(queue[i]);
+    const r = await siguiendo(fetcher, queue[i]);
     if (r.status !== 200 || !r.body) continue;
     const { urls, sitemaps } = locsFromSitemap(r.body);
     for (const s of sitemaps) if (queue.length < 20) queue.push(s);

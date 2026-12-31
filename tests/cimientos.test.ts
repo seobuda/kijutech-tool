@@ -605,7 +605,9 @@ describe('Search Console en detalle (base de datos, Google simulado)', () => {
 describe('rastreador (base de datos, red simulada)', () => {
   const site: Record<string, Partial<FetchResult>> = {
     'https://clinica-prueba.es/robots.txt': { status: 200, contentType: 'text/plain', body: 'User-agent: *\nDisallow: /admin\nSitemap: https://clinica-prueba.es/sitemap.xml' },
-    'https://clinica-prueba.es/sitemap.xml': { status: 200, contentType: 'application/xml', body: '<urlset><url><loc>https://clinica-prueba.es/</loc></url><url><loc>https://clinica-prueba.es/huerfana</loc></url></urlset>' },
+    // Como en WordPress: la dirección de siempre lleva al mapa de verdad.
+    'https://clinica-prueba.es/sitemap.xml': { status: 301, location: '/sitemap_index.xml' },
+    'https://clinica-prueba.es/sitemap_index.xml': { status: 200, contentType: 'application/xml', body: '<urlset><url><loc>https://clinica-prueba.es/</loc></url><url><loc>https://clinica-prueba.es/huerfana</loc></url></urlset>' },
     'https://clinica-prueba.es/': { status: 200, contentType: 'text/html', body: '<html><head><title>Inicio</title></head><body><h1>Clínica</h1><a href="/implantes">Implantes</a><a href="/admin">Admin</a><a href="/vieja">Vieja</a></body></html>' },
     'https://clinica-prueba.es/implantes': { status: 200, contentType: 'text/html', body: '<html><head><title>Implantes</title><script type="application/ld+json">{"@type":"Dentist"}</script></head><body><h1>Implantes</h1><a href="/">Inicio</a></body></html>' },
     'https://clinica-prueba.es/vieja': { status: 301, location: '/implantes' },
