@@ -134,7 +134,8 @@ const contexto = (t: string, literal: string): string => {
   const at = limpio.indexOf(literal);
   if (limpio.length <= 220 || at < 0) return limpio.slice(0, 220);
   const fin = at + literal.length;
-  return `${cola(limpio.slice(0, at), 90)}${literal}${limpio.slice(fin, fin + 90).replace(/\S*$/, '')}…`;
+  const resto = limpio.slice(fin);
+  return `${cola(limpio.slice(0, at), 90)}${literal}${resto.length <= 90 ? resto : `${resto.slice(0, 90).replace(/\s*\S*$/, '')}…`}`;
 };
 /** El final de un texto, desde una palabra entera. */
 export const cola = (t: string, max: number): string => (t.length <= max ? t : `…${t.slice(-max).replace(/^\S*\s+/, '')}`);

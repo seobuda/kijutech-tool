@@ -70,7 +70,8 @@ describe('reglas de los trabajos', () => {
     expect(buscarAncla([s('Más &amp; más piscinas')], 'más & más')).toMatchObject({ ancla: 'Más & más' });
     expect(buscarAncla([s('Las reformasteis')], 'reformas')).toBeNull();
     // El trozo que se enseña empieza y acaba en palabra entera.
-    expect(buscarAncla([s(`${'abcdefgh '.repeat(30)}reformas ${'abcdefgh '.repeat(30)}`)], 'reformas')?.contexto).toMatch(/^…(abcdefgh )+reformas( abcdefgh)+ …$/);
+    expect(buscarAncla([s(`${'abcdefgh '.repeat(30)}reformas ${'abcdefgh '.repeat(30)}`)], 'reformas')?.contexto).toMatch(/^…(abcdefgh )+reformas( abcdefgh)+…$/);
+    expect(buscarAncla([s(`${'abcdefgh '.repeat(30)}reformas en Reus.`)], 'reformas')?.contexto).toMatch(/reformas en Reus\.$/);
     expect(cola('uno importante descanso', 14)).toBe('…descanso');
     expect(cola('corto', 14)).toBe('corto');
     expect(buscarAncla([s('reformas', { enlazable: false })], 'reformas')).toBeNull();

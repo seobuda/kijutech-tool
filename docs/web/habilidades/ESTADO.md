@@ -68,6 +68,19 @@ Lo que gastó la IA en los ensayos de las dos webs. Lo que no sale aquí va sin 
 | Títulos y descripciones, describir imágenes, equipo | 0,01 |
 | Enlaces y menú | menos de 0,01 |
 
+### Previsión al mes
+Es una estimación: el precio por página está medido; cuántas páginas se harán, supuesto. Un mes cargado de un cliente:
+páginas nuevas, 2; títulos y descripciones, 10; mejorar textos, 5; describir imágenes, 10; enlaces, 10; respuesta directa, 3; sección nueva, 1; unir dos páginas, 1; traducir, 1. Son 0,87 $, y 1,31 $ contando la mitad más por repeticiones.
+
+| Clientes con ese ritmo | Al mes, con repeticiones |
+|---|---|
+| 5 | 7 $ |
+| 10 | 13 $ |
+| 20 | 26 $ |
+| 40 | 52 $ |
+
+El tope de webs es de 90 $ al mes y el de todo Brain, de 150 $. Aquí no entra lo demás que gasta Brain: estrategia, Google Ads, avisos y correo.
+
 Lo que aún no sabe hacer, por orden de impacto: [QUE-FALTA.md](QUE-FALTA.md).
 
 ## Lo que nadie encarga todavía

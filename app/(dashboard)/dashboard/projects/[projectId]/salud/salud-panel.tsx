@@ -155,7 +155,7 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
           description={
             total ? (
               <>
-                Ordenados por gravedad. Lo que hay que arreglar pasa solo a{' '}
+                Ordenados por gravedad. Lo que hay que arreglar pasa automáticamente a{' '}
                 <Link href={`/dashboard/projects/${view.project.id}/plan`} className="text-brand underline underline-offset-2">
                   Arreglos
                 </Link>
