@@ -37,22 +37,28 @@ export const canonical: Receta = {
     if (suya.signatures.length > 1 || etiquetas(html) > 1) return manual('Hay dos plugins poniendo el canonical: deja uno solo.');
     // Copia a propósito: ahí señalar a la otra es lo correcto.
     const otra = await ctx.estado(hacia);
-    const suHtml = otra.status === 200 ? await ctx.publica(hacia) : null;
-    if (!suHtml && otra.status !== 404 && otra.status !== 410) return manual('Brain no ha podido abrir la página que señala para compararlas.');
+    // Señala su dirección de antes, que vuelve aquí: pasa al cambiar enlaces permanentes o de categoría.
+    const vuelve = otra.status === 200 && igual(otra.finalUrl, e.url);
+    const suHtml = vuelve ? null : otra.status === 200 ? await ctx.publica(hacia) : null;
+    if (!vuelve && !suHtml && otra.status !== 404 && otra.status !== 410) return manual('Brain no ha podido abrir la página que señala para compararlas.');
     const ella = suHtml ? extractPage(suHtml, otra.finalUrl) : null;
     const distancia = ella ? (ella.contentHash === suya.contentHash ? 0 : hamming(ella.simhash, suya.simhash)) : 64;
-    if (distancia <= COPIA) return igual(otra.finalUrl, hacia) ? { tipo: 'omitir', motivo: `Es una copia de ${ruta(hacia)}: está bien que la señale.` } : manual(`Es una copia, pero señala una dirección que ya lleva a ${ruta(otra.finalUrl)}.`);
+    const copia = distancia <= COPIA;
+    if (copia && igual(otra.finalUrl, hacia)) return { tipo: 'omitir', motivo: `Es una copia de ${ruta(hacia)}: está bien que la señale.` };
+    if (copia && !mismoDominio(otra.finalUrl, e.url)) return manual(`Es una copia, pero señala una dirección que ya lleva a ${ruta(otra.finalUrl)}.`);
     const a = await abrir(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;
     if (!igual(p.url, e.url)) return manual('WordPress usa otra dirección para esta página: hay que mirarla a mano.');
     if (!igual(p.meta.canonical, hacia)) return manual('El canonical no sale del plugin de SEO: lo pone el tema u otro plugin. Corrígelo en sus ajustes.');
+    // Una copia sigue señalando a la buena, pero por la dirección que tiene ahora.
+    const buena = copia ? otra.finalUrl : p.url;
     return {
       tipo: 'cambiar',
-      peticiones: [{ objeto: p.objeto, ops: [{ op: 'meta', hash: p.meta.hash, canonical: p.url }] }],
-      vista: [{ etiqueta: 'Página buena para Google', antes: hacia, despues: p.url, contexto: p.titulo }],
-      dudoso: distancia <= PARECIDA ? 'Las dos páginas se parecen mucho: mira si una es copia de la otra.' : !mismoDominio(hacia, e.url) ? 'Señalaba a otra web: mira que no sea a propósito.' : null,
-      espera: { canonical: p.url }
+      peticiones: [{ objeto: p.objeto, ops: [{ op: 'meta', hash: p.meta.hash, canonical: buena }] }],
+      vista: [{ etiqueta: 'Página buena para Google', antes: hacia, despues: buena, contexto: p.titulo }],
+      dudoso: copia ? null : distancia <= PARECIDA ? 'Las dos páginas se parecen mucho: mira si una es copia de la otra.' : !mismoDominio(hacia, e.url) ? 'Señalaba a otra web: mira que no sea a propósito.' : null,
+      espera: { canonical: buena }
     };
   },
   comprobar: (p, espera) => (p.html && igual(extractPage(p.html, p.finalUrl).canonical, String(espera.canonical)) ? null : 'La página todavía señala a otra.')

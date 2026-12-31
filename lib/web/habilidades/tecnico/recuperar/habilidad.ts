@@ -17,7 +17,7 @@ export const recuperar: Receta = {
   key: 'recuperar',
   area: 'tecnico',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Devolver el título de antes',

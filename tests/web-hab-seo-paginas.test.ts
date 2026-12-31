@@ -6,6 +6,7 @@ import { clientAssets, clientLocations, clients, crawlLinks, crawlRuns, findings
 import { sha1 } from '@/lib/core/crawl-extract';
 import { ejecucionDe, pedirABrain } from '@/lib/seo/tareas/ejecucion';
 import { gruposDe, nuevasDe } from '@/lib/seo/tareas/paginas-brain';
+import { RECETAS } from '@/lib/web/runs/recetas';
 import { HABILIDADES } from '@/lib/web/habilidades/indice';
 import { aceptar, leerItems, leerRun } from '@/lib/web/runs/motor';
 import { disponible, registerWebRuns } from '@/lib/web/runs/register';
@@ -14,7 +15,7 @@ import { webRunItems, webRuns } from '@/lib/db/schema';
 import { banco, O } from './web-hab-banco';
 
 const b = banco('webhab-seopag-test');
-const NUEVAS = ['negocio', 'servicio', 'producto', 'pagina_servicio', 'pagina_zona', 'unir', 'respuesta', 'aterrizaje'];
+const NUEVAS = ['negocio', 'servicio', 'producto'];
 let projectId: string;
 let clientId: string;
 const todo = ['datos_estructurados', 'contenido.crear', 'contenido.estado', 'meta', 'redireccion.crear', 'texto.insertar@gutenberg'];
@@ -54,6 +55,9 @@ describe('mientras aprende', () => {
     expect(await mira()).toMatchObject({ ok: true, antes: true });
   });
   it('la tarea del cliente sale a mano, con su motivo, y no se puede pedir', async () => {
+    const antes = Object.values(RECETAS).map((r) => [r, r.fase] as const);
+    for (const [r] of antes) r.fase = 'en_prueba';
+    try {
     await pon({ testSite: false, checkedAt: new Date(), env: { capacidades: todo } });
     const casos: [string, H[], string[]][] = [['nueva_landing_servicio', [{ kind: 'seo.service_page_missing', query: 'cocinas' }], []], ['pagina_zona', [{ kind: 'seo.zone_page_missing', query: 'cocinas valls', evidence: { town: 'Valls' } }], []], ['canibalizacion_resuelta', [{ kind: 'seo.cannibalization', query: 'x', url: `${O}/a/`, evidence: { paginas: [`${O}/a/`, `${O}/b/`] } }], [`${O}/a/`]], ['schema_negocio', [{ kind: 'seo.schema_org_missing', url: `${O}/` }], [`${O}/`]]];
     for (const [t, hs, urls] of casos) {
@@ -61,6 +65,7 @@ describe('mientras aprende', () => {
       expect(r.e, t).toMatchObject({ tipo: 'no', motivo: expect.stringContaining('a mano') });
       expect(r.run, t).toBeNull();
     }
+    } finally { for (const [r, f] of antes) r.fase = f; }
   });
 });
 

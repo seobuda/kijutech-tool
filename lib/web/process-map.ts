@@ -120,7 +120,7 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/web/runs/conectar.ts',
     when: 'Webs → Conectar una web, o desde una tarea de SEO cuya web no esté conectada. Lo hace el responsable de SEO.',
     ai: 'Nada.',
-    code: 'El código lleva la clave, se enseña una vez y se guarda cifrada. El plugin declara qué sabe hacer en esa web; solo se ofrece eso. Corrige solo si la web va con o sin www.',
+    code: 'El código lleva la clave, se enseña una vez y se guarda cifrada. El plugin declara qué sabe hacer en esa web; solo se ofrece eso. Se le vuelve a preguntar cada seis horas y antes de decir que no sabe. Corrige solo si la web va con o sin www.',
     tables: ['web_sites', 'web_operations']
   },
   {

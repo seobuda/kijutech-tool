@@ -11,7 +11,7 @@ export const aterrizaje: Receta = {
   key: 'aterrizaje',
   area: 'campanas',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'alto',
   accion: 'Crear la página en borrador',

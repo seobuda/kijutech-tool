@@ -13,7 +13,7 @@ export const respuesta: Receta = {
   key: 'respuesta',
   area: 'geo',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'medio',
   accion: 'Poner la respuesta arriba',

@@ -17,7 +17,7 @@ export const nombres: Receta = {
   key: 'nombres',
   area: 'accesibilidad',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Poner nombre a los botones',

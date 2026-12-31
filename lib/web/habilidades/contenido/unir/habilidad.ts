@@ -73,7 +73,7 @@ export const unir: Receta = {
   key: 'unir',
   area: 'contenido',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'alto',
   accion: 'Unir las páginas',

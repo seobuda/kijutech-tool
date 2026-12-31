@@ -31,7 +31,7 @@ export const pagina_zona: Receta = {
   key: 'pagina_zona',
   area: 'contenido',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'alto',
   accion: 'Crear la página en borrador',

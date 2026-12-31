@@ -25,6 +25,22 @@ describe('canonical', () => {
     b.web.paginas.get('/banos/')!.trozos = b.web.paginas.get('/cocinas/')!.trozos;
     expect((await b.prepara('canonical', PIDE)).items[0]).toMatchObject({ status: 'omitido', reason: expect.stringContaining('copia') });
   });
+  it('si señala su dirección de antes, que vuelve a ella, se corrige', async () => {
+    monta(`${O}/tratamientos/cocinas/`);
+    b.web.redir.set('/tratamientos/cocinas/', `${O}/cocinas/`);
+    const r = await b.prepara('canonical', PIDE);
+    expect(r.items[0]).toMatchObject({ status: 'preparado', doubtful: false });
+    expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+    expect(b.web.html('/cocinas/')).toContain(`<link rel="canonical" href="${O}/cocinas/">`);
+  });
+  it('una copia que señala la dirección vieja de la buena pasa a señalar la nueva', async () => {
+    monta(`${O}/banos-antes/`);
+    b.web.redir.set('/banos-antes/', `${O}/banos/`);
+    b.web.paginas.get('/banos/')!.trozos = b.web.paginas.get('/cocinas/')!.trozos;
+    const r = await b.prepara('canonical', PIDE);
+    expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+    expect(b.web.html('/cocinas/')).toContain(`<link rel="canonical" href="${O}/banos/">`);
+  });
   it('si ya se señala a sí misma, no hay nada que hacer', async () => {
     monta(`${O}/cocinas/`);
     expect((await b.prepara('canonical', PIDE)).items[0]).toMatchObject({ status: 'comprobado' });

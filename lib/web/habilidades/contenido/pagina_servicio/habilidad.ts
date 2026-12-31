@@ -8,7 +8,7 @@ export const pagina_servicio: Receta = {
   key: 'pagina_servicio',
   area: 'contenido',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'alto',
   accion: 'Crear la página en borrador',

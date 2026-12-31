@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **31 dic 2026 · [Brain: habilidades probadas en webs reales](sessions/2026-12-31-22-brain-habilidades-tanda-4.md).** Sin migración; el registro de Brain indica si está desplegada. Doce habilidades pasan de prueba a uso normal, y sale el plugin 2.1.1. Detalle en §6.139.
+>
 > **31 dic 2026 · [Brain: ensayos en webs reales, plugin 2.1, traducir, reseñas e informes](sessions/2026-12-31-21-brain-habilidades-tanda-3.md).** Sin migración; el registro de Brain indica si está desplegada. Detalle en §6.139.
 >
 > **31 dic 2026 · [Brain: habilidades nuevas y diagnóstico semanal](sessions/2026-12-31-20-brain-habilidades-tanda-2.md).** Sin migración; el registro de Brain indica si está desplegada. Treinta trabajos nuevos, solo para webs de prueba hasta que cada uno pase su prueba real. Detalle en §6.139.
@@ -3867,6 +3869,8 @@ Plan: [PLAN](web/habilidades/PLAN.md). Cómo se hace una: [guía](web/habilidade
 - **Diagnóstico** (`lib/web/diagnostico`): proceso diario `web.diagnostico`, que mira cada web conectada una vez por semana, sin IA. Deja los fallos en `core` y de ahí salen las tareas de SEO. Solo da por arreglado lo que ha vuelto a mirar.
 - **Enlace con SEO**: `lib/seo/tareas/web-brain.ts` y `paginas-brain.ts` pasan cada fallo al encargo de su habilidad.
 - **Para copiar** (`lib/seo/prepara`, 31 dic): respuestas a una reseña pegada, publicación para la ficha y revisión de tres meses. El informe mensual puede prepararse solo: apagado por defecto, y siempre lo aprueba una persona.
+- **Probadas en real** (31 dic, tanda 4): doce habilidades nuevas ya sirven en webs de clientes, con sus tres primeros trabajos vistos antes. Las demás siguen «en prueba». Cuáles y cuánto cuestan: [ESTADO](web/habilidades/ESTADO.md).
+- **Lo que sabe el plugin** (`lib/web/runs/entorno.ts`): versión y permisos se vuelven a preguntar cada seis horas y antes de decir que una web no puede.
 - **Plugin 2.1**: menús, plantillas, secciones, estilos, imágenes, medición, copias y actualizaciones. Contrato en [PROTOCOLO 2.1](web/PROTOCOLO-CONECTOR-2-1.md).
 
 ## 7. Panel de Automatizaciones: todos los valores

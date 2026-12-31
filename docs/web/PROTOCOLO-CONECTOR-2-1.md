@@ -99,7 +99,8 @@ su fila; también sale en Ajustes → Kijutech → Últimas operaciones. Lleva s
 - Si ha fallado otro plugin, la clase del error y dónde saltó: `TypeError: plugins/x/y.php:120`.
 
 Al guardar, WordPress reescribe la fila entera de la entrada. Desde la 2.1.1 las columnas que nadie ha pedido cambiar (dirección, título,
-comentarios, estado…) se escriben como estaban, en vez de rechazar el guardado porque WordPress las corrija.
+comentarios, estado…) se escriben como estaban, en vez de rechazar el guardado porque WordPress las corrija. No vale para publicar o pasar a borrador
+(`contenido.estado`): ahí WordPress sí puede corregirlas y el rechazo sale con su `detalle`.
 
 ## Seguridad que se añade
 - Los permisos nuevos (`edit_theme_options`, `upload_files`, `update_plugins`) se conceden al usuario del conector solo durante esa operación.
