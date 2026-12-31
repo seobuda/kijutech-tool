@@ -33,6 +33,9 @@ Ninguna.
 ## Qué verificar manualmente
 - Actualizar el plugin a 2.0.2 en las dos webs y repetir H1, Divi con bloques y texto de imágenes.
 
+## Después de publicar
+Publicado `6303081e` (16 de 16, 0 errores). Plugin 2.0.2 en las dos webs. Repetido y deshecho: H1 2 de 3, enlace en Divi con bloques 1 de 1, títulos 2 de 2. Las imágenes de MuyNoni están en Google: quedan a mano. Sin Search Console, Brain no propone retirar ni redirigir artículos.
+
 ## Pendientes detectados
 - BRAIN-EJECUTA. Base `03126151`. Construyó Opus 5.6. `revisor-codigo` (Sonnet) y `auditor-ux` (Fable) aprobaron `79081175`; sus mejoras están en `3a59920e`.
 - Sin probar en una web real: redirecciones, retirar páginas, títulos y texto de imágenes.

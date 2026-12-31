@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **31 dic 2026 · [Brain hace la tarea, la comprueba y la persona revisa](sessions/2026-12-31-12-brain-ejecuta-y-comprueba.md).** **Desplegada** el 31 dic (`0c342e6b`), con la migración aditiva `0127_ejecuciones.sql` (126 aplicadas en producción). Botón «Que lo haga Brain» en las tareas de SEO, plugin de WordPress 2.0, revisión con deshacer, «Que lo vea Enric», rol de responsable de SEO y webs. Después, [plugin 2.0.1](sessions/2026-12-31-16-plugin-2-0-1.md) (`03126151`) y [estreno en dos webs reales de la agencia](sessions/2026-12-31-18-estreno-en-webs-reales.md), con sus arreglos y el plugin 2.0.2. Detalle en §6.138.
+> **31 dic 2026 · [Brain hace la tarea, la comprueba y la persona revisa](sessions/2026-12-31-12-brain-ejecuta-y-comprueba.md).** **Desplegada** el 31 dic (`0c342e6b`), con la migración aditiva `0127_ejecuciones.sql` (126 aplicadas en producción). Botón «Que lo haga Brain» en las tareas de SEO, plugin de WordPress 2.0, revisión con deshacer, «Que lo vea Enric», rol de responsable de SEO y webs. Después, [plugin 2.0.1](sessions/2026-12-31-16-plugin-2-0-1.md) (`03126151`) y [estreno en dos webs reales de la agencia](sessions/2026-12-31-18-estreno-en-webs-reales.md), con sus arreglos y el plugin 2.0.2 (`6303081e`). En rama, [dos trabajos más y pruebas en paralelo](sessions/2026-12-31-19-brain-mas-trabajos.md). Detalle en §6.138.
 
 > **30 dic 2026 · [SEO: contexto del proyecto y revisar artículos](sessions/2026-12-30-03-contexto-y-revisar-articulos.md).** Rama `feature/seo-contexto-y-paginas`, **sin migración**. **Desplegada** el 30 dic (`dbe42fba`, tres entregas). Se le puede contar el proyecto a Brain y la propuesta lo tiene en cuenta. Vista nueva «Revisar artículos»: cuáles retirar, redirigir o reescribir y cuáles se dejan porque traen visitas. Las páginas por población ya no acaparan los enlaces, con tope de 15 por página de servicio. Detalle en §6.137.
 
@@ -3836,7 +3836,7 @@ Diseño: [DISENO-EJECUCIONES](web/DISENO-EJECUCIONES.md). Plugin: [PROTOCOLO-CON
 
 - **Contrato** en `lib/core/executions.ts`: SEO pide y Webs hace, sin importarse. Si Webs falla, la tarea se hace a mano.
 - **Motor** en `lib/web/runs/motor.ts`: trabajo `web.run` y pasada `web.runs.tick` cada 5 minutos. Uno a la vez por web.
-- **Recetas**: enlaces, títulos y descripciones, encabezados, textos de imágenes (se revisan después); redirigir, retirar y mejorar textos (se aprueban antes).
+- **Recetas**: enlaces, quitar «nofollow», títulos y descripciones, encabezados, textos de imágenes (se revisan después); redirigir, direcciones que dan 404, retirar y mejorar textos (se aprueban antes).
 - **Frenos**: 3 fallos seguidos, 2 de las 5 primeras, página rota, web sin contestar. IA: 2 $ por trabajo y 5 $ al día.
 - **Quién lo hace**: `lib/seo/tareas/ejecutor.ts`. Una técnica sin decidir hace fallar `tests/seo-ejecutor.test.ts`.
 - **Estrategia**: se propone sin web conectada, no se pone en marcha. Si no hay web o no es WordPress, no se exige; también lo puede decir una persona («No es WordPress»).

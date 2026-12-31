@@ -54,7 +54,7 @@ El historial de revisión es una ayuda operativa local en el directorio Git com�
   - En la configuración global de Enric (`~/.claude/settings.json`, `autoMode`) se quitaron los bloqueos del push a main y del `psql` local, y se describió este protocolo.
 
 Pasos a mano:
-0. En el PC: `bash scripts/test-commit.sh` (tipos del proyecto entero, pruebas y Mapa Visual). La imagen solo comprueba los tipos de la aplicación.
+0. En el PC: `bash scripts/test-commit.sh` (tipos del proyecto entero, pruebas y Mapa Visual). Con 6 procesadores o más en Docker va en 4 partes a la vez, cada una con su copia temporal de la base local (`kiju_ci_…`, se borran al acabar); `PARTES=1` la pasa como antes. La imagen solo comprueba los tipos de la aplicación.
 1. En el PC: `git archive --format=tar.gz -o <ruta>/kijutech.tgz HEAD` (solo lo versionado, sin `.env`).
 2. `scp` al servidor y descomprimir en `/opt/kijutech/` (sin tocar `.env` ni `backups/`).
 3. En el servidor: `bash scripts/build-image.sh` (hace `docker compose -f docker-compose.prod.yml build app` con prioridad baja de CPU y disco para que la app en marcha siga respondiendo; al terminar devuelve la prioridad normal, y la verificación final comprueba que la app tenga prioridad 0).

@@ -31,8 +31,11 @@ Plugin: [PROTOCOLO-CONECTOR-2.md](PROTOCOLO-CONECTOR-2.md).
 ## 5. Recetas
 | Receta | Cuándo se mira |
 |---|---|
-| Enlaces, títulos y descripciones, encabezados, textos de imágenes | Después de publicar |
-| Redirigir, retirar, mejorar textos | Antes de publicar |
+| Enlaces, quitar «nofollow», títulos y descripciones, encabezados, textos de imágenes | Después de publicar |
+| Redirigir, direcciones rotas, retirar, mejorar textos | Antes de publicar |
+
+Una dirección rota solo se redirige si hay una página publicada claramente parecida (dirección y título, sin IA). Con dos
+iguales de parecidas, o ninguna, decide una persona. Nunca a la portada.
 
 La IA solo escribe texto; el código decide si vale. Una cifra, precio, teléfono, correo o promesa que no esté en la web o en la
 ficha se rechaza. Enseñar un trabajo nuevo a Brain es añadir una entrada en `recetas.ts` y su línea en `ejecutor.ts`.
