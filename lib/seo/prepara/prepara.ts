@@ -7,6 +7,7 @@ import { and, desc, eq, gte, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientMessages, jobs, projects } from '@/lib/db/schema';
 import { isBudgetError } from '@/lib/ai/budget';
+import { canReach } from '@/lib/core/comms';
 import { disableSchedule, enqueueJob, ensureScheduleIfMissing, listSchedulesForScope, pauseSchedule, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { datosTrimestre, negocioDe, paginasDeVenta, textoDePagina } from '@/lib/seo/prepara/datos';
 import { deFuera, delNegocio, escribir, type Quien } from '@/lib/seo/prepara/ia';
@@ -50,7 +51,7 @@ export async function revisar(q: Quien, d: DatosTrimestre): Promise<Preparado> {
   if (!d.cifras.length && !d.trabajos.length) return { ok: false, error: 'Aún no hay trabajos ni cifras de esos tres meses.' };
   const datos = [
     `Periodo: ${d.periodo}`, 'Trabajos terminados:', ...(d.trabajos.length ? d.trabajos.map((t) => `- ${t.que}${t.notas.length ? ` (${t.notas.join('; ')})` : ''}`) : ['- ninguno']),
-    'Cifras (clave: frase que pondrá el programa):', ...(d.cifras.length ? d.cifras.map((c) => `- ${c.clave}: ${fraseCifra(c)}${c.foto ? ' (dato de hoy, sin comparación)' : ''}`) : ['- ninguna']),
+    'Cifras (clave: frase que pondrá el programa):', ...(d.cifras.length ? d.cifras.map((c) => `- ${c.clave}: ${fraseCifra(c)}${c.foto ? ' (dato de ese día, sin comparación)' : ''}`) : ['- ninguna']),
     'Próximos trabajos:', ...(d.siguiente.length ? d.siguiente.map((s) => `- ${s}`) : ['- sin decidir'])
   ].join('\n');
   // Sin redacción, el documento sigue valiendo: las listas y las cifras las pone el código.
@@ -121,6 +122,16 @@ export async function informeSolo(tenantId: string, projectId: string): Promise<
 export async function ponInformeSolo(tenantId: string, projectId: string, on: boolean): Promise<void> {
   if (!on) return disableSchedule(tenantId, INFORME_KEY, projectId);
   if (!(await ensureScheduleIfMissing(tenantId, INFORME_KEY, projectId, 1440, new Date(Date.now() + 60_000)))) await pauseSchedule(tenantId, INFORME_KEY, projectId, { enabled: true, pausedUntil: null });
+}
+export type Falta = { que: string; href: string; enlace: string };
+/** Lo que impide preparar el informe del mes, solo o a mano, y dónde se arregla. Nulo: nada. */
+export async function faltaParaInforme(tenantId: string, projectId: string): Promise<Falta | null> {
+  const [p] = await db.select({ clientId: projects.clientId, status: projects.status, service: projects.service }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
+  if (!p) return null;
+  const proyecto = `/dashboard/projects/${projectId}/edit`;
+  if (!p.clientId) return { que: 'Este proyecto no tiene cliente.', href: proyecto, enlace: 'Elegir cliente' };
+  if (p.status !== 'active' || p.service !== 'seo') return { que: 'El proyecto de SEO no está activo.', href: proyecto, enlace: 'Abrir el proyecto' };
+  return (await canReach(tenantId, p.clientId, 'informes', projectId)) ? null : { que: 'Ningún contacto con correo recibe los informes.', href: `/dashboard/clientes/${p.clientId}?tab=contactos`, enlace: 'Ir a Contactos' };
 }
 /** Mira cada día si toca. Uno por proyecto y mes: la clave del mensaje es la misma que la del botón. Si alguien lo descarta, no vuelve. */
 export async function runInforme(tenantId: string, projectId: string, now = new Date()): Promise<{ status: 'ok' | 'omitido' | 'aviso'; summary: string }> {

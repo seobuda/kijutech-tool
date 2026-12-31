@@ -4,7 +4,7 @@
 import { useEffect, useState, useTransition } from 'react';
 import { boton } from '@/components/ui/piezas';
 import { estadoPreparadoAction } from '@/lib/seo/prepara/actions';
-import type { Estado } from '@/lib/seo/prepara/rules';
+import { diaMes, type Estado } from '@/lib/seo/prepara/rules';
 
 const SIN_CONEXION = 'No se pudo conectar. Prueba otra vez.';
 export function usePreparar(projectId: string, inicial: Estado | null) {
@@ -35,7 +35,9 @@ export function usePreparar(projectId: string, inicial: Estado | null) {
       else setError(r.error);
     });
   const resultado = estado?.resultado ?? null;
-  return { pedir, ocupado: enviando || espera !== null, resultado: resultado?.ok ? resultado : null, error: error ?? (resultado && !resultado.ok ? resultado.error : null) };
+  // Lo que ya estaba al entrar lleva su fecha: puede ser de hace semanas.
+  const previo = inicial && estado?.id === inicial.id && inicial.estado === 'hecho' ? inicial.el : null;
+  return { pedir, id: estado?.id ?? '', previo, ocupado: enviando || espera !== null, resultado: resultado?.ok ? resultado : null, error: error ?? (resultado && !resultado.ok ? resultado.error : null) };
 }
 
 /** Debajo del botón: que está en ello, o por qué no ha salido. */
@@ -47,6 +49,8 @@ export function Marcha({ ocupado, error }: { ocupado: boolean; error: string | n
     </>
   );
 }
+
+export const Fecha = ({ el }: { el: string | null }) => (el ? <p className="text-sm text-muted-foreground">Preparado el {diaMes(el)}</p> : null);
 
 export function Copiar({ texto, children }: { texto: string; children: string }) {
   const [estado, setEstado] = useState<'' | 'ok' | 'mal'>('');

@@ -4,13 +4,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '@/lib/db/drizzle';
-import { clientContacts, clientMessages, clients, interventions, jobs, jobSchedules, projects, seoContentPages, seoDossierFacts, tenants, users } from '@/lib/db/schema';
+import { clientAssets, clientConnections, clientContacts, clientLeads, clientMessages, clients, gscDailyTotals, gscProperties, interventions, jobs, jobSchedules, projectAssets, projects, seoContentPages, seoDossierFacts, seoReviewReadings, tenants, users } from '@/lib/db/schema';
 import { AIBudgetError } from '@/lib/ai/budget';
 import { setContactSubscriptions } from '@/lib/core/comms';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { estadoPreparadoAction, informeSoloAction, prepararPublicacionAction, prepararRespuestaAction, prepararTrimestreAction } from '@/lib/seo/prepara/actions';
-import { INFORME_KEY, informeSolo, PREPARA_JOB, preparar, runInforme, ultimo } from '@/lib/seo/prepara/prepara';
-import { componeTrimestre, esDelicada, fallosParrafo, fallosPublicacion, fallosRespuesta, fraseCifra, mesesTrimestre, numerosSinRespaldo, sinPersonales, sumaMeses, type CifraTrimestre } from '@/lib/seo/prepara/rules';
+import { faltaParaInforme, INFORME_KEY, informeSolo, PREPARA_JOB, preparar, runInforme, ultimo } from '@/lib/seo/prepara/prepara';
+import { componeTrimestre, esDelicada, fallosParrafo, fallosPublicacion, fallosRespuesta, fotoVale, fraseCifra, mesesTrimestre, numerosSinRespaldo, sinPersonales, sumaMeses, type CifraTrimestre } from '@/lib/seo/prepara/rules';
+import { registerKpiProvider, type KpiProvider } from '@/lib/core/capabilities';
+import { datosTrimestre } from '@/lib/seo/prepara/datos';
+import { draftMonthlyReport } from '@/lib/seo/vivo/vivo';
+import { cubre } from '@/lib/seo/vivo/month-rules';
 import { Informes } from '@/app/(dashboard)/dashboard/projects/[projectId]/vivo/informes';
 import { Publicacion } from '@/app/(dashboard)/dashboard/projects/[projectId]/local/publicacion';
 import { ResponderResena } from '@/app/(dashboard)/dashboard/projects/[projectId]/estrategia/resenas/responder';
@@ -80,6 +84,11 @@ describe('revisión de tres meses', () => {
     expect(mesesTrimestre('2027-01-05').ahora).toEqual(['2026-10', '2026-11', '2026-12']);
     expect(sumaMeses([{ month: '2026-09', n: 1 }, { month: '2026-10', n: 0 }], ['2026-09', '2026-10'])).toBe(1);
     expect(sumaMeses([{ month: '2026-09', n: 1 }], ['2026-09', '2026-10'])).toBeNull();
+  });
+  it('una foto lleva su día, y con más de 31 no sale', () => {
+    expect(fraseCifra({ clave: 'resenas', etiqueta: 'Reseñas', unidad: 'reseñas en Google', ahora: 57, antes: null, foto: '2026-12-12' })).toBe('57 reseñas en Google a 12 de diciembre');
+    expect([fotoVale('2026-11-30', '2026-12-31'), fotoVale('2026-11-29', '2026-12-31'), fotoVale(null, '2026-12-31')]).toEqual([true, false, false]);
+    expect([cubre({ desde: '2026-06-01', hasta: '2026-11-30' }, '2026-06-01', '2026-11-30'), cubre({ desde: '2026-06-02', hasta: '2026-11-30' }, '2026-06-01', '2026-11-30'), cubre({ desde: '2026-06-01', hasta: '2026-11-29' }, '2026-06-01', '2026-11-30')]).toEqual([true, false, false]);
   });
   it('sin redacción sigue siendo un documento', () => {
     const t = componeTrimestre({ cliente: 'Zyrtal', periodo: 'septiembre a noviembre de 2026', cifras: C, trabajos: [{ que: 'Reescribir títulos', n: 2, notas: [] }], siguiente: ['Página de frenos'] }, { cambios: '[[contactos]] han llegado por la web.' });
@@ -224,8 +233,80 @@ describe('informe mensual solo', () => {
   });
 });
 
+describe('cifras: solo de periodos que la fuente cubre', () => {
+  const DIC = new Date('2026-12-31T10:00:00Z');
+  const g = globalThis as unknown as { __kijuKpiProvider?: KpiProvider | null };
+  const antes = g.__kijuKpiProvider;
+  let propiedad = 0;
+  let conexion = '';
+  // Llamadas: una al día desde `desde`.
+  const kpi = (desde: string, ultimo: string) => registerKpiProvider({ list: () => [], lastDay: async () => ultimo, values: async (_t, _c, _k, r) => r.map((x) => { const a = x.from > desde ? x.from : desde; const b = x.to < ultimo ? x.to : ultimo; return a > b ? null : (Date.parse(b) - Date.parse(a)) / 86_400_000 + 1; }) });
+  const cifra = async (k: string) => (await datosTrimestre(T, P, DIC))!.cifras.find((c) => c.clave === k);
+  beforeAll(async () => {
+    const [{ clientId }] = await db.update(projects).set({ status: 'active' }).where(eq(projects.id, P)).returning();
+    const [a] = await db.insert(clientAssets).values({ tenantId: T, clientId: clientId!, kind: 'search_console' }).returning();
+    await db.insert(projectAssets).values({ projectId: P, clientAssetId: a.id });
+    propiedad = (await db.insert(gscProperties).values({ tenantId: T, clientAssetId: a.id, siteUrl: 'sc-domain:prepara-prueba.es', kind: 'dominio' }).returning())[0].id;
+    conexion = (await db.insert(clientConnections).values({ tenantId: T, clientId: clientId!, kind: 'gohighlevel', secretEncrypted: 'x', secretIv: 'x', lastSyncAt: new Date('2026-12-30T10:00:00Z') }).returning())[0].id;
+    await db.insert(clientLeads).values(['2026-05-20', '2026-07-10', '2026-10-10', '2026-11-10'].map((d, i) => ({ tenantId: T, clientId: clientId!, provider: 'gohighlevel', externalId: `l${i}`, submittedAt: new Date(`${d}T10:00:00Z`), channel: 'organico' })));
+    await db.insert(seoReviewReadings).values({ tenantId: T, projectId: P, takenOn: '2026-12-12', votes: 57, byName: 'Ana' });
+  });
+  afterAll(() => { g.__kijuKpiProvider = antes; });
+  const dias = async (desde: string, hasta: string) => {
+    await db.delete(gscDailyTotals).where(eq(gscDailyTotals.propertyId, propiedad));
+    const filas = [];
+    for (let t = Date.parse('2026-05-01'); t <= Date.parse(hasta); t += 86_400_000) { const date = new Date(t).toISOString().slice(0, 10); filas.push({ propertyId: propiedad, date, searchType: 1, clicks: date < desde ? 0 : 1, impressions: date < desde ? 0 : 9, posSum: 1 }); }
+    await db.insert(gscDailyTotals).values(filas);
+  };
+  it('visitas', async () => {
+    await dias('2026-06-01', '2026-12-28');
+    expect(await cifra('visitas')).toMatchObject({ ahora: 91, antes: 92 });
+    await dias('2026-06-02', '2026-12-28');
+    expect(await cifra('visitas')).toMatchObject({ ahora: 91, antes: null });
+    await dias('2026-06-01', '2026-11-29');
+    expect(await cifra('visitas')).toBeUndefined();
+  });
+  it('llamadas', async () => {
+    kpi('2026-06-01', '2026-12-28');
+    expect(await cifra('llamadas')).toMatchObject({ ahora: 91, antes: 92 });
+    kpi('2026-06-02', '2026-12-28');
+    expect(await cifra('llamadas')).toMatchObject({ ahora: 91, antes: null });
+    kpi('2026-06-01', '2026-11-29');
+    expect(await cifra('llamadas')).toBeUndefined();
+  });
+  it('contactos: si no se han descargado después del último día, no se dan', async () => {
+    expect(await cifra('contactos')).toMatchObject({ ahora: 2, antes: 1 });
+    await db.update(clientConnections).set({ lastSyncAt: new Date('2026-11-30T10:00:00Z') }).where(eq(clientConnections.id, conexion));
+    expect(await cifra('contactos')).toBeUndefined();
+  });
+  it('reseñas: con su día, y la lectura vieja no sale', async () => {
+    expect(await cifra('resenas')).toMatchObject({ ahora: 57, foto: '2026-12-12' });
+    await db.update(seoReviewReadings).set({ takenOn: '2026-11-01' }).where(eq(seoReviewReadings.projectId, P));
+    expect(await cifra('resenas')).toBeUndefined();
+  });
+  it('el informe del mes tampoco compara con un mes a medias', async () => {
+    kpi('2026-10-15', '2026-12-28');
+    await dias('2026-10-15', '2026-12-28');
+    await db.delete(clientMessages).where(eq(clientMessages.tenantId, T));
+    vi.useFakeTimers({ now: DIC, toFake: ['Date'] });
+    try { expect(await draftMonthlyReport(T, P, 'sistema', DIC)).toMatchObject({ ok: true, created: true }); } finally { vi.useRealTimers(); }
+    const [m] = await db.select().from(clientMessages).where(eq(clientMessages.tenantId, T));
+    expect(m.bodyText).toContain('- Visitas desde Google: 30;');
+    expect(m.bodyText).toContain('- Llamadas desde la ficha de Google: 30.');
+    expect(m.bodyText).not.toContain('Contactos por formularios');
+  });
+  it('dice qué impide el informe y dónde se arregla', async () => {
+    expect(await faltaParaInforme(T, P)).toBeNull();
+    await db.update(clientContacts).set({ email: null }).where(eq(clientContacts.tenantId, T));
+    expect(await faltaParaInforme(T, P)).toMatchObject({ que: expect.stringContaining('contacto con correo'), href: expect.stringContaining('?tab=contactos') });
+    expect(await faltaParaInforme(T, AJENO)).toBeNull();
+    await db.update(projects).set({ clientId: null, legacy: true }).where(eq(projects.id, P));
+    expect(await faltaParaInforme(T, P)).toMatchObject({ enlace: 'Elegir cliente' });
+  });
+});
+
 describe('pantallas', () => {
-  const hecho = (resultado: object) => ({ id: 'x', estado: 'hecho', el: '', resultado }) as never;
+  const hecho = (resultado: object) => ({ id: 'x', estado: 'hecho', el: '2026-12-12T10:00:00.000Z', resultado }) as never;
   it('vacías, con resultado y con error', () => {
     expect(renderToStaticMarkup(createElement(ResponderResena, { projectId: 'p', inicial: null }))).toContain('Preparar respuestas');
     const r = renderToStaticMarkup(createElement(ResponderResena, { projectId: 'p', inicial: hecho({ ok: true, tipo: 'resena', para: 'x', respuestas: [BUENA, OTRA], delicada: true }) }));
@@ -233,8 +314,13 @@ describe('pantallas', () => {
     expect(r).toContain('Tema delicado');
     expect(renderToStaticMarkup(createElement(ResponderResena, { projectId: 'p', inicial: hecho({ ok: false, error: 'No ha salido.' }) }))).toContain('role="alert"');
     expect(renderToStaticMarkup(createElement(Publicacion, { projectId: 'p', paginas: [], inicial: null }))).toContain('Aún no hay páginas de servicio');
-    const i = (isAdmin: boolean) => renderToStaticMarkup(createElement(Informes, { projectId: 'p', solo: false, inicial: null, isAdmin }));
+    const i = (isAdmin: boolean) => renderToStaticMarkup(createElement(Informes, { projectId: 'p', solo: false, falta: null, inicial: null, isAdmin }));
     expect(i(true)).toContain('Preparar solo cada mes');
     expect(i(false)).not.toContain('Preparar solo cada mes');
+    const parado = renderToStaticMarkup(createElement(Informes, { projectId: 'p', solo: true, falta: { que: 'Este proyecto no tiene cliente.', href: '/x', enlace: 'Elegir cliente' }, inicial: null, isAdmin: true }));
+    expect(parado).toContain('No se puede preparar. Este proyecto no tiene cliente.');
+    expect(parado).toContain('Parado');
+    const viejo = { id: 'x', estado: 'hecho', el: '2026-12-12T23:30:00.000Z', resultado: { ok: true, tipo: 'trimestre', texto: 'T', redactado: true } } as never;
+    expect(renderToStaticMarkup(createElement(Informes, { projectId: 'p', solo: false, falta: null, inicial: viejo, isAdmin: true }))).toContain('Preparado el 13 de diciembre');
   });
 });

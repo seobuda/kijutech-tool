@@ -36,7 +36,7 @@ export async function prepararRespuestaAction(projectId: string, input: { texto:
     const nota = Number(input?.nota);
     if (texto.length < 3) return 'Pega el texto de la reseña.';
     if (texto.length > MAX_RESENA) return `Es demasiado larga: caben ${MAX_RESENA.toLocaleString('es-ES')} letras.`;
-    if (!Number.isInteger(nota) || nota < 1 || nota > 5) return 'La nota va de 1 a 5.';
+    if (!Number.isInteger(nota) || nota < 1 || nota > 5) return 'Elige de 1 a 5 estrellas.';
     // El nombre solo sirve para quitarlo: ni se guarda ni llega a la IA.
     return { tipo: 'resena', texto: sinPersonales(texto, String(input?.autor ?? '').slice(0, 200)), nota };
   });

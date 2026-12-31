@@ -9,7 +9,7 @@ import { Badge, EmptyState, Section } from '@/components/ui/page';
 import { getLiveView, clicksFor } from '@/lib/seo/vivo/vivo';
 import { CHANNEL_LABEL } from '@/lib/core/leads-rules';
 import { ProjectSeoNav } from '../seo-nav';
-import { informeSolo, ultimo } from '@/lib/seo/prepara/prepara';
+import { faltaParaInforme, informeSolo, ultimo } from '@/lib/seo/prepara/prepara';
 import { Informes } from './informes';
 import { ReportButton } from './report-button';
 
@@ -40,11 +40,12 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
   const user = await requirePagePermission('view');
   const { projectId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
-  const [v, canEdit, isAdmin, solo, revision] = await Promise.all([
+  const [v, canEdit, isAdmin, solo, falta, revision] = await Promise.all([
     getLiveView(user.tenantId, projectId),
     checkPermission('edit').then((r) => r.ok),
     checkPermission('admin').then((r) => r.ok),
     informeSolo(user.tenantId, projectId),
+    faltaParaInforme(user.tenantId, projectId),
     ultimo(user.tenantId, projectId, 'trimestre')
   ]);
   if (!v) notFound();
@@ -61,7 +62,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
       <Titulo acciones={canEdit ? <ReportButton projectId={projectId} /> : undefined}>Leads y visitas</Titulo>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title="Contactos por la web" description="Envíos de formularios de su web y de anuncios de Facebook (GoHighLevel). No cuenta llamadas ni WhatsApp. Oscuro: llegados desde Google.">
+        <Section title="Contactos por la web" description="Formularios de su web y de Facebook, sin llamadas ni WhatsApp. Oscuro: desde Google.">
           {!leads?.connected ? (
             <EmptyState icon={Activity} title="GoHighLevel sin conectar" description="Conecta la subcuenta del cliente en su ficha → Webs y cuentas → Conexiones para ver aquí sus contactos." />
           ) : (
@@ -85,7 +86,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
           )}
         </Section>
 
-        <Section title="Visitas desde Google" description="Clics de Search Console por mes (los últimos días tardan en llegar).">
+        <Section title="Visitas desde Google" description="Clics de Search Console. Los últimos días tardan en llegar.">
           {!v.gscMonthly.length ? (
             <p className="text-sm text-muted-foreground">Sin Search Console asignado o sin datos descargados.</p>
           ) : (
@@ -93,7 +94,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
               <p>
                 Mes en curso: <strong>{curG?.clicks ?? '—'}</strong> · mes pasado: {lastG?.clicks ?? '—'}
               </p>
-              {v.gscMonthly.length < 13 && <p className="text-xs text-muted-foreground">Google tiene datos desde {v.gscMonthly[0].month.split('-').reverse().join('/')}. Los meses anteriores no son ceros: no hay datos.</p>}
+              {v.gscMonthly.length < 13 && <p className="text-xs text-muted-foreground">Hay datos desde {v.gscMonthly[0].month.split('-').reverse().join('/')}.</p>}
               <Bars rows={v.gscMonthly.map((m) => ({ label: m.month, a: m.clicks }))} />
             </div>
           )}
@@ -101,7 +102,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
       </div>
 
       {leads?.connected && leads.byPage.length > 0 && (
-        <Section title="Páginas que traen contactos" description="Últimos 90 días: contactos por página (y cuántos desde Google) frente a sus visitas desde Google. Una página con muchas visitas y pocos contactos pide revisar el formulario o la llamada a la acción.">
+        <Section title="Páginas que traen contactos" description="Últimos 90 días. Muchas visitas y pocos contactos: revisa el formulario.">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-sm">
               <thead>
@@ -130,7 +131,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title="Trabajo hecho" description="Últimos 4 meses, con lo que se ha medido de cada uno (honesto: «no concluyente» si los datos no bastan).">
+        <Section title="Trabajo hecho" description="Últimos 4 meses, con su resultado medido.">
           {!v.work.length ? (
             <p className="text-sm text-muted-foreground">Aún no hay trabajos terminados.</p>
           ) : (
@@ -145,7 +146,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
             </ul>
           )}
         </Section>
-        <Section title="Google y asistentes de IA" description="Las búsquedas que se siguen (pestaña Posiciones) y la presencia en las respuestas de IA (pestaña IA).">
+        <Section title="Google y asistentes de IA" description="El detalle, en Posiciones y en IA.">
           <ul className="flex flex-col gap-1 text-sm">
             <li>{v.positions?.tracked ? `${v.positions.top10} de ${v.positions.tracked} búsquedas en la primera página; ${v.positions.top3} en el top 3.` : 'Sin consulta de posiciones todavía.'}</li>
             <li>{v.ai?.share != null ? `Le nombran o citan en el ${Math.round(v.ai.share * 100)} % de ${v.ai.answers} respuestas de IA de este mes.` : 'Sin panel de IA todavía.'}</li>
@@ -153,7 +154,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
         </Section>
       </div>
 
-      {canEdit && <Informes projectId={projectId} solo={solo} inicial={revision} isAdmin={isAdmin} />}
+      {canEdit && <Informes projectId={projectId} solo={solo} falta={falta} inicial={revision} isAdmin={isAdmin} />}
     </Pantalla>
   );
 }

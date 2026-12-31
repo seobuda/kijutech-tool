@@ -78,12 +78,18 @@ export const esDelicada = (t: string): boolean => /denuncia|abogad|juzgad|demand
 
 // --- Revisión de tres meses --------------------------------------------------------------------------------------------
 
-export type CifraTrimestre = { clave: string; etiqueta: string; ahora: number; antes: number | null; /** «visitas desde Google» */ unidad: string; /** Foto de hoy, no de los tres meses. */ foto?: boolean };
+export type CifraTrimestre = { clave: string; etiqueta: string; ahora: number; antes: number | null; /** «visitas desde Google» */ unidad: string; /** Foto de un día, no de los tres meses: AAAA-MM-DD. */ foto?: string };
 const nf = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 1, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions);
+/** «12 de diciembre»; con hora, el día de Madrid. */
+export const diaMes = (d: string): string => new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'Europe/Madrid' }).format(new Date(d.length === 10 ? `${d}T12:00:00Z` : d));
+/** Una foto de hace más de un mes ya no cuenta cómo está hoy. */
+export const MAX_DIAS_FOTO = 31;
+export const fotoVale = (dia: string | null | undefined, hoy: string): dia is string => Boolean(dia) && (Date.parse(hoy) - Date.parse(dia!)) / 86_400_000 <= MAX_DIAS_FOTO;
 /** La frase con la que la cifra entra en el texto. La escribe el código: ni la cifra ni si sube o baja dependen de la IA. */
 export function fraseCifra(c: CifraTrimestre): string {
   const v = `${nf(c.ahora)} ${c.unidad}`;
-  if (c.foto || c.antes === null) return v;
+  if (c.foto) return `${v} a ${diaMes(c.foto)}`;
+  if (c.antes === null) return v;
   if (c.ahora === c.antes) return `${v}, igual que en los tres meses anteriores`;
   // Con números pequeños, un porcentaje exagera.
   if (c.antes < 20) return `${v}, frente a ${nf(c.antes)} en los tres meses anteriores`;
@@ -118,8 +124,6 @@ export type DatosTrimestre = { cliente: string; periodo: string; cifras: CifraTr
 export type Parrafos = Partial<Record<'resumen' | 'cambios' | 'siguiente', string>>;
 export function componeTrimestre(d: DatosTrimestre, p: Parrafos): string {
   const parrafo = (t?: string) => (t ? [t.replace(/\[\[([^\]]*)\]\]/g, (_, k: string) => fraseCifra(d.cifras.find((c) => c.clave === k.trim())!)).replace(/^\p{Ll}/u, (x) => x.toUpperCase()), ''] : []);
-  const de = d.cifras.filter((c) => !c.foto);
-  const hoy = d.cifras.filter((c) => c.foto);
   return [
     `${d.cliente}: revisión de ${d.periodo}`, '',
     ...parrafo(p.resumen),
@@ -127,7 +131,7 @@ export function componeTrimestre(d: DatosTrimestre, p: Parrafos): string {
     ...(d.trabajos.length ? d.trabajos.map((t) => `- ${t.que}${t.n > 1 ? ` (${t.n} veces)` : ''}${t.notas.length ? `: ${t.notas.join('; ')}` : ''}.`) : ['- No hay trabajos terminados en estos tres meses.']), '',
     'QUÉ HA CAMBIADO',
     ...parrafo(p.cambios),
-    ...(d.cifras.length ? [...de.map((c) => `- ${c.etiqueta}: ${fraseCifra(c)}.`), ...hoy.map((c) => `- ${c.etiqueta}, a día de hoy: ${fraseCifra(c)}.`)] : ['- Aún no hay cifras suficientes para comparar.']), '',
+    ...(d.cifras.length ? d.cifras.map((c) => `- ${c.etiqueta}: ${fraseCifra(c)}.`) : ['- Aún no hay cifras suficientes para comparar.']), '',
     'QUÉ TOCA AHORA',
     ...parrafo(p.siguiente),
     ...(d.siguiente.length ? d.siguiente.map((s) => `- ${s.replace(/\.$/, '')}.`) : ['- Lo acordamos contigo en la próxima reunión.']), '',

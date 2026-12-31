@@ -16,17 +16,20 @@ import { techniqueLabel } from '@/lib/core/techniques';
 import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getAiPanelView } from '@/lib/seo/panel-ia/panel';
 import { REMINDER_KEY } from '@/lib/seo/resenas/programa-rules';
+import { madridToday } from '@/lib/seo/tareas/rules';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
-import { countableProperties, monthsWithData } from '@/lib/seo/vivo/month-rules';
+import { countableProperties, cubre, monthsWithData, type Cobertura } from '@/lib/seo/vivo/month-rules';
 
 export type LiveView = {
   clientId: string | null;
   clientName: string;
   leads: LeadsSummary | null;
   gscMonthly: { month: string; clicks: number; impressions: number }[];
+  /** Días que cubre Search Console en todas sus propiedades: fuera de ahí un mes puede estar a medias. */
+  gscCobertura: Cobertura;
   pageClicks: Record<string, number>;
   work: { title: string; doneAt: string | null; verdict: string | null }[];
-  positions: { top3: number; top10: number; tracked: number } | null;
+  positions: { top3: number; top10: number; tracked: number; /** Día de la última consulta. */ asOf: string | null } | null;
   ai: { share: number | null; answers: number } | null;
 };
 
@@ -38,12 +41,17 @@ export async function getLiveView(tenantId: string, projectId: string): Promise<
   const props = await gscPropertiesForProject(tenantId, projectId).catch(() => []);
   // La propiedad de dominio ya incluye las de prefijo: sumarlas contaba dos veces los mismos clics (SEO v2, 26 dic 2026).
   const ids = countableProperties(props).map((x) => x.id);
-  const [leads, monthly, pages, work, pos, ai] = await Promise.all([
+  const [leads, monthly, dias, pages, work, pos, ai] = await Promise.all([
     p.clientId ? leadsSummary(tenantId, p.clientId, 12).catch(() => null) : Promise.resolve(null),
     ids.length
       ? (db.execute(sql`SELECT to_char(date, 'YYYY-MM') AS month, sum(clicks)::int AS clicks, sum(impressions)::int AS impressions FROM gsc_daily_totals
           WHERE property_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}) AND search_type = 1 AND date >= (date_trunc('month', now()) - interval '12 months')::date
           GROUP BY 1 ORDER BY 1`) as unknown as Promise<{ month: string; clicks: number; impressions: number }[]>)
+      : Promise.resolve([]),
+    // Los días anteriores al alta se guardan como 0: el primero que cuenta es el primero con impresiones. Con varias, la más corta.
+    ids.length
+      ? (db.execute(sql`SELECT max(a)::text AS desde, min(b)::text AS hasta FROM (SELECT min(date) FILTER (WHERE impressions > 0) AS a, max(date) AS b FROM gsc_daily_totals
+          WHERE property_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)}) AND search_type = 1 GROUP BY property_id) t WHERE a IS NOT NULL`) as unknown as Promise<Cobertura[]>)
       : Promise.resolve([]),
     ids.length
       ? (db.execute(sql`SELECT pg.url, sum(d.clicks)::int AS clicks FROM gsc_daily d JOIN gsc_pages pg ON pg.id = d.page_id
@@ -73,9 +81,10 @@ export async function getLiveView(tenantId: string, projectId: string): Promise<
     clientName: p.clientName ?? p.name,
     leads,
     gscMonthly: monthsWithData(monthly.map((r) => ({ month: r.month, clicks: Number(r.clicks), impressions: Number(r.impressions) }))),
+    gscCobertura: dias[0] ?? { desde: null, hasta: null },
     pageClicks,
     work: work.map((w) => ({ title: techniqueLabel(w.technique), doneAt: w.doneAt?.toISOString() ?? null, verdict: ((w.outcome ?? {}) as { verdict?: string }).verdict ?? (w.outcome ? null : 'pendiente') })),
-    positions: pos ? { top3: pos.summary.top3, top10: pos.summary.top10, tracked: pos.summary.tracked } : null,
+    positions: pos ? { top3: pos.summary.top3, top10: pos.summary.top10, tracked: pos.summary.tracked, asOf: pos.lastCheck ? madridToday(new Date(pos.lastCheck)) : null } : null,
     ai: aiOut
   };
 }
@@ -102,13 +111,22 @@ const mesAtras = (now: Date, n: number) => new Date(now.getFullYear(), now.getMo
 /** Uno por proyecto y mes, lo pida una persona o salga solo. */
 export const reportKey = (projectId: string, now: Date) => `informe:${projectId}:${ym(mesAtras(now, 1))}`;
 
-/** Llamadas desde la ficha de Google: las descarga Rendimiento y llegan por el núcleo. Nulo si el mes no está completo. */
-async function fichaCalls(tenantId: string, clientId: string, months: Date[]): Promise<(number | null)[]> {
+export type Tramo = { from: string; to: string };
+/**
+ * Una cifra de Rendimiento (por el núcleo) en un periodo y en el anterior. Cada uno, nulo si la fuente no lo cubre entero:
+ * tiene que llegar al último día y tener datos del primero, o del mes de antes.
+ */
+export async function kpiPeriodos(tenantId: string, clientId: string, kpi: string, ahora: Tramo, antes: Tramo): Promise<[number | null, number | null]> {
   const k = kpiProvider();
-  const ranges = months.map((d) => ({ from: `${ym(d)}-01`, to: `${ym(d)}-${String(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()).padStart(2, '0')}` }));
-  const last = await k?.lastDay(tenantId, clientId, 'gbp_calls');
-  return k && last && last >= ranges[0].to ? k.values(tenantId, clientId, 'gbp_calls', ranges) : months.map(() => null);
+  const last = await k?.lastDay(tenantId, clientId, kpi);
+  if (!k || !last || last < ahora.to) return [null, null];
+  const previo = (t: Tramo): Tramo => ({ from: new Date(Date.parse(t.from) - 31 * 86_400_000).toISOString().slice(0, 10), to: t.from });
+  const [a, b, haciaA, haciaB] = await k.values(tenantId, clientId, kpi, [ahora, antes, previo(ahora), previo(antes)]);
+  return [haciaA == null ? null : a, haciaB == null ? null : b];
 }
+/** ¿Se han descargado los contactos después del último día? Si no, faltan los de los días finales. */
+export const contactosHasta = (l: LeadsSummary | null, hasta: string): boolean => Boolean(l?.connected && l.lastSyncAt && madridToday(new Date(l.lastSyncAt)) > hasta);
+const mesEntero = (d: Date): Tramo => ({ from: `${ym(d)}-01`, to: `${ym(d)}-${String(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()).padStart(2, '0')}` });
 
 /** Prepara el borrador del informe del mes pasado y lo deja en la bandeja con aprobación obligatoria. Solo, no escribe uno vacío. */
 export async function draftMonthlyReport(tenantId: string, projectId: string, by: { name: string; userId: number | null } | 'sistema', now = new Date()): Promise<{ ok: true; created: boolean } | { ok: false; error: string }> {
@@ -116,17 +134,21 @@ export async function draftMonthlyReport(tenantId: string, projectId: string, by
   if (!v || !v.clientId) return { ok: false, error: 'El proyecto no tiene cliente.' };
   const [ref, prev] = [mesAtras(now, 1), mesAtras(now, 2)];
   const monthLabel = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(ref);
-  const m = v.leads?.byMonth.find((x) => x.month === ym(ref));
-  const mp = v.leads?.byMonth.find((x) => x.month === ym(prev));
+  const [mes, anterior] = [mesEntero(ref), mesEntero(prev)];
+  const contactos = contactosHasta(v.leads, mes.to);
+  const m = contactos ? v.leads?.byMonth.find((x) => x.month === ym(ref)) : undefined;
+  // Solo se compara si ya llegaban contactos antes de que empezase el mes anterior: si no, puede estar a medias.
+  const primero = v.leads?.byMonth[0]?.month;
+  const mp = primero && primero < ym(prev) ? (v.leads?.byMonth.find((x) => x.month === ym(prev))?.total ?? 0) : null;
   const g = v.gscMonthly.find((x) => x.month === ym(ref));
-  const gp = v.gscMonthly.find((x) => x.month === ym(prev));
+  const gp = cubre(v.gscCobertura, anterior.from, mes.to) ? v.gscMonthly.find((x) => x.month === ym(prev)) : undefined;
   const work = v.work.filter((w) => w.doneAt && w.doneAt.slice(0, 7) === ym(ref));
   if (by === 'sistema' && !g && !m && !work.length) return { ok: false, error: `Sin datos ni trabajos de ${monthLabel}: no se prepara.` };
-  const [next, calls] = await Promise.all([nextWork(tenantId, projectId).catch(() => [] as string[]), fichaCalls(tenantId, v.clientId, [ref, prev]).catch(() => [null, null])]);
+  const [next, calls] = await Promise.all([nextWork(tenantId, projectId).catch(() => [] as string[]), kpiPeriodos(tenantId, v.clientId, 'gbp_calls', mes, anterior).catch(() => [null, null])]);
   const text = monthlyReportText({
     clientName: v.clientName,
     monthLabel,
-    leads: { connected: Boolean(v.leads?.connected), month: m?.total ?? 0, prev: mp?.total ?? 0, organic: m?.organico ?? 0, topPages: (v.leads?.byPage ?? []).slice(0, 3).map((p) => ({ url: p.url.replace(/^https?:\/\//, ''), n: p.n })) },
+    leads: { connected: contactos, month: m?.total ?? 0, prev: mp, organic: m?.organico ?? 0, topPages: (v.leads?.byPage ?? []).slice(0, 3).map((p) => ({ url: p.url.replace(/^https?:\/\//, ''), n: p.n })) },
     gsc: { clicks: g?.clicks ?? null, prevClicks: gp?.clicks ?? null, impressions: g?.impressions ?? null },
     calls: { month: calls[0], prev: calls[1] },
     positions: v.positions,

@@ -4,17 +4,17 @@ import 'server-only';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, crawlPages, crawlRuns, interventions, projects, seoContentPages, seoDossierFacts } from '@/lib/db/schema';
-import { kpiProvider } from '@/lib/core/capabilities';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { techniqueLabel } from '@/lib/core/techniques';
 import { display } from '@/lib/seo/expediente/rules';
 import { valueContext } from '@/lib/seo/mapa/mapa';
 import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
 import { urlKey } from '@/lib/seo/inventario/rules';
-import { mesesTrimestre, sumaMeses, type CifraTrimestre, type DatosTrimestre } from '@/lib/seo/prepara/rules';
+import { fotoVale, mesesTrimestre, sumaMeses, type CifraTrimestre, type DatosTrimestre } from '@/lib/seo/prepara/rules';
 import { getReviewProgram } from '@/lib/seo/resenas/programa';
 import { madridToday } from '@/lib/seo/tareas/rules';
-import { getLiveView, nextWork } from '@/lib/seo/vivo/vivo';
+import { cubre } from '@/lib/seo/vivo/month-rules';
+import { contactosHasta, getLiveView, kpiPeriodos, nextWork } from '@/lib/seo/vivo/vivo';
 
 export type Negocio = { nombre: string; texto: string };
 export async function negocioDe(tenantId: string, projectId: string): Promise<Negocio | null> {
@@ -56,35 +56,31 @@ const nombreMes = (m: string, conAno: boolean) => new Intl.DateTimeFormat('es-ES
 export async function datosTrimestre(tenantId: string, projectId: string, now = new Date()): Promise<DatosTrimestre | null> {
   const v = await getLiveView(tenantId, projectId);
   if (!v) return null;
-  const { ahora, antes } = mesesTrimestre(madridToday(now));
+  const hoy = madridToday(now);
+  const { ahora, antes } = mesesTrimestre(hoy);
   const fin = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).toISOString().slice(0, 10);
   const [desde, hasta, previo] = [`${ahora[0]}-01`, fin(ahora[2]), { from: `${antes[0]}-01`, to: fin(antes[2]) }];
-  const kpi = async (clave: string): Promise<(number | null)[]> => {
-    const k = kpiProvider();
-    if (!k || !v.clientId) return [null, null];
-    const ultimo = await k.lastDay(tenantId, v.clientId, clave);
-    return ultimo && ultimo >= hasta ? k.values(tenantId, v.clientId, clave, [{ from: desde, to: hasta }, previo]) : [null, null];
-  };
   const [hechos, siguiente, resenas, llamadas] = await Promise.all([
     db.select({ technique: interventions.technique, outcome: interventions.outcome }).from(interventions).where(and(eq(interventions.tenantId, tenantId), eq(interventions.projectId, projectId), eq(interventions.status, 'hecha'), sql`(${interventions.doneAt} AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Madrid')::date BETWEEN ${desde}::date AND ${hasta}::date`)),
     nextWork(tenantId, projectId),
-    getReviewProgram(tenantId, projectId).catch(() => null),
-    kpi('gbp_calls').catch(() => [null, null])
+    getReviewProgram(tenantId, projectId, now).catch(() => null),
+    v.clientId ? kpiPeriodos(tenantId, v.clientId, 'gbp_calls', { from: desde, to: hasta }, previo).catch(() => [null, null]) : [null, null]
   ]);
   const cifras: CifraTrimestre[] = [];
   const pon = (clave: string, etiqueta: string, unidad: string, a: number | null, b: number | null) => { if (a !== null) cifras.push({ clave, etiqueta, unidad, ahora: a, antes: b }); };
   const clics = v.gscMonthly.map((m) => ({ month: m.month, n: m.clicks }));
-  // El primer mes con datos puede estar a medias: con él dentro no se compara. Con el histórico lleno, la lista empieza por el corte.
-  const entero = (filas: { month: string }[]) => filas.length > 0 && filas[0].month < antes[0];
-  pon('visitas', 'Visitas desde Google', 'visitas desde Google', sumaMeses(clics, ahora), entero(clics) ? sumaMeses(clics, antes) : null);
-  if (v.leads?.connected && v.leads.byMonth.length && v.leads.byMonth[0].month <= ahora[0]) {
+  // Un periodo que la fuente no cubre de punta a punta no se da ni se compara.
+  pon('visitas', 'Visitas desde Google', 'visitas desde Google', cubre(v.gscCobertura, desde, hasta) ? sumaMeses(clics, ahora) : null, cubre(v.gscCobertura, previo.from, hasta) ? sumaMeses(clics, antes) : null);
+  // De los contactos no se guarda desde qué día se descargan: el mes del primero puede estar a medias.
+  const primero = v.leads?.byMonth[0]?.month;
+  if (primero && primero < ahora[0] && contactosHasta(v.leads, hasta)) {
     const filas = [...antes, ...ahora].map((month) => ({ month, n: v.leads!.byMonth.find((x) => x.month === month)?.total ?? 0 }));
-    pon('contactos', 'Contactos por formularios', 'contactos por los formularios', sumaMeses(filas, ahora), entero(v.leads.byMonth) ? sumaMeses(filas, antes) : null);
+    pon('contactos', 'Contactos por formularios', 'contactos por los formularios', sumaMeses(filas, ahora), primero < antes[0] ? sumaMeses(filas, antes) : null);
   }
   pon('llamadas', 'Llamadas desde la ficha de Google', 'llamadas desde la ficha de Google', llamadas[0] ?? null, llamadas[1] ?? null);
   const lectura = resenas?.now;
-  if (lectura?.votes != null) cifras.push({ clave: 'resenas', etiqueta: 'Reseñas', unidad: 'reseñas en Google', ahora: lectura.votes, antes: null, foto: true });
-  if (v.positions?.tracked) cifras.push({ clave: 'primera_pagina', etiqueta: 'Primera página', unidad: `búsquedas en la primera página, de las ${v.positions.tracked} que seguimos`, ahora: v.positions.top10, antes: null, foto: true });
+  if (lectura?.votes != null && fotoVale(lectura.asOf, hoy)) cifras.push({ clave: 'resenas', etiqueta: 'Reseñas', unidad: 'reseñas en Google', ahora: lectura.votes, antes: null, foto: lectura.asOf });
+  if (v.positions?.tracked && fotoVale(v.positions.asOf, hoy)) cifras.push({ clave: 'primera_pagina', etiqueta: 'Primera página', unidad: `búsquedas en la primera página, de las ${v.positions.tracked} que seguimos`, ahora: v.positions.top10, antes: null, foto: v.positions.asOf });
   const trabajos = new Map<string, { que: string; n: number; notas: string[] }>();
   for (const h of hechos) {
     const t = trabajos.get(h.technique) ?? { que: techniqueLabel(h.technique), n: 0, notas: [] };

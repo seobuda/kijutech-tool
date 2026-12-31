@@ -5,7 +5,7 @@
 export type ReportInput = {
   clientName: string;
   monthLabel: string; // «noviembre de 2026»
-  leads: { connected: boolean; month: number; prev: number; organic: number; topPages: { url: string; n: number }[] };
+  leads: { connected: boolean; month: number; prev: number | null; organic: number; topPages: { url: string; n: number }[] };
   gsc: { clicks: number | null; prevClicks: number | null; impressions: number | null };
   /** Llamadas desde la ficha de Google. */
   calls?: { month: number | null; prev: number | null };

@@ -9,6 +9,10 @@ export function countableProperties<T extends { kind: string }>(props: T[]): T[]
   return d.length ? d : props;
 }
 
+/** Primer y último día con datos de una fuente. Nulo: no se sabe. */
+export type Cobertura = { desde: string | null; hasta: string | null };
+export const cubre = (c: Cobertura, desde: string, hasta: string): boolean => c.desde !== null && c.hasta !== null && c.desde <= desde && c.hasta >= hasta;
+
 export function monthsWithData(rows: GscMonth[]): GscMonth[] {
   return rows.filter((r) => r.impressions > 0);
 }
