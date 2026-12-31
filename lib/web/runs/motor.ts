@@ -354,7 +354,7 @@ async function copiaPrevia(t: Turno, items: WebRunItem[]): Promise<string | null
   const { run, receta } = t;
   const obligada = receta.alcance === 'web';
   if (run.input.copia || (!obligada && items.length < COPIA_DESDE)) return null;
-  if (!sabe(t.capacidades, ['copia.crear'])) return obligada ? 'Este cambio se ve en toda la web y su plugin no sabe hacer una copia antes. Actualiza el plugin.' : null;
+  if (!sabe(t.capacidades, ['copia.crear'])) return obligada ? 'Este cambio se ve en toda la web y su plugin no puede hacer una copia antes. En WordPress, actualiza el plugin y enciende «Copias» en Ajustes → Kijutech.' : null;
   let copia: Record<string, unknown>;
   try {
     const r = await operar(t.ctx.http, t.ctx.sitio, `${run.id}:copia`, null, [{ op: 'copia.crear', motivo: run.title.slice(0, 200) }]);

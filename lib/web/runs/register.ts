@@ -45,7 +45,7 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   if (site.clientId && q.clientId && site.clientId !== q.clientId) return { ok: false, reason: 'sin_web', message: 'Esa web está asignada a otro cliente en Webs.' };
   const no = await webLista(tenantId, site, q.recipe);
   if (no) return { ok: false, reason: 'pausada', message: no };
-  if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin de esta web todavía no puede hacer esto.' };
+  if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin de esta web no puede hacer esto. En WordPress, actualízalo o enciende el permiso en Ajustes → Kijutech.' };
   return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, receta)), pruebas: site.testSite, site };
 }
 
