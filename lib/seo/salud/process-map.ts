@@ -576,20 +576,32 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     description: 'Pestaña En vivo: contactos por los formularios de la web (GoHighLevel) por mes, canal y página, cruzados con las visitas de Google de cada página; visitas de Google por mes; trabajo hecho con lo medido; posiciones y presencia en IA. «Preparar el informe del mes» deja un borrador para el cliente en Para ti, siempre con aprobación.',
     status: 'built',
     file: 'lib/seo/vivo/vivo.ts',
-    when: 'Al abrir la pestaña (solo tablas propias, sin llamadas externas). El informe, a mano.',
+    when: 'Al abrir la pestaña (solo tablas propias, sin llamadas externas). El informe, a mano o solo: trabajo «seo.informe», cada día mira si toca, desde el día 5. Apagado por proyecto hasta que un administrador lo enciende en Leads y visitas.',
     ai: 'Nada: el informe es una plantilla con cifras (sin atribuir causas que no se han medido).',
-    code: 'Leads del núcleo (leadsSummary); gsc_daily_totals por mes y gsc_daily por página; intervenciones hechas con su veredicto. El informe pasa por createClientMessage con forceApproval y dedupeKey informe:<proyecto>:<mes> (auditoría Opus, grave 1: nunca sale solo aunque el cliente no pida aprobación).',
-    tables: ['client_leads', 'gsc_daily_totals', 'gsc_daily', 'gsc_pages', 'interventions', 'seo_plan_items', 'client_messages']
+    code: 'Leads del núcleo (leadsSummary); gsc_daily_totals por mes y gsc_daily por página; intervenciones hechas con su veredicto. Las llamadas desde la ficha las da Rendimiento por el núcleo. El informe pasa por createClientMessage con forceApproval y dedupeKey informe:<proyecto>:<mes>, la misma a mano que solo (auditoría Opus, grave 1: nunca sale solo aunque el cliente no pida aprobación).',
+    tables: ['client_leads', 'gsc_daily_totals', 'gsc_daily', 'gsc_pages', 'interventions', 'seo_plan_items', 'client_messages', 'job_schedules']
+  },
+  {
+    id: 'prepara-textos',
+    lane: 'Plan de mejora',
+    name: 'Textos que prepara Brain para copiar',
+    description: 'Dos respuestas a una reseña pegada (Estrategia → Reseñas), una publicación para la ficha de Google (Ficha local) y la revisión de tres meses para el cliente (Leads y visitas). Nada se envía ni se publica: lo copia una persona.',
+    status: 'built',
+    file: 'lib/seo/prepara/prepara.ts',
+    when: 'Al pulsar su botón (permiso de editor). Trabajo «seo.prepara» en la cola, uno abierto por tipo y proyecto y 20 al día como mucho.',
+    ai: 'Opus 5.6 con esfuerzo medio escribe y una segunda pasada que empieza de cero corrige o descarta. En la revisión solo redacta tres párrafos. Prompts: seo_responder_resena, seo_publicacion_ficha, seo_revision_trimestral y seo_prepara_repaso. Están en lib/seo/prepara/prompts.ts; si hay uno activo con la misma clave en IA → Prompts, manda ese.',
+    code: 'Quita de la reseña el nombre, los correos y los teléfonos antes de guardarla o mandarla. Descarta lo que lleve cifras que no constan, culpas, compensaciones, datos de contacto o promesas. En la revisión, las cifras y si suben o bajan las escribe el código: la IA pone claves. Si no hay redacción, sale el documento con las listas. El resultado queda en el propio trabajo.',
+    tables: ['jobs', 'ai_jobs', 'seo_dossier_facts', 'seo_content_pages', 'crawl_pages', 'interventions', 'gsc_daily_totals', 'client_leads']
   },
   {
     id: 'seo-resenas',
     lane: 'Próximamente',
-    name: 'Reseñas de la ficha de Google',
-    description: 'Reseñas con borrador de respuesta que se aprueba antes de publicarse (tabla ya creada), y categoría y valoración de la ficha en el expediente.',
+    name: 'Leer solas las reseñas de Google',
+    description: 'Reseñas que llegan solas, con su borrador de respuesta que se aprueba antes de publicarse (tabla ya creada). Hoy la reseña se pega a mano. También, categoría y valoración de la ficha en el expediente.',
     status: 'planned',
     file: 'docs/DISENO-TECNICO-HITO1.md',
     when: 'Pendiente: necesita Places API activada en Google Cloud (o el acceso a la API de reseñas de Business Profile).',
-    ai: 'Borrador de respuesta a reseñas con Haiku.',
+    ai: 'El mismo borrador que ya se prepara al pegar una reseña.',
     code: 'Publicar una respuesta siempre con aprobación, como los correos a clientes.',
     tables: ['seo_reviews']
   },

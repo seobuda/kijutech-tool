@@ -9,6 +9,7 @@ import type { ReviewProgram, ReviewReading } from '@/lib/seo/estrategia/contrato
 import { addReadingAction, markDeliveredAction, markRemindedAction, setReviewProgramAction, startReviewProgramAction } from '@/lib/seo/resenas/programa-actions';
 import { programStalled } from '@/lib/seo/resenas/programa-rules';
 import { qrSvg } from '@/lib/seo/resenas/qr';
+import { Copiar } from '../_ui/preparar';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
 type Hacer = (fn: () => Promise<Res>, alAcabar?: () => void) => void;
@@ -221,23 +222,5 @@ function Mensaje({ titulo, texto, falta }: { titulo: string; texto: string; falt
       <p className="mb-3 max-w-prose rounded-lg bg-muted/40 p-3 text-sm whitespace-pre-line [overflow-wrap:anywhere]">{texto}</p>
       {falta ? <p className="text-sm text-muted-foreground">Pon antes el enlace para reseñar.</p> : <Copiar texto={texto}>Copiar</Copiar>}
     </Plegado>
-  );
-}
-function Copiar({ texto, children }: { texto: string; children: string }) {
-  const [estado, setEstado] = useState<'' | 'ok' | 'mal'>('');
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(texto);
-      setEstado('ok');
-    } catch {
-      setEstado('mal');
-    }
-    setTimeout(() => setEstado(''), 3000);
-  };
-  return (
-    <span className="inline-flex flex-wrap items-center gap-2">
-      <button type="button" onClick={copiar} className={boton()}>{estado === 'ok' ? 'Copiado' : children}</button>
-      <span role="status" className="text-sm text-muted-foreground">{estado === 'mal' ? 'No se pudo copiar: selecciona el texto.' : ''}</span>
-    </span>
   );
 }

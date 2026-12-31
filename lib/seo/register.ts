@@ -37,6 +37,7 @@ import { registerReportSection } from '@/lib/core/capabilities';
 import { registerSeoGoalSteps } from '@/lib/seo/goal-steps';
 import { registerInventarioJobs } from '@/lib/seo/inventario/inventario';
 import { registerPaginasJobs } from '@/lib/seo/paginas/paginas';
+import { registerPreparaJobs } from '@/lib/seo/prepara/prepara';
 import { registerArticleJobs } from '@/lib/seo/articulos/articulos';
 import { registerDemo } from '@/lib/seo/demo/simulador';
 import { registerTaskChecks } from '@/lib/seo/tareas/comprobar';
@@ -88,6 +89,7 @@ export function registerSeoCapabilities(): void {
   registerInventarioJobs();
   registerPaginasJobs(); // contexto del proyecto y qué hacer con cada artículo (30 dic 2026)
   registerArticleJobs();
+  registerPreparaJobs(); // textos para copiar e informe mensual solo (31 dic 2026)
   registerSeoEjecuciones(); // «Que lo haga Brain» (30 dic 2026): se entera de cómo va cada trabajo
   registerTaskChecks(); // comprobar una tarea en cuanto se marca hecha
   registerScheduled('seo: tareas explicadas', seoV2Pass);

@@ -9,6 +9,8 @@ import { Badge, EmptyState, Section } from '@/components/ui/page';
 import { getLiveView, clicksFor } from '@/lib/seo/vivo/vivo';
 import { CHANNEL_LABEL } from '@/lib/core/leads-rules';
 import { ProjectSeoNav } from '../seo-nav';
+import { informeSolo, ultimo } from '@/lib/seo/prepara/prepara';
+import { Informes } from './informes';
 import { ReportButton } from './report-button';
 
 const VERDICT: Record<string, { label: string; tone: 'success' | 'danger' | 'neutral' | 'info' }> = {
@@ -38,7 +40,13 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
   const user = await requirePagePermission('view');
   const { projectId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
-  const [v, canEdit] = await Promise.all([getLiveView(user.tenantId, projectId), checkPermission('edit').then((r) => r.ok)]);
+  const [v, canEdit, isAdmin, solo, revision] = await Promise.all([
+    getLiveView(user.tenantId, projectId),
+    checkPermission('edit').then((r) => r.ok),
+    checkPermission('admin').then((r) => r.ok),
+    informeSolo(user.tenantId, projectId),
+    ultimo(user.tenantId, projectId, 'trimestre')
+  ]);
   if (!v) notFound();
   const leads = v.leads;
   const ym = (back: number) => {
@@ -144,6 +152,8 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
           </ul>
         </Section>
       </div>
+
+      {canEdit && <Informes projectId={projectId} solo={solo} inicial={revision} isAdmin={isAdmin} />}
     </Pantalla>
   );
 }

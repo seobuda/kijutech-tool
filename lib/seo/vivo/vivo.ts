@@ -11,6 +11,8 @@ import { clients, interventions, projects, seoPlanItems } from '@/lib/db/schema'
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { leadsSummary, type LeadsSummary } from '@/lib/core/connections';
 import { createClientMessage } from '@/lib/core/comms';
+import { kpiProvider } from '@/lib/core/capabilities';
+import { techniqueLabel } from '@/lib/core/techniques';
 import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getAiPanelView } from '@/lib/seo/panel-ia/panel';
 import { REMINDER_KEY } from '@/lib/seo/resenas/programa-rules';
@@ -28,7 +30,6 @@ export type LiveView = {
   ai: { share: number | null; answers: number } | null;
 };
 
-const TECH_TITLE = (t: string) => t.replace(/_/g, ' ');
 const normUrl = (u: string) => u.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, '');
 
 export async function getLiveView(tenantId: string, projectId: string): Promise<LiveView | null> {
@@ -73,7 +74,7 @@ export async function getLiveView(tenantId: string, projectId: string): Promise<
     leads,
     gscMonthly: monthsWithData(monthly.map((r) => ({ month: r.month, clicks: Number(r.clicks), impressions: Number(r.impressions) }))),
     pageClicks,
-    work: work.map((w) => ({ title: TECH_TITLE(w.technique), doneAt: w.doneAt?.toISOString() ?? null, verdict: ((w.outcome ?? {}) as { verdict?: string }).verdict ?? (w.outcome ? null : 'pendiente') })),
+    work: work.map((w) => ({ title: techniqueLabel(w.technique), doneAt: w.doneAt?.toISOString() ?? null, verdict: ((w.outcome ?? {}) as { verdict?: string }).verdict ?? (w.outcome ? null : 'pendiente') })),
     positions: pos ? { top3: pos.summary.top3, top10: pos.summary.top10, tracked: pos.summary.tracked } : null,
     ai: aiOut
   };
@@ -96,28 +97,41 @@ export async function nextWork(tenantId: string, projectId: string): Promise<str
   return rows.map((r) => r.title);
 }
 
-/** Prepara el borrador del informe del mes pasado y lo deja en la bandeja con aprobación obligatoria. */
-export async function draftMonthlyReport(tenantId: string, projectId: string, by: { name: string; userId: number | null }): Promise<{ ok: true; created: boolean } | { ok: false; error: string }> {
+const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const mesAtras = (now: Date, n: number) => new Date(now.getFullYear(), now.getMonth() - n, 15);
+/** Uno por proyecto y mes, lo pida una persona o salga solo. */
+export const reportKey = (projectId: string, now: Date) => `informe:${projectId}:${ym(mesAtras(now, 1))}`;
+
+/** Llamadas desde la ficha de Google: las descarga Rendimiento y llegan por el núcleo. Nulo si el mes no está completo. */
+async function fichaCalls(tenantId: string, clientId: string, months: Date[]): Promise<(number | null)[]> {
+  const k = kpiProvider();
+  const ranges = months.map((d) => ({ from: `${ym(d)}-01`, to: `${ym(d)}-${String(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()).padStart(2, '0')}` }));
+  const last = await k?.lastDay(tenantId, clientId, 'gbp_calls');
+  return k && last && last >= ranges[0].to ? k.values(tenantId, clientId, 'gbp_calls', ranges) : months.map(() => null);
+}
+
+/** Prepara el borrador del informe del mes pasado y lo deja en la bandeja con aprobación obligatoria. Solo, no escribe uno vacío. */
+export async function draftMonthlyReport(tenantId: string, projectId: string, by: { name: string; userId: number | null } | 'sistema', now = new Date()): Promise<{ ok: true; created: boolean } | { ok: false; error: string }> {
   const v = await getLiveView(tenantId, projectId);
   if (!v || !v.clientId) return { ok: false, error: 'El proyecto no tiene cliente.' };
-  const now = new Date();
-  const ref = new Date(now.getFullYear(), now.getMonth() - 1, 15);
-  const prev = new Date(now.getFullYear(), now.getMonth() - 2, 15);
-  const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const [ref, prev] = [mesAtras(now, 1), mesAtras(now, 2)];
   const monthLabel = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric' }).format(ref);
   const m = v.leads?.byMonth.find((x) => x.month === ym(ref));
   const mp = v.leads?.byMonth.find((x) => x.month === ym(prev));
   const g = v.gscMonthly.find((x) => x.month === ym(ref));
   const gp = v.gscMonthly.find((x) => x.month === ym(prev));
-  const next = await nextWork(tenantId, projectId).catch(() => [] as string[]);
+  const work = v.work.filter((w) => w.doneAt && w.doneAt.slice(0, 7) === ym(ref));
+  if (by === 'sistema' && !g && !m && !work.length) return { ok: false, error: `Sin datos ni trabajos de ${monthLabel}: no se prepara.` };
+  const [next, calls] = await Promise.all([nextWork(tenantId, projectId).catch(() => [] as string[]), fichaCalls(tenantId, v.clientId, [ref, prev]).catch(() => [null, null])]);
   const text = monthlyReportText({
     clientName: v.clientName,
     monthLabel,
     leads: { connected: Boolean(v.leads?.connected), month: m?.total ?? 0, prev: mp?.total ?? 0, organic: m?.organico ?? 0, topPages: (v.leads?.byPage ?? []).slice(0, 3).map((p) => ({ url: p.url.replace(/^https?:\/\//, ''), n: p.n })) },
     gsc: { clicks: g?.clicks ?? null, prevClicks: gp?.clicks ?? null, impressions: g?.impressions ?? null },
+    calls: { month: calls[0], prev: calls[1] },
     positions: v.positions,
     ai: v.ai,
-    work: v.work.filter((w) => w.doneAt && w.doneAt.slice(0, 7) === ym(ref)).map((w) => ({ title: w.title.charAt(0).toUpperCase() + w.title.slice(1), verdict: w.verdict })),
+    work: work.map((w) => ({ title: w.title.charAt(0).toUpperCase() + w.title.slice(1), verdict: w.verdict })),
     next
   });
   const r = await createClientMessage({
@@ -127,7 +141,7 @@ export async function draftMonthlyReport(tenantId: string, projectId: string, by
     kind: 'informes',
     subject: text.subject,
     body: text.body,
-    author: { kind: 'persona', name: by.name, userId: by.userId },
+    author: by === 'sistema' ? { kind: 'sistema', name: 'Brain' } : { kind: 'persona', name: by.name, userId: by.userId },
     dedupeKey: `informe:${projectId}:${ym(ref)}`,
     forceApproval: true
   });

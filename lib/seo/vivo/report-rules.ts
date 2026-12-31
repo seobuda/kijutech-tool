@@ -7,6 +7,8 @@ export type ReportInput = {
   monthLabel: string; // «noviembre de 2026»
   leads: { connected: boolean; month: number; prev: number; organic: number; topPages: { url: string; n: number }[] };
   gsc: { clicks: number | null; prevClicks: number | null; impressions: number | null };
+  /** Llamadas desde la ficha de Google. */
+  calls?: { month: number | null; prev: number | null };
   positions: { top3: number; top10: number; tracked: number } | null;
   ai: { share: number | null; answers: number } | null;
   work: { title: string; verdict: string | null }[];
@@ -30,6 +32,7 @@ export function monthlyReportText(r: ReportInput): { subject: string; body: stri
     if (r.leads.topPages.length) L.push(`- Páginas que más contactos han traído: ${r.leads.topPages.slice(0, 3).map((p) => `${p.url} (${p.n})`).join(', ')}.`);
   }
   if (r.gsc.clicks != null) L.push(`- Visitas desde Google: ${r.gsc.clicks}${delta(r.gsc.clicks, r.gsc.prevClicks)}${r.gsc.impressions != null ? `; apareció ${r.gsc.impressions} veces en los resultados` : ''}.`);
+  if (r.calls?.month != null) L.push(`- Llamadas desde la ficha de Google: ${r.calls.month}${delta(r.calls.month, r.calls.prev)}.`);
   if (r.positions && r.positions.tracked) L.push(`- De las ${r.positions.tracked} búsquedas que seguimos, ${r.positions.top10} están en la primera página de Google y ${r.positions.top3} entre los tres primeros.`);
   if (r.ai && r.ai.share != null && r.ai.answers > 0) L.push(`- Asistentes de IA (ChatGPT, Gemini, Google y Perplexity): le mencionan o citan en el ${Math.round(r.ai.share * 100)} % de las respuestas que hemos revisado.`);
   if (L[L.length - 1] === 'QUÉ HA PASADO') L.push('- Aún no hay datos suficientes de este mes.');
