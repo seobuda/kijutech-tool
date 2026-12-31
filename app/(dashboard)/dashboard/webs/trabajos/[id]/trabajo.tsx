@@ -32,7 +32,7 @@ function Resaltado({ texto, contexto }: { texto: string; contexto?: string }) {
   if (!contexto || i < 0) return <span className="whitespace-pre-line">{texto}{contexto && <span className="block text-muted-foreground">{contexto}</span>}</span>;
   return <>{contexto.slice(0, i)}<mark className="rounded bg-brand/25 px-0.5 text-foreground">{texto}</mark>{contexto.slice(i + texto.length)}</>;
 }
-function Vistas({ vista }: { vista: Vista[] }) {
+function Vistas({ vista, elige }: { vista: Vista[]; /** Las otras propuestas, debajo de lo suyo. */ elige?: (v: Vista) => ReactNode }) {
   return (
     <dl className="space-y-3 text-sm [overflow-wrap:anywhere]">
       {vista.map((v, i) => (
@@ -40,6 +40,7 @@ function Vistas({ vista }: { vista: Vista[] }) {
           <dt className="font-medium text-muted-foreground">{v.etiqueta}</dt>
           {v.antes && <dd className="text-muted-foreground line-through decoration-1">{v.antes}</dd>}
           <dd className="max-w-prose">{<Resaltado texto={v.despues} contexto={v.contexto} />}</dd>
+          {elige && v.otras && v.otras.length > 0 && <dd className="pt-2">{elige(v)}</dd>}
         </div>
       ))}
     </dl>
@@ -53,6 +54,22 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
   const [quita, setQuita] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const [nota, setNota] = useState('');
+  // Al elegir otro título, la descripción ya escrita y las demás opciones se quedan.
+  const descripcion = c.vista.find((v) => v.etiqueta === 'Descripción')?.despues;
+  const elegir = (v: Vista, o: string) => [`Título exacto: ${o}`, descripcion && `Descripción exacta: ${descripcion}`, `Otros: ${[v.despues, ...(v.otras ?? [])].filter((x) => x !== o).join(' | ')}`].filter(Boolean).join(' || ');
+  const otros = (v: Vista) => (
+    <>
+      <p className="font-medium text-muted-foreground">Otros títulos</p>
+      <ul className="divide-y">
+        {(v.otras ?? []).map((o) => (
+          <li key={o} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+            <span className="min-w-0 flex-1 basis-48">{o}</span>
+            <button type="button" disabled={a.pendiente} aria-label={`Usar este: «${o}»`} onClick={() => a.enviar(() => corregirCambioAction(runId, c.id, elegir(v, o)))} className={boton('borde')}>Usar este</button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
   // La dirección rota no enseña nada: lo que hay que mirar es a dónde lleva.
   const url = c.tocada ? enlaceA(c) : c.lleva ?? (c.elige ? null : enlaceA(c));
   return (
@@ -63,20 +80,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
         {url && <a href={url} target="_blank" rel="noreferrer" aria-describedby={`p-${c.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline underline-offset-2">{!c.lleva ? 'Abrir la página' : c.tocada ? 'Probar la redirección' : 'Abrir el destino'}<ExternalLink className="size-4" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a>}
       </div>
       {c.motivo && <p className="text-sm font-medium">{c.motivo}</p>}
-      {c.vista.length > 0 && <Vistas vista={c.vista} />}
-      {acciones.corregir && c.vista.some((v) => v.otras?.length) && (
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-muted-foreground">Otras opciones</p>
-          <ul className="divide-y rounded-lg border">
-            {c.vista.flatMap((v) => v.otras ?? []).map((o) => (
-              <li key={o} className="flex flex-wrap items-center gap-x-3 px-3">
-                <span className="min-w-0 flex-1 basis-48 py-2 text-sm [overflow-wrap:anywhere]">{o}</span>
-                <button type="button" disabled={a.pendiente} aria-label={`Usar «${o}»`} onClick={() => a.enviar(() => corregirCambioAction(runId, c.id, `Título exacto: ${o}`))} className={SUAVE}>Usar este</button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {c.vista.length > 0 && <Vistas vista={c.vista} elige={acciones.corregir ? otros : undefined} />}
       {(casilla || acciones.corregir || acciones.deshacer) && (
         <div className="flex flex-wrap items-center gap-2">
           {casilla}

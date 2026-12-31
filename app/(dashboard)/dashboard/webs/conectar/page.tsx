@@ -61,7 +61,7 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
             : <Conectar
                 projectId={p.id} sinWordPress={site?.env?.noEsWordPress === true} admin={`${new URL(url).origin}/wp-admin/`}
                 site={site ? { id: site.id, preparada: Boolean(site.connectorKeyId), conectada: Boolean(site.checkedAt), activa: site.execEnabled, apagadas: site.recipesOff, version: String(site.env?.version ?? ''), editores: Array.isArray(site.env?.editores) ? (site.env.editores as string[]).join(', ') : '', soloLectura: site.env?.soloLectura === true, pruebas: site.testSite } : null}
-                recetas={Object.values(RECETAS).filter((r) => r.fase === 'probada' || site?.testSite).map((r) => ({ key: r.key, area: AREAS[r.area], accion: r.accion, sabe: sabe(caps, r.necesita) }))} administra={administra}
+                recetas={Object.values(RECETAS).filter((r) => r.fase === 'probada' || site?.testSite).map((r) => ({ key: r.key, area: AREAS[r.area], accion: r.accion, prueba: r.fase === 'en_prueba', sabe: sabe(caps, r.necesita) }))} administra={administra}
               />}
     </Pantalla>
   );

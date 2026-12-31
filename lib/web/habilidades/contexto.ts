@@ -2,7 +2,7 @@ import 'server-only';
 
 // Módulo Web · lo que Brain sabe antes de escribir: el negocio, lo que persigue la estrategia, por qué búsquedas llega gente a
 // esa página, con cuáles comparte tema y qué le han corregido antes en esa web. Lo de SEO llega en el encargo: este módulo no lo lee.
-import { and, asc, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, notLike } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientLocations, clients, webSkillNotes, type WebRun } from '@/lib/db/schema';
 
@@ -14,7 +14,8 @@ export async function contextoNegocio(run: Pick<WebRun, 'tenantId' | 'clientId' 
   const [c] = run.clientId ? await db.select().from(clients).where(and(eq(clients.id, run.clientId), eq(clients.tenantId, run.tenantId))).limit(1) : [];
   const locales = c ? await db.select().from(clientLocations).where(and(eq(clientLocations.clientId, c.id), eq(clientLocations.tenantId, run.tenantId))).orderBy(desc(clientLocations.isPrimary), asc(clientLocations.createdAt)).limit(10) : [];
   const donde = locales.map((l) => [l.name, l.address, l.postalCode, l.city, l.region, l.phone, l.hours].filter(Boolean).join(', '));
-  const notas = await db.select({ note: webSkillNotes.note }).from(webSkillNotes).where(and(eq(webSkillNotes.tenantId, run.tenantId), eq(webSkillNotes.siteId, run.siteId), eq(webSkillNotes.skill, run.recipe), inArray(webSkillNotes.kind, ['corregido', 'deshecho']), isNotNull(webSkillNotes.note))).orderBy(desc(webSkillNotes.createdAt)).limit(8);
+  // Elegir otra de las propuestas no es una corrección: ese título gustó.
+  const notas = await db.select({ note: webSkillNotes.note }).from(webSkillNotes).where(and(eq(webSkillNotes.tenantId, run.tenantId), eq(webSkillNotes.siteId, run.siteId), eq(webSkillNotes.skill, run.recipe), inArray(webSkillNotes.kind, ['corregido', 'deshecho']), isNotNull(webSkillNotes.note), notLike(webSkillNotes.note, 'Título exacto:%'))).orderBy(desc(webSkillNotes.createdAt)).limit(8);
   const ctx = (run.input.contexto ?? {}) as { estrategia?: unknown };
   const negocio = [
     c && linea('Negocio', c.name), c && linea('A qué se dedica', c.business), c && linea('Servicios y productos', c.offerings), c && linea('Zona', c.area), c && linea('A quién se dirige', c.audience),

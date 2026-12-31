@@ -60,7 +60,7 @@ export const rotas: Receta = {
   sigueTocando: async (ctx, url) => {
     const { status } = await ctx.estado(url);
     if (status === 404) return null;
-    if (status >= 200 && status < 400) return { hecho: true, motivo: 'Ya no da error: no hacía falta redirigirla.' };
+    if (status >= 200 && status < 300) return { hecho: true, motivo: 'Ya no da error: no hacía falta redirigirla.' };
     return { hecho: false, motivo: 'Brain no ha podido comprobar la dirección: la web no responde bien.' };
   },
   comprobar: redirigir.comprobar

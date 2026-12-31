@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, jobs, projects, tenants, users, webRunItems, webRuns, webSettings, webSites, webSkillNotes, type WebSite } from '@/lib/db/schema';
+import { aiJobs, clients, jobs, projects, tenants, users, webRunItems, webRuns, webSettings, webSites, webSkillNotes, type WebSite } from '@/lib/db/schema';
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
 import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
@@ -525,17 +525,29 @@ describe('habilidades', () => {
     expect(web.paginas.get('/p1/')!.titulo).toBe('Baños reformados en tu casa, comarca');
     expect(ia.meta).toHaveBeenCalledTimes(1);
   });
+  it('al elegir otro título, la descripción que ya estaba escrita se queda', async () => {
+    const descripcion = 'Reformamos baños completos en la comarca, con una sola persona al cargo de la obra de principio a fin.';
+    conAncla(1);
+    ia.meta.mockResolvedValue({ usd: 0.001, valor: { titulo: 'Reformas de baños en la comarca', otros: ['Baños reformados en tu casa, comarca'], descripcion } });
+    const r = await hasta((await nuevo('meta', { pages: [{ url: `${O}/p1/`, titulo: true, descripcion: true }] })).id);
+    const [i] = await leerItems(r.id);
+    await corregir(tenantId, r.id, i.id, `Título exacto: Baños reformados en tu casa, comarca || Descripción exacta: ${descripcion}`, by, deps());
+    await hasta(r.id);
+    expect(web.paginas.get('/p1/')).toMatchObject({ titulo: 'Baños reformados en tu casa, comarca', descripcion });
+  });
   it('sabe del negocio, de la página y de lo que ya le han corregido en esa web, y de ninguna otra', async () => {
     const [c] = await db.insert(clients).values({ tenantId, name: 'Baños Pérez', business: 'Reformas', brandTone: 'Cercano', monthlyFee: '777' }).returning();
     const [otra] = await db.insert(webSites).values({ tenantId, name: 'Otra', kind: 'wordpress', ownership: 'propia', domain: 'otra.test', status: 'activa' }).returning();
-    await db.insert(webSkillNotes).values([{ tenantId, siteId: site.id, skill: 'meta', kind: 'corregido', note: 'No digas barato', byName: 'Jesús' }, { tenantId, siteId: otra.id, skill: 'meta', kind: 'corregido', note: 'Secreto de otro cliente', byName: 'Jesús' }]);
+    await db.insert(webSkillNotes).values([{ tenantId, siteId: site.id, skill: 'meta', kind: 'corregido', note: 'No digas barato', byName: 'Jesús' }, { tenantId, siteId: site.id, skill: 'meta', kind: 'corregido', note: 'Título exacto: El que gustó', byName: 'Jesús' }, { tenantId, siteId: otra.id, skill: 'meta', kind: 'corregido', note: 'Secreto de otro cliente', byName: 'Jesús' }]);
     conMeta();
     const input = { ...pide, contexto: { estrategia: 'Crecer en baños', paginas: { [`${O}/p1/`]: { busquedas: [{ q: 'reforma baño comarca', clics: 3, impresiones: 90, posicion: 7.2 }] } } } };
     const run = await crearRun(tenantId, { siteId: site.id, projectId: null, clientId: c.id, recipe: 'meta', title: 'Prueba', origin: { kind: 'panel', ref: null }, input, by });
     await hasta(run.id);
-    const sabe = ia.meta.mock.calls[0][0].contexto as string;
-    for (const x of ['Baños Pérez', 'Cercano', 'Crecer en baños', 'reforma baño comarca', 'No digas barato']) expect(sabe).toContain(x);
-    expect(sabe).not.toMatch(/777|Secreto/);
+    const { contexto: sabe, alrededor } = ia.meta.mock.calls[0][0] as { contexto: string; alrededor: string };
+    for (const x of ['Baños Pérez', 'Cercano', 'Crecer en baños', 'No digas barato']) expect(sabe).toContain(x);
+    // Lo de Google es dato de fuera: no viaja como cosa de la agencia.
+    expect(alrededor).toContain('reforma baño comarca');
+    expect(sabe).not.toMatch(/777|Secreto|reforma baño comarca|Título exacto/);
     await db.delete(webSkillNotes).where(eq(webSkillNotes.tenantId, tenantId));
     await db.delete(webSites).where(eq(webSites.id, otra.id));
     await db.delete(clients).where(eq(clients.id, c.id));
@@ -582,15 +594,20 @@ describe('habilidades', () => {
     const a = await hasta(run.id);
     expect(a).toMatchObject({ status: 'pausada', error: expect.stringContaining('tope') });
     expect((await estados(run.id))[0]).toBe('comprobado');
-    // El tope del día también cuenta: se quita de en medio para mirar solo el del trabajo.
     ia.meta.mockResolvedValue({ usd: 0, valor: { titulo: TITULO } });
     await seguir(tenantId, run.id, by);
     expect((await hasta(run.id)).status).toBe('por_revisar');
   });
   it('un tope de IA no para lo que se hace con código', async () => {
     conAncla(1);
+    // Lo caro del mes pasado no cuenta, aunque se revise hoy.
     await db.insert(webRuns).values({ tenantId, siteId: site.id, recipe: 'meta', originKind: 'panel', title: 'Cara', status: 'aceptada', requestedBy: 'x', costUsd: '95' });
+    const viejo = { tenantId, function: 'web_hacer_meta', estimatedCost: '95' };
+    await db.insert(aiJobs).values({ ...viejo, createdAt: new Date(Date.now() - 40 * 86_400_000) });
+    expect((await hasta((await nuevo('meta', pide)).id)).status).toBe('por_revisar');
+    await db.insert(aiJobs).values(viejo);
     expect((await hasta((await nuevo('meta', pide)).id)).status).toBe('pausada');
+    await db.delete(aiJobs).where(eq(aiJobs.tenantId, tenantId));
     web.pagina('/v/', [{ tipo: 'h1', html: 'Uno' }, { tipo: 'h1', html: 'Dos' }]);
     expect((await hasta((await nuevo('encabezados', { pages: [{ url: `${O}/v/` }] })).id)).status).toBe('por_revisar');
   });

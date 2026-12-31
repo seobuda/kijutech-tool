@@ -379,6 +379,8 @@ export async function callAI(
     const response = await sendWithTimeout(adapter, messages, setting.model, setting.apiKey, maxTokens, timeoutMs, { effort: params.effort });
     return await finish(response, setting.keyMode, null);
   } catch (error) {
+    // Quien llama puede mirar cuánto costó este intento sin confundirlo con otro que falle a la vez.
+    if (error instanceof Error) Object.assign(error, { aiJobId: job.id });
     let message = error instanceof Error ? error.message : 'Error desconocido';
     await addBilled(error).catch(() => {});
 

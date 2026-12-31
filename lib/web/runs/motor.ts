@@ -4,9 +4,9 @@ import 'server-only';
 // mira la página desde fuera y sigue. Si algo se rompe, lo deshace y para. Se puede cortar en cualquier punto: lo que se manda
 // a la web se guarda antes con su clave, y repetir la misma clave no escribe dos veces.
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { webRunItems, webRuns, webSites, webSkillNotes, type WebRun, type WebRunItem, type WebSite } from '@/lib/db/schema';
+import { aiJobs, webRunItems, webRuns, webSites, webSkillNotes, type WebRun, type WebRunItem, type WebSite } from '@/lib/db/schema';
 import { AIBudgetError } from '@/lib/ai/budget';
 import { extractPage } from '@/lib/core/crawl-extract';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
@@ -241,7 +241,8 @@ const topeDe = (run: Pick<WebRun, 'input'>) => Math.max(TOPE_TRABAJO_USD, Number
 async function gastado(run: WebRun, usd: number): Promise<string | null> {
   const total = Number(run.costUsd) + usd;
   if (total >= topeDe(run)) return `${TOPE_ALCANZADO} (${topeDe(run)} $). Lo hecho está guardado. Si sigues, tendrá otros ${TOPE_TRABAJO_USD} $.`;
-  const desde = (d: Date) => db.select({ usd: sql<string>`coalesce(sum(${webRuns.costUsd}), 0)` }).from(webRuns).where(and(eq(webRuns.tenantId, run.tenantId), gte(webRuns.updatedAt, d))).then(([r]) => Number(r?.usd ?? 0) + usd);
+  // Por la fecha de cada llamada: revisar hoy un trabajo de la semana pasada no lo vuelve a contar.
+  const desde = (d: Date) => db.select({ usd: sql<string>`coalesce(sum(${aiJobs.estimatedCost}), 0)` }).from(aiJobs).where(and(eq(aiJobs.tenantId, run.tenantId), gte(aiJobs.createdAt, d), or(like(aiJobs.function, 'web\\_hacer\\_%'), like(aiJobs.function, 'web\\_repasar\\_%')))).then(([r]) => Number(r?.usd ?? 0));
   const hoy = new Date();
   if ((await desde(new Date(hoy.getTime() - 86_400_000))) >= TOPE_DIA_USD) return 'Los trabajos en webs han llegado a su tope de IA de hoy. Sigue mañana.';
   if ((await desde(new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1)))) >= TOPE_MES_USD) return 'Los trabajos en webs han llegado a su tope de IA de este mes. Lo que no usa IA sigue funcionando.';
@@ -321,7 +322,8 @@ async function falloDePagina(it: WebRunItem, e: ConectorError, vistoAntes: boole
 }
 
 async function preparar(t: Turno, it: WebRunItem): Promise<void> {
-  t.ctx.q.contexto = [t.negocio, it.url ? contextoPagina(t.run.input, it.url) : ''].filter(Boolean).join('\n');
+  t.ctx.q.contexto = t.negocio;
+  t.ctx.q.alrededor = it.url ? contextoPagina(t.run.input, it.url) : '';
   const plan: Plan = await t.receta.planificar(t.ctx, { url: it.url ?? '', clave: it.targetKey, etiqueta: it.label, datos: it.input });
   if (plan.tipo === 'ya') return void (await guarda(it.id, { status: 'comprobado', reason: plan.motivo, doubtful: false, payload: { ya: true } satisfies Guardado }));
   if (plan.tipo !== 'cambiar') return void (await guarda(it.id, { status: plan.tipo === 'omitir' ? 'omitido' : 'manual', reason: plan.motivo, payload: plan.elige ? { elige: true } : {} }));

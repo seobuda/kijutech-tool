@@ -10,7 +10,7 @@ import { boton, Caja, Chip } from '@/components/ui/piezas';
 import { ajustarWebAction, comprobarConexionAction, noEsWordPressAction, prepararConexionAction, webDePruebasAction } from '@/lib/web/runs-actions';
 
 type Web = { id: string; preparada: boolean; conectada: boolean; activa: boolean; apagadas: string[]; version: string; editores: string; soloLectura: boolean; /** Aquí Brain prueba lo que aún no hace en las webs de clientes. */ pruebas: boolean };
-type RecetaFila = { key: string; area: string; accion: string; /** El plugin de esa web lo permite. */ sabe: boolean };
+type RecetaFila = { key: string; area: string; accion: string; /** Aún sin su prueba real. */ prueba: boolean; /** El plugin de esa web lo permite. */ sabe: boolean };
 
 function Pasos({ projectId, admin, siteId, preparada, volver }: { projectId: string; admin: string; siteId: string | null; preparada: boolean; /** Solo si ya estaba conectada: vuelve sin tocar nada. */ volver?: () => void }) {
   const a = useAccionTarea();
@@ -96,6 +96,7 @@ function Conectada({ projectId, site, recetas, administra, cambiar }: { projectI
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="text-lg font-semibold">Conectada</h2>
         <Chip tono={site.soloLectura ? 'aviso' : 'bien'}>{site.soloLectura ? 'Solo lectura' : 'Lista'}</Chip>
+        {site.pruebas && <Chip>Web de pruebas</Chip>}
         <span className="text-sm text-muted-foreground">Plugin {site.version}{site.editores && ` · ${site.editores}`}</span>
       </div>
       <label className={`${fila} font-semibold`}><input type="checkbox" checked={activa} disabled={a.pendiente} onChange={() => guardar(!activa, apagadas)} className="size-5 accent-brand" />Brain puede trabajar en esta web</label>
@@ -105,19 +106,19 @@ function Conectada({ projectId, site, recetas, administra, cambiar }: { projectI
           const suyas = recetas.filter((r) => r.area === area);
           const van = suyas.filter((r) => r.sabe && !apagadas.includes(r.key)).length;
           return (
-            <details key={area} className="group/d">
-              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open/d:rotate-90" aria-hidden />{area}<span className="tabular-nums text-muted-foreground">{van} de {suyas.length}</span></summary>
+            <details key={area} className="group/d" open={van < suyas.length}>
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open/d:rotate-90" aria-hidden />{area}{' '}<span className="tabular-nums text-muted-foreground">{van} de {suyas.length}<span className="sr-only"> encendidos</span></span></summary>
               {suyas.map((r) => (
                 <label key={r.key} className={`${fila} pl-6`}>
                   <input type="checkbox" checked={r.sabe && !apagadas.includes(r.key)} disabled={!r.sabe} onChange={() => guardar(activa, apagadas.includes(r.key) ? apagadas.filter((x) => x !== r.key) : [...apagadas, r.key])} className="size-5 accent-brand" />
-                  {r.accion}{!r.sabe && <span className="text-muted-foreground">El plugin no lo permite aquí</span>}
+                  {r.accion}{' '}{r.prueba && <Chip>En prueba</Chip>}{!r.sabe && <span className="text-muted-foreground">El plugin no lo permite aquí</span>}
                 </label>
               ))}
             </details>
           );
         })}
       </fieldset>
-      {administra && <label className={`${fila} border-t pt-3`}><input type="checkbox" checked={site.pruebas} disabled={a.pendiente} onChange={() => a.enviar(() => webDePruebasAction(site.id, !site.pruebas), () => router.refresh())} className="size-5 accent-brand" />Es una web de pruebas<span className="text-muted-foreground">Brain ensaya aquí lo que está aprendiendo</span></label>}
+      {administra && <label className={`${fila} border-t pt-3`}><input type="checkbox" checked={site.pruebas} disabled={a.pendiente} onChange={() => a.enviar(() => webDePruebasAction(site.id, !site.pruebas), () => router.refresh())} className="size-5 accent-brand" /><span>Es una web de pruebas{' '}<span className="block text-muted-foreground">Aquí Brain hace también trabajos sin probar. No la marques en la web de un cliente.</span></span></label>}
       <div className="flex flex-wrap gap-2 border-t pt-4">
         <Link href={`/dashboard/projects/${projectId}/tareas`} className={boton('principal')}>Ver sus tareas</Link>
         <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => comprobarConexionAction(site.id))} className={boton()}>Comprobar otra vez</button>

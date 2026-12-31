@@ -14,7 +14,7 @@ let projectId: string;
 let by: { userId: number; name: string };
 let pedido: ExecRequest | null = null;
 let real: string | null = 'por_revisar';
-let disponible: { ok: true; siteId: string } | { ok: false; reason: 'sin_conectar'; message: string; href: string } = { ok: true, siteId: 's' };
+let disponible: { ok: true; siteId: string; antes: boolean } | { ok: false; reason: 'sin_conectar'; message: string; href: string } = { ok: true, siteId: 's', antes: false };
 const RUN = '11111111-1111-4111-8111-111111111111';
 const A = 'https://ejemplo.test/a/';
 const B = 'https://ejemplo.test/b/';
@@ -40,7 +40,7 @@ beforeAll(async () => {
   } as Parameters<typeof registerExecutionProvider>[1]);
 });
 afterAll(limpiar);
-beforeEach(async () => { pedido = null; real = 'por_revisar'; disponible = { ok: true, siteId: 's' }; await db.delete(seoTasks).where(eq(seoTasks.tenantId, tenantId)); });
+beforeEach(async () => { pedido = null; real = 'por_revisar'; disponible = { ok: true, siteId: 's', antes: false }; await db.delete(seoTasks).where(eq(seoTasks.tenantId, tenantId)); });
 
 async function tarea(technique = 'titulo_reescrito', marks: SeoTask['marks'] = {}): Promise<SeoTask> {
   const [item] = await db.insert(seoPlanItems).values({ tenantId, projectId, planKey: `k${Math.random()}`, estHours: '1', technique, title: 'Reescribir títulos', description: `Cambiar el título de ${A} y ${B}.`, urls: [A, B], status: 'aprobada' } as unknown as typeof seoPlanItems.$inferInsert).returning();

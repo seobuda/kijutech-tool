@@ -25,11 +25,17 @@ export const meta: Receta = {
     const pide = { titulo: e.datos.titulo === true, descripcion: e.datos.descripcion === true, busqueda: e.datos.busqueda as string | null, nota: [e.datos.motivo, ctx.nota].filter(Boolean).join('. ') || null };
     const conocido = `${textoDe(p)} ${ctx.conocido} ${pide.busqueda ?? ''}`;
     // Quien revisa ha elegido otra de las propuestas: se pone tal cual, sin volver a escribir.
-    const elegido = /^Título exacto: (.+)$/.exec(ctx.nota ?? '')?.[1];
+    const [, elegido, suDescripcion, resto] = /^Título exacto: (.+?)(?: \|\| Descripción exacta: (.+?))?(?: \|\| Otros: (.+))?$/.exec(ctx.nota ?? '') ?? [];
     if (elegido && pide.titulo) {
-      const v = validarMeta({ titulo: elegido }, conocido);
+      const v = validarMeta({ titulo: elegido, descripcion: pide.descripcion ? suDescripcion : null }, conocido);
       if (!v.titulo) return { tipo: 'manual', motivo: `Ese título no vale (${v.pegas[0] ?? 'revisa el largo'}).` };
-      return { tipo: 'cambiar', peticiones: [{ objeto: p.objeto, ops: [{ op: 'meta', hash: p.meta.hash, titulo: v.titulo }] }], vista: [{ etiqueta: 'Título', antes: p.meta.titulo ?? p.titulo, despues: v.titulo }], espera: { titulo: v.titulo } };
+      const otras = (resto ?? '').split(' | ').filter((x) => x && x !== v.titulo && validarMeta({ titulo: x }, conocido).titulo).slice(0, 3);
+      return {
+        tipo: 'cambiar',
+        peticiones: [{ objeto: p.objeto, ops: [{ op: 'meta', hash: p.meta.hash, titulo: v.titulo, ...(v.descripcion ? { descripcion: v.descripcion } : {}) }] }],
+        vista: [{ etiqueta: 'Título', antes: p.meta.titulo ?? p.titulo, despues: v.titulo, ...(otras.length ? { otras } : {}) }, ...(v.descripcion ? [{ etiqueta: 'Descripción', antes: p.meta.descripcion, despues: v.descripcion }] : [])],
+        espera: { titulo: v.titulo, descripcion: v.descripcion }
+      };
     }
     let pegas: string[] = [];
     for (let intento = 0; intento < 2; intento++) {
