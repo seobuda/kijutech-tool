@@ -1,6 +1,7 @@
 // Módulo Web · qué le falta a una web (31 dic 2026): aciertos y, sobre todo, cuándo NO debe avisar.
 import { describe, expect, it } from 'vitest';
 import { aCiegas, cuentaContactos, diagnosticar, mirados, mirarPagina, TIPOS } from '@/lib/web/diagnostico/reglas';
+import { estadoMapa, idiomasSueltos, paresDeIdioma, preguntasDe, sinTraducir, yaResponde } from '@/lib/web/diagnostico/sitio';
 import { elegirPaginas } from '@/lib/web/diagnostico/paginas';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { raiz } from '@/lib/web/runs/rules';
@@ -98,9 +99,87 @@ describe('Diagnóstico de la web', () => {
       expect(con([], { contactos: false }).map((f) => f.kind)).toEqual(['web.contactos_sin_medir']);
       expect(con([], { contactos: null })).toEqual([]);
       expect(aCiegas({})).toContain('web.contactos_sin_medir');
-      expect(aCiegas({ filas, contactos: true })).toEqual([]);
+      expect(aCiegas({ filas, contactos: true, preguntas: [], mapa: { caidos: [], vale: true, hreflang: false } })).toEqual([]);
+      expect(aCiegas({ filas, contactos: true, preguntas: [], permiso: null, mapa: { caidos: [], vale: true, hreflang: null } })).toEqual(['web.medir_sin_permiso', 'web.idiomas_sin_unir']);
     });
   });
+  describe('contacto, datos, mapa, idiomas y preguntas', () => {
+    const LARGO = '<p>Estamos en el centro y te atendemos con gusto todos los días de la semana, por la mañana y también por la tarde.</p>';
+    const una = (url: string, cuerpo: string, mas: object = {}, clase = '') => diagnosticar([{ url, vende: false, html: pag(cuerpo).replace('<body>', `<body class="${clase}">`) }], null, HOY, mas).filter((f) => f.url === url);
+    const k = (...a: Parameters<typeof una>) => una(...a).map((f) => f.kind);
+    it('contacto: solo si no hay ninguna vía a la vista', () => {
+      const C = 'https://a.es/contacto/';
+      expect(k(C, LARGO)).toEqual(['web.contacto_vacio']);
+      expect(k('https://a.es/lentes-de-contacto/', LARGO)).toEqual([]);
+      expect(k(C, 'Cargando')).toEqual([]);
+      for (const x of ['info@a.es', '977 12 34 56', '+44 20 7946 0958', '<form><input type="text"></form>', '<div class="wpforms-container"></div>', '<iframe src="https://form.example/1"></iframe>', '<a href="https://wa.me/34600">WhatsApp</a>', '<script src="https://js.hsforms.net/x.js"></script>']) expect(k(C, `${LARGO}<div>${x}</div>`), x).not.toContain('web.contacto_vacio');
+      expect(k(C, `${LARGO}<iframe src="https://www.google.com/maps/embed?x"></iframe><form role="search" class="search-form"><input type="search"></form>`)).toEqual(['web.contacto_vacio']);
+    });
+    it('formulario: el código a la vista es un fallo; en un ejemplo o en un artículo, no', () => {
+      const F = '[contact-form-7 id="12" title="Contacto"]';
+      expect(k('https://a.es/x/', LARGO + F)).toEqual(['web.formulario_roto']);
+      expect(k('https://a.es/x/', `${LARGO}<code>${F}</code>`)).toEqual([]);
+      expect(k('https://a.es/x/', LARGO + F, {}, 'single-post')).toEqual([]);
+    });
+    it('servicio y producto: solo si de verdad falta el código', () => {
+      const S = 'https://a.es/servicios/banos/';
+      const ld = (t: string) => `<script type="application/ld+json">{"@type":${t}}</script>`;
+      expect(k(S, LARGO)).toEqual(['web.servicio_sin_datos']);
+      expect(k(S, LARGO + ld('["Service"]'))).toEqual([]);
+      expect(k(S, LARGO + ld('"ProfessionalService"'))).toEqual(['web.servicio_sin_datos']);
+      for (const u of ['https://a.es/servicios/', 'https://a.es/servicios/page/2/', 'https://a.es/banos/']) expect(k(u, LARGO), u).toEqual([]);
+      const P = `<div id="tab-description">${'palabra '.repeat(60)}</div><span>25,00 €</span>`;
+      expect(k('https://a.es/p/', P, {}, 'single-product')).toEqual(['web.producto_sin_datos']);
+      expect(k('https://a.es/p/', P + ld('"Product"'), {}, 'single-product')).toEqual([]);
+      expect(k('https://a.es/p/', P.replace('€', ''), {}, 'single-product')).toEqual([]);
+    });
+    it('cookies: el aviso puede venir del plugin o de Tag Manager', () => {
+      const p = [{ url: 'https://a.es/', vende: true, html: pag(BIEN, { cabeza: '<script src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC123"></script>' }) }];
+      const ks = (salud: object | null, mas: object) => diagnosticar(p, salud as never, HOY, mas).map((f) => f.kind);
+      expect(ks(null, { permiso: false })).toEqual(['web.medir_sin_permiso']);
+      expect([ks(null, { permiso: true }), ks(null, { permiso: null }), ks({ cookies: { plugin: 'Complianz' } }, {})]).toEqual([[], [], []]);
+    });
+    it('mapa: un corte no es un mapa roto, y si no vale ninguno ya lo dice SEO', () => {
+      const e = (status: number, body: string | null) => estadoMapa({ status, body });
+      expect([e(200, '<?xml?><urlset>'), e(404, ''), e(200, '<!doctype html><html>'), e(503, ''), e(403, '<html>'), e(200, null), estadoMapa(null)]).toEqual(['bien', 'caido', 'caido', 'no_se', 'no_se', 'no_se', 'no_se']);
+      const con = (vale: boolean) => diagnosticar([{ url: 'https://a.es/', vende: true, html: pag(BIEN) }], null, HOY, { mapa: { caidos: ['https://a.es/b.xml'], vale, hreflang: false } });
+      expect(con(true)).toMatchObject([{ kind: 'web.mapa_roto', url: 'https://a.es/b.xml' }]);
+      expect(con(false)).toEqual([]);
+    });
+    const fila = (ruta: string, lang: string, hl: string[] = []) => ({ url: `https://a.es${ruta}`, statusCode: 200, lang, hreflang: hl.map((l) => ({ lang: l, url: 'x' })) });
+    it('sin traducir: solo si lo normal en esa web es estar en todos', () => {
+      const dos = ['es', 'ca'];
+      const filas = [fila('/', 'es-ES', dos), ...['/a/', '/b/', '/c/'].map((r) => fila(r, 'es-ES', [...dos, 'x-default'])), fila('/d/', 'es-ES'), fila('/ca/a/', 'ca', dos)];
+      const venden = filas.slice(1, 5).map((f) => f.url);
+      expect(sinTraducir(filas, 'https://a.es/', venden)).toEqual([{ url: 'https://a.es/d/', faltan: ['ca'] }]);
+      expect(sinTraducir([filas[0], filas[1], ...['/b/', '/c/', '/d/'].map((r) => fila(r, 'es'))], 'https://a.es/', venden)).toEqual([]);
+      expect(sinTraducir(filas.map((f) => ({ ...f, hreflang: f.hreflang.length ? [{ lang: 'es-es' }, { lang: 'es-mx' }] : [] })), 'https://a.es/', venden)).toEqual([]);
+    });
+    it('idiomas sin unir: carpeta e idioma, y los pares solo con ida y vuelta', () => {
+      const rs = ['/', '/a/', '/b/'];
+      const filas = [...rs.map((r) => fila(r, 'es')), ...rs.map((r) => fila(`/ca${r}`, 'ca'))];
+      const l = (de: string, a: string, texto: string) => ({ de: `https://a.es${de}`, a: `https://a.es${a}`, texto });
+      expect(idiomasSueltos(filas, 'https://a.es/')).toEqual(['es', 'ca']);
+      expect(idiomasSueltos([...filas, fila('/z/', 'es', ['es', 'ca'])], 'https://a.es/')).toEqual([]);
+      expect(idiomasSueltos(filas.map((f) => ({ ...f, url: f.url.replace('/ca/', '/x/') })), 'https://a.es/')).toEqual([]);
+      // /b/ no está traducida: su selector lleva a la portada catalana, que no vuelve a ella.
+      const g = paresDeIdioma(filas, [l('/a/', '/ca/a/', 'Català'), l('/ca/a/', '/a/', 'ES'), l('/b/', '/ca/', 'CA'), l('/ca/', '/', 'Castellano'), l('/', '/ca/', 'CA')], ['es', 'ca']);
+      expect(g).toEqual([{ idiomas: [{ codigo: 'es', url: 'https://a.es/' }, { codigo: 'ca', url: 'https://a.es/ca/' }] }, { idiomas: [{ codigo: 'es', url: 'https://a.es/a/' }, { codigo: 'ca', url: 'https://a.es/ca/a/' }] }]);
+      const de = (hreflang: boolean | null) => diagnosticar([{ url: 'https://a.es/', vende: true, html: pag(BIEN) }], null, HOY, { filas, mapa: { caidos: [], vale: true, hreflang } }).map((f) => f.kind);
+      expect([de(false), de(true), de(null)]).toEqual([['web.idiomas_sin_unir'], [], []]);
+    });
+    it('preguntas: buscadas, sin estar las primeras y sin respuesta en la página', () => {
+      const U = 'https://a.es/banos/';
+      const b = (busqueda: string, impresiones = 500, posicion = 7) => ({ url: U, busqueda, impresiones, posicion });
+      expect(preguntasDe([b('reformas baño'), b('cómo llegar a reformas ejemplo'), b('cuánto cuesta', 900), b('que es un plato', 50), b('como limpiar azulejos', 300, 1.2), b('cuanto cuesta reformar un baño', 200), b('¿cuánto cuesta reformar un baño?', 400)])).toEqual([b('¿cuánto cuesta reformar un baño?', 400)]);
+      const mas = { preguntas: [b('cuanto cuesta reformar un baño')] };
+      expect(una(U, LARGO.repeat(3), mas)).toMatchObject([{ kind: 'web.pregunta_sin_respuesta', query: 'cuanto cuesta reformar un baño', evidence: { impresiones: 500 } }]);
+      expect(k(U, `${LARGO.repeat(3)}<h2>Precio de reformar baños</h2>`, mas)).toEqual([]);
+      expect(k(U, LARGO, mas)).toEqual([]);
+      expect(yaResponde([{ tipo: 'p', texto: 'Reformar un baño completo cuesta según los metros, los materiales y si hay que mover las tuberías de sitio.' }], 'cuanto cuesta reformar un baño')).toBe(true);
+    });
+  });
+  it('las explicaciones van en frases cortas', () => { for (const t of TIPOS) for (const f of t.explain.split(/(?<=[.:])\s+/)) expect(f.split(' ').length, f).toBeLessThan(25); });
   it('sin poder mirar algo no se da por arreglado', () => {
     const SANA = { wp: {}, plugins: [], copias: {}, correo: {}, formularios: [], depuracion_visible: false, tareas_atrasadas: 0 };
     expect(mirados(false, { wp: {} })).toEqual(['web.wordpress_antiguo']);
@@ -113,7 +192,7 @@ describe('Diagnóstico de la web', () => {
   it('elige la portada y las que venden, sin blog, legales ni páginas ocultas', () => {
     const f = (url: string, o = {}) => ({ url: `https://a.es${url}`, statusCode: 200, title: null, wordCount: 300, depth: 1, robotsMeta: null, ...o });
     const r = elegirPaginas('https://a.es/', [f('/'), f('/reformas/'), f('/blog/x/'), f('/contacto/'), f('/rota/', { statusCode: 404 }), f('/oculta/', { robotsMeta: 'noindex' })]);
-    expect(r).toEqual([{ url: 'https://a.es/', vende: true }, { url: 'https://a.es/reformas/', vende: true }, { url: 'https://a.es/blog/x/', vende: false }, { url: 'https://a.es/contacto/', vende: false }]);
+    expect(r).toEqual([{ url: 'https://a.es/', vende: true }, { url: 'https://a.es/reformas/', vende: true }, { url: 'https://a.es/contacto/', vende: false }, { url: 'https://a.es/blog/x/', vende: false }]);
   });
   it('la raíz junta singular y plural', () => {
     for (const [a, b] of [['bano', 'banos'], ['reforma', 'reformas'], ['plan', 'planes'], ['clase', 'clases']]) expect(raiz(a)).toBe(raiz(b));

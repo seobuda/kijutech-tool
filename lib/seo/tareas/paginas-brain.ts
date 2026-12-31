@@ -13,7 +13,7 @@ import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 
 export type Encargo = { input: Record<string, unknown>; paginas: number };
 /** Las que dejan un borrador: aceptarlas no cierra la tarea, porque la página todavía no está publicada. */
-export const DEJA_BORRADOR = new Set(['pagina_servicio', 'pagina_zona']);
+export const DEJA_BORRADOR = new Set(['pagina_servicio', 'pagina_zona', 'traducir']);
 export const DE_PAGINA = new Set([...DEJA_BORRADOR, 'unir', 'negocio', 'servicio', 'respuesta']);
 const MAX = 20;
 
@@ -88,6 +88,10 @@ export async function comoVan(tenantId: string, projectId: string, urls: string[
 
 /** El encargo para esa habilidad, o null si no hay nada que darle. `urls`: las que nadie ha marcado como hechas. */
 export async function encargoDePagina(receta: string, item: SeoPlanItem, urls: string[]): Promise<Encargo | null> {
+  if (receta === 'traducir') {
+    const pages = (await hallados(item)).flatMap((h) => (h.kind === 'web.sin_traducir' && h.url && urls.includes(h.url) ? textos(h.evidence.faltan).map((idioma) => ({ url: h.url!, idioma })) : [])).slice(0, MAX);
+    return pages.length ? { input: { pages }, paginas: pages.length } : null;
+  }
   if (DEJA_BORRADOR.has(receta)) {
     const nuevas = nuevasDe(receta, item, await hallados(item));
     return nuevas.length ? { input: { nuevas }, paginas: nuevas.length } : null;
@@ -98,7 +102,10 @@ export async function encargoDePagina(receta: string, item: SeoPlanItem, urls: s
     const van = await comoVan(item.tenantId, item.projectId, [...new Set(grupos.flatMap((g) => g.paginas))]);
     return grupos.length ? { input: { grupos: grupos.map((g) => ({ busqueda: g.busqueda, paginas: g.paginas.map((u) => van.get(u)!) })) }, paginas: grupos.reduce((n, g) => n + g.paginas.length - 1, 0) } : null;
   }
-  if (receta === 'respuesta') return { input: { pages: urls.map((url) => ({ url, busqueda: busquedaDelTexto(item.description) })) }, paginas: urls.length };
+  if (receta === 'respuesta') {
+    const de = new Map((await hallados(item)).map((h) => [h.url, h.query]));
+    return { input: { pages: urls.map((url) => ({ url, busqueda: de.get(url) ?? busquedaDelTexto(item.description) })) }, paginas: urls.length };
+  }
   const [[p], web] = await Promise.all([db.select({ clientId: projects.clientId }).from(projects).where(and(eq(projects.id, item.projectId), eq(projects.tenantId, item.tenantId))).limit(1), projectWebUrl(item.tenantId, item.projectId)]);
   const n = await datosNegocio(item.tenantId, item.projectId, p?.clientId ?? null, web);
   const jsonld = comoObjeto(n.jsonld);

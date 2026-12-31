@@ -3,6 +3,7 @@
 import { parse } from 'parse5';
 import type { Severity } from '@/lib/core/findings';
 import type { FindingInput } from '@/lib/core/findings-rules';
+import { idiomasSueltos, paresDeIdioma, sinTraducir, yaResponde, type Busqueda, type EnlaceIdioma, type FilaIdioma, type Mapa } from './sitio';
 
 type Nodo = { nodeName: string; tagName?: string; value?: string; attrs?: { name: string; value: string }[]; childNodes?: Nodo[]; parentNode?: Nodo };
 const at = (n: Nodo, k: string): string | null => n.attrs?.find((a) => a.name === k)?.value ?? null;
@@ -34,7 +35,7 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.boton_sin_nombre', area: 'accesibilidad', severity: 'info', title: 'Botones sin nombre', explain: 'Hay botones o enlaces que son solo un icono. Quien usa un lector de pantalla no sabe qué hacen.' },
   { kind: 'web.zoom_bloqueado', area: 'accesibilidad', severity: 'info', title: 'No deja ampliar en el móvil', explain: 'La página impide ampliar con los dedos. A quien ve mal le cuesta leerla.' },
   { kind: 'web.sin_textos_legales', area: 'accesibilidad', severity: 'aviso', title: 'Faltan enlaces legales', explain: 'La portada no enlaza la política de privacidad, y una web que recoge datos la necesita.' },
-  { kind: 'web.medir_sin_permiso', area: 'medicion', severity: 'aviso', title: 'Mide sin pedir permiso', explain: 'Carga Google Analytics o Google Ads y no se ve ningún aviso de cookies ni modo de consentimiento.' },
+  { kind: 'web.medir_sin_permiso', area: 'medicion', severity: 'aviso', title: 'Mide sin pedir permiso', explain: 'Carga Google Analytics o Google Ads y no vemos ningún aviso de cookies. Puede que esté en otro sitio: míralo.' },
   { kind: 'web.sin_medicion', area: 'medicion', severity: 'aviso', title: 'No se mide nada', explain: 'No se ve Google Analytics ni Tag Manager en la web. Sin medir, no se sabe cuántos contactos trae.' },
   { kind: 'web.imagen_principal_tarde', area: 'rendimiento', severity: 'aviso', title: 'La imagen principal carga tarde', explain: 'La primera imagen de la página espera a que se cargue lo demás. La página parece lenta al entrar.' },
   { kind: 'web.texto_de_relleno', area: 'contenido', severity: 'importante', title: 'Texto de relleno publicado', explain: 'Se ve texto de plantilla («Lorem ipsum», «Hello world»). Da mala imagen y Google lo lee.' },
@@ -45,6 +46,14 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.contactos_sin_medir', area: 'medicion', severity: 'aviso', title: 'No se cuentan los contactos', explain: 'Hay Tag Manager, pero no cuenta llamadas, WhatsApp ni formularios. No se sabe qué páginas traen clientes.' },
   { kind: 'web.categoria_sin_texto', area: 'tienda', severity: 'info', title: 'Categoría sin presentación', explain: 'La categoría de la tienda enseña productos y no dice qué son ni cómo elegir.' },
   { kind: 'web.producto_sin_texto', area: 'tienda', severity: 'aviso', title: 'Producto casi sin descripción', explain: 'La ficha del producto no explica lo que se vende. Quien duda se va, y Google no sabe de qué va.' },
+  { kind: 'web.contacto_vacio', area: 'conversion', severity: 'importante', title: 'Página de contacto sin forma de contactar', explain: 'En la página de contacto no se ve formulario, correo ni teléfono. Quien quiere escribir no puede.' },
+  { kind: 'web.formulario_roto', area: 'conversion', severity: 'importante', title: 'Formulario que no se ve', explain: 'En lugar del formulario se lee su código. Suele pasar al apagar o borrar el plugin.' },
+  { kind: 'web.mapa_roto', area: 'tecnico', severity: 'aviso', title: 'Parte del mapa del sitio no se abre', explain: 'La web da a Google una lista de páginas que no existe. Lo que solo esté ahí tarda más en encontrarse.' },
+  { kind: 'web.idiomas_sin_unir', area: 'idiomas', severity: 'aviso', title: 'Idiomas sin unir', explain: 'La web está en varios idiomas y no dice a Google qué página es la versión de cuál.' },
+  { kind: 'web.sin_traducir', area: 'idiomas', severity: 'info', title: 'Páginas sin traducir', explain: 'Casi todas las páginas que venden están en todos los idiomas. A esta le falta alguno.' },
+  { kind: 'web.pregunta_sin_respuesta', area: 'geo', severity: 'info', title: 'Pregunta sin respuesta clara', explain: 'La página sale en Google para una pregunta y no la responde al principio ni en un apartado.' },
+  { kind: 'web.servicio_sin_datos', area: 'datos_estructurados', severity: 'info', title: 'Servicio sin datos para Google', explain: 'La página del servicio no lleva el código que dice a Google qué se ofrece y quién lo da.' },
+  { kind: 'web.producto_sin_datos', area: 'datos_estructurados', severity: 'aviso', title: 'Producto sin datos para Google', explain: 'La ficha enseña un precio y no lleva el código que se lo dice a Google.' },
   { kind: 'web.wordpress_antiguo', area: 'mantenimiento', severity: 'aviso', title: 'WordPress sin actualizar', explain: 'Hay una versión nueva de WordPress. Las antiguas tienen fallos de seguridad conocidos.' },
   { kind: 'web.plugins_antiguos', area: 'mantenimiento', severity: 'aviso', title: 'Plugins sin actualizar', explain: 'Hay plugins con versión nueva. Es por donde entran casi todos los ataques a WordPress.' },
   { kind: 'web.sin_copias', area: 'mantenimiento', severity: 'info', title: 'Sin copias a la vista', explain: 'WordPress no tiene un plugin de copias. Puede que las haga el alojamiento: hay que confirmarlo.' },
@@ -54,7 +63,7 @@ export const TIPOS: TipoWeb[] = [
 ];
 
 export type PaginaWeb = { url: string; html: string; /** Página que vende: servicio, producto o portada. */ vende: boolean };
-export type Salud = { wp?: { version?: string; disponible?: string | null }; plugins?: { archivo?: string; nombre: string; version: string; disponible?: string | null; activo?: boolean }[]; copias?: { plugin?: string | null }; correo?: { plugin_smtp?: string | null }; formularios?: unknown[]; depuracion_visible?: boolean; tareas_atrasadas?: number | boolean };
+export type Salud = { wp?: { version?: string; disponible?: string | null }; plugins?: { archivo?: string; nombre: string; version: string; disponible?: string | null; activo?: boolean }[]; copias?: { plugin?: string | null }; correo?: { plugin_smtp?: string | null }; cookies?: { plugin?: string | null }; formularios?: unknown[]; depuracion_visible?: boolean; tareas_atrasadas?: number | boolean };
 
 const TEL = /(?<![\d./-])(?:\+34[\s.-]?|0034[\s.-]?)?[679]\d{2}[\s.-]?(?:\d{3}[\s.-]?\d{3}|\d{2}[\s.-]?\d{2}[\s.-]?\d{2})(?![\d/-])/g;
 const cifras = (s: string) => s.replace(/\D/g, '').replace(/^(0034|34)(?=\d{9}$)/, '');
@@ -64,7 +73,18 @@ const RELLENO = /lorem ipsum|dolor sit amet|hello world!|¡hola, mundo!|esto es 
 const CMP = /cookiebot|cookieyes|complianz|cmplz|iubenda|onetrust|cookie-?law|cookie-?notice|borlabs|moove_gdpr|didomi|usercentrics|osano|klaro|consent['"]\s*,\s*['"]default|wp-consent|gdpr|tarteaucitron/i;
 const MIDE = /googletagmanager\.com\/(gtag|gtm)|google-analytics\.com\/(analytics|ga)|gtag\(\s*['"]config|['"=]GTM-[A-Z0-9]{4,}\b|['"=]G-[A-Z0-9]{8,12}\b/;
 
-export type Vista = { telefonos: string[]; contacto: boolean; sinNombre: number; zoom: boolean; imagenTarde: string | null; relleno: string | null; mide: boolean; permiso: boolean; privacidad: boolean; anio: number | null; formularios: number; articulo: boolean; migas: boolean; /** A dónde llevan la cabecera y el menú, y lo mismo con el pie. */ menu: string[]; marco: string[]; /** Palabras que presentan el producto o la categoría; null si no lo es. */ producto: number | null; categoria: number | null };
+/** Webs de cookies que se cargan desde Tag Manager: no salen en el código de la página. */
+export const CMP_EN_GTM = /cookiebot|cookieyes|complianz|iubenda|onetrust|borlabs|didomi|usercentrics|osano|klaro|tarteaucitron|axeptio|cookiefirst|termly|consentmanager/i;
+const ES_CONTACTO = /\/(contact[oae]?|contactar|contacta-?nos|contactanos|contacteu?-?nos|contact-us)\/?$/i;
+export const esPaginaContacto = (u: string): boolean => URL.canParse(u) && ES_CONTACTO.test(new URL(u).pathname);
+const CODIGO_FORM = /\[(contact-form-7|wpforms|gravityforms?|fluentform|ninja_form|formidable|forminator_form|caldera_form)\s[^\]]{1,200}\]|formulario de contacto no encontrado|contact form not found/i;
+/** Cualquier señal de que se puede contactar, aunque el formulario se pinte después: ante la duda, sí. */
+const HAY_CONTACTO = /mailto:|tel:|wa\.me|whatsapp|joinchat|tawk\.to|crisp\.chat|intercom|cf_?email|hsforms|hubspot|typeform|jotform|tally\.so|calendly|leadconnector|msgsndr|recaptcha/i;
+const CLASE_FORM = /(^|[\s_-])(forms?|formulario|formulari|wpforms|wpcf7|gform|fluentform)([\s_-]|$)/i;
+const DE_SERVICIO = /\/(servicios?|serveis?|services?)\/(?!(page|pagina|categor\w+|tag)(\/|$)|\d+\/?$)[^/]+/i;
+const tipoDatos = (html: string, t: string): boolean => [...html.matchAll(/"@type"\s*:\s*(\[[^\]]*\]|"[^"]*")/g)].some((m) => new RegExp(`["/]${t}"`).test(m[1])) || new RegExp(`itemtype=["']https?://schema\\.org/${t}["']`, 'i').test(html);
+
+export type Vista = { /** Cuenta todo, también la cabecera y el pie. */ algunaVia: boolean; codigoForm: string | null; palabras: number; precio: boolean; /** Párrafos y títulos del contenido, en orden. */ bloques: { tipo: string; texto: string }[]; telefonos: string[]; contacto: boolean; sinNombre: number; zoom: boolean; imagenTarde: string | null; relleno: string | null; mide: boolean; permiso: boolean; privacidad: boolean; anio: number | null; formularios: number; articulo: boolean; migas: boolean; /** A dónde llevan la cabecera y el menú, y lo mismo con el pie. */ menu: string[]; marco: string[]; /** Palabras que presentan el producto o la categoría; null si no lo es. */ producto: number | null; categoria: number | null };
 export function mirarPagina(html: string): Vista {
   const raiz = parse(html) as unknown as Nodo;
   const nodos = [...todos(raiz)];
@@ -82,9 +102,15 @@ export function mirarPagina(html: string): Vista {
   const pie = nodos.filter((n) => n.tagName === 'footer' || at(n, 'role') === 'contentinfo').map(texto).join(' ');
   const anios = [...pie.matchAll(/(?:©|copyright|\(c\))\D{0,40}((?:20\d\d\s*[-–]\s*)?20\d\d)/gi)].map((m) => Number(m[1].slice(-4)));
   const clase = at(body, 'class') ?? '';
+  const sinCodigo = visible && CODIGO_FORM.test(visible) ? [...recorrer(body, (y) => FUERA.has(y.nodeName) || ['pre', 'code', 'textarea'].includes(y.tagName ?? ''))].map((x) => (x.nodeName === '#text' ? x.value ?? '' : '')).join(' ') : '';
   const palabras = (re: RegExp) => nodos.filter((n) => re.test(` ${at(n, 'class') ?? ''} ${at(n, 'id') ?? ''} `)).reduce((s, n) => s + texto(n).split(' ').filter(Boolean).length, 0);
   const en = (tags: string[]) => enlaces.filter((a) => dentroDe(a, (x) => tags.includes(x.tagName ?? ''))).map((a) => at(a, 'href')!);
   return {
+    algunaVia: HAY_CONTACTO.test(html) || /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{7,}\d/i.test(visible) || nodos.some((n) => (n.tagName === 'form' && !/search|buscar/i.test(`${at(n, 'role')} ${at(n, 'class')} ${at(n, 'action')}`)) || (n.tagName === 'iframe' && !/google\.[a-z.]+\/maps|maps\.google|openstreetmap/i.test(`${at(n, 'src')} ${at(n, 'data-src')}`)) || (n !== body && !/search|buscar/i.test(`${at(n, 'class')} ${at(n, 'id')}`) && CLASE_FORM.test(`${at(n, 'class') ?? ''} ${at(n, 'id') ?? ''}`))),
+    codigoForm: CODIGO_FORM.exec(sinCodigo)?.[0].slice(0, 120) ?? null,
+    palabras: visible.split(' ').filter(Boolean).length,
+    precio: /\d\s*€|€\s*\d/.test(visible),
+    bloques: nodos.filter((n) => /^(p|h[2-6])$/.test(n.tagName ?? '') && !cromo(n)).slice(0, 200).map((n) => ({ tipo: n.tagName!, texto: texto(n) })),
     migas: nodos.some((n) => /breadcrumb|\bmigas\b|kiju-migas/i.test(`${at(n, 'class')} ${at(n, 'id')} ${at(n, 'aria-label')}`) && n.tagName !== 'body') || /BreadcrumbList/.test(html),
     menu: en(['header', 'nav']).slice(0, 200), marco: en(['header', 'nav', 'footer']).slice(0, 300),
     producto: /\bsingle-product\b/.test(clase) ? palabras(/ (woocommerce-product-details__short-description|tab-description) /) : null,
@@ -116,9 +142,11 @@ function posicion(body: Nodo, hasta: Nodo): number {
 
 const h = (kind: string, url: string | null, evidence: Record<string, unknown> = {}, value: number | null = null): FindingInput => ({ kind, dedupeKey: `${kind}:${url ?? ''}`.slice(0, 500), url, value, evidence });
 /** Lo que hace falta saber además de las páginas. `contactos`: si Tag Manager los cuenta; null, no se sabe. */
-export type Ademas = { filas?: { url: string; statusCode: number | null }[]; venden?: string[]; contactos?: boolean | null };
+export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null };
+/** Se saben sin abrir esa dirección: salen del último repaso o de los mapas. */
+export const SIN_ABRIR = ['web.sin_traducir', 'web.mapa_roto'];
 /** De qué no se puede decir nada, aunque no salga. */
-export const aCiegas = (m: Ademas): string[] => [...(m.filas?.length ? [] : ['web.menu_roto', 'web.fuera_del_menu', 'web.sin_migas']), ...(typeof m.contactos === 'boolean' ? [] : ['web.contactos_sin_medir'])];
+export const aCiegas = (m: Ademas): string[] => [...(m.filas?.length ? [] : ['web.menu_roto', 'web.fuera_del_menu', 'web.sin_migas', 'web.idiomas_sin_unir', 'web.sin_traducir']), ...(typeof m.contactos === 'boolean' ? [] : ['web.contactos_sin_medir']), ...(m.permiso === null ? ['web.medir_sin_permiso'] : []), ...(m.mapa && !m.mapa.dudoso ? [] : ['web.mapa_roto']), ...(typeof m.mapa?.hreflang === 'boolean' ? [] : ['web.idiomas_sin_unir']), ...(m.preguntas ? [] : ['web.pregunta_sin_respuesta'])];
 /** Si un contenedor de Tag Manager cuenta pulsaciones o formularios. Null: no se entiende el archivo. */
 export function cuentaContactos(js: string): boolean | null {
   if (!/"arg1":"gtm\./.test(js)) return null;
@@ -141,6 +169,18 @@ function delMenu(casa: string, v: Vista, m: Ademas): FindingInput[] {
   return out;
 }
 
+/** El mapa y los idiomas: de toda la web. */
+function delSitio(casa: string, m: Ademas): FindingInput[] {
+  const out: FindingInput[] = [];
+  // Si no se abre ninguno, ya lo dice el repaso de SEO.
+  if (m.mapa?.vale) for (const u of m.mapa.caidos) out.push(h('web.mapa_roto', u));
+  const filas = m.filas ?? [];
+  for (const f of sinTraducir(filas, casa, m.venden ?? [])) out.push(h('web.sin_traducir', f.url, { faltan: f.faltan }));
+  const sueltos = m.mapa?.hreflang === false ? idiomasSueltos(filas, casa) : [];
+  if (sueltos.length) out.push(h('web.idiomas_sin_unir', null, { idiomas: sueltos, grupos: paresDeIdioma(filas, m.enlaces ?? [], sueltos) }, sueltos.length));
+  return out;
+}
+
 export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Date, mas: Ademas = {}): FindingInput[] {
   const out: FindingInput[] = [];
   if (!paginas.length && !salud) return out;
@@ -151,10 +191,17 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
   if (deTodas.size) out.push(h('web.telefono_sin_enlace', null, { telefonos: vistas[0].v.telefonos.filter((t) => deTodas.has(cifras(t))), plantilla: true }));
   // Una web hecha de artículos no tiene servicios que contratar: tampoco se le pide a su portada.
   const esBlog = vistas.filter((x) => x.v.articulo).length * 2 >= vistas.length;
-  for (const { url, vende, v } of vistas) {
+  for (const { url, vende, html, v } of vistas) {
+    if (v.codigoForm && !v.articulo) out.push(h('web.formulario_roto', url, { codigo: v.codigoForm }));
+    // Con cuatro palabras, la página se pinta después y no se sabe.
+    else if (esPaginaContacto(url) && !v.algunaVia && v.palabras >= 20) out.push(h('web.contacto_vacio', url));
+    if (DE_SERVICIO.test(new URL(url).pathname) && !v.articulo && v.producto === null && !tipoDatos(html, 'Service') && !tipoDatos(html, 'Product')) out.push(h('web.servicio_sin_datos', url));
+    if (v.producto !== null && v.precio && !tipoDatos(html, 'Product(Group)?')) out.push(h('web.producto_sin_datos', url));
+    const q = (mas.preguntas ?? []).find((x) => x.url === url);
+    if (q && v.producto === null && v.categoria === null && v.bloques.filter((b) => b.tipo === 'p' && b.texto.split(' ').length >= 15).length >= 3 && !yaResponde(v.bloques, q.busqueda)) out.push({ ...h('web.pregunta_sin_respuesta', url, { impresiones: q.impresiones, posicion: q.posicion }), query: q.busqueda.slice(0, 200) });
     const tel = v.telefonos.filter((t) => !deTodas.has(cifras(t)));
     if (tel.length) out.push(h('web.telefono_sin_enlace', url, { telefonos: tel.slice(0, 5) }));
-    if (vende && !esBlog && !v.articulo && !v.contacto) out.push(h('web.sin_llamada', url));
+    if (vende && !esBlog && !v.articulo && !v.contacto && !v.codigoForm) out.push(h('web.sin_llamada', url));
     if (v.imagenTarde) out.push(h('web.imagen_principal_tarde', url, { imagen: v.imagenTarde }));
     if (v.producto !== null && v.producto < 40) out.push(h('web.producto_sin_texto', url, {}, v.producto));
     if (v.categoria !== null && v.categoria < 20) out.push(h('web.categoria_sin_texto', url, {}, v.categoria));
@@ -168,8 +215,8 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
     if (portada.zoom) out.push(h('web.zoom_bloqueado', null));
     if (!portada.privacidad && vistas.every((x) => !x.v.privacidad)) out.push(h('web.sin_textos_legales', null));
     if (vistas.every((x) => !x.v.mide)) out.push(h('web.sin_medicion', null));
-    else if (vistas.every((x) => !x.v.permiso)) out.push(h('web.medir_sin_permiso', null));
-    out.push(...delMenu(vistas[0].url, portada, mas));
+    else if (vistas.every((x) => !x.v.permiso) && !salud?.cookies?.plugin && mas.permiso !== true && mas.permiso !== null) out.push(h('web.medir_sin_permiso', null));
+    out.push(...delMenu(vistas[0].url, portada, mas), ...delSitio(vistas[0].url, mas));
     // Con pocas páginas nadie se pierde.
     const interiores = vistas.slice(1).filter((x) => !x.v.articulo);
     if ((mas.filas ?? []).filter((f) => f.statusCode === 200).length >= 15 && interiores.length >= 3 && vistas.every((x) => !x.v.migas)) out.push(h('web.sin_migas', null, { pagina: interiores[0].url }));

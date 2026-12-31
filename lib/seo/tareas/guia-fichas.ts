@@ -71,6 +71,10 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   encabezados: 'estructura',
   canonical_corregido: 'estructura',
   sitemap_corregido: 'estructura',
+  robots_corregido: 'error',
+  formulario_arreglado: 'error',
+  idiomas_unidos: 'estructura',
+  paginas_traducidas: 'contenido',
   idiomas_corregidos: 'estructura',
   schema_negocio: 'estructura',
   schema_servicio: 'estructura',
@@ -201,7 +205,7 @@ export const FICHAS: Record<string, Ficha> = {
   },
   sitemap_corregido: {
     para: 'Para dar a Google una lista limpia de las páginas que importan.',
-    que: 'El sitemap falta, no se puede leer o lleva páginas que Google no debe mostrar. Así pierde tiempo en direcciones que no sirven.',
+    que: 'El sitemap falta, no se abre entero o lleva páginas que Google no debe mostrar. Así pierde tiempo en direcciones que no sirven.',
     gana: 'Que Google encuentre antes las páginas buenas. No hace que suban de puesto.',
     concepto: ['¿Qué es el sitemap?', 'Un archivo con las páginas que quieres en Google. Las que llevan «noindex» piden no salir, así que no van en la lista.'],
     pasos: [
@@ -214,6 +218,69 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'El sitemap se abre y solo lleva páginas que funcionan y pueden salir en Google.',
     error: 'Quitar de la lista una página importante en vez de arreglarla.'
+  },
+  robots_corregido: {
+    para: 'Para que los buscadores puedan leer la web.',
+    que: 'El archivo robots.txt cierra el paso a algún buscador, a toda la web o a parte de lo que necesita para verla.',
+    gana: 'Que los buscadores puedan leer la web. Que luego la enseñen o la citen lo deciden ellos.',
+    concepto: ['¿Qué es robots.txt?', 'Un archivo que dice a cada robot qué puede leer. Unos buscan páginas para enseñarlas; otros solo entrenan modelos de IA.'],
+    pasos: [
+      'Abre la web con /robots.txt al final de la dirección.',
+      'Busca las líneas «Disallow» y mira a qué robot se refieren.',
+      'Quita las que cierran a Googlebot, Bingbot, OAI-SearchBot, PerplexityBot o Claude-SearchBot.',
+      'Si cierran a GPTBot o Google-Extended, no las toques: lo decide el cliente.',
+      'Guarda el cambio en el plugin de SEO o en el alojamiento.',
+      'Vuelve a abrir el archivo y comprueba que ha cambiado.'
+    ],
+    bien: 'Ninguna línea cierra la web a los buscadores.',
+    error: 'Borrar el archivo entero y abrir también el carrito o la zona privada.'
+  },
+  formulario_arreglado: {
+    para: 'Para que quien quiere escribir pueda hacerlo.',
+    que: 'En estas páginas el formulario no sale, o no hay ninguna forma de contactar.',
+    queUna: 'En la página el formulario no sale, o no hay ninguna forma de contactar.',
+    gana: 'No perder contactos de quien ya está en la web. No trae visitas nuevas.',
+    concepto: ['¿Por qué se lee un código?', 'WordPress cambia un código entre corchetes por el formulario. Si el plugin está apagado, se queda el código.'],
+    pasos: [
+      'Abre la página en una ventana privada y mira qué se ve.',
+      'En WordPress, comprueba que el plugin de formularios está activo.',
+      'Mira que el formulario existe y vuelve a ponerlo en la página.',
+      'Deja también un teléfono o un correo a la vista.',
+      'Envía una prueba y pregunta al cliente si le ha llegado.'
+    ],
+    bien: 'El formulario se ve, se envía y el cliente recibe la prueba.',
+    error: 'Dar por bueno que se envía sin comprobar que llega.'
+  },
+  idiomas_unidos: {
+    para: 'Para que cada persona llegue a la web en su idioma.',
+    que: 'La web está en varios idiomas y no dice a Google qué página es la versión de cuál.',
+    gana: 'Que Google enseñe el idioma correcto. No tienen por qué llegar más visitas en total.',
+    concepto: ['¿Qué es hreflang?', 'Una etiqueta que no se ve y une las versiones de una página, por ejemplo la española (es) y la catalana (ca).'],
+    pasos: [
+      'Abre el plugin de idiomas de WordPress, que suele ser WPML o Polylang.',
+      'Une cada página con su traducción.',
+      'Mira en sus ajustes que las etiquetas hreflang estén encendidas.',
+      'Abre una página, pulsa Ctrl + U y busca «hreflang».',
+      'Haz lo mismo en su traducción: cada una nombra a las dos.'
+    ],
+    bien: 'Cada versión nombra a las demás y a sí misma.',
+    error: 'Unir una página con la portada del otro idioma porque falta su traducción.'
+  },
+  paginas_traducidas: {
+    para: 'Para que quien lee en otro idioma encuentre todos los servicios.',
+    que: 'Casi todas las páginas que venden están en todos los idiomas. A estas les falta alguno.',
+    queUna: 'Casi todas las páginas que venden están en todos los idiomas. A esta le falta alguno.',
+    gana: 'Poder salir en Google también en ese idioma. Si se nota, tarda semanas y depende de cuánto se busque.',
+    concepto: ['¿Vale una traducción automática?', 'Como borrador, sí. Antes de publicarla tiene que leerla alguien que hable ese idioma.'],
+    pasos: [
+      'Abre cada página y mira qué idioma falta en el selector.',
+      'Pregunta al cliente si ofrece ese servicio en ese idioma.',
+      'Traduce el texto, el título, la descripción y los botones.',
+      'Pide que lo revise alguien que hable el idioma.',
+      'Publícala y únela con la original en el plugin de idiomas.'
+    ],
+    bien: 'La página se abre en cada idioma y el selector lleva de una a otra.',
+    error: 'Publicar la página nueva con partes sin traducir.'
   },
   canonical_corregido: {
     para: 'Para que Google muestre la página correcta y no otra.',

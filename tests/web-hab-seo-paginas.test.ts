@@ -93,6 +93,10 @@ describe('lo que viaja en el encargo', () => {
     const [p] = r.run!.input.pages as { url: string; jsonld: { '@graph': Record<string, unknown>[] } }[];
     expect(p.url).toBe(`${O}/`);
     expect(p.jsonld['@graph'][0]).toMatchObject({ name: 'Reformas Ejemplo', telephone: '+34977123456', address: { streetAddress: 'Calle Mayor 5' } });
+    await pon({ env: { capacidades: [...todo, 'texto.sustituir'] } });
+    expect((await pide('paginas_traducidas', [{ kind: 'web.sin_traducir', url: `${O}/banos/`, evidence: { faltan: ['ca'] } }], [`${O}/banos/`])).run).toMatchObject({ recipe: 'traducir', input: { pages: [{ url: `${O}/banos/`, idioma: 'ca' }] } });
+    // Cada página, con su propia pregunta.
+    expect((await pide('respuesta_directa', [{ kind: 'web.pregunta_sin_respuesta', url: `${O}/banos/`, query: 'cuánto cuesta un baño' }], [`${O}/banos/`])).run).toMatchObject({ recipe: 'respuesta', input: { pages: [{ url: `${O}/banos/`, busqueda: 'cuánto cuesta un baño' }] } });
     expect((await pide('schema_servicio', [], [`${O}/banos/`])).run).toMatchObject({ recipe: 'servicio', input: { pages: [{ url: `${O}/banos/`, zona: 'Reus', negocio: { name: 'Reformas Ejemplo' } }] } });
   });
 });

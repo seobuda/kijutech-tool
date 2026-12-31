@@ -60,8 +60,12 @@ const RECIPES: Record<string, Recipe> = {
   redireccion_corregida: { technique: 'redireccion_corregida', title: (n) => `Corregir redirecciones en ${n} página(s)`, how: 'Cambia los enlaces internos para que apunten directamente a la URL final y deja las cadenas de redirecciones en un solo salto.', minutesPerUrl: 5, baseHours: 0.5, metric: 'clics', windowDays: 42 },
   renderizado: { technique: 'renderizado', title: () => 'Hacer visible el contenido sin JavaScript', how: 'El contenido principal se pinta con JavaScript y Google puede no verlo. Revisa el tema o el constructor para servirlo en el HTML.', minutesPerUrl: 0, baseHours: 3, metric: 'impresiones', windowDays: 56 },
   velocidad: { technique: 'velocidad', title: () => 'Mejorar la velocidad del servidor', how: 'La web tarda en responder. Revisa la caché de página, el hosting y los plugins que más cargan; mide antes y después.', minutesPerUrl: 0, baseHours: 4, metric: 'clics', windowDays: 56 },
-  https: { technique: 'https', title: () => 'Pasar la web a HTTPS', how: 'Instala el certificado, redirige todo HTTP a HTTPS (301) y actualiza los enlaces internos y el sitemap.', minutesPerUrl: 0, baseHours: 2, metric: 'clics', windowDays: 56 },
+  https: { technique: 'https', title: () => 'Arreglar la conexión segura de la web (HTTPS)', how: 'Instala el certificado, redirige todo HTTP a HTTPS (301) y actualiza los enlaces internos y el sitemap.', minutesPerUrl: 0, baseHours: 2, metric: 'clics', windowDays: 56 },
   sitemap_corregido: { technique: 'sitemap_corregido', title: (n) => (n ? `Limpiar el sitemap (${n} URL)` : 'Crear el sitemap'), how: 'El sitemap solo debe llevar páginas que respondan 200 y se puedan indexar. Quita las demás o corrige su estado, y envíalo en Search Console.', minutesPerUrl: 2, baseHours: 0.5, metric: 'impresiones', windowDays: 42 },
+  robots_corregido: { technique: 'robots_corregido', title: () => 'Abrir la web a los buscadores en robots.txt', how: 'Quita del archivo robots.txt las líneas que cierran el paso a Google, a Bing o a los buscadores de IA. Cerrar solo a los que entrenan modelos (GPTBot, Google-Extended) es decisión del cliente.', minutesPerUrl: 0, baseHours: 0.5, metric: 'impresiones', windowDays: 42 },
+  formulario_arreglado: { technique: 'formulario_arreglado', title: (n) => `Arreglar el formulario o el contacto de ${n} página(s)`, how: 'Mira si el plugin de formularios está activo y si el formulario existe. Ponlo de nuevo y envía una prueba. Deja también un teléfono o un correo a la vista.', minutesPerUrl: 20, baseHours: 0.5, metric: 'clics', windowDays: 56 },
+  idiomas_unidos: { technique: 'idiomas_unidos', title: () => 'Unir las versiones de cada idioma', how: 'Di a Google qué página es la versión de cuál. Lo pone el plugin de idiomas (WPML o Polylang) al unir cada página con su traducción.', minutesPerUrl: 0, baseHours: 1, metric: 'impresiones', windowDays: 56 },
+  paginas_traducidas: { technique: 'paginas_traducidas', title: (n) => `Traducir ${n} página(s) que faltan en algún idioma`, how: 'Mira qué idioma falta en cada página y confirma con el cliente que las quiere. Traduce, que lo revise alguien que hable el idioma y une cada versión con su original.', minutesPerUrl: 60, baseHours: 0.5, metric: 'impresiones', windowDays: 90 },
   canonical_corregido: { technique: 'canonical_corregido', title: (n) => `Corregir el canonical de ${n} página(s)`, how: 'Cada página debe apuntar a sí misma salvo que sea una copia de otra. Corrige los canonical que señalan a otra URL o a una página rota.', minutesPerUrl: 5, baseHours: 0.5, metric: 'impresiones', windowDays: 42 },
   titulo_reescrito: { technique: 'titulo_reescrito', title: (n) => `Reescribir el título de ${n} página(s)`, how: 'Un título único por página, de unos 55-60 caracteres, con el servicio y la zona al principio. Revisa también el nombre del sitio que se añade al final.', minutesPerUrl: 6, baseHours: 0.5, metric: 'ctr', windowDays: 28 },
   meta_descripcion: { technique: 'meta_descripcion', title: (n) => `Escribir la meta descripción de ${n} página(s)`, how: 'Una descripción única por página, de unos 140-155 caracteres, que diga qué se ofrece y por qué hacer clic.', minutesPerUrl: 5, baseHours: 0.5, metric: 'ctr', windowDays: 28 },
@@ -219,9 +223,9 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.reviews_stalled': 'campana_resenas',
   'seo.rank_drop': 'recuperar_pagina',
   'seo.lost_local_pack': 'recuperar_mapa',
-  'seo.robots_blocks_resources': 'indexacion_corregida',
+  'seo.robots_blocks_resources': 'robots_corregido',
   'seo.sitemap_blocked': 'sitemap_corregido',
-  'seo.ai_crawlers_blocked': 'indexacion_corregida',
+  'seo.ai_crawlers_blocked': 'robots_corregido',
   'seo.external_broken': 'enlaces_externos_corregidos',
   'seo.link_gap': 'enlaces_externos',
   'seo.ai_competitor_only': 'citaciones_locales',
@@ -238,7 +242,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.site_down': 'error_servidor_corregido',
   'seo.home_error': 'error_servidor_corregido',
   'seo.home_noindex': 'indexacion_corregida',
-  'seo.robots_block_all': 'indexacion_corregida',
+  'seo.robots_block_all': 'robots_corregido',
   'seo.not_indexed': 'indexacion_corregida',
   'seo.ssl_expiring': 'https',
   'seo.cwv_slow': 'velocidad',
@@ -258,6 +262,14 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'web.fuera_del_menu': 'menu_web',
   'web.sin_migas': 'migas_web',
   'web.contactos_sin_medir': 'contactos_medidos',
+  'web.contacto_vacio': 'formulario_arreglado',
+  'web.formulario_roto': 'formulario_arreglado',
+  'web.mapa_roto': 'sitemap_corregido',
+  'web.idiomas_sin_unir': 'idiomas_unidos',
+  'web.sin_traducir': 'paginas_traducidas',
+  'web.pregunta_sin_respuesta': 'respuesta_directa',
+  'web.servicio_sin_datos': 'schema_servicio',
+  'web.producto_sin_datos': 'schema_producto',
   'web.categoria_sin_texto': 'categoria_presentada',
   'web.producto_sin_texto': 'producto_descrito',
   'web.wordpress_antiguo': 'actualizar_web',
@@ -269,13 +281,15 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos']);
+const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'robots_corregido', 'formulario_arreglado', 'idiomas_unidos']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);
 
 /** Trabajos de texto para Google: no se proponen en páginas que no deben posicionar. */
 const PARA_POSICIONAR = new Set(['titulo_reescrito', 'meta_descripcion', 'encabezados', 'contenido_ampliado']);
+/** Cerrar la web solo a los que entrenan modelos es una decisión, no un fallo: el repaso lo deja como informativo. */
+const soloEntrenan = (f: PlanFinding) => f.kind === 'seo.ai_crawlers_blocked' && f.severity === 'info';
 const sobra = (technique: string, url: string | null) => Boolean(url) && ((PARA_POSICIONAR.has(technique) && noDebePosicionar(url!)) || (technique === 'contenido_ampliado' && esContacto(url!)));
 
 /** El H1 de plantilla va como cambio de la web: lo hace una persona en el tema, no Brain página a página. */
@@ -331,7 +345,7 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
   const byTech = new Map<string, PlanFinding[]>();
   for (const f of findings) {
     const t = KIND_TECHNIQUE[f.kind];
-    if (!t || NO_PROPOSAL.has(f.kind) || sobra(t, f.url)) continue;
+    if (!t || NO_PROPOSAL.has(f.kind) || soloEntrenan(f) || sobra(t, f.url)) continue;
     byTech.set(t, [...(byTech.get(t) ?? []), f]);
   }
   const { textos, suyos } = h1DePlantilla((byTech.get('encabezados') ?? []).filter((f) => f.kind === 'seo.h1_multiple' && f.url));

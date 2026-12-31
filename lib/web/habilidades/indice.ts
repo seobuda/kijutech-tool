@@ -23,6 +23,7 @@ import { menu } from '@/lib/web/habilidades/estructura/menu/habilidad';
 import { migas } from '@/lib/web/habilidades/estructura/migas/habilidad';
 import { respuesta } from '@/lib/web/habilidades/geo/respuesta/habilidad';
 import { hreflang } from '@/lib/web/habilidades/idiomas/hreflang/habilidad';
+import { traducir } from '@/lib/web/habilidades/idiomas/traducir/habilidad';
 import { medir_contactos } from '@/lib/web/habilidades/medicion/medir_contactos/habilidad';
 import { cadenas } from '@/lib/web/habilidades/tecnico/cadenas/habilidad';
 import { canonical } from '@/lib/web/habilidades/tecnico/canonical/habilidad';
@@ -30,6 +31,7 @@ import { indexacion } from '@/lib/web/habilidades/tecnico/indexacion/habilidad';
 import { redirigir } from '@/lib/web/habilidades/tecnico/redirigir/habilidad';
 import { rotas } from '@/lib/web/habilidades/tecnico/rotas/habilidad';
 import { soft404 } from '@/lib/web/habilidades/tecnico/soft404/habilidad';
+import { agotados } from '@/lib/web/habilidades/tienda/agotados/habilidad';
 import { categoria } from '@/lib/web/habilidades/tienda/categoria/habilidad';
 import { ficha_producto } from '@/lib/web/habilidades/tienda/ficha_producto/habilidad';
 import { nombres } from '@/lib/web/habilidades/accesibilidad/nombres/habilidad';
@@ -82,9 +84,11 @@ export const HABILIDADES: Receta[] = [
   menu,
   migas,
   hreflang,
+  traducir,
   actualizar,
   medir_contactos,
   categoria,
   ficha_producto,
+  agotados,
   aterrizaje
 ];

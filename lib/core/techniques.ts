@@ -62,7 +62,7 @@ export const TECHNIQUES: Technique[] = [
   { key: 'redirigir_pagina', domain: 'seo', label: 'Redirigir una página a su equivalente', metric: 'impresiones', windowDays: 56 },
   // Datos estructurados
   { key: 'schema_negocio', domain: 'seo', label: 'Datos estructurados del negocio', metric: 'impresiones', windowDays: 56 },
-  // Todavía sin hallazgo que las proponga: salen de la estrategia o de una persona (31 dic 2026).
+  // Las propone el diagnóstico de las webs conectadas, la estrategia o una persona (31 dic 2026).
   { key: 'schema_servicio', domain: 'seo', label: 'Datos estructurados de los servicios', metric: 'impresiones', windowDays: 56 },
   { key: 'schema_producto', domain: 'seo', label: 'Datos estructurados de los productos', metric: 'ctr', windowDays: 56 },
   { key: 'respuesta_directa', domain: 'seo', label: 'Responder arriba de la página a lo que se busca', metric: 'impresiones', windowDays: 56 },
@@ -91,6 +91,10 @@ export const TECHNIQUES: Technique[] = [
   { key: 'contactos_medidos', domain: 'seo', label: 'Contar los contactos', metric: 'clics', windowDays: 56 },
   { key: 'categoria_presentada', domain: 'seo', label: 'Presentar una categoría de la tienda', metric: 'impresiones', windowDays: 56 },
   { key: 'producto_descrito', domain: 'seo', label: 'Describir un producto', metric: 'impresiones', windowDays: 56 },
+  { key: 'robots_corregido', domain: 'seo', label: 'Abrir la web a los buscadores (robots.txt)', metric: 'impresiones', windowDays: 42 },
+  { key: 'formulario_arreglado', domain: 'seo', label: 'Arreglar el formulario o la página de contacto', metric: 'clics', windowDays: 56 },
+  { key: 'idiomas_unidos', domain: 'seo', label: 'Unir las versiones de cada idioma', metric: 'impresiones', windowDays: 56 },
+  { key: 'paginas_traducidas', domain: 'seo', label: 'Traducir las páginas que faltan', metric: 'impresiones', windowDays: 90 },
   { key: 'web_cambio', domain: 'web', label: 'Cambio en la web (diseño o funcionalidad)', metric: 'clics', windowDays: 56 },
   { key: 'otra', domain: 'otro', label: 'Otra técnica', metric: 'clics', windowDays: 56 }
 ];

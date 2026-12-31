@@ -19,7 +19,7 @@ type Repasar = (q: QuienPide, habilidad: string, encargo: string, pagina: Leido,
 
 /** Google castiga crear páginas en masa. Las de campaña no cuentan: no salen en Google. */
 export const MAX_NUEVAS_MES = 4;
-const CUENTAN = ['pagina_servicio', 'pagina_zona'];
+const CUENTAN = ['pagina_servicio', 'pagina_zona', 'traducir'];
 /** Lo que llega en el encargo. No hay página todavía: la dirección va vacía y el tema es la clave. */
 export const entradasNuevas = (v: unknown) => filas(v).flatMap((n) => {
   const tema = txt(n.tema, 160);

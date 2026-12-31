@@ -19,3 +19,4 @@ export { escribirFicha, type FichaPedida } from '@/lib/web/habilidades/tienda/fi
 export { escribirLlamada, type Llamada } from '@/lib/web/habilidades/conversion/llamada/ia';
 export { escribirSeccion } from '@/lib/web/habilidades/diseno/seccion/ia';
 export { ordenarFichas, type TipoFicha } from '@/lib/web/habilidades/marca/equipo_casos/ia';
+export { traducirTextos, type TextoPedido, type TraduccionPedida } from '@/lib/web/habilidades/idiomas/traducir/ia';

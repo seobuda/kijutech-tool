@@ -12,6 +12,10 @@ describe('recetas del plan', () => {
       else expect(drafts.length, `${kind} → ${tech}`).toBeGreaterThan(0);
     }
   });
+  it('cerrar la web solo a los que entrenan modelos no es un trabajo', () => {
+    const plan = (severity: 'info' | 'aviso') => buildPlan([{ id: 'a', kind: 'seo.ai_crawlers_blocked', severity, url: 'https://w.es/robots.txt' }], new Map(), null).map((d) => d.technique);
+    expect([plan('info'), plan('aviso')]).toEqual([[], ['robots_corregido']]);
+  });
   // Las reseñas dependen del cliente: van por su programa, no por el plan (Enric, 26 dic 2026). Otra excepción se decide aquí.
   it('solo los avisos de reseñas se quedan sin propuesta', () => {
     expect([...NO_PROPOSAL].sort()).toEqual(['seo.reviews_behind', 'seo.reviews_stalled']);

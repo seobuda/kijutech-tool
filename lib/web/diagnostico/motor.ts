@@ -2,19 +2,23 @@ import 'server-only';
 
 // Módulo Web · diagnóstico semanal de las webs conectadas (31 dic 2026). Mira hasta 12 páginas y lo que cuenta el plugin, y lo
 // deja como fallos del núcleo: de ahí salen las tareas de siempre, sin otra lista. No usa IA ni cambia nada en la web.
-import { and, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, notInArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { crawlPages, findings, projects, webSites, type WebSite } from '@/lib/db/schema';
+import { crawlLinks, crawlPages, findings, projects, webSites, type WebSite } from '@/lib/db/schema';
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { lastCrawl, safeFetcher, type Fetcher } from '@/lib/core/crawler';
+import { sameSite } from '@/lib/core/crawl-extract';
+import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { publicFetch } from '@/lib/core/net';
+import { locsFromSitemap, parseRobots } from '@/lib/core/robots';
 import { registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { HttpFn } from '@/lib/web/http';
 import { connection, connectorFor, getWebSettings } from '@/lib/web/store';
 import { llamar } from '@/lib/web/runs/protocolo';
 import { mismaUrl } from '@/lib/web/runs/rules';
-import { aCiegas, cuentaContactos, diagnosticar, mirados, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
+import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, mirados, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { elegirPaginas } from './paginas';
+import { estadoMapa, idiomasSueltos, NOMBRE_IDIOMA, preguntasDe, type Busqueda, type EnlaceIdioma, type Mapa } from './sitio';
 
 export const DIAGNOSTICO = 'web.diagnostico';
 const CADA_MS = 6.5 * 86_400_000;
@@ -35,7 +39,7 @@ async function portadaDe(url: string, fetcher: Fetcher): Promise<string> {
   return url;
 }
 /** Baja las páginas de una en una y despacio: es la web de un cliente en marcha. */
-async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, signal?: AbortSignal): Promise<{ paginas: PaginaWeb[]; /** También las que ya no existen: su fallo se ha ido con ellas. */ vistas: Set<string>; /** Las que ya no están. */ idas: number }> {
+async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, pausa: number, signal?: AbortSignal): Promise<{ paginas: PaginaWeb[]; /** También las que ya no existen: su fallo se ha ido con ellas. */ vistas: Set<string>; /** Las que ya no están. */ idas: number }> {
   const out: PaginaWeb[] = [];
   const vistas = new Set<string>();
   let idas = 0;
@@ -44,7 +48,7 @@ async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, 
     const r = await fetcher(url).catch(() => null);
     if (r?.status === 200 && r.body && /html/i.test(r.contentType ?? 'html')) { out.push({ url, vende, html: r.body }); vistas.add(url); }
     else if (r && r.status >= 300 && r.status < 500 && r.status !== 403 && r.status !== 429) { vistas.add(url); idas++; }
-    await new Promise((s) => setTimeout(s, 400));
+    await new Promise((s) => setTimeout(s, pausa));
   }
   return { paginas: out, vistas, idas };
 }
@@ -54,30 +58,89 @@ async function contenedor(id: string): Promise<string | null> {
   const r = await publicFetch(`https://www.googletagmanager.com/gtm.js?id=${id}`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
   return r?.ok ? (await r.text().catch(() => '')).slice(0, 3_000_000) : null;
 }
-async function medidos(portada: string, leer: (id: string) => Promise<string | null>): Promise<boolean | null> {
+async function medidos(portada: string, leer: (id: string) => Promise<string | null>): Promise<Pick<Ademas, 'contactos' | 'permiso'>> {
   const ids = [...new Set(portada.match(/\bGTM-[A-Z0-9]{4,12}\b/g) ?? [])].slice(0, 3);
-  if (!ids.length) return null;
-  if (/id=["']kijutech-medicion["']/.test(portada)) return true;
-  const r: (boolean | null)[] = [];
-  for (const id of ids) { const js = await leer(id); r.push(js ? cuentaContactos(js) : null); }
-  return r.includes(true) ? true : r.includes(null) ? null : false;
+  if (!ids.length) return { contactos: null };
+  const js: (string | null)[] = [];
+  for (const id of ids) js.push(await leer(id));
+  const junta = (r: (boolean | null)[]) => (r.includes(true) ? true : r.includes(null) ? null : false);
+  return { contactos: /id=["']kijutech-medicion["']/.test(portada) || junta(js.map((x) => (x ? cuentaContactos(x) : null))), permiso: junta(js.map((x) => (x ? CMP_EN_GTM.test(x) : null))) };
 }
 
-export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; http?: HttpFn; hoy?: Date; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
+const MAX_MAPAS = 8;
+/** Los mapas que la web anuncia en robots.txt y los que cuelgan de ellos. Null: no se ha podido saber cuáles son. */
+async function leerMapas(casa: string, fetcher: Fetcher, pausa: number, signal?: AbortSignal): Promise<Mapa | null> {
+  const lee = async (url: string) => {
+    let va = url;
+    for (let salto = 0; salto < 3; salto++) {
+      await new Promise((s) => setTimeout(s, pausa));
+      const r = signal?.aborted ? null : await fetcher(va).catch(() => null);
+      if (!r || r.status < 300 || r.status >= 400 || !r.location || !URL.canParse(r.location, va)) return r;
+      va = new URL(r.location, va).href;
+      if (!sameSite(va, casa)) return null;
+    }
+    return null;
+  };
+  const robots = await lee(new URL('/robots.txt', casa).href);
+  if (!robots || ![200, 404, 410].includes(robots.status)) return null;
+  const anunciados = [...new Set(parseRobots(robots.status === 200 ? (robots.body ?? '') : '', 'googlebot').sitemaps)].filter((u) => URL.canParse(u) && sameSite(u, casa));
+  const cola = anunciados.length ? anunciados.slice(0, 3) : [new URL('/sitemap.xml', casa).href];
+  const m: Mapa = { caidos: [], vale: false, hreflang: false };
+  for (let i = 0; i < cola.length && i < MAX_MAPAS; i++) {
+    const r = await lee(cola[i]);
+    const e = estadoMapa(r);
+    // El de costumbre, si nadie lo anuncia, no tiene por qué existir.
+    if (e === 'caido' && (anunciados.length || i > 0)) m.caidos.push(cola[i]);
+    if (e === 'no_se') { m.hreflang = m.hreflang || null; m.dudoso = true; }
+    if (e !== 'bien') continue;
+    const { urls, sitemaps } = locsFromSitemap(r!.body!);
+    if (urls.length) m.vale = true;
+    if (/hreflang=/i.test(r!.body!)) m.hreflang = true;
+    for (const s of sitemaps) if (!cola.includes(s) && URL.canParse(s) && sameSite(s, casa)) cola.push(s);
+  }
+  return m;
+}
+
+/** Enlaces del selector de idioma, del último repaso de la web. */
+async function enlacesDeIdioma(runId: string): Promise<EnlaceIdioma[]> {
+  const nombres = sql.join([...Object.keys(NOMBRE_IDIOMA), 'español', 'castellà', 'català', 'catalán', 'inglés', 'anglès', 'français', 'francés', 'francès', 'alemán', 'português', 'portugués'].map((x) => sql`${x}`), sql`, `);
+  return (await db.execute(sql`
+    SELECT o.url AS de, d.url AS a, l.anchor AS texto FROM ${crawlLinks} l
+    JOIN ${crawlPages} o ON o.run_id = l.run_id AND o.url_hash = l.from_hash
+    JOIN ${crawlPages} d ON d.run_id = l.run_id AND d.url_hash = l.to_hash
+    WHERE l.run_id = ${runId} AND lower(trim(l.anchor)) IN (${nombres}) LIMIT 20000`)) as unknown as EnlaceIdioma[];
+}
+/** Preguntas de los últimos 90 días por las que sale cada página. Null: el proyecto no tiene datos de Search Console. */
+async function buscadas(tenantId: string, projectId: string): Promise<Busqueda[] | null> {
+  const props = (await gscPropertiesForProject(tenantId, projectId)).filter((p) => p.lastDate).map((p) => p.id);
+  if (!props.length) return null;
+  const rows = (await db.execute(sql`
+    SELECT p.url, q.query AS busqueda, sum(d.impressions)::int AS impresiones, sum(d.pos_sum) / nullif(sum(d.impressions), 0) AS posicion
+    FROM gsc_daily d JOIN gsc_pages p ON p.id = d.page_id JOIN gsc_queries q ON q.id = d.query_id
+    WHERE d.property_id IN (${sql.join(props.map((x) => sql`${x}`), sql`, `)}) AND d.search_type = 1 AND d.date >= current_date - 93
+      AND q.query ~* '^¿?(c[oó]mo?|qu[eéè]|cu[aá]nt|cu[aá]l|quant|quin|p[oe]r qu|para qu) ?'
+    GROUP BY d.property_id, p.url, q.query HAVING sum(d.impressions) >= 100 ORDER BY 3 DESC LIMIT 200`)) as unknown as Busqueda[];
+  return rows.map((r) => ({ url: r.url, busqueda: r.busqueda, impresiones: Number(r.impresiones), posicion: Math.round(Number(r.posicion) * 10) / 10 }));
+}
+
+export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; http?: HttpFn; hoy?: Date; pausa?: number; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
   if (!site.projectId) return null;
   const run = await lastCrawl(site.projectId);
-  const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
+  const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta, xRobots: crawlPages.xRobots, canonical: crawlPages.canonical, lang: crawlPages.lang, hreflang: crawlPages.hreflang }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
   const elegidas = elegirPaginas(`https://${site.domain}/`, filas);
   // Donde ya había un fallo se vuelve siempre: si no, nadie sabría que se ha arreglado.
-  const con = await db.selectDistinct({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url))).limit(12);
+  const con = await db.selectDistinct({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url), notInArray(findings.kind, SIN_ABRIR))).limit(12);
   const todas = elegirPaginas(`https://${site.domain}/`, filas, 500);
   const vende = new Map(todas.map((p) => [p.url, p.vende]));
-  for (const { url } of con) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
+  const suyas = await buscadas(tenantId, site.projectId);
+  const preguntas = suyas && preguntasDe(suyas.filter((b) => b.url !== elegidas[0].url && vende.has(b.url)), 500);
+  for (const { url } of [...(preguntas ?? []).slice(0, 4), ...con]) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
   const fetcher = dep.fetcher ?? safeFetcher;
+  const pausa = dep.pausa ?? 400;
   const raiz = elegidas[0].url;
   const casa = await portadaDe(raiz, fetcher);
   const lista = [{ url: casa, vende: true }, ...elegidas.slice(1).filter((p) => !mismaUrl(p.url, casa))];
-  const { paginas, vistas, idas } = await bajar(lista, fetcher, dep.signal);
+  const { paginas, vistas, idas } = await bajar(lista, fetcher, pausa, dep.signal);
   if (dep.signal?.aborted) return null;
   // Con media web sin contestar no se puede decir que algo se haya arreglado.
   // Las borradas sí han contestado: no cuentan como fallo. Sin la portada no se sabe qué se repite en toda la web.
@@ -87,10 +150,13 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { co
   const conn = connectorFor(site);
   if (conn && cuentaSalud(site.env?.version)) salud = await llamar<Salud>(dep.http ?? (await connection(tenantId)).http, conn, '/salud', {}).catch(() => null);
   if (!fiables && !salud) return { paginas: 0, salud: false, fallos: 0 };
-  const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), contactos: fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : null };
+  const mapa = fiables ? await leerMapas(casa, fetcher, pausa, dep.signal) : null;
+  if (dep.signal?.aborted) return null;
+  const enlaces = run && mapa?.hreflang === false && idiomasSueltos(filas, casa).length ? await enlacesDeIdioma(run.id) : [];
+  const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), mapa, enlaces, preguntas, ...(fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : {}) };
   const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date(), mas);
   const ciegos = new Set(aCiegas(mas));
-  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => !ciegos.has(f.kind) && (!f.url || vistas.has(f.url)));
+  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => !ciegos.has(f.kind) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url)));
   return { paginas: paginas.length, salud: Boolean(salud), fallos: fallos.length };
 }
 

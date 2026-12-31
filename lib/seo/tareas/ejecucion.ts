@@ -49,6 +49,8 @@ const NADA: Record<string, string> = {
   imagenes: 'A las imágenes les falta el ancho y el alto: lo pone el tema, en WordPress.',
   nombres: 'Es algo del tema, como no dejar ampliar en el móvil: se cambia en WordPress.',
   actualizar: 'Lo que falta por actualizar es WordPress, no un plugin: hazlo a mano con una copia.',
+  hreflang: 'Brain no sabe qué página es la versión de cuál: únelas en el plugin de idiomas.',
+  traducir: 'No consta qué idioma falta: míralo en el selector de la web.',
   recuperar: 'No consta que cambiaran su título o su descripción: busca otra causa a mano.',
   unir: 'No hay dos páginas claras que unir: míralo a mano.'
 };
