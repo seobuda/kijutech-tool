@@ -262,11 +262,10 @@ function h1DePlantilla(list: PlanFinding[]): { textos: string[]; suyos: PlanFind
 }
 function recetaPlantilla(textos: string[]): Recipe {
   const corto = (t: string) => `«${t.length > 60 ? `${t.slice(0, 60)}…` : t}»`;
-  const cuales = textos.slice(0, 3).map(corto).join(', ');
   return {
     technique: PLANTILLA,
-    title: (n) => `Quitar de la plantilla el H1 ${corto(textos[0])}, que se repite en ${n} página(s)`,
-    how: `Busca en la plantilla del tema el H1 que se repite: ${cuales}.\nCámbialo allí una sola vez por un H2 o un párrafo, con el mismo aspecto.\nNo lo cambies página a página: al salir igual en tantas, casi seguro lo pone la plantilla.\nMira después dos o tres páginas: debe quedar un solo H1, el que dice de qué trata.`,
+    title: (n) => `Quitar de la plantilla el H1 ${corto(textos[0])} (${n} páginas)`,
+    how: `Busca en la plantilla del tema el H1 que se repite: ${corto(textos[0])}.${textos.length > 1 ? ` También: ${textos.slice(1, 3).map(corto).join(', ')}.` : ''}\nCámbialo allí una sola vez por un H2 o un párrafo, con el mismo aspecto.\nNo lo cambies página a página: al salir igual en tantas, casi seguro lo pone la plantilla.\nMira después dos o tres páginas: debe quedar un solo H1, el que dice de qué trata.`,
     minutesPerUrl: 0,
     baseHours: 1,
     metric: 'posicion',
@@ -338,7 +337,7 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
     for (const f of chosen) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;
     const rest = ranked.length - batch.length;
     // De esta descripción salen los pasos de la tarea (web_cambio no tiene receta fija): solo pasos y unos ejemplos.
-    const lines = plantilla ? [r.how, `Páginas de ejemplo: ${batch.filter((u) => !esContacto(u)).slice(0, 3).join(' , ')}`, 'Cuando esté hecho, vuelve a pasar la auditoría (Proyectos → Salud): lo arreglado se cierra solo.'] : [
+    const lines = plantilla ? [r.how, `Páginas de ejemplo: ${batch.filter((u) => !esContacto(u)).slice(0, 3).join(' ')}`, 'Cuando esté hecho, vuelve a pasar la auditoría (Proyectos → Salud): lo arreglado se cierra solo.'] : [
       r.how,
       '',
       '**Qué ha encontrado la auditoría:**',

@@ -28,7 +28,7 @@ export const TOPE_TRABAJO_USD = 2;
 export const TOPE_DIA_USD = 5;
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
-export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; ya?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean };
+export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean };
 type Hecho = Cambio & { deshecho?: boolean; /** Alguien lo editó después: ya no se intenta. */ divergido?: boolean; /** Por qué no se pudo deshacer. */ fallo?: string };
 const aviso = (que: string) => (e: unknown) => console.error(`[web] ${que}:`, e instanceof Error ? e.message : e);
 
@@ -287,7 +287,7 @@ async function falloDePagina(it: WebRunItem, e: ConectorError, vistoAntes: boole
 async function preparar(t: Turno, it: WebRunItem): Promise<void> {
   const plan: Plan = await t.receta.planificar(t.ctx, { url: it.url ?? '', clave: it.targetKey, etiqueta: it.label, datos: it.input });
   if (plan.tipo === 'ya') return void (await guarda(it.id, { status: 'comprobado', reason: plan.motivo, doubtful: false, payload: { ya: true } satisfies Guardado }));
-  if (plan.tipo !== 'cambiar') return void (await guarda(it.id, { status: plan.tipo === 'omitir' ? 'omitido' : 'manual', reason: plan.motivo, payload: {} }));
+  if (plan.tipo !== 'cambiar') return void (await guarda(it.id, { status: plan.tipo === 'omitir' ? 'omitido' : 'manual', reason: plan.motivo, payload: plan.elige ? { elige: true } : {} }));
   const antes = t.receta.sigueViva && it.url ? await mirar(t.fetcher, it.url, true).catch(() => null) : null;
   const payload: Guardado = { peticiones: plan.peticiones, vista: plan.vista, espera: plan.espera, palabras: antes && antes.status === 200 ? antes.palabras : null };
   await guarda(it.id, { status: 'preparado', doubtful: Boolean(plan.dudoso), reason: plan.dudoso ?? null, payload: payload as Record<string, unknown> });
@@ -302,7 +302,10 @@ async function dejarAMedias(it: Pick<WebRunItem, 'id'>, motivo: string): Promise
 }
 
 async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
-  const { aMedias: _aMedias, ...p } = it.payload as Guardado;
+  const { aMedias, ...p } = it.payload as Guardado;
+  // Solo la primera vez: si se retoma algo a medias, el cambio puede estar ya puesto.
+  const no = it.status === 'preparado' && !aMedias && it.url ? await t.receta.sigueTocando?.(t.ctx, it.url) : null;
+  if (no) return void (await guarda(it.id, { status: 'falta', reason: no }));
   await guarda(it.id, { status: 'aplicando', payload: p as Record<string, unknown> });
   const hechos: Hecho[] = [];
   try {
@@ -516,7 +519,7 @@ export async function deshacerUno(tenantId: string, id: string, itemId: string, 
 /** «Repetir con mi indicación»: deja la página como estaba y Brain lo vuelve a intentar. */
 export async function corregir(tenantId: string, id: string, itemId: string, nota: string, by: ExecBy, deps: Deps = {}): Promise<void> {
   const limpia = nota.replace(/\s+/g, ' ').trim().slice(0, 500);
-  if (limpia.length < 5) throw new RunError('Escribe qué quieres cambiar.');
+  if (limpia.length < 2) throw new RunError('Escribe qué quieres cambiar.');
   const { run, it } = await unItem(tenantId, id, itemId, ['por_revisar', 'lista']);
   if (it.attempts >= 5) throw new RunError('Ya se ha repetido cinco veces. Hazlo a mano en WordPress.');
   if (conCambios(it) && !(await deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120)).catch(diFallo))) throw new RunError('No se ha podido dejar esa página como estaba: cámbiala a mano en WordPress.');

@@ -167,18 +167,21 @@ function partesDe(url: string): { idioma: string; carpetas: Set<string>; final: 
   const final = p.pop() ?? '';
   return { idioma, carpetas: temas(p.filter((x) => !/^\d+$/.test(x)).join(' ')), final };
 }
-/** La página publicada más parecida, por dirección y título. Nunca la portada ni otro idioma. Sin una clara, no se inventa. */
-export function elegirDestino(rota: string, titulo: string | null, candidatas: Candidata[]): { url: string; titulo: string; exacta: boolean } | 'ninguna' | 'varias' {
+/** Las páginas publicadas que se parecen, por dirección y título, de más a menos. Nunca la portada ni otro idioma. */
+export function parecidas(rota: string, titulo: string | null, candidatas: Candidata[]): { url: string; titulo: string; nota: number; exacta: boolean }[] {
   const r = partesDe(rota);
   const suyos = [r.final, titulo ?? ''].map(temas);
-  const notas = candidatas.flatMap((c) => {
+  return candidatas.flatMap((c) => {
     if (mismaUrl(c.url, rota)) return [];
     const x = partesDe(c.url);
     if (!x.final || x.idioma !== r.idioma || !cabe(r.carpetas, x.carpetas)) return [];
     const nota = Math.max(...[x.final, c.titulo].map(temas).flatMap((b) => suyos.map((a) => parecido(a, b))));
     return nota >= PARECIDO_MIN ? [{ url: c.url, titulo: c.titulo, nota, exacta: nota === 1 && x.carpetas.size === r.carpetas.size }] : [];
   }).sort((a, b) => b.nota - a.nota);
-  const [a, b] = notas;
+}
+/** La más parecida. Sin una clara, no se inventa. */
+export function elegirDestino(rota: string, titulo: string | null, candidatas: Candidata[]): { url: string; titulo: string; exacta: boolean } | 'ninguna' | 'varias' {
+  const [a, b] = parecidas(rota, titulo, candidatas);
   if (!a) return 'ninguna';
   if (b && a.nota - b.nota < PARECIDO_MARGEN) return 'varias';
   return { url: a.url, titulo: a.titulo, exacta: a.exacta };

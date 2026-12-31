@@ -7,7 +7,7 @@ import { extractPage } from '@/lib/core/crawl-extract';
 import type { HttpFn } from '@/lib/web/http';
 import type { ConnectorSite } from '@/lib/web/connector';
 import { leer, resolver, type Contenido, type Leido, type Objeto, type Op } from '@/lib/web/runs/protocolo';
-import { soloVisibles, buscarAncla, datosInventados, decodificar, elegirDestino, mismaUrl, montarFrase, palabrasClave, plano, promesasNuevas, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { soloVisibles, buscarAncla, datosInventados, decodificar, elegirDestino, mismaUrl, parecidas, montarFrase, palabrasClave, plano, promesasNuevas, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { describirImagenes, elegirSitio, escribirMeta, proponerMejoras, type QuienPide } from '@/lib/web/runs/ia';
 
 export type Peticion = { objeto: Objeto | null; ops: Op[] };
@@ -16,7 +16,7 @@ export type Vista = { etiqueta: string; antes: string | null; despues: string; /
 export type Plan =
   | { tipo: 'cambiar'; peticiones: Peticion[]; vista: Vista[]; dudoso?: string | null; espera: Record<string, unknown> }
   | { tipo: 'ya'; motivo: string }
-  | { tipo: 'omitir' | 'manual'; motivo: string };
+  | { tipo: 'omitir' | 'manual'; motivo: string; /** Solo falta que una persona diga a qué página lleva. */ elige?: boolean };
 export type Entrada = { url: string; clave: string; etiqueta: string; datos: Record<string, unknown> };
 export type Ctx = { /** La página como la ve cualquiera, sin caché. Null: no se ha podido abrir. */ publica: (url: string) => Promise<string | null>; /** Cómo contesta una dirección, siguiendo redirecciones. 0: no se ha podido abrir. */ estado: (url: string) => Promise<{ status: number; finalUrl: string }>; /** Lo publicado en la web. Se pide una vez por tramo. */ publicadas: () => Promise<Contenido[]>; http: HttpFn; sitio: ConnectorSite; origen: string; q: QuienPide; gasto: (usd: number) => void; nota: string | null; conocido: string };
 /** La página como la ve cualquiera, ya leída por el motor. */
@@ -34,6 +34,8 @@ export type Receta = {
   sigueViva: boolean;
   entradas: (input: Record<string, unknown>) => Entrada[];
   planificar: (ctx: Ctx, e: Entrada) => Promise<Plan>;
+  /** Justo antes de publicar: entre que se enseña y se aprueba pueden pasar días. Texto: por qué ya no toca. */
+  sigueTocando?: (ctx: Ctx, url: string) => Promise<string | null>;
   /** Null: se ve. Texto: qué falta. */
   comprobar: (p: Publica, espera: Record<string, unknown>, url: string) => string | null;
 };
@@ -332,7 +334,7 @@ const nofollow: Receta = {
       espera: { to: hacia, quedan }
     };
   },
-  comprobar: (p, espera, url) => (conNofollow(p.html ?? '', url, espera.to as string[]) > Number(espera.quedan) ? 'El enlace sigue saliendo con «nofollow».' : null)
+  comprobar: (p, espera, url) => (!p.html ? 'Brain no ha podido abrir la página para comprobarlo.' : conNofollow(p.html, url, espera.to as string[]) > Number(espera.quedan) ? 'El enlace sigue saliendo con «nofollow».' : null)
 };
 
 /** La dirección de la misma web que alguien ha escrito en su indicación. */
@@ -368,12 +370,13 @@ const rotas: Receta = {
     if (de?.objeto && de.estado === 'publish') return manual('WordPress la tiene publicada, pero no se abre: hay que ver por qué.');
     // Si quien revisa escribe otra dirección de la misma web, manda la suya.
     const pedida = ctx.nota ? pedidaEn(ctx.nota, ctx.origen) : null;
-    if (ctx.nota && !pedida) return manual('Escribe la dirección completa de la página a la que debe llevar.');
+    const falta = (motivo: string): Plan => ({ tipo: 'manual', motivo, elige: true });
+    if (ctx.nota && !pedida) return falta('Tiene que ser una página de esta web: escribe su dirección.');
     const d = pedida ? { url: pedida, titulo: '', exacta: true } : elegirDestino(e.url, de?.titulo ?? null, await ctx.publicadas());
-    if (d === 'ninguna') return manual('Ninguna página publicada se parece lo bastante: elige tú a cuál llevarla.');
-    if (d === 'varias') return manual('Hay varias páginas igual de parecidas: elige tú a cuál llevarla.');
+    if (d === 'ninguna') return falta('Ninguna página publicada se parece lo bastante: elige tú a cuál llevarla.');
+    if (d === 'varias') return falta(`Se parecen varias: ${parecidas(e.url, de?.titulo ?? null, await ctx.publicadas()).slice(0, 2).map((x) => ruta(x.url)).join(' y ')}. Elige tú.`);
     const a = await ctx.estado(d.url);
-    if (a.status !== 200 || !mismaUrl(a.finalUrl, d.url)) return manual(pedida ? 'La página que has escrito no se abre bien.' : 'La página más parecida no se abre bien: elige tú a cuál llevarla.');
+    if (a.status !== 200 || !mismaUrl(a.finalUrl, d.url)) return falta(pedida ? 'La página que has escrito no se abre bien.' : 'La página más parecida no se abre bien: elige tú a cuál llevarla.');
     return {
       tipo: 'cambiar',
       peticiones: [{ objeto: null, ops: [{ op: 'redireccion.crear', desde: u.pathname, hasta: comoEnlace(ctx, d.url), codigo: 301 }] }],
@@ -382,6 +385,7 @@ const rotas: Receta = {
       espera: { to: d.url }
     };
   },
+  sigueTocando: async (ctx, url) => ((await ctx.estado(url)).status === 404 ? null : 'La dirección ya no da un error 404: no se ha tocado.'),
   comprobar: redirigir.comprobar
 };
 

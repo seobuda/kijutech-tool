@@ -71,6 +71,8 @@ export function isIndexable(p: AuditPage): boolean {
 export const NOFOLLOW_OK = /(^|\/)(aviso-legal|avis-legal|legal|nota-legal|privacidad|politica-de-privacidad|privacitat|privadesa|privacy|privacy-policy|cookies?|politica-de-cookies|galetes|condiciones|condicions|terminos|terms|carrito|cistella|cart|checkout|finalizar-compra|cuenta|mi-cuenta|compte|my-account|login|wp-login\.php|wp-admin|acceder|registro|feed)(\/|$)/i;
 /** Otras que tampoco deben posicionar: gracias, estado del pedido y variantes de las legales. Segmentos enteros de la ruta. */
 const SIN_BUSQUEDAS = /\/(gracias|gracies|gracias-por-[\w-]+|gracies-per-[\w-]+|thank-you|thankyou|order-(failed|confirmation|confirmed|received|complete|completed|cancelled|canceled)|pedido-(recibido|confirmado|completado|fallido|cancelado)|confirmacion-(de-)?pedido|finalizar-pedido|politica-(de-)?(privacidad|cookies)(-ue)?|(terminos|condiciones)-(y-condiciones|generales|legales|(generales-)?de-(uso|venta|compra|contratacion))|terms-(and-conditions|of-service|of-use)|cookie-policy)(-\d+)?(\/|$)/;
+/** Todo lo que cuelga de aquí es de la tienda o del acceso. */
+const COMPRA = /\/(carrito|cistella|cart|checkout|finalizar-compra|mi-cuenta|my-account|wp-admin)\//;
 /** Dentro de estas secciones, «legal» o «cookies» es un servicio, un producto o un artículo. */
 const SECCION_PROPIA = /\/(servicios?|serveis|services|productos?|productes|products?|blog|noticias|news)\//;
 const CONTACTO = /\/(contacto|contacta|contactar|contactanos|contactenos|contacte|contacta-con-nosotros|contact|contact-us)\/?$/;
@@ -84,7 +86,9 @@ const rutaDe = (u: string) => {
 /** Página de servicio de la web (legal, carrito, pago, cuenta, gracias): no debe posicionar ni necesita textos para Google. */
 export function noDebePosicionar(url: string): boolean {
   const ruta = rutaDe(url);
-  return !SECCION_PROPIA.test(ruta) && (NOFOLLOW_OK.test(ruta) || SIN_BUSQUEDAS.test(ruta));
+  // «legal» o «condiciones» solo cuentan al final: «/abogados/legal/herencias/» sí debe posicionar.
+  const final = `/${ruta.split('/').filter(Boolean).pop() ?? ''}`;
+  return !SECCION_PROPIA.test(ruta) && (NOFOLLOW_OK.test(final) || COMPRA.test(ruta) || SIN_BUSQUEDAS.test(ruta));
 }
 /** La página de contacto: lleva título y descripción, pero tener poco texto es lo normal. */
 export const esContacto = (url: string): boolean => CONTACTO.test(rutaDe(url));

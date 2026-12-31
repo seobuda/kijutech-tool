@@ -12,7 +12,7 @@ import { aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, corr
 import { VIVO } from '../estados';
 
 type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string };
-export type Cambio = { id: string; url: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean };
+export type Cambio = { id: string; url: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean };
 const CAMPO = 'w-full rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-brand';
 const SUAVE = 'inline-flex min-h-11 items-center px-2 text-sm font-medium underline underline-offset-2 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-brand';
 const PLIEGUE = 'flex min-h-11 cursor-pointer list-none items-center gap-2 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden';
@@ -53,28 +53,29 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
   const [quita, setQuita] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const [nota, setNota] = useState('');
-  const url = enlaceA(c);
+  // La dirección rota no enseña nada: lo que hay que mirar es a dónde lleva.
+  const url = c.lleva ?? (c.elige ? null : enlaceA(c));
   return (
     <li className="space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 id={`p-${c.id}`} className="min-w-0 flex-1 basis-60 text-sm font-semibold [overflow-wrap:anywhere]">{c.pagina}</h3>
         {c.movida && <Chip tono="aviso">Cambió después</Chip>}
-        {url && <a href={url} target="_blank" rel="noreferrer" aria-describedby={`p-${c.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline underline-offset-2">Abrir la página<ExternalLink className="size-4" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a>}
+        {url && <a href={url} target="_blank" rel="noreferrer" aria-describedby={`p-${c.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline underline-offset-2">{c.lleva ? 'Abrir el destino' : 'Abrir la página'}<ExternalLink className="size-4" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a>}
       </div>
       {c.motivo && <p className="text-sm font-medium">{c.motivo}</p>}
       {c.vista.length > 0 && <Vistas vista={c.vista} />}
       {(casilla || acciones.corregir || acciones.deshacer) && (
         <div className="flex flex-wrap items-center gap-2">
           {casilla}
-          {acciones.corregir && <button type="button" disabled={a.pendiente} aria-expanded={abierto} aria-describedby={`p-${c.id}`} onClick={() => { setAbierto(!abierto); setQuita(false); }} className={SUAVE}>{acciones.destino ? 'Elegir la página' : 'Pedir otra cosa'}</button>}
+          {acciones.corregir && <button type="button" disabled={a.pendiente} aria-expanded={abierto} aria-describedby={`p-${c.id}`} onClick={() => { setAbierto(!abierto); setQuita(false); }} className={c.elige ? boton('principal') : SUAVE}>{acciones.destino ? 'Elegir la página' : 'Pedir otra cosa'}</button>}
           {acciones.deshacer && <button type="button" disabled={a.pendiente} aria-expanded={quita} aria-describedby={`p-${c.id}`} onClick={() => { setQuita(!quita); setAbierto(false); }} className={SUAVE}>Dejarla como estaba</button>}
         </div>
       )}
       {quita && <Confirmar texto="Se quita lo que puso Brain en esta página." si="Sí, quitarlo" a={a} hace={() => deshacerCambioAction(runId, c.id)} no={() => setQuita(false)} />}
       {abierto && (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); a.enviar(() => corregirCambioAction(runId, c.id, nota), () => { setAbierto(false); setNota(''); }); }}>
-          <label className="block space-y-1 text-sm font-medium">{acciones.destino ? '¿A qué página de esta web debe llevar?' : '¿Qué cambiarías?'}<textarea autoFocus rows={2} placeholder={acciones.destino ? '/servicios/reformas/' : undefined} maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></label>
-          <button type="submit" disabled={a.pendiente || nota.trim().length < 5} className={boton('principal')}>Repetir</button>
+          <label className="block space-y-1 text-sm font-medium">{acciones.destino ? '¿A qué página de esta web debe llevar?' : '¿Qué cambiarías?'}<textarea autoFocus rows={2} placeholder={acciones.destino ? 'Por ejemplo: /servicios/reformas/' : undefined} maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></label>
+          <button type="submit" disabled={a.pendiente || nota.trim().length < (acciones.destino ? 2 : 5)} className={boton('principal')}>{acciones.destino ? 'Usar esta página' : 'Repetir'}</button>
         </form>
       )}
       <AvisoAccion aviso={a.aviso} lento={a.lento} />
@@ -145,7 +146,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
       {mano.length > 0 && (
         <section className="space-y-3">
           <TituloSeccion>{revisa || ACABADO.includes(estado) ? 'Falta hacerlo a mano' : 'Brain no ha podido'}</TituloSeccion>
-          <Lista>{mano.map((c) => <Tarjeta key={c.id} runId={id} c={{ ...c, vista: [] }} acciones={{ corregir: puede && (destino ? revisa || estado === 'lista' : revisa && c.estado !== 'manual'), destino, deshacer: puede && c.tocada && (revisa || estado === 'pausada') }} />)}</Lista>
+          <Lista>{mano.map((c) => <Tarjeta key={c.id} runId={id} c={{ ...c, vista: [] }} acciones={{ corregir: puede && (c.elige ? revisa || estado === 'lista' : revisa && c.estado !== 'manual'), destino, deshacer: puede && c.tocada && (revisa || estado === 'pausada') }} />)}</Lista>
         </section>
       )}
 
@@ -166,7 +167,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
         <Caja tono="foco" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {estado === 'lista' && <button type="button" disabled={a.pendiente || !publica || !huella} onClick={() => a.enviar(() => aprobarTrabajoAction(id, huella!, fuera))} className={boton('principal')}>{publica === 1 ? 'Publicar la página' : `Publicar ${publica} páginas`}</button>}
-            {revisa && <button type="button" disabled={a.pendiente || faltan > 0} aria-describedby="faltan" onClick={() => a.enviar(() => aceptarTrabajoAction(id, vistos))} className={boton('principal')}>{bien.length ? 'Dar por bueno' : 'Entendido'}</button>}
+            {revisa && <button type="button" disabled={a.pendiente || faltan > 0} aria-describedby="faltan" onClick={() => a.enviar(() => aceptarTrabajoAction(id, vistos))} className={boton(cambios.some((c) => c.elige) ? 'borde' : 'principal')}>{bien.length ? 'Dar por bueno' : 'Entendido'}</button>}
             {estado === 'pausada' && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => seguirTrabajoAction(id))} className={boton('principal')}>Seguir</button>}
             {(revisa || estado === 'pausada') && tocadas && <button type="button" disabled={a.pendiente} aria-expanded={deshacer} onClick={() => setDeshacer(!deshacer)} className={boton('borde')}>Deshacer todo</button>}
             {(estado === 'lista' || (estado === 'pausada' && !tocadas)) && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => cancelarTrabajoAction(id))} className={boton('borde')}>Cancelar</button>}

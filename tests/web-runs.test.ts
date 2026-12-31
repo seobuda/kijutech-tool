@@ -474,6 +474,16 @@ describe('direcciones rotas', () => {
     expect((await leerItems(run.id))[0].payload).toMatchObject({ vista: [{ antes: '/zzz-antigua/', despues: '/contacto/' }] });
     expect(web.redir.has('/zzz-antigua/')).toBe(false);
   });
+  it('si la página vuelve a existir antes del visto bueno, no se toca', async () => {
+    web.pagina('/reformas-banos/', [relleno]);
+    const run = await nuevo('rotas', { pages: [{ url: `${O}/servicios/reformas-banos/` }] });
+    expect((await hasta(run.id)).status).toBe('lista');
+    web.pagina('/servicios/reformas-banos/', [relleno]);
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    await hasta(run.id);
+    expect((await leerItems(run.id))[0]).toMatchObject({ status: 'falta', reason: expect.stringContaining('ya no da un error 404') });
+    expect(web.redir.has('/servicios/reformas-banos/')).toBe(false);
+  });
   it('SEO y Web dicen lo mismo sobre qué se enseña antes', () => {
     expect(Object.values(RECETAS).filter((r) => r.antes).map((r) => r.key).sort()).toEqual([...RECETA_ANTES].sort());
   });

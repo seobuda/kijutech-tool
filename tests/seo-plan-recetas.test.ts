@@ -34,7 +34,7 @@ describe('páginas que no deben posicionar', () => {
     expect(TEXTOS.map((k) => tecnicas(k, '/contacto/'))).toEqual([[], ['titulo_reescrito'], ['meta_descripcion'], ['encabezados']]);
   });
   it('casa segmentos enteros de la ruta, no trozos', () => {
-    for (const p of ['/como-elegir-un-carrito-de-bebe', '/blog/cookies', '/servicios/legal/', '/asesoria-legal-empresas', '/lentes-de-contacto', '/checkout-express-para-tiendas', '/']) {
+    for (const p of ['/como-elegir-un-carrito-de-bebe', '/blog/cookies', '/abogados/legal/herencias/', '/condiciones/dolor-de-espalda/', '/registro/marcas/', '/servicios/legal/', '/asesoria-legal-empresas', '/lentes-de-contacto', '/checkout-express-para-tiendas', '/']) {
       expect(tecnicas('seo.thin_content', p), p).toEqual(['contenido_ampliado']);
     }
   });
@@ -53,7 +53,7 @@ describe('el mismo H1 sobrante en muchas páginas', () => {
     const plan = buildPlan(muchas(BATCH + 8), new Map(), null);
     expect(plan).toHaveLength(1);
     expect(plan[0]).toMatchObject({ technique: 'web_cambio', urls: [], estHours: 1 });
-    expect(plan[0].title).toBe('Quitar de la plantilla el H1 «3 Comentarios», que se repite en 48 páginas');
+    expect(plan[0].title).toBe('Quitar de la plantilla el H1 «3 Comentarios» (48 páginas)');
     expect(plan[0].findingIds).toHaveLength(BATCH + 8);
     expect(plan[0].evidence.pagesTotal).toBe(BATCH + 8);
   });

@@ -33,7 +33,15 @@ describe('Protocolo de revisión', () => {
 
 describe('tipos: la imagen no mira las pruebas, así que se miran antes de publicar', () => {
   it('las dos puertas comprueban el proyecto entero y solo se excluyen las pruebas', () => {
-    for (const f of ['scripts/test-commit.sh', 'scripts/deploy.sh']) expect(readFileSync(f, 'utf8')).toContain('tsc --noEmit --incremental false &&');
+    expect(readFileSync('scripts/deploy.sh', 'utf8')).toContain('tsc --noEmit --incremental false &&');
+    expect(readFileSync('scripts/test-commit.sh', 'utf8')).toContain('tsc --noEmit --incremental false" > "$LOGS/tipos" 2>&1 &\nESPERA=($!)');
     expect(JSON.parse(readFileSync('tsconfig.build.json', 'utf8'))).toEqual({ extends: './tsconfig.json', exclude: ['node_modules', 'tests'] });
+  });
+  it('la batería por partes no deja marca si falla algo, falta una parte o no hay partes', () => {
+    const s = readFileSync('scripts/test-commit.sh', 'utf8');
+    const orden = ['rm -f "$MARKS/$SHA"', '[[ "$PARTES" =~ ^[1-9][0-9]?$ ]] || {', 'vitest run --shard=$i/$PARTES" > "$LOGS/parte$i" 2>&1 &\n  ESPERA+=($!)', 'for p in "${ESPERA[@]}"; do wait "$p" || MAL=1; done\n[ "$MAL" = 0 ] || fallo', '= "$PARTES" ] || fallo', 'date -Is > "$MARKS/$SHA"'].map((x) => s.indexOf(x));
+    expect(orden).not.toContain(-1);
+    expect(orden).toEqual([...orden].sort((a, b) => a - b));
+    expect(s.match(/> "\$MARKS\/\$SHA"/g)).toHaveLength(1);
   });
 });

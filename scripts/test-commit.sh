@@ -17,6 +17,7 @@ rm -f "$MARKS/$SHA" # si esta pasada falla, no queda una marca anterior
 # copia de la base local, así que no se pisan. Con PARTES=1 va como antes, sobre la propia base.
 CPUS="$(docker exec kijutech_app nproc 2>/dev/null || echo 1)"
 PARTES="${PARTES:-$((CPUS > 5 ? 4 : CPUS > 3 ? 2 : 1))}"
+[[ "$PARTES" =~ ^[1-9][0-9]?$ ]] || { echo "✗ PARTES tiene que ser un número, de 1 en adelante." >&2; exit 2; }
 ID="$$"
 BASE="kiju_ci_${ID}" # solo se crean y se borran bases con este nombre
 LOGS="$(mktemp -d)"
@@ -24,11 +25,13 @@ en_app() { MSYS_NO_PATHCONV=1 docker exec -i kijutech_app sh -c "$1"; }
 limpiar() {
   en_app "rm -rf /tmp/kiju-ci.$ID" >/dev/null 2>&1
   [ "$PARTES" -gt 1 ] && for i in $(seq 1 "$PARTES"); do docker exec kijutech_db dropdb -U kijutech --if-exists --force "${BASE}_$i" >/dev/null 2>&1; done
+  docker exec kijutech_db sh -c "rm -f /tmp/$BASE" >/dev/null 2>&1
   rm -rf "$LOGS"
 }
 trap limpiar EXIT
 fallo() {
-  cat "$LOGS"/* 2>/dev/null | grep -E 'FAIL|✗|×|Error:|error TS|heap' | head -20 >&2
+  # Primero lo que falla; los «Error:» sueltos pueden ser de pruebas que simulan fallos.
+  { cat "$LOGS"/* | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^ *FAIL |✗|error TS|heap' | sort -u | head -20; tail -qn 3 "$LOGS/mapa"; } >&2 2>/dev/null
   echo "✗ Fallan las pruebas o el Mapa Visual (o kijutech_app no está en marcha): sin marca." >&2
   exit 1
 }
