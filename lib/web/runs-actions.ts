@@ -8,6 +8,7 @@ import { publicError } from '@/lib/errors';
 import { projectWebUrl } from '@/lib/core/project-web';
 import { ajustarWeb, comprobarConexion, marcarPruebas, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { aceptar, aprobar, cancelar, corregir, deshacerTodo, deshacerUno, pausar, seguir } from '@/lib/web/runs/motor';
+import { ensayar } from '@/lib/web/runs/ensayos';
 import { WebError } from '@/lib/web/store';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
@@ -73,6 +74,12 @@ export async function prepararConexionAction(projectId: string): Promise<{ ok: t
 /** Abre la web a lo que aún no está probado: solo un administrador. */
 export async function webDePruebasAction(siteId: string, si: boolean): Promise<Res> {
   return hacer(requirePermission('admin'), [siteId], async (t, by) => { await marcarPruebas(t, siteId, si === true, by.name); return si === true ? 'Es una web de pruebas.' : 'Ya no es una web de pruebas.'; }, 'No se pudo guardar');
+}
+/** Encarga cualquier trabajo a una web de pruebas: solo un administrador. */
+export async function ensayarAction(siteId: string, receta: string, datos: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  let id = '';
+  const r = await hacer(requirePermission('admin'), [siteId], async (t, by) => { id = await ensayar(t, siteId, String(receta), String(datos), by); return 'Encargado.'; }, 'No se pudo encargar');
+  return r.ok ? { ok: true, id } : r;
 }
 export async function comprobarConexionAction(siteId: string): Promise<Res> {
   return hacer(requirePermission('seo'), [siteId], async (t, by) => { const e = await comprobarConexion(t, siteId, by.name); return `Conectada con «${e.nombre}».`; }, 'No se pudo comprobar');

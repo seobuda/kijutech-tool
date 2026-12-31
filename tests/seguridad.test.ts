@@ -157,7 +157,7 @@ import {
 import { saveKickoffAnswers } from '@/lib/seo/actions';
 import { generateShareToken, deleteKwCluster } from '@/lib/seo/kw-actions';
 import { createProject } from '@/lib/projects/actions';
-import { ajustarWebAction, aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, comprobarConexionAction, corregirCambioAction, deshacerCambioAction, deshacerTrabajoAction, pausarTrabajoAction, prepararConexionAction, seguirTrabajoAction } from '@/lib/web/runs-actions';
+import { ajustarWebAction, aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, comprobarConexionAction, corregirCambioAction, deshacerCambioAction, deshacerTrabajoAction, ensayarAction, pausarTrabajoAction, prepararConexionAction, seguirTrabajoAction } from '@/lib/web/runs-actions';
 import { pedirABrainAction, pedirADireccionAction } from '@/lib/seo/tareas-actions';
 import { changeRoleAction, createUserAction } from '@/app/(dashboard)/dashboard/usuarios/actions';
 import { toggleAiPrompt } from '@/lib/ai/actions';
@@ -441,7 +441,8 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['corregirCambioAction (Web: repetir una página)', () => corregirCambioAction(ZERO, ZERO, 'otra cosa')],
   ['prepararConexionAction (Web: código de conexión)', () => prepararConexionAction(ZERO)],
   ['comprobarConexionAction (Web: comprobar conexión)', () => comprobarConexionAction(ZERO)],
-  ['ajustarWebAction (Web: qué puede hacer Brain)', () => ajustarWebAction(ZERO, true, [])]
+  ['ajustarWebAction (Web: qué puede hacer Brain)', () => ajustarWebAction(ZERO, true, [])],
+  ['ensayarAction (Web: ensayar en una web de pruebas)', () => ensayarAction(ZERO, 'meta', '{}')]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   // SEO · contexto y páginas (30 dic 2026). El texto es corto a propósito: si el guard fallara, se rechaza antes de llamar a la IA.

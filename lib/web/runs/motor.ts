@@ -91,7 +91,7 @@ export async function crearRun(tenantId: string, n: Nuevo): Promise<WebRun> {
   if (entradas.length > MAX_PAGINAS) throw new WebError(`Como mucho ${MAX_PAGINAS} páginas de una vez.`);
   const programada = Boolean(n.runAt && n.runAt.getTime() > Date.now());
   const estreno = await deEstreno(tenantId, receta);
-  const antes = receta.antes || estreno;
+  const antes = receta.antes || estreno || n.input.verAntes === true;
   const run = await db.transaction(async (tx) => {
     const [r] = await tx
       .insert(webRuns)
