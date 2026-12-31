@@ -32,6 +32,15 @@ describe('imagenes', () => {
     expect(await b.deshace(r.id)).toBe('deshecha');
     expect(w.medios[0].kb).toBe(1800);
   });
+  it('la que sale en dos páginas se aligera una vez, y ninguna se queda a medias', async () => {
+    w.pagina('/b/', [relleno]);
+    w.medios = [{ id: 7, url: de('logo.png'), kb: 900, ahorra: 0.5, usado: ['/a/', '/b/'] }, { id: 8, url: de('b.jpg'), kb: 600, ahorra: 0.5, usado: ['/b/'] }];
+    const r = await b.prepara('imagenes', { pages: [{ url: `${O}/a/` }, { url: `${O}/b/` }] });
+    expect((await b.aprueba(r.id)).items.map((i) => i.status)).toEqual(['comprobado', 'comprobado']);
+    expect(w.medios.map((m) => m.kb)).toEqual([450, 300]);
+    w.medios = [{ id: 7, url: de('logo.png'), kb: 900, ahorra: 0.5, usado: ['/a/', '/b/'] }];
+    expect((await b.prepara('imagenes', { pages: [{ url: `${O}/a/` }, { url: `${O}/b/` }] })).items.map((i) => i.status)).toEqual(['preparado', 'omitido']);
+  });
   it('por página: solo las suyas, y avisa de la que no se puede', async () => {
     const r = await b.prepara('imagenes', { pages: [{ url: `${O}/a/` }] });
     expect(r.items[0]).toMatchObject({ doubtful: true });

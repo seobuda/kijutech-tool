@@ -10,7 +10,7 @@ import { WebFalsa } from './web-runs-sim';
 const h = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 type Trozo = { tipo: string; html: string };
 type Caja = { trozos: Trozo[] };
-type Op = Record<string, string> & { op: string; n?: number; seccion?: { titulo: string; texto: string; boton: { texto: string; url: string } } };
+type Op = Record<string, string> & { op: string; n?: number; seccion?: { titulo?: string; texto?: string; boton?: { texto: string; url: string }; elementos?: { titulo?: string; texto: string; autor?: string; origen?: string }[] } };
 const MIAS = new Set(['texto.enlace', 'texto.sustituir', 'enlace.editar', 'imagen.carga', 'imagen.optimizar', 'plugin.actualizar', 'seccion.insertar']);
 const LINK = /<a [^>]*>.*?<\/a>/g;
 const IMG = /<img [^>]*>/g;
@@ -97,7 +97,7 @@ export class WebFalsaC extends WebFalsa {
       if (o.op === 'seccion.insertar') {
         if (h(t.html) !== o.hash) return no(409, 'kiju_cambiada');
         const s = o.seccion!;
-        const cta = { tipo: 'section', html: `<h2>${s.titulo}</h2><p>${s.texto}</p><a href="${s.boton.url}">${s.boton.texto}</a>` };
+        const cta = { tipo: 'section', html: `<h2>${s.titulo ?? ''}</h2><p>${s.texto ?? ''}</p>${(s.elementos ?? []).map((x) => (x.titulo ? `<h3>${x.titulo}</h3>` : '') + `<p>${x.texto}</p>` + (x.autor ? `<cite>${x.autor}, ${x.origen}</cite>` : '')).join('')}${s.boton ? `<a href="${s.boton.url}">${s.boton.texto}</a>` : ''}` };
         hace.push({ op: o.op, antes: null, despues: cta.html, va: () => { caja.trozos.splice(caja.trozos.indexOf(t) + 1, 0, cta); }, repone: () => { caja.trozos = caja.trozos.filter((x) => x !== cta); return true; } });
         continue;
       }

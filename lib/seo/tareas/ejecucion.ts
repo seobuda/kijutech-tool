@@ -12,7 +12,7 @@ import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
-import { enlacesParaReforzar, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
+import { enlacesParaReforzar, loQueTenian, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
 import { DE_WEB, encargoDeWeb } from '@/lib/seo/tareas/web-brain';
 import { DE_PAGINA, DEJA_BORRADOR, encargoDePagina } from '@/lib/seo/tareas/paginas-brain';
 import { claveUrl, puntoHecho } from '@/lib/seo/tareas/rules';
@@ -37,18 +37,19 @@ async function con404(item: SeoPlanItem, urls: string[]): Promise<string[]> {
 const NADA: Record<string, string> = {
   rotas: 'No queda ninguna dirección con error 404 que redirigir: lo demás se arregla a mano.',
   nofollow: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
-  cadenas: 'Brain no ve esos enlaces dentro de los textos: están en el menú o el pie, o la redirección da vueltas o es temporal.',
+  cadenas: 'Brain no puede arreglar esos enlaces: míralos a mano en el menú, el pie y las redirecciones.',
   salientes: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
   indexacion: 'No queda ninguna página que Brain pueda preparar: míralo a mano.',
   soft404: 'Es la respuesta de toda la web a direcciones que no existen: se arregla en el servidor.',
-  negocio: 'Faltan la web o el cliente del proyecto: sin su ficha no hay datos que poner.',
+  negocio: 'Falta la web o el cliente del proyecto: ponlos en «Editar proyecto».',
   pagina_servicio: 'El encargo no dice qué página falta: créala a mano.',
   pagina_zona: 'El encargo no dice de qué zona es la página: créala a mano.',
   contacto: 'Brain solo cambia teléfonos: el nombre y la dirección, a mano en WordPress.',
   telefono: 'Brain no ve qué teléfono falta por enlazar: míralo a mano.',
-  imagenes: 'Falta que el tema diga las medidas de las imágenes: se cambia en WordPress.',
+  imagenes: 'A las imágenes les falta el ancho y el alto: lo pone el tema, en WordPress.',
   nombres: 'Es algo del tema, como no dejar ampliar en el móvil: se cambia en WordPress.',
   actualizar: 'Lo que falta por actualizar es WordPress, no un plugin: hazlo a mano con una copia.',
+  recuperar: 'No consta que cambiaran su título o su descripción: busca otra causa a mano.',
   unir: 'No hay dos páginas claras que unir: míralo a mano.'
 };
 const APRENDE = 'Brain todavía está aprendiendo a hacer esto: de momento, a mano.';
@@ -92,6 +93,7 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
     const pages = e.receta === 'rotas' ? (await con404(item, urls)).map((url) => ({ url })) : await paginasConNofollow(item, await hallazgosDe(item));
     return pages.length ? { receta: e.receta, input: { pages }, paginas: pages.length } : null;
   }
+  if (e.receta === 'recuperar') return conPaginas('recuperar', await loQueTenian(item, urls));
   if (['cadenas', 'salientes', 'soft404', 'indexacion', 'enlaces'].includes(e.receta)) {
     const hs = await hallazgosDe(item);
     if (e.receta === 'cadenas') return conPaginas('cadenas', await paginasConRodeo(item, hs));
@@ -131,7 +133,7 @@ async function proyectoDe(t: SeoTask) {
 }
 
 export type EjecucionTarea =
-  | { tipo: 'brain'; paginas: number; /** Enseña los cambios antes de publicarlos. */ antes: boolean; ultima: ExecSummary | null }
+  | { tipo: 'brain'; paginas: number; /** Enseña los cambios antes de publicarlos. */ antes: boolean; /** Crea la página en borrador: la publica una persona. */ borrador?: boolean; ultima: ExecSummary | null }
   | { tipo: 'no'; motivo: string; href?: string; enlace?: string; ultima: ExecSummary | null }
   | { tipo: 'persona'; motivo: string; ultima: ExecSummary | null };
 /** Lo que se enseña en la ficha. Nunca lanza: sin esto, la tarea se hace a mano. */
@@ -147,7 +149,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     if (d.ok && w.soloPruebas && !d.pruebas) return { tipo: 'no', motivo: APRENDE, ultima };
-    return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: d.antes, ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
+    return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: d.antes, borrador: DEJA_BORRADOR.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
   } catch (e) {
     console.error('[seo] ejecución de la tarea:', taskId, e instanceof Error ? e.message : e);
     return null;

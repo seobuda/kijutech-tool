@@ -53,7 +53,7 @@ export const actualizar: Receta = {
     if (no) return { tipo: 'manual', motivo: `${que}: ${no}. Actualízalo a mano, con copia y probándolo después.` };
     if (salto(p.version, p.disponible) === 'mayor') return { tipo: 'manual', motivo: `${que}: es un salto grande y puede cambiar cómo funciona. Mira sus novedades y hazlo a mano.` };
     const ops = [{ op: 'plugin.actualizar', archivo: p.archivo, version_actual: p.version }];
-    if ('no' in (await simular(ctx, null, ops))) return { tipo: 'manual', motivo: 'WordPress no deja actualizarlo desde fuera: puede ser la licencia, el espacio o la versión de PHP.' };
+    if ('no' in (await simular(ctx, null, ops))) return { tipo: 'manual', motivo: 'WordPress no deja actualizarlo: hazlo en Plugins. Puede ser la licencia, el espacio o el servidor.' };
     return { tipo: 'cambiar', peticiones: [{ objeto: null, ops }], vista: [{ etiqueta: p.nombre, antes: `Versión ${p.version}`, despues: `Versión ${p.disponible}` }], espera: {} };
   },
   // El plugin de Brain abre la portada y el panel tras actualizar, y vuelve a la versión anterior si algo falla.

@@ -53,7 +53,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   idiomas_corregidos: luego('Depende del plugin de idiomas de cada web.'),
   imagenes_optimizadas: brain('imagenes'),
   recuperar_mapa: luego('Hay que volver a poner el mapa donde estaba.'),
-  recuperar_pagina: luego('Hay que decidir qué versión se recupera.'),
+  recuperar_pagina: brain('recuperar'),
   contenido_nuevo: luego('Tiene su propio camino en Artículos.'),
   arquitectura: luego('Cambia el menú de toda la web.'),
   // Diagnóstico de las webs conectadas

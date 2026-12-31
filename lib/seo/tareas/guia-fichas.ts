@@ -378,7 +378,7 @@ export const FICHAS: Record<string, Ficha> = {
     para: 'Para que la página se vea completa cuanto antes.',
     que: 'La imagen principal de estas páginas espera a que se cargue todo lo demás.',
     queUna: 'La imagen principal de la página espera a que se cargue todo lo demás.',
-    gana: 'Una entrada más rápida, sobre todo en el móvil. La mejora en Google suele ser pequeña.',
+    gana: 'Una entrada más rápida, sobre todo en el móvil. Si mejora algo en Google, es poco.',
     concepto: ['¿Qué es la carga diferida?', 'Dejar las imágenes de abajo para después. Va bien abajo, pero retrasa la primera imagen de la página.'],
     pasos: [
       'Abre la página en el móvil y mira cuál es la primera imagen grande.',
@@ -423,7 +423,7 @@ export const FICHAS: Record<string, Ficha> = {
   menu_web: {
     para: 'Para que nadie pulse el menú y acabe en un error.',
     que: 'El menú lleva a alguna página que ya no existe, o le falta un servicio.',
-    gana: 'Que la gente encuentre los servicios. El efecto en Google suele ser pequeño.',
+    gana: 'Que la gente encuentre los servicios. Si se nota en Google, es poco.',
     concepto: ['¿Dónde está el menú?', 'En WordPress, en Apariencia → Menús. Algunas webs lo montan en el maquetador.'],
     pasos: [
       'Abre la web y pulsa cada enlace del menú.',
@@ -469,7 +469,7 @@ export const FICHAS: Record<string, Ficha> = {
     para: 'Para que la categoría explique lo que vende.',
     que: 'Estas categorías enseñan productos sin decir qué son ni cómo elegir.',
     queUna: 'La categoría enseña productos sin decir qué son ni cómo elegir.',
-    gana: 'Más opciones de salir en búsquedas generales de ese producto. Tarda semanas.',
+    gana: 'Puede ayudar a salir en búsquedas generales de ese producto. Si llega, tarda semanas.',
     concepto: ['¿Dónde se escribe?', 'En Productos → Categorías, en el campo Descripción.'],
     pasos: [
       'Mira qué productos hay dentro.',
@@ -506,7 +506,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Pregunta al alojamiento si hace copias y cada cuánto.',
       'Envía un formulario de prueba y comprueba que llega el correo.',
       'Si no llega, configura un plugin de envío de correo.',
-      'Si la web enseña errores, pide que apaguen el modo de pruebas.',
+      'Si la web enseña errores, pide que apaguen los avisos de error de WordPress.',
       'Apunta en la tarea lo que has encontrado.'
     ],
     bien: 'Hay copias recientes, los formularios llegan y la web no enseña errores.',
@@ -976,7 +976,7 @@ export const FICHAS: Record<string, Ficha> = {
   },
   respuesta_directa: {
     para: 'Para que quien busca encuentre la respuesta nada más entrar.',
-    que: 'La página tarda en responder a lo que la gente busca. Google y los asistentes citan respuestas claras y cortas.',
+    que: 'La página tarda en responder a lo que la gente busca. Google y los asistentes suelen citar respuestas claras y cortas.',
     gana: 'Una respuesta fácil de citar. Que la citen lo decide cada buscador.',
     concepto: ['¿Qué es una respuesta directa?', 'Un párrafo de 40 a 60 palabras que contesta a la búsqueda y se entiende solo, sin leer el resto.'],
     pasos: [

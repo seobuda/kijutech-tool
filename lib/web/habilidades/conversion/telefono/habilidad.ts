@@ -16,7 +16,7 @@ export const telefono: Receta = {
   fase: 'en_prueba',
   estreno: true,
   piensa: 'codigo',
-  accion: 'Hacer que los teléfonos llamen al tocarlos',
+  accion: 'Hacer pulsables los teléfonos',
   necesita: ['texto.enlace'],
   antes: false,
   sigueViva: true,
@@ -24,7 +24,7 @@ export const telefono: Receta = {
     const portada = i.plantilla ? portadaDe(i) : null;
     return [
       ...(portada ? [{ url: portada, clave: 'plantilla', etiqueta: 'Teléfono de la cabecera y el pie', datos: { plantilla: true, telefonos: lista((i.plantilla as { telefonos?: unknown }).telefonos) } }] : []),
-      ...filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Teléfono', datos: { telefonos: lista(p.telefonos) } }))
+      ...filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Teléfono', datos: { telefonos: lista(p.telefonos), conPlantilla: Boolean(portada) } }))
     ];
   },
   planificar: async (ctx, e) => {
@@ -44,7 +44,7 @@ export const telefono: Receta = {
     if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para ver sus teléfonos.' };
     const pedidos = new Set((e.datos.telefonos as string[]).map(cifras));
     const faltan = [...new Set(mirarPagina(html).telefonos.map(cifras))].filter((t) => !pedidos.size || pedidos.has(t));
-    if (!faltan.length) return { tipo: 'ya', motivo: 'El teléfono ya se puede tocar para llamar.' };
+    if (!faltan.length) return { tipo: 'ya', motivo: 'El teléfono ya se puede pulsar para llamar.' };
     const ficha = telefonosDe(`${ctx.conocido} ${ctx.nota ?? ''}`);
     const suyos = faltan.filter((t) => !ficha.size || ficha.has(t));
     if (!suyos.length) return { tipo: 'manual', motivo: `El ${faltan[0]} no está en la ficha del cliente: confirma de quién es.` };
@@ -61,11 +61,11 @@ export const telefono: Receta = {
     }
     const hechos = [...new Set(puestos.map((x) => x.tel))];
     const quedan = faltan.filter((t) => !hechos.includes(t));
-    if (!peticiones.length) return quedan.every((t) => otros.has(t)) ? { tipo: 'omitir', motivo: 'Ese número parece una referencia, no un teléfono.' } : { tipo: 'manual', motivo: 'El teléfono está en un título, en una imagen o lo pone el tema: enlázalo en WordPress.' };
+    if (!peticiones.length) return quedan.every((t) => otros.has(t)) ? { tipo: 'omitir', motivo: 'Ese número parece una referencia, no un teléfono.' } : e.datos.conPlantilla ? { tipo: 'omitir', motivo: 'El teléfono está en la cabecera o el pie: se arregla allí, en este mismo trabajo.' } : { tipo: 'manual', motivo: 'El teléfono está en un título, en una imagen o lo pone el tema: enlázalo en WordPress.' };
     return {
       tipo: 'cambiar',
       peticiones,
-      vista: puestos.map((x) => ({ etiqueta: 'Teléfono', antes: null, despues: x.ancla, contexto: `Al tocarlo llama al +34 ${x.tel}` })),
+      vista: puestos.map((x) => ({ etiqueta: 'Teléfono', antes: null, despues: x.ancla, contexto: `Al pulsarlo llama al +34 ${x.tel}` })),
       dudoso: quedan.length ? `Sin enlazar: ${corto(quedan.join(', '))}. No es de la ficha o no se puede cambiar desde aquí.` : null,
       espera: { telefonos: hechos }
     };
@@ -73,6 +73,6 @@ export const telefono: Receta = {
   comprobar: (p, espera, url) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
     const llaman = new Set(enlacesVistos(p.html, url).filter((l) => /^tel:/i.test(l.href)).map((l) => cifras(l.href)));
-    return (espera.telefonos as string[]).every((t) => llaman.has(t)) ? null : 'El teléfono sigue sin poder tocarse en la página.';
+    return (espera.telefonos as string[]).every((t) => llaman.has(t)) ? null : 'El teléfono sigue sin poder pulsarse en la página.';
   }
 };

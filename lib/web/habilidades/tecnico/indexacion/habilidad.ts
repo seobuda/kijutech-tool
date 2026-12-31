@@ -8,7 +8,7 @@ import { mismaUrl } from '@/lib/web/runs/rules';
 /** Palabras sueltas de la dirección. Ante la duda, decide una persona: abrir a Google lo que no toca no se arregla en un día. */
 const PRIVADA = /(^|[/_-])(gracias|gracies|thanks?|thankyou|carrito|cistella|cart|checkout|pago|pagament|pedidos?|order|orders|cuenta|compte|account|login|acceder|register|intranet|privacidad|privacitat|privacy|cookies?|galetes|condiciones|condicions|terminos|terms|resultados|resultats|buscar|buscador|search|busqueda|pruebas?|proves|tests?|testing|demo|staging|borrador|draft|ejemplo|sample|hola-mundo|hello-world|lorem)([/_.-]|$)|(^|\/)([a-z]+-)?legal\/?$|\/(wp-|page\/|author\/|tag\/|feed)/;
 const TITULO_PRIVADO = /\b(gracias|gracies|thank you|carrito|finalizar compra|mi cuenta|aviso legal|politica de|terminos y|condiciones (de|generales)|resultados de|pagina de (prueba|ejemplo)|prueba|test|lorem)\b/;
-const SERVICIO = 'Parece una página de servicio, legal o de pruebas: Brain no la abre a Google.';
+const SERVICIO = 'Parece una página de compra, de cuenta, legal o de pruebas: Brain no la abre a Google.';
 const MIN_PALABRAS = 80;
 const oculta = (html: string, url: string) => /noindex|none/i.test(extractPage(html, url).robotsMeta ?? '');
 
@@ -42,7 +42,7 @@ export const indexacion: Receta = {
     const texto = norm(textoDe(p));
     if (TITULO_PRIVADO.test(norm(`${p.titulo} ${p.h1 ?? ''}`)) || texto.includes('lorem ipsum') || /\b(gracias|gracies) por (contactar|escribir|tu|su|el|la|confiar)/.test(texto.slice(0, 300))) return { tipo: 'omitir', motivo: SERVICIO };
     // Lo que no está puesto en la propia página (toda la web, un tipo de página, el tema) es una decisión más grande.
-    if (p.meta.guardado?.noindex !== true) return manual('El «noindex» no está en esta página: lo pone un ajuste general, el tema u otro plugin.');
+    if (p.meta.guardado?.noindex !== true) return manual('El «noindex» no está en esta página: lo pone un ajuste general, el tema u otro plugin. Míralo en Ajustes → Lectura y en el plugin de SEO.');
     const palabras = extractPage(html, e.url).wordCount;
     if (palabras < MIN_PALABRAS) return manual('Está casi vacía: complétala antes de enseñarla en Google.');
     return {

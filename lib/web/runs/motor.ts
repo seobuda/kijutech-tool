@@ -37,7 +37,7 @@ export const TOPE_MES_USD = 90;
 export const ESTRENO = 3;
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
-export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion> };
+export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion>; /** Lo que se esperaba en el intento anterior, si la persona pidió cambiarlo. */ previa?: Record<string, unknown>; /** Veces que se deshizo a medias: con la clave de antes el plugin contestaría sin escribir. */ vuelta?: number };
 type Hecho = Cambio & { deshecho?: boolean; /** Alguien lo editó después: ya no se intenta. */ divergido?: boolean; /** Por qué no se pudo deshacer. */ fallo?: string };
 const aviso = (que: string) => (e: unknown) => console.error(`[web] ${que}:`, e instanceof Error ? e.message : e);
 
@@ -263,6 +263,7 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
     if (!(await t.sigue())) return { sigue: false, estado: 'cortado' };
     t.usd = 0;
     t.ctx.nota = it.note;
+    t.ctx.previa = (it.payload as Guardado).previa ?? null;
     try {
       if (it.status === 'pendiente') {
         // Las que se hacen con código no gastan: un tope de IA no las para.
@@ -389,7 +390,7 @@ async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
         p.mandadas = (g.payload as Guardado).mandadas;
       }
       const pet = p.mandadas?.[i] ?? suya;
-      const r = await operar(t.ctx.http, t.ctx.sitio, `${it.id}:${it.attempts}:${i}`, pet.objeto, pet.ops);
+      const r = await operar(t.ctx.http, t.ctx.sitio, `${it.id}:${it.attempts}${p.vuelta ? `.${p.vuelta}` : ''}:${i}`, pet.objeto, pet.ops);
       if (!r.ok) throw new ConectorError(500, null, r.errores?.[0]?.slice(0, 200) || 'WordPress no ha guardado el cambio.');
       hechos.push(...r.cambios);
       // Se apunta tras cada petición: si lo siguiente se corta, se sabe qué hay puesto.
@@ -398,7 +399,9 @@ async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
   } catch (e) {
     // Todo o nada también entre peticiones: lo primero se deshace, salvo que no se sepa qué ha pasado (se repetirá igual).
     if (hechos.length && !(e instanceof ConectorError && e.red)) {
-      if (p.mandadas) { delete p.mandadas; await guarda(it.id, { payload: p as Record<string, unknown> }); }
+      delete p.mandadas;
+      p.vuelta = (p.vuelta ?? 0) + 1;
+      await guarda(it.id, { payload: p as Record<string, unknown> });
       const quedan = await deshacerCambios(t, it, hechos);
       await guarda(it.id, { changes: quedan as Record<string, unknown>[] });
     }
@@ -437,7 +440,7 @@ async function comprobar(t: Turno, it: WebRunItem, p: Guardado): Promise<void> {
   }
   // Lo que se cambia en varias páginas a la vez se mira en todas.
   for (const otra of falla || !Array.isArray(p.espera?.tambien) ? [] : (p.espera.tambien as string[])) {
-    const mal = t.receta.comprobar(await mirar(t.fetcher, otra, true), p.espera, otra) && t.receta.comprobar(await mirar(t.fetcher, otra, false), p.espera, otra);
+    const mal = t.receta.comprobar(await mirar(t.fetcher, otra, true), p.espera ?? {}, otra) && t.receta.comprobar(await mirar(t.fetcher, otra, false), p.espera ?? {}, otra);
     if (mal) { falla = `En ${new URL(otra).pathname}: ${mal}`; break; }
   }
   const verify = { ok: !falla, status: pagina.status, at: new Date().toISOString() };
@@ -627,15 +630,16 @@ export async function corregir(tenantId: string, id: string, itemId: string, not
   if (it.attempts >= 5) throw new RunError('Ya se ha repetido cinco veces. Hazlo a mano en WordPress.');
   if (conCambios(it) && !(await deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120)).catch(diFallo))) throw new RunError('No se ha podido dejar esa página como estaba: cámbiala a mano en WordPress.');
   const antes = veAntes(run);
+  const previa = (it.payload as Guardado).espera ?? (it.payload as Guardado).previa;
   await apuntar(run, [it], 'corregido', by, limpia);
   if (run.status === 'lista') {
     // Se rehace solo esa y se vuelve a enseñar todo.
-    await guarda(it.id, { status: 'pendiente', note: limpia, attempts: it.attempts + 1, payload: {}, reason: null, doubtful: false });
+    await guarda(it.id, { status: 'pendiente', note: limpia, attempts: it.attempts + 1, payload: previa ? { previa } : {}, reason: null, doubtful: false });
     const [r] = await db.update(webRuns).set({ status: 'preparando', planHash: null, updatedAt: new Date() }).where(and(eq(webRuns.id, run.id), eq(webRuns.status, 'lista'))).returning();
     if (r) await encolar(r);
     return;
   }
-  await guarda(it.id, { status: 'pendiente', note: limpia, attempts: it.attempts + 1, payload: {}, changes: [], reason: null, doubtful: false, verify: null });
+  await guarda(it.id, { status: 'pendiente', note: limpia, attempts: it.attempts + 1, payload: previa ? { previa } : {}, changes: [], reason: null, doubtful: false, verify: null });
   await pasar(run, antes ? 'preparando' : 'aplicando', { error: null, input: { ...run.input, desde: resultados(await leerItems(run.id)).length }, ...(antes ? { approvedBy: null, approvedByUserId: null, approvedAt: null } : firma(by)) }, by);
 }
 

@@ -39,7 +39,7 @@ export async function nuevasEsteMes(ctx: Ctx, ahora = new Date()): Promise<strin
     .where(and(eq(webRunItems.tenantId, ctx.q.tenantId), eq(webSites.connectorKeyId, ctx.sitio.keyId), inArray(webRuns.recipe, CUENTAN), notInArray(webRuns.status, ['cancelada', 'deshecha']), inArray(webRunItems.status, ['preparado', 'aplicando', 'comprobado', 'aceptado', 'falta']), gte(webRunItems.updatedAt, new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth(), 1)))));
   return rows.map((r) => (Array.isArray(r.vista) ? r.vista.map((v) => v.despues ?? '').join('\n') : ''));
 }
-export const TOPE_MES: Plan = { tipo: 'manual', motivo: `Este mes ya van ${MAX_NUEVAS_MES} páginas nuevas en esta web. Más de golpe perjudica en Google: pídela el mes que viene.` };
+export const TOPE_MES: Plan = { tipo: 'manual', motivo: `Este mes ya van ${MAX_NUEVAS_MES} páginas nuevas en esta web. Más de golpe puede perjudicar en Google: pídela el mes que viene.` };
 
 export const slugDe = (s: string) => plano(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
 /** ¿Ya hay una página o un borrador sobre lo mismo? */

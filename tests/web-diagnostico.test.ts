@@ -69,6 +69,9 @@ describe('Diagnóstico de la web', () => {
       expect(f).toMatchObject([{ kind: 'web.menu_roto', evidence: { rotas: ['https://a.es/a/'], movidas: ['https://a.es/b/'] } }]);
       expect(con(['/a'], { filas })).toEqual([]);
     });
+    it('un teléfono, otra web o una dirección con «?» en la cabecera no son un menú roto', () => {
+      expect(con(['tel:977123456', 'https://instagram.com/x', '/a/'], { filas: [{ url: 'https://a.es/?p=12', statusCode: 301 }, { url: 'https://a.es/?s=x', statusCode: 404 }] })).toEqual([]);
+    });
     it('fuera del menú: solo si casi todos los demás están', () => {
       const venden = URLS.slice(1);
       expect(con(['/a/', '/b/', '/c/', '/d/'], { filas, venden })).toMatchObject([{ kind: 'web.fuera_del_menu', evidence: { paginas: ['https://a.es/e/'] } }]);

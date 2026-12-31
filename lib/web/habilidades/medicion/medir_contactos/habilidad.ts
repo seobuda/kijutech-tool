@@ -11,16 +11,16 @@ export const medir_contactos: Receta = {
   fase: 'en_prueba',
   estreno: true,
   piensa: 'codigo',
-  accion: 'Medir los contactos',
+  accion: 'Contar los contactos',
   necesita: ['medicion.contactos'],
   antes: true,
   alcance: 'web',
   sigueViva: true,
-  entradas: (i) => (web(txt(i.url)) ? [{ url: txt(i.url), clave: 'medir_contactos', etiqueta: 'Medir los contactos', datos: {} }] : []),
+  entradas: (i) => (web(txt(i.url)) ? [{ url: txt(i.url), clave: 'medir_contactos', etiqueta: 'Contar los contactos', datos: {} }] : []),
   planificar: async (ctx, e) => {
     const { medicion } = await llamar<{ medicion?: { activo: boolean; hash: string } }>(ctx.http, ctx.sitio, '/ajustes', {});
-    if (!medicion) return { tipo: 'manual', motivo: 'El plugin de esa web todavía no sabe medir los contactos.' };
-    if (medicion.activo) return { tipo: 'ya', motivo: 'Los contactos ya se estaban midiendo.' };
+    if (!medicion) return { tipo: 'manual', motivo: 'El plugin de esa web todavía no sabe contar los contactos.' };
+    if (medicion.activo) return { tipo: 'ya', motivo: 'Los contactos ya se estaban contando.' };
     const html = await ctx.publica(e.url);
     if (!html) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página.' };
     return {

@@ -93,7 +93,7 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   enlaces_externos_corregidos: (p) => `Arreglar los enlaces rotos hacia otras webs de ${p}`,
   contenido_actualizado: (p) => `Actualizar ${p}, que pierde visitas`,
   unificar_o_diferenciar: (p) => `Unir o diferenciar ${p} y otra página parecida`,
-  corregir_soft_404: (p) => `Corregir el soft 404 de ${p}`,
+  corregir_soft_404: (p) => `Corregir ${p}, que está vacía y parece buena`,
   recuperar_pagina: (p) => `Recuperar ${p}, que pierde clics`,
   contenido_ampliado: (p) => `Ampliar el contenido de ${p}`,
   contenido_duplicado: (p) => `Quitar el contenido duplicado de ${p}`,
@@ -101,7 +101,7 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   enlazado_interno: (p) => `Enlazar ${p} desde otras páginas`,
   schema_servicio: (p) => `Poner los datos del servicio en ${p}`,
   schema_producto: (p) => `Poner los datos del producto en ${p}`,
-  respuesta_directa: (p) => `Responder arriba en ${p}`,
+  respuesta_directa: (p) => `Poner la respuesta al principio de ${p}`,
   schema_limpieza: (p) => `Quitar datos estructurados que no aportan en ${p}`,
   canibalizacion_resuelta: (p) => `Evitar que otras páginas compitan con ${p}`,
   reforzar_pagina_tema: (p) => `Reforzar ${p} como página principal de su tema`,
@@ -110,14 +110,14 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   retirar_pagina: (p) => `Retirar ${p}, que no aporta`,
   redirigir_pagina: (p) => `Redirigir ${p} a su equivalente`,
   telefono_pulsable: (p) => `Poner el teléfono pulsable en ${p}`,
-  llamada_accion: (p) => `Añadir una forma de contactar en ${p}`,
+  llamada_accion: (p) => `Añadir una llamada a la acción en ${p}`,
   accesibilidad_web: (p) => `Quitar barreras de accesibilidad en ${p}`,
   categoria_presentada: (p) => `Presentar la categoría ${p}`,
   producto_descrito: (p) => `Describir el producto ${p}`,
   imagen_principal: (p) => `Cargar antes la imagen principal de ${p}`
 };
 /** El título general de una receta cuando es de una sola página (o no dice cuántas). */
-const GENERICO = /(^|\s)1 página(\s|$)|(^|\s)una página(\s|$)|(^|\s)dos páginas(\s|$)|la página de un tema|\(1 URL\)|^Corregir los soft 404$/i;
+const GENERICO = /(^|\s)1 página(\s|$)|(^|\s)una página(\s|$)|(^|\s)dos páginas(\s|$)|la página de un tema|\(1 URL\)|^Corregir las páginas vacías que parecen buenas$/i;
 
 export function tituloPlan(technique: string, title: string, urls: string[], tituloDe: (url: string) => string | null): string {
   if (urls.length !== 1) return title;

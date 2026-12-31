@@ -28,18 +28,22 @@ export const imagenes: Receta = {
   fase: 'en_prueba',
   estreno: true,
   piensa: 'codigo',
-  accion: 'Aligerar imágenes',
+  accion: 'Aligerar las imágenes',
   necesita: ['imagen.optimizar'],
   antes: false,
   sigueViva: false,
   entradas: (i) => [
     ...filas(i.medios).filter((m) => web(txt(m.url)) && Number(m.id) > 0).map((m) => ({ url: txt(m.url), clave: `medio:${Number(m.id)}`, etiqueta: 'Imagen', datos: { id: Number(m.id) } })),
-    ...filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Imágenes de la página', datos: {} }))
+    ...filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Imágenes de la página', datos: {} })).map((p, n, t) => ({ ...p, datos: { antes: t.slice(0, n).map((x) => x.url) } }))
   ],
   planificar: async (ctx, e) => {
     const id = e.datos.id as number | undefined;
-    const medios = await pesados(ctx, id ? (m) => Number(m.objeto.id) === id : (m) => m.usado_en.some((u) => mismaUrl(u.url, e.url)), id ? 1 : DESDE_KB, id ? 1 : POR_PAGINA);
-    if (!medios.length) return id ? { tipo: 'omitir', motivo: 'Esa imagen ya no está en la biblioteca.' } : { tipo: 'ya', motivo: 'Esta página no tiene imágenes pesadas de la biblioteca.' };
+    // Una imagen que sale en varias páginas se aligera una sola vez, con la primera.
+    const antes = (e.datos.antes ?? []) as string[];
+    let conOtra = 0;
+    const suya = (m: Medio) => { const en = m.usado_en.some((u) => mismaUrl(u.url, e.url)); const otra = en && m.usado_en.some((u) => antes.some((a) => mismaUrl(a, u.url))); if (otra) conOtra++; return en && !otra; };
+    const medios = await pesados(ctx, id ? (m) => Number(m.objeto.id) === id : suya, id ? 1 : DESDE_KB, id ? 1 : POR_PAGINA);
+    if (!medios.length) return id ? { tipo: 'omitir', motivo: 'Esa imagen ya no está en la biblioteca.' } : conOtra ? { tipo: 'omitir', motivo: 'Sus imágenes salen también en otra página de este trabajo y se aligeran allí.' } : { tipo: 'ya', motivo: 'Esta página no tiene imágenes pesadas de la biblioteca.' };
     const peticiones = [];
     const vista: Vista[] = [];
     let noDeja = 0;

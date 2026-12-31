@@ -39,6 +39,10 @@ import { actualizar } from '@/lib/web/habilidades/mantenimiento/actualizar/habil
 import { pie } from '@/lib/web/habilidades/marca/pie/habilidad';
 import { imagen_principal } from '@/lib/web/habilidades/rendimiento/imagen_principal/habilidad';
 import { imagenes } from '@/lib/web/habilidades/rendimiento/imagenes/habilidad';
+import { seccion } from '@/lib/web/habilidades/diseno/seccion/habilidad';
+import { equipo_casos } from '@/lib/web/habilidades/marca/equipo_casos/habilidad';
+import { bloque } from '@/lib/web/habilidades/resenas/bloque/habilidad';
+import { recuperar } from '@/lib/web/habilidades/tecnico/recuperar/habilidad';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 
 export const HABILIDADES: Receta[] = [
@@ -48,6 +52,7 @@ export const HABILIDADES: Receta[] = [
   canonical,
   indexacion,
   soft404,
+  recuperar,
   imagen_principal,
   imagenes,
   meta,
@@ -63,14 +68,17 @@ export const HABILIDADES: Receta[] = [
   negocio,
   servicio,
   producto,
+  bloque,
   salientes,
   respuesta,
   telefono,
   llamada,
+  seccion,
   alt,
   nombres,
   contacto,
   pie,
+  equipo_casos,
   menu,
   migas,
   hreflang,

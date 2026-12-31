@@ -47,8 +47,9 @@ function Vistas({ vista, elige }: { vista: Vista[]; /** Las otras propuestas, de
   );
 }
 
+type Destino = 'pagina' | 'retirar' | null;
 type Accion = ReturnType<typeof useAccionTarea>;
-function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; casilla?: ReactNode; acciones: { corregir?: boolean; deshacer?: boolean; /** Lo que se pide es una dirección. */ destino?: boolean } }) {
+function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; casilla?: ReactNode; acciones: { corregir?: boolean; deshacer?: boolean; /** Lo que se pide es una dirección. */ destino?: Destino } }) {
   // Cada página contesta en su sitio: con varias, un aviso al final no se vería.
   const a = useAccionTarea();
   const [quita, setQuita] = useState(false);
@@ -64,7 +65,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
         {(v.otras ?? []).map((o) => (
           <li key={o} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
             <span className="min-w-0 flex-1 basis-48">{o}</span>
-            <button type="button" disabled={a.pendiente} aria-label={`Usar este: «${o}»`} onClick={() => a.enviar(() => corregirCambioAction(runId, c.id, elegir(v, o)))} className={boton('borde')}>Usar este</button>
+            <button type="button" disabled={a.pendiente} aria-label={`Usar esta: «${o}»`} onClick={() => a.enviar(() => corregirCambioAction(runId, c.id, elegir(v, o)))} className={boton('borde')}>Usar esta</button>
           </li>
         ))}
       </ul>
@@ -91,8 +92,8 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
       {quita && <Confirmar texto="Se quita lo que puso Brain en esta página." si="Sí, quitarlo" a={a} hace={() => deshacerCambioAction(runId, c.id)} no={() => setQuita(false)} />}
       {abierto && (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); a.enviar(() => corregirCambioAction(runId, c.id, nota), () => { setAbierto(false); setNota(''); }); }}>
-          <label className="block space-y-1 text-sm font-medium">{acciones.destino ? '¿A qué página de esta web debe llevar?' : c.elige ? 'Lo que Brain necesita saber' : '¿Qué cambiarías?'}<textarea autoFocus rows={2} placeholder={acciones.destino ? 'Por ejemplo: /servicios/reformas/' : undefined} maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></label>
-          <button type="submit" disabled={a.pendiente || nota.trim().length < (acciones.destino || c.elige ? 2 : 5)} className={boton('principal')}>{acciones.destino ? 'Usar esta página' : c.elige ? 'Seguir con esto' : 'Repetir'}</button>
+          <label className="block space-y-1 text-sm font-medium">{acciones.destino === 'retirar' ? '¿A qué página debe llevar? Escribe «retirar» para quitarla.' : acciones.destino ? '¿A qué página de esta web debe llevar?' : c.elige ? 'Lo que Brain necesita saber' : '¿Qué cambiarías?'}<textarea autoFocus rows={2} placeholder={acciones.destino ? 'Por ejemplo: /servicios/reformas/' : undefined} maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></label>
+          <button type="submit" disabled={a.pendiente || nota.trim().length < (acciones.destino || c.elige ? 2 : 5)} className={boton('principal')}>{acciones.destino === 'pagina' ? 'Usar esta página' : acciones.destino ? 'Seguir con esto' : c.elige ? 'Seguir con esto' : 'Repetir'}</button>
         </form>
       )}
       <AvisoAccion aviso={a.aviso} lento={a.lento} />
@@ -104,7 +105,7 @@ function Casilla({ marcada, cambia, texto }: { marcada: boolean; cambia: () => v
   return <label className="flex min-h-11 cursor-pointer items-center gap-2 pr-2 text-sm font-medium"><input type="checkbox" checked={marcada} onChange={cambia} className="size-5 accent-brand" />{texto}</label>;
 }
 
-export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tarea, destino, borrador }: { id: string; estado: string; error: string | null; huella: string | null; antes: boolean; cambios: Cambio[]; puede: boolean; tarea: string | null; destino: boolean; /** Deja páginas en borrador: nadie las ve hasta publicarlas en WordPress. */ borrador: boolean }) {
+export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tarea, destino, borrador }: { id: string; estado: string; error: string | null; huella: string | null; antes: boolean; cambios: Cambio[]; puede: boolean; tarea: string | null; destino: Destino; /** Deja páginas en borrador: nadie las ve hasta publicarlas en WordPress. */ borrador: boolean }) {
   const a = useAccionTarea();
   const router = useRouter();
   const [vistos, setVistos] = useState<string[]>([]);
@@ -156,7 +157,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
       )}
       {mirar.length > 0 && (
         <section className="space-y-3">
-          <TituloSeccion nota={resto.length > 0 ? 'Una muestra y lo que Brain no tiene claro.' : undefined}>Míralo en la web</TituloSeccion>
+          <TituloSeccion nota={resto.length > 0 ? 'Una muestra y lo que Brain no tiene claro.' : undefined}>{borrador ? 'Míralo en WordPress' : 'Míralo en la web'}</TituloSeccion>
           <Lista>{mirar.map((c) => <Tarjeta key={c.id} runId={id} c={c} acciones={{ corregir: puede, destino, deshacer: puede && c.tocada }} casilla={puede && <Casilla marcada={vistos.includes(c.id)} cambia={() => setVistos(pon(vistos, c.id))} texto="Está bien" />} />)}</Lista>
         </section>
       )}

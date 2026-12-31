@@ -48,8 +48,8 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.wordpress_antiguo', area: 'mantenimiento', severity: 'aviso', title: 'WordPress sin actualizar', explain: 'Hay una versión nueva de WordPress. Las antiguas tienen fallos de seguridad conocidos.' },
   { kind: 'web.plugins_antiguos', area: 'mantenimiento', severity: 'aviso', title: 'Plugins sin actualizar', explain: 'Hay plugins con versión nueva. Es por donde entran casi todos los ataques a WordPress.' },
   { kind: 'web.sin_copias', area: 'mantenimiento', severity: 'info', title: 'Sin copias a la vista', explain: 'WordPress no tiene un plugin de copias. Puede que las haga el alojamiento: hay que confirmarlo.' },
-  { kind: 'web.errores_a_la_vista', area: 'mantenimiento', severity: 'importante', title: 'Enseña errores a las visitas', explain: 'La web está en modo de pruebas y puede enseñar errores internos a cualquiera.' },
-  { kind: 'web.tareas_atrasadas', area: 'mantenimiento', severity: 'info', title: 'Tareas de WordPress atrasadas', explain: 'WordPress no está ejecutando sus tareas a tiempo. Fallan copias, correos y publicaciones programadas.' },
+  { kind: 'web.errores_a_la_vista', area: 'mantenimiento', severity: 'importante', title: 'Enseña errores a las visitas', explain: 'WordPress tiene encendidos los avisos de error y puede enseñarlos a cualquiera.' },
+  { kind: 'web.tareas_atrasadas', area: 'mantenimiento', severity: 'info', title: 'Trabajos programados de WordPress atrasados', explain: 'WordPress no hace a tiempo sus trabajos programados. Fallan copias, correos y publicaciones programadas.' },
   { kind: 'web.correo_sin_configurar', area: 'mantenimiento', severity: 'aviso', title: 'Los formularios pueden no llegar', explain: 'La web tiene formularios y ningún plugin de correo. Muchos avisos acaban en correo no deseado.' }
 ];
 
@@ -127,12 +127,15 @@ export function cuentaContactos(js: string): boolean | null {
 const limpia = (u: string, casa: string): string | null => { try { const x = new URL(u, casa); return /^https?:$/.test(x.protocol) && x.host.replace(/^www\./, '') === new URL(casa).host.replace(/^www\./, '') && !x.search ? x.pathname.replace(/\/$/, '') || '/' : null; } catch { return null; } };
 function delMenu(casa: string, v: Vista, m: Ademas): FindingInput[] {
   const out: FindingInput[] = [];
-  const [menu, marco] = [new Set(v.menu.map((u) => limpia(u, casa))), new Set(v.marco.map((u) => limpia(u, casa)))];
-  const de = (s: (n: number) => boolean) => (m.filas ?? []).filter((f) => s(f.statusCode ?? 0) && limpia(f.url, casa) !== '/' && menu.has(limpia(f.url, casa))).map((f) => f.url).slice(0, 20);
+  // Un teléfono, otra web o una dirección con «?» no son páginas de aquí: no se comparan.
+  const suyas = (us: string[]) => new Set(us.flatMap((u) => limpia(u, casa) ?? []));
+  const [menu, marco] = [suyas(v.menu), suyas(v.marco)];
+  const esta = (que: Set<string>, u: string) => { const p = limpia(u, casa); return p !== null && p !== '/' && que.has(p); };
+  const de = (s: (n: number) => boolean) => (m.filas ?? []).filter((f) => s(f.statusCode ?? 0) && esta(menu, f.url)).map((f) => f.url).slice(0, 20);
   const [rotas, movidas] = [de((n) => n === 404 || n === 410), de((n) => n === 301 || n === 308)];
   if (rotas.length || movidas.length) out.push(h('web.menu_roto', null, { rotas, movidas }, rotas.length + movidas.length));
   // Solo si lo normal en esa web es que estén: con decenas de servicios, el menú no puede llevarlos todos.
-  const fuera = (m.venden ?? []).filter((u) => !marco.has(limpia(u, casa)));
+  const fuera = (m.venden ?? []).filter((u) => !esta(marco, u));
   const dentro = (m.venden?.length ?? 0) - fuera.length;
   if (fuera.length && fuera.length <= 2 && dentro >= 4) out.push(h('web.fuera_del_menu', null, { paginas: fuera }, fuera.length));
   return out;

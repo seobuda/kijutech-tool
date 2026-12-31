@@ -12,7 +12,7 @@ async function mirar(ctx: Ctx, d: Destino): Promise<Decision> {
   if (v.status === 404 || v.status === 410) return { hace: 'quitar' };
   // SEO ya vio en dos repasos que el dominio no existe, y sigue sin contestar.
   if (!v.status) return d.dns ? { hace: 'quitar' } : { hace: 'nada', motivo: 'La otra web no contesta. Puede ser pasajero: pruébalo más tarde.' };
-  if (v.status !== 200) return { hace: 'nada', motivo: v.status < 400 ? 'Sus redirecciones no llegan a ninguna página: ábrelo tú.' : `La otra web no deja comprobarlo (${v.status}): no se da por roto.` };
+  if (v.status !== 200) return { hace: 'nada', motivo: v.status < 400 ? 'Sus redirecciones no llegan a ninguna página: ábrelo tú.' : `La otra web no deja comprobarlo (error ${v.status}): ábrelo tú.` };
   const fin = direccion(v.finalUrl) ?? v.finalUrl;
   if (fin === d.url) return { hace: 'nada', motivo: 'El enlace ya funciona.', vivo: true };
   if (!mismoDominio(fin, d.url)) return { hace: 'nada', motivo: 'Ahora lleva a una web distinta: decide si sigue valiendo.' };
@@ -41,7 +41,7 @@ export const salientes: Receta = {
     const enPagina = (e.datos.rotos as Destino[]).filter((d) => cuantos(a.html!, e.url, [d.url]));
     if (!enPagina.length) return { tipo: 'ya', motivo: 'Esos enlaces ya no están en la página.' };
     const suyos = p.enlaces.flatMap((l) => { const url = direccion(l.url, p.url); return url && enPagina.some((d) => d.url === url) ? [{ l, url }] : []; }).slice(0, 50);
-    if (!suyos.length) return { tipo: 'manual', motivo: 'El enlace no está en los textos: lo pone el menú, el pie o el tema.' };
+    if (!suyos.length) return { tipo: 'manual', motivo: 'El enlace no está en los textos: lo pone el menú, el pie o el tema. Cámbialo allí, en WordPress.' };
     const decidido = new Map<string, Decision>();
     for (const d of enPagina) if (suyos.some((x) => x.url === d.url)) decidido.set(d.url, await mirar(ctx, d));
     const cambian = suyos.flatMap(({ l, url }) => { const d = decidido.get(url)!; return d.hace === 'nada' ? [] : [{ l, url, d }]; });

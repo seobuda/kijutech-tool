@@ -20,15 +20,15 @@ export const nombres: Receta = {
   fase: 'en_prueba',
   estreno: true,
   piensa: 'codigo',
-  accion: 'Poner nombre a los iconos',
+  accion: 'Poner nombre a los botones',
   necesita: ['enlace.editar'],
   antes: false,
   sigueViva: true,
   entradas: (i) => {
     const portada = i.plantilla ? portadaDe(i) : null;
     return [
-      ...(portada ? [{ url: portada, clave: 'plantilla', etiqueta: 'Iconos de la cabecera y el pie', datos: { plantilla: true } }] : []),
-      ...filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Iconos sin nombre', datos: {} }))
+      ...(portada ? [{ url: portada, clave: 'plantilla', etiqueta: 'Botones de la cabecera y el pie', datos: { plantilla: true } }] : []),
+      ...filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Botones sin nombre', datos: { conPlantilla: Boolean(portada) } }))
     ];
   },
   planificar: async (ctx, e) => {
@@ -45,9 +45,9 @@ export const nombres: Receta = {
       sitios = [a.pagina];
       html = a.html;
     }
-    if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para ver sus iconos.' };
+    if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para ver sus botones.' };
     const total = mirarPagina(html).sinNombre;
-    if (!total) return { tipo: 'ya', motivo: 'Todos los iconos tienen nombre.' };
+    if (!total) return { tipo: 'ya', motivo: 'Todos los botones tienen nombre.' };
     const quedan = mudos(html, e.url);
     // WordPress no dice si un icono ya tiene nombre: si hay otro igual que sí lo tiene, no se sabe cuál es cuál.
     const conNombre = new Set(enlacesVistos(html, e.url).filter((l) => l.nombre && !l.texto).map((l) => l.clave));
@@ -67,20 +67,20 @@ export const nombres: Receta = {
         vista.push({ etiqueta: 'Nombre del icono', antes: null, despues: String(o.aria), contexto: `Lleva a ${l.url.slice(0, 120)}` });
       }
     }
-    if (!peticiones.length) return { tipo: 'manual', motivo: 'No está claro qué hace cada icono, o los pone el tema: ponles nombre en WordPress.' };
+    if (!peticiones.length) return e.datos.conPlantilla ? { tipo: 'omitir', motivo: 'Los botones son de la cabecera o el pie: se arreglan allí, en este mismo trabajo.' } : { tipo: 'manual', motivo: 'No está claro qué hace cada icono, o los pone el tema: ponles nombre en WordPress.' };
     const resto = total - vista.length;
     return {
       tipo: 'cambiar',
       peticiones,
       vista,
       // En una página se ven también los de la cabecera y el pie: solo se cuentan los suyos.
-      dudoso: resto > 0 && e.datos.plantilla === true ? `${resto === 1 ? 'Queda un icono' : `Quedan ${resto} iconos`} sin nombre: Brain no sabe qué hacen.` : null,
+      dudoso: resto > 0 && e.datos.plantilla === true ? `${resto === 1 ? 'Queda un botón' : `Quedan ${resto} botones`} sin nombre: Brain no sabe qué hacen.` : null,
       espera: { quedan: [...puestos].map((c) => [c, quedan.get(c)!]) }
     };
   },
   comprobar: (p, espera, url) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
     const hay = mudos(p.html, url);
-    return (espera.quedan as [string, number][]).every(([c, n]) => (hay.get(c) ?? 0) <= n) ? null : 'El icono sigue saliendo sin nombre.';
+    return (espera.quedan as [string, number][]).every(([c, n]) => (hay.get(c) ?? 0) <= n) ? null : 'El botón sigue saliendo sin nombre.';
   }
 };

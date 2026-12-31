@@ -20,7 +20,7 @@ export const soft404: Receta = {
   fase: 'en_prueba',
   estreno: true,
   piensa: 'codigo',
-  accion: 'Arreglar las páginas vacías',
+  accion: 'Arreglar páginas vacías que parecen buenas',
   necesita: ['redireccion.crear', 'contenido.estado'],
   antes: true,
   sigueViva: false,
@@ -30,14 +30,14 @@ export const soft404: Receta = {
     const v = await ctx.estado(e.url);
     if (!v.status) return manual('Brain no ha podido abrir la página.');
     if (v.status === 404 || v.status === 410) return { tipo: 'ya', motivo: 'Ya contesta que no existe.' };
-    if (v.status !== 200) return manual(`Contesta con un código ${v.status}: hay que mirarlo a mano.`);
+    if (v.status !== 200) return manual(`Contesta con un error ${v.status}: míralo a mano.`);
     if (!mismaUrl(v.finalUrl, e.url)) return { tipo: 'ya', motivo: `Ahora lleva a ${ruta(v.finalUrl)}.` };
     if (ruta(e.url) === '/') return manual('Es la portada: mírala ya.');
     const html = await ctx.publica(e.url);
     if (!html) return manual('Brain no ha podido abrir la página.');
     if (!vacia(html, e.url)) return { tipo: 'ya', motivo: 'La página ya tiene contenido.' };
     const [de] = await resolver(ctx.http, ctx.sitio, [e.url]);
-    if (!de?.objeto || de.estado !== 'publish') return manual('No es una página de WordPress: la pone el tema, un listado vacío o el servidor.');
+    if (!de?.objeto || de.estado !== 'publish') return manual('No es una página de WordPress: la pone el tema, un listado vacío o el servidor. Se arregla allí.');
     const objeto = de.objeto;
     const retirada = { objeto, ops: [{ op: 'contenido.estado', hash_estado: 'publish', estado: 'draft' }] };
     const nota = norm(ctx.nota);
@@ -55,7 +55,7 @@ export const soft404: Receta = {
       // Primero la redirección: así la dirección nunca se queda sin respuesta.
       peticiones: [{ objeto: null, ops: [{ op: 'redireccion.crear', desde: new URL(e.url).pathname, hasta: comoEnlace(ctx, d.url), codigo: 301 }] }, retirada],
       vista: [{ etiqueta: 'Redirección', antes: ruta(e.url), despues: ruta(d.url), ...(d.titulo ? { contexto: d.titulo } : {}) }],
-      dudoso: pedida ? null : 'Si prefieres completarla, déjala fuera. Para quitarla, pide «retirar».',
+      dudoso: pedida ? null : 'Si prefieres completarla, no la publiques. Para quitarla, elige la página y escribe «retirar».',
       espera: { to: d.url }
     };
   },

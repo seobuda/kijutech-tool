@@ -20,6 +20,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: '54511e88e0a2',
     texto: "Tarea: escribir la página a la que llega quien pincha un anuncio de Google Ads.\nEsa persona ya sabe lo que quiere: el título repite lo que buscaba, con las palabras de la campaña, y todo empuja a un solo paso.\nMás corta que las páginas de muestra: de 3 a 4 secciones que quiten dudas (qué incluye, cómo es el proceso, por qué fiarse con datos ciertos). No menciones otros servicios ni invites a ver otras páginas.\nUna oferta, un descuento o un plazo solo se escriben si están en el encargo."
   },
+  bloque: {
+    descripcion: "Pone en una página hasta tres reseñas reales que hablan de su tema, letra por letra, con nombre y fecha. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   cadenas: {
     descripcion: "Cambia los enlaces de los textos que pasan por una redirección para que vayan directos a su página. Sin IA.",
     huella: 'e3b0c44298fc',
@@ -49,6 +54,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     descripcion: "Pone enlaces desde una página de la web hacia otra que interesa reforzar. Si las palabras ya están en el texto, las enlaza sin IA.",
     huella: 'a4feccbb1914',
     texto: "Tarea: poner en esta página un enlace hacia otra página de la misma web.\n1. Si algún párrafo ya contiene unas palabras (de 2 a 7) que describen bien la página de destino, úsalas tal cual: {\"ref\":\"…\",\"ancla\":\"palabras exactas del párrafo\"}.\n2. Si no, escribe UNA frase corta (de 8 a 25 palabras) que encaje detrás de un párrafo relacionado y contenga el texto del enlace: {\"ref\":\"…\",\"frase\":\"…\",\"ancla\":\"parte exacta de la frase\"}.\n3. Si el enlace no pega en ningún sitio de esta página: {\"ref\":null}.\nNunca «aquí», «este enlace» ni «haz clic». Que quien lee entienda adónde va."
+  },
+  equipo_casos: {
+    descripcion: "Prepara una sección con el equipo o con trabajos hechos, solo con lo que ha contado una persona.",
+    huella: 'bd4a036d8ab0',
+    texto: "Tarea: ordenar en tarjetas {{que}} para una sección al final de esta página. Los datos los ha dado una persona de la agencia.\nUsa solo esos datos. La página sirve para saber el idioma y el tratamiento, no para añadir nada a una persona o a un trabajo.\n- \"titulo\": el de la sección, de 2 a 6 palabras, sin punto final.\n- \"elementos\": una tarjeta por {{uno}}, de 1 a 8, en el orden recibido.\n  - \"titulo\": {{tarjeta}}\n  - \"texto\": una o dos frases con lo que se ha contado, cada una de menos de 22 palabras y acabada en punto. Sin elogios que nadie ha dicho.\nCopia los nombres y las cifras tal como vienen. No pongas teléfonos ni correos. No completes lo que falta: ni años, ni estudios, ni lugares, ni resultados.\nSi de {{uno}} falta lo mínimo ({{minimo}}), déjalo fuera y dilo en \"faltan\", en pocas palabras.\nResponde {\"titulo\":\"…\",\"elementos\":[{\"titulo\":\"…\",\"texto\":\"…\"}],\"faltan\":[\"…\"]}. Texto sin HTML."
   },
   ficha_producto: {
     descripcion: "Escribe la descripción y la descripción corta de un producto usando solo lo que ya dice su ficha.",
@@ -145,6 +155,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  recuperar: {
+    descripcion: "Devuelve a una página el título y la descripción que tenía antes de un cambio. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   redirigir: {
     descripcion: "Lleva una página a otra que la sustituye y retira la antigua. Una persona lo ve antes. Sin IA.",
     huella: 'e3b0c44298fc',
@@ -174,6 +189,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     descripcion: "Arregla los enlaces rotos hacia otras webs. Si la página se ha mudado, cambia la dirección; si ya no existe, quita el enlace y deja el texto. Sin IA.",
     huella: 'e3b0c44298fc',
     texto: ""
+  },
+  seccion: {
+    descripcion: "Añade al final de una página una sección con el estilo de la web. Una persona elige entre dos o tres versiones.",
+    huella: 'f68d25970319',
+    texto: "Tarea: escribir tres versiones distintas de una sección nueva para el final de esta página. Se publicará una. Lo que tiene que contar está en el encargo.\nTodo sale de la página o de lo que sabes del negocio. El encargo dice de qué hablar, no es una fuente de datos.\n- \"tipo\": \"tarjetas\" (ventajas, servicios o partes), \"pasos\" (un proceso en orden) o \"preguntas\" (dudas con su respuesta). Usa al menos dos tipos distintos entre las tres.\n- \"titulo\": de 3 a 8 palabras, 60 letras como mucho, sin punto final y sin dos puntos.\n- \"texto\": una frase de entrada, de 6 a 18 palabras, o vacío si no aporta. Sin dos puntos.\n- \"elementos\": de 2 a 4. \"titulo\" de 1 a 6 palabras, sin dos puntos; en \"preguntas\" es una pregunta que acaba en \"?\". \"texto\" de 8 a 22 palabras, acabado en punto.\n- Cada versión entera, sumando todo, cabe en 450 letras.\nNo pongas cifras, años, clientes, marcas, premios, sellos, plazos ni precios que no estén en la página o en el negocio. No numeres los pasos: ya se numeran solos. No uses \"·\" ni \"|\".\nNo repitas lo que la página ya dice con otras palabras: ordénalo o complétalo. Trata a quien lee igual que la página (tú o usted).\nSi la página ya cuenta lo que pide el encargo, responde solo {\"sobra\":true}.\nSi falta un dato sin el que no se puede escribir, responde solo {\"faltan\":[\"qué falta, en pocas palabras\"]}.\nSi no, responde {\"opciones\":[{\"tipo\":\"…\",\"titulo\":\"…\",\"texto\":\"…\",\"elementos\":[{\"titulo\":\"…\",\"texto\":\"…\"}]}]} con las tres. Texto sin HTML."
   },
   servicio: {
     descripcion: "Dice a Google qué servicio ofrece una página, quién lo da y en qué zona. Sin IA.",

@@ -40,7 +40,7 @@ export const producto: Receta = {
     if (ajenos.some((x) => tiposDe(x).some((t) => /^Product(Group)?$/.test(t))) || /itemtype=["']https?:\/\/schema\.org\/Product/i.test(html)) return { tipo: 'ya', motivo: 'La tienda ya pone los datos del producto.' };
     const texto = visible(html);
     const ps = precios(texto);
-    if (!ps.length) return { tipo: 'manual', motivo: 'En la página no se ve ningún precio en euros.' };
+    if (!ps.length) return { tipo: 'manual', motivo: 'En la página no se ve ningún precio en euros: ponlo en la ficha del producto.' };
     if (ps.length > 1 || /\b(desde|a partir de|des de)\s+\d/i.test(texto)) return { tipo: 'manual', motivo: 'En la página se ve más de un precio y Brain no sabe cuál es el bueno.' };
     const nombre = decodificar(p.h1 ?? p.segmentos.find((s) => s.tipo === 'h1')?.texto ?? p.titulo).replace(/\s+/g, ' ').trim();
     if (nombre.length < 3 || !norm(texto).includes(norm(nombre))) return { tipo: 'manual', motivo: 'La página no tiene un título con el nombre del producto.' };

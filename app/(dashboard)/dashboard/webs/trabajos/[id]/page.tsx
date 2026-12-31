@@ -12,6 +12,12 @@ import { Trabajo, type Cambio } from './trabajo';
 export const metadata = { title: 'Trabajo de Brain' };
 export const dynamic = 'force-dynamic';
 
+/** Qué es cada fila: la página, salvo que no exista todavía o el cambio sea de toda la web. */
+const nombre = (receta: string, filas: number, url: string | null, label: string | null): string => {
+  const ruta = url ? camino(url) : '';
+  if (!ruta || (filas === 1 && RECETAS[receta]?.alcance === 'web')) return label ?? ruta;
+  return ruta !== '/' ? ruta : /cabecera|pie|menú/i.test(label ?? '') ? label! : 'Portada';
+};
 const camino = (u: string | null) => {
   try {
     return decodeURI(new URL(u ?? '').pathname) || '/';
@@ -29,7 +35,7 @@ export default async function TrabajoPage({ params }: { params: Promise<{ id: st
   const cambios: Cambio[] = items.map((i) => {
     const p = i.payload as Guardado;
     return {
-      id: i.id, url: i.url && /^https?:\/\//.test(i.url) ? i.url : null, pagina: camino(i.url), etiqueta: i.label, estado: i.status, dudoso: i.doubtful, muestra: muestra.has(i.id), motivo: i.reason ?? (i.status === 'aplicando' ? (run.status === 'pausada' ? 'Se cortó a medias. Pulsa «Seguir» para terminarla.' : 'Se cortó a medias: mírala en la web.') : null), nota: i.note,
+      id: i.id, url: i.url && /^https?:\/\//.test(i.url) ? i.url : null, pagina: nombre(run.recipe, items.length, i.url, i.label) || run.title, etiqueta: i.label, estado: i.status, dudoso: i.doubtful, muestra: muestra.has(i.id), motivo: i.reason ?? (i.status === 'aplicando' ? (run.status === 'pausada' ? 'Se cortó a medias. Pulsa «Seguir» para terminarla.' : 'Se cortó a medias: mírala en la web.') : null), nota: i.note,
       vista: p.vista ?? [], ya: Boolean(p.ya), elige: Boolean(p.elige), lleva: run.recipe === 'rotas' && typeof p.espera?.to === 'string' ? p.espera.to : null, tocada: i.changes.some((c) => !c.deshecho), aMedias: i.status === 'aplicando' || Boolean(p.aMedias), movida: Boolean(i.verify?.deriva)
     };
   });
@@ -43,7 +49,7 @@ export default async function TrabajoPage({ params }: { params: Promise<{ id: st
       >
         {run.title}
       </Titulo>
-      <Trabajo id={run.id} estado={run.status} error={run.error} huella={run.status === 'lista' ? huellaPlan(items) : null} antes={veAntes(run)} cambios={cambios} puede={puede} tarea={tarea} destino={run.recipe === 'rotas' || run.recipe === 'soft404'} borrador={Boolean(RECETAS[run.recipe]?.borrador)} />
+      <Trabajo id={run.id} estado={run.status} error={run.error} huella={run.status === 'lista' ? huellaPlan(items) : null} antes={veAntes(run)} cambios={cambios} puede={puede} tarea={tarea} destino={run.recipe === 'rotas' ? 'pagina' : run.recipe === 'soft404' ? 'retirar' : null} borrador={Boolean(RECETAS[run.recipe]?.borrador)} />
     </Pantalla>
   );
 }

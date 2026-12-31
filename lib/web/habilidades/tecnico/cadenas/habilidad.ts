@@ -10,11 +10,11 @@ async function final(ctx: Ctx, vieja: string): Promise<{ url: string } | { no: s
   const s = await ctx.estado(vieja);
   if (!s.status) return { no: 'Brain no ha podido abrir la dirección antigua.' };
   if (s.status < 400 && s.status >= 300) return { no: 'La redirección da vueltas y no llega a ninguna página: hay que arreglarla en WordPress.' };
-  if (s.status !== 200) return { no: `La dirección antigua acaba en un error ${s.status}.` };
+  if (s.status !== 200) return { no: `La dirección antigua acaba en un error ${s.status}: cambia el enlace a mano.` };
   if (direccion(s.finalUrl) === vieja) return { no: 'La dirección antigua ya no redirige.' };
   if (!mismoDominio(s.finalUrl, vieja)) return { no: 'La dirección antigua acaba en otra web: decide si el enlace sigue valiendo.' };
   if (ruta(s.finalUrl) === '/' && ruta(vieja) !== '/') return { no: 'La dirección antigua acaba en la portada: elige una página que trate lo mismo.' };
-  if (ACCESO.test(ruta(s.finalUrl))) return { no: 'La dirección antigua acaba en una página de acceso.' };
+  if (ACCESO.test(ruta(s.finalUrl))) return { no: 'La dirección antigua acaba en una página de acceso: cambia el enlace a mano.' };
   return { url: s.finalUrl.startsWith('https:') ? s.finalUrl : comoEnlace(ctx, s.finalUrl) };
 }
 const cuantos = (html: string, url: string, desde: string[]) => extractPage(html, url).links.filter((l) => desde.includes(l.url)).length;
@@ -40,7 +40,7 @@ export const cadenas: Receta = {
     const vistos = cuantos(a.html, e.url, from);
     if (!vistos) return { tipo: 'ya', motivo: 'Esos enlaces ya no están en la página.' };
     const suyos = p.enlaces.flatMap((l) => { const vieja = direccion(l.url, p.url); return vieja && from.includes(vieja) ? [{ l, vieja }] : []; }).slice(0, 50);
-    if (!suyos.length) return { tipo: 'manual', motivo: 'El enlace no está en los textos: lo pone el menú, el pie o el tema.' };
+    if (!suyos.length) return { tipo: 'manual', motivo: 'El enlace no está en los textos: lo pone el menú, el pie o el tema. Cámbialo allí, en WordPress.' };
     const destinos = new Map<string, Awaited<ReturnType<typeof final>>>();
     for (const vieja of new Set(suyos.map((x) => x.vieja))) destinos.set(vieja, await final(ctx, vieja));
     const cambian = suyos.flatMap(({ l, vieja }) => { const d = destinos.get(vieja)!; return 'url' in d ? [{ l, vieja, url: `${d.url}${new URL(l.url, p.url).hash}` }] : []; });

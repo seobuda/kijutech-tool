@@ -93,6 +93,13 @@ describe('hreflang', () => {
     b.web.pinta = (p, h) => (p === '/en/bathrooms/' ? { status: 200, html: h.replace(/<link rel="alternate"[^>]*>/g, '') } : { status: 200, html: h });
     expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'falta', reason: expect.stringContaining('/en/bathrooms/') });
   });
+  it('si una está ocupada se repite entera, sin dejar la primera sin poner', async () => {
+    const r = await b.prepara('hreflang', PIDE);
+    let van = 0;
+    b.web.averia = (ruta) => (ruta === '/operar' && ++van === 2 ? { status: 409, body: JSON.stringify({ code: 'kiju_ocupada', message: 'x' }) } : null);
+    expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+    for (const p of TODAS) expect(b.web.paginas.get(p)!.idiomas).toHaveLength(4);
+  });
   it('si una ha cambiado, no queda ninguna a medias', async () => {
     const r = await b.prepara('hreflang', PIDE);
     b.web.paginas.get('/en/bathrooms/')!.idiomas = [{ codigo: 'en', url: `${O}/en/bathrooms/` }];

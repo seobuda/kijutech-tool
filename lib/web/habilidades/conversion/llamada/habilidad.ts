@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { abrirTextos, anclaVacia, comoEnlace, filas, norm, pedidaEn, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
+import { elegidaEn, otrasDe, prisasNuevas } from '@/lib/web/habilidades/comun/propuestas';
 import { telefonosDe } from '@/lib/web/habilidades/comun/telefonos';
 import { claveEnlace, enlacesVistos, seLee } from '@/lib/web/habilidades/comun/vista';
 import type { Ctx, Receta } from '@/lib/web/habilidades/tipos';
@@ -14,17 +15,13 @@ type Destino = { url: string; que: string };
 // Se elige entera, con un clic: título, frase y botón viajan en una línea.
 const junta = (o: Opcion) => `${o.titulo} · ${o.frase} · ${o.boton}`;
 const separa = (s: string): Opcion | null => { const [titulo, frase, boton, mas] = s.split(' · ').map((x) => x.trim()); return titulo && frase && boton && !mas ? { titulo, frase, boton } : null; };
-/** Las opciones que siguen ahí. La indicación se corta si es larga: valen las que llegan enteras. */
-const otrasDe = (nota: string) => [...(/ \|\| Otros: (.+)$/s.exec(nota)?.[1] ?? '').matchAll(/"(?:[^"\\]|\\.)*"/g)].map((m) => JSON.parse(m[0]) as string);
 
-/** Prisas, plazos y ofertas que nadie ha dicho. */
-const PRISAS = /(?<!\p{L})(hoy mismo|ya mismo|avui mateix|inmediat\p{L}*|immediat\p{L}*|al momento|al instante|en (?:\d+|pocos|pocas|unos|unas|menos de \S+) (?:minutos|horas|días)|24 ?h(?:oras)?|sin coste\p{L}*|sense cost\p{L}*|sense compromís|descuent\p{L}*|descompte\p{L}*|ofertas?|últim[oa]s \p{L}+|plazas limitadas|solo hoy|gratu[iï]\p{L}*|free|guarante\p{L}*)(?!\p{L})/giu;
 export function vale(o: Opcion, conocido: string): string | null {
   const todo = `${o.titulo} ${o.frase} ${o.boton}`;
   if (!o.titulo || !o.frase || !o.boton || /[<>·|]/.test(todo)) return 'formato';
   if (o.titulo.length > 60 || o.frase.length > 150 || contarPalabras(o.frase) > 24 || o.boton.length > 30 || contarPalabras(o.boton) > 5) return 'demasiado largo';
   if (!/[.!?]$/.test(o.frase) || anclaVacia(o.boton)) return 'frase sin terminar o botón que no dice nada';
-  const mal = [...datosInventados(todo, conocido), ...promesasNuevas(todo, conocido), ...(todo.match(PRISAS) ?? []).filter((x) => !plano(conocido).includes(plano(x)))];
+  const mal = [...datosInventados(todo, conocido), ...promesasNuevas(todo, conocido), ...prisasNuevas(todo, conocido)];
   return mal.length ? `no está en la web: ${mal[0]}` : null;
 }
 
@@ -69,21 +66,23 @@ export const llamada: Receta = {
     const { pagina: p, html } = a;
     if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para ver si ya invita a contactar.' };
     if (mirarPagina(html).contacto) return { tipo: 'ya', motivo: YA };
-    if (esContacto(e.url)) return { tipo: 'omitir', motivo: 'Es la página de contacto: no necesita otra llamada.' };
+    if (esContacto(e.url)) return { tipo: 'omitir', motivo: 'Es la página de contacto: no la necesita.' };
     const ultimo = p.segmentos.filter((s) => s.editable).at(-1);
     if (!ultimo) return { tipo: 'manual', motivo: 'La página no tiene un texto junto al que ponerla.' };
-    const destino = await destinoDe(ctx, e.url, html);
-    if (!destino || (!/^(tel:|https:\/\/(wa\.me|api\.whatsapp))/.test(destino.url) && mismaUrl(destino.url, e.url))) return { tipo: 'manual', motivo: 'No encuentro a dónde llevarla: ni página de contacto, ni teléfono en la ficha, ni WhatsApp. Escribe una dirección de la web.' };
+    // Al elegir otra opción, la indicación es su texto («Llamar ahora»), no un destino: se queda el que había.
+    const elegida = elegidaEn(ctx.nota);
+    const era = ctx.previa;
+    const destino = elegida ? (era?.destino && era.que ? { url: String(era.destino), que: String(era.que) } : await destinoDe({ ...ctx, nota: null }, e.url, html)) : await destinoDe(ctx, e.url, html);
+    if (!destino || (!/^(tel:|https:\/\/(wa\.me|api\.whatsapp))/.test(destino.url) && mismaUrl(destino.url, e.url))) return { tipo: 'manual', motivo: 'Brain no encuentra a dónde llevarla: ni página de contacto, ni teléfono en la ficha, ni WhatsApp. Escribe una dirección de la web.' };
     const conocido = `${textoDe(p)} ${ctx.conocido}`;
     const pon = (o: Opcion, otras: Opcion[], dudoso: string | null) => ({
       tipo: 'cambiar' as const,
       peticiones: [{ objeto: p.objeto, ops: [{ op: 'seccion.insertar', ref: ultimo.ref, hash: ultimo.hash, posicion: 'despues', seccion: { tipo: 'llamada', titulo: o.titulo, texto: o.frase, boton: { texto: o.boton, url: destino.url }, fondo: 'marca' } }] }],
-      vista: [{ etiqueta: 'Llamada', antes: null, despues: junta(o), contexto: `Al final de la página. El botón lleva a ${destino.que}.`, ...(otras.length ? { otras: otras.map(junta) } : {}) }],
+      vista: [{ etiqueta: 'Llamada: título · frase · botón', antes: null, despues: junta(o), contexto: `Al final de la página. El botón lleva a ${destino.que}.`, ...(otras.length ? { otras: otras.map(junta) } : {}) }],
       dudoso,
-      espera: { titulo: o.titulo, boton: o.boton, destino: destino.url }
+      espera: { titulo: o.titulo, boton: o.boton, destino: destino.url, que: destino.que }
     });
     // Quien revisa ha elegido otra de las propuestas: se pone tal cual, sin volver a escribir.
-    const elegida = /^Título exacto: (.+?)(?: \|\| .*)?$/s.exec(ctx.nota ?? '')?.[1];
     if (elegida) {
       const o = separa(elegida);
       const pega = o ? vale(o, conocido) : 'formato';

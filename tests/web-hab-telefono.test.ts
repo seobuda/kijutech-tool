@@ -23,7 +23,7 @@ describe('telefono', () => {
     // Solo lo pedido.
     expect(w.html('/a/')).not.toContain('tel:+34612345678');
     const n = w.escrituras;
-    expect((await b.prepara('telefono', PIDE)).items[0]).toMatchObject({ status: 'comprobado', reason: expect.stringContaining('ya se puede tocar') });
+    expect((await b.prepara('telefono', PIDE)).items[0]).toMatchObject({ status: 'comprobado', reason: expect.stringContaining('ya se puede pulsar') });
     expect(w.escrituras).toBe(n);
     expect(await b.deshace(r.id)).toBe('deshecha');
     expect(w.html('/a/')).toBe(antes);
@@ -38,6 +38,13 @@ describe('telefono', () => {
     expect(w.plantillas[1].trozos[0].html).toBe('977 123 456');
     await b.deshace(r.id);
     expect(w.html('/')).toBe(antes);
+  });
+  it('si en la página solo está el de la cabecera, no manda a nadie a hacerlo a mano', async () => {
+    w.pagina('/', [relleno]);
+    w.pagina('/z/', [relleno]);
+    w.plantillas = [{ id: 'c', zona: 'cabecera', trozos: [{ tipo: 'p', html: 'Tel. 977 123 456' }] }];
+    const r = await b.prepara('telefono', { url: `${O}/`, plantilla: { telefonos: ['977 123 456'] }, pages: [{ url: `${O}/z/`, telefonos: ['977 123 456'] }] });
+    expect(r.items.map((i) => i.status)).toEqual(['preparado', 'omitido']);
   });
   it.each([
     ['ya está dentro de un enlace', '<a href="/contacto/">977 12 34 56</a>', 'manual'],

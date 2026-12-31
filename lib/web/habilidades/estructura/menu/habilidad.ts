@@ -38,7 +38,7 @@ export const menu: Receta = {
   planificar: async (ctx, e) => {
     const { menus } = await llamar<{ menus?: Menu[] }>(ctx.http, ctx.sitio, '/estructura', {});
     const m = principal(menus ?? []);
-    if (!m) return { tipo: 'manual', motivo: menus?.some((x) => x.elementos.length) ? 'Hay varios menús y Brain no sabe cuál es el principal.' : 'Brain no encuentra el menú: puede estar hecho con el maquetador.' };
+    if (!m) return { tipo: 'manual', motivo: menus?.some((x) => x.elementos.length) ? 'Hay varios menús y Brain no sabe cuál es el principal: arréglalo en Apariencia → Menús.' : 'Brain no encuentra el menú: puede estar hecho con el maquetador. Arréglalo allí.' };
     const propios = m.elementos.filter((x) => web(x.url) && mismoDominio(x.url, ctx.origen) && !x.url.includes('#'));
     const ops: Op[] = [];
     const vista: Vista[] = [];

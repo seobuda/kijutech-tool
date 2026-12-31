@@ -1,4 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { webRunItems } from '@/lib/db/schema';
+import { corregir, leerItems } from '@/lib/web/runs/motor';
 import { banco, O, relleno, todoVale } from './web-hab-banco';
 import { ctxDe, receta } from './web-hab-plan';
 import { otraWebC, type WebFalsaC } from './web-runs-sim-c';
@@ -63,6 +67,15 @@ describe('llamada', () => {
     const p = await plan();
     expect(p).toMatchObject({ tipo: 'cambiar', vista: [{ despues: linea(C) }] });
     expect(p.tipo === 'cambiar' && p.vista[0].otras).toBeUndefined();
+  });
+  it('al elegir otra, el botón sigue llevando donde llevaba', async () => {
+    const D = { ...B, boton: 'Llamar ahora' };
+    expect(await plan(`Título exacto: ${linea(D)}`, 'Tel. 977 123 456')).toMatchObject({ espera: { destino: `${O}/contacto/` } });
+    const r = await b.prepara('llamada', PIDE);
+    await db.update(webRunItems).set({ payload: { ...(r.items[0].payload as object), espera: { titulo: 'x', boton: 'x', destino: 'tel:+34977123456', que: 'una llamada de teléfono' } } }).where(eq(webRunItems.id, r.items[0].id));
+    await corregir(b.tenantId, r.id, r.items[0].id, `Título exacto: ${linea(B)}`, b.by);
+    await b.hasta(r.id);
+    expect((await leerItems(r.id))[0]).toMatchObject({ status: 'preparado', payload: { espera: { boton: B.boton, destino: 'tel:+34977123456' } } });
   });
   it('lleva a donde existe: contacto, teléfono de la ficha o nada', async () => {
     expect(await plan(null, 'Tel. 977 123 456')).toMatchObject({ espera: { destino: `${O}/contacto/` } });

@@ -36,7 +36,7 @@ export const negocio: Receta = {
     const faltan = falta(n);
     if (faltan.length) return { tipo: 'manual', motivo: `En la ficha del cliente falta ${lista(faltan)}.` };
     if (llevaValoraciones(nodos) || nodos.some((x) => tiposDe(x).includes('FAQPage'))) return { tipo: 'manual', motivo: 'Los datos llevan valoraciones o preguntas frecuentes, y Google no las admite aquí.' };
-    if (!ctx.conocido) return { tipo: 'manual', motivo: 'La web no tiene cliente asignado: Brain no puede comprobar los datos.' };
+    if (!ctx.conocido) return { tipo: 'manual', motivo: 'La web no tiene cliente asignado: asígnalo en «Editar proyecto».' };
     const mal = distintos(n, ctx.conocido);
     if (mal.length) return { tipo: 'manual', motivo: `No coincide con la ficha del cliente: ${lista(mal)}. Vuelve a pedirlo.` };
     const a = await abrir(ctx, e.url);

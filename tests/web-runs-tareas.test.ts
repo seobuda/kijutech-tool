@@ -75,7 +75,7 @@ describe('direcciones con error', () => {
   });
   it('un bucle de redirecciones no se ofrece y se dice por qué', async () => {
     const id = await tarea('redireccion_corregida', [{ kind: 'seo.redirect_loop', url: `${O}/vieja` }]);
-    expect(await ejecucionDe(tenantId, id, 'redireccion_corregida')).toMatchObject({ tipo: 'no', motivo: expect.stringContaining('vueltas') });
+    expect(await ejecucionDe(tenantId, id, 'redireccion_corregida')).toMatchObject({ tipo: 'no', motivo: expect.stringContaining('redirecciones') });
   });
 });
 

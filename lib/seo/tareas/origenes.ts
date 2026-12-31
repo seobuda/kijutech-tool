@@ -2,9 +2,9 @@ import 'server-only';
 
 // SEO · desde qué páginas se enlaza. Muchos hallazgos dicen a dónde lleva un enlace; para arreglarlo hay que saber dónde está.
 // Sale del último rastreo, sin volver a mirar la web.
-import { and, eq, ilike, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, inArray, lte, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { crawlLinks, crawlPages, seoContentPages, type CrawlRun, type SeoPlanItem } from '@/lib/db/schema';
+import { crawlLinks, crawlPages, interventions, seoChangeLog, seoContentPages, type CrawlRun, type SeoPlanItem } from '@/lib/db/schema';
 import { isGenericAnchor } from '@/lib/core/anclas';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { lastCrawl } from '@/lib/core/crawler';
@@ -113,4 +113,33 @@ export async function enlacesParaReforzar(item: SeoPlanItem, destinos: string[])
   const ya = await db.select({ de: crawlPages.url, a: crawlLinks.toHash }).from(crawlLinks).innerJoin(crawlPages, and(eq(crawlPages.runId, crawlLinks.runId), eq(crawlPages.urlHash, crawlLinks.fromHash))).where(and(eq(crawlLinks.runId, run.id), inArray(crawlLinks.toHash, suyas.map((p) => sha1(p.url)))));
   const porHash = new Map(suyas.map((p) => [sha1(p.url), p.url]));
   return elegirVecinas(suyas, red, new Set(ya.map((x) => `${urlKey(x.de)}|${urlKey(porHash.get(x.a)!)}`)));
+}
+
+const DIA = 86_400_000;
+export type Tenia = { url: string; antes: { titulo?: string; descripcion?: string }; ahora: { titulo?: string; descripcion?: string } };
+/**
+ * El título y la descripción que tenían esas páginas antes de su último cambio, si fue poco antes de abrirse el trabajo. Lo que
+ * cambió el equipo en un trabajo suyo no cuenta: fue a propósito. De los textos solo se guarda cuántas palabras había.
+ */
+export async function loQueTenian(item: SeoPlanItem, urls: string[]): Promise<Tenia[]> {
+  if (!urls.length) return [];
+  const [cambios, suyos] = await Promise.all([
+    db.select().from(seoChangeLog).where(and(eq(seoChangeLog.tenantId, item.tenantId), eq(seoChangeLog.projectId, item.projectId), inArray(seoChangeLog.urlHash, urls.map(sha1)), inArray(seoChangeLog.field, ['title', 'meta_description']), gte(seoChangeLog.detectedAt, new Date(item.createdAt.getTime() - 120 * DIA)), lte(seoChangeLog.detectedAt, item.createdAt))).orderBy(desc(seoChangeLog.detectedAt), desc(seoChangeLog.id)),
+    db.select({ urls: interventions.urls, at: interventions.doneAt }).from(interventions).where(and(eq(interventions.tenantId, item.tenantId), eq(interventions.projectId, item.projectId), eq(interventions.status, 'hecha')))
+  ]);
+  const aProposito = (c: (typeof cambios)[number]) => suyos.some((i) => i.at && i.at.getTime() > (c.prevObservedAt ?? c.detectedAt).getTime() - 14 * DIA && i.at.getTime() < c.detectedAt.getTime() + 14 * DIA && i.urls.some((u) => urlKey(u) === urlKey(c.url)));
+  const out = new Map<string, Tenia>();
+  const vistos = new Set<string>();
+  for (const c of cambios) {
+    const clave = `${c.urlHash}|${c.field}`;
+    if (vistos.has(clave)) continue;
+    vistos.add(clave);
+    if (!c.before?.trim() || aProposito(c)) continue;
+    const campo = c.field === 'title' ? 'titulo' : 'descripcion';
+    const p = out.get(c.urlHash) ?? { url: c.url, antes: {}, ahora: {} };
+    p.antes[campo] = c.before;
+    p.ahora[campo] = c.after ?? '';
+    out.set(c.urlHash, p);
+  }
+  return [...out.values()].slice(0, MAX_ORIGENES);
 }

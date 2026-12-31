@@ -46,7 +46,7 @@ export const canonical: Receta = {
     if ('plan' in a) return a.plan;
     const p = a.pagina;
     if (!igual(p.url, e.url)) return manual('WordPress usa otra dirección para esta página: hay que mirarla a mano.');
-    if (!igual(p.meta.canonical, hacia)) return manual('El canonical no sale del plugin de SEO: lo pone el tema u otro plugin.');
+    if (!igual(p.meta.canonical, hacia)) return manual('El canonical no sale del plugin de SEO: lo pone el tema u otro plugin. Corrígelo en sus ajustes.');
     return {
       tipo: 'cambiar',
       peticiones: [{ objeto: p.objeto, ops: [{ op: 'meta', hash: p.meta.hash, canonical: p.url }] }],

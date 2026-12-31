@@ -21,17 +21,18 @@ const CADA_MS = 6.5 * 86_400_000;
 /** Los plugins anteriores al 2.1 no saben contar cómo está la web. */
 export const cuentaSalud = (v: unknown): boolean => { const [a, m] = String(v ?? '').split('.').map(Number); return a > 2 || (a === 2 && m >= 1); };
 /** Baja las páginas de una en una y despacio: es la web de un cliente en marcha. */
-async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, signal?: AbortSignal): Promise<{ paginas: PaginaWeb[]; /** También las que ya no existen: su fallo se ha ido con ellas. */ vistas: Set<string> }> {
+async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, signal?: AbortSignal): Promise<{ paginas: PaginaWeb[]; /** También las que ya no existen: su fallo se ha ido con ellas. */ vistas: Set<string>; /** Las que ya no están. */ idas: number }> {
   const out: PaginaWeb[] = [];
   const vistas = new Set<string>();
+  let idas = 0;
   for (const { url, vende } of urls) {
     if (signal?.aborted) break;
     const r = await fetcher(url).catch(() => null);
     if (r?.status === 200 && r.body && /html/i.test(r.contentType ?? 'html')) { out.push({ url, vende, html: r.body }); vistas.add(url); }
-    else if (r && r.status >= 300 && r.status < 500 && r.status !== 403 && r.status !== 429) vistas.add(url);
+    else if (r && r.status >= 300 && r.status < 500 && r.status !== 403 && r.status !== 429) { vistas.add(url); idas++; }
     await new Promise((s) => setTimeout(s, 400));
   }
-  return { paginas: out, vistas };
+  return { paginas: out, vistas, idas };
 }
 
 /** El contenedor de Tag Manager es público: dice si se cuentan llamadas y formularios. */
@@ -58,10 +59,11 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { co
   const todas = elegirPaginas(`https://${site.domain}/`, filas, 500);
   const vende = new Map(todas.map((p) => [p.url, p.vende]));
   for (const { url } of con) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
-  const { paginas, vistas } = await bajar(elegidas, dep.fetcher ?? safeFetcher, dep.signal);
+  const { paginas, vistas, idas } = await bajar(elegidas, dep.fetcher ?? safeFetcher, dep.signal);
   if (dep.signal?.aborted) return null;
   // Con media web sin contestar no se puede decir que algo se haya arreglado.
-  const fiables = paginas.length > 0 && paginas.length >= elegidas.length * 0.7;
+  // Las borradas sí han contestado: no cuentan como fallo. Sin la portada no se sabe qué se repite en toda la web.
+  const fiables = paginas[0]?.url === elegidas[0].url && paginas.length >= (elegidas.length - idas) * 0.7;
   let salud: Salud | null = null;
   const conn = connectorFor(site);
   if (conn && cuentaSalud(site.env?.version)) salud = await llamar<Salud>(dep.http ?? (await connection(tenantId)).http, conn, '/salud', {}).catch(() => null);

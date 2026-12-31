@@ -17,3 +17,5 @@ export { ordenarMenu, type MenuPedido } from '@/lib/web/habilidades/estructura/m
 export { escribirCategoria, type CategoriaPedida } from '@/lib/web/habilidades/tienda/categoria/ia';
 export { escribirFicha, type FichaPedida } from '@/lib/web/habilidades/tienda/ficha_producto/ia';
 export { escribirLlamada, type Llamada } from '@/lib/web/habilidades/conversion/llamada/ia';
+export { escribirSeccion } from '@/lib/web/habilidades/diseno/seccion/ia';
+export { ordenarFichas, type TipoFicha } from '@/lib/web/habilidades/marca/equipo_casos/ia';
