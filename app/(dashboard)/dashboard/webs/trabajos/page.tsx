@@ -10,11 +10,32 @@ import { cuando, ESTADO, TE_TOCA, VIVO } from './estados';
 export const metadata = { title: 'Trabajos de Brain' };
 export const dynamic = 'force-dynamic';
 
+function Lista({ filas }: { filas: Awaited<ReturnType<typeof listarRuns>> }) {
+  return (
+    <ul className="divide-y rounded-xl border bg-card">
+      {filas.map((r) => (
+        <li key={r.id}>
+          <Link href={`/dashboard/webs/trabajos/${r.id}`} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-brand">
+            <span className="min-w-0 flex-1 basis-60 font-medium [overflow-wrap:anywhere]">{r.title}</span>
+            <span className="text-sm text-muted-foreground">{r.sitio} · {cuando(r.updatedAt)}</span>
+            <Chip tono={ESTADO[r.status]?.t}>{ESTADO[r.status]?.l ?? r.status}</Chip>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default async function TrabajosPage() {
   const user = await requirePagePermission('view');
   const webs = (await checkPermission('admin')).ok ? await websDePrueba(user.tenantId) : [];
   const costes = webs.length ? await costesDeEnsayos(user.tenantId) : [];
-  const [abiertos, todos] = await Promise.all([listarRuns(user.tenantId, { abiertos: true, limite: 100 }), listarRuns(user.tenantId, { limite: 60 })]);
+  // Los ensayos no son trabajo de nadie: van aparte, para quien los encarga.
+  const [abiertos, todos, ensayos] = await Promise.all([
+    listarRuns(user.tenantId, { abiertos: true, ensayos: false, limite: 100 }),
+    listarRuns(user.tenantId, { ensayos: false, limite: 60 }),
+    webs.length ? listarRuns(user.tenantId, { abiertos: true, ensayos: true, limite: 40 }) : []
+  ]);
   const grupos = [
     { titulo: 'Te toca mirar', filas: abiertos.filter((r) => TE_TOCA.includes(r.status)) },
     { titulo: 'Brain está en ello', filas: abiertos.filter((r) => VIVO.includes(r.status)) },
@@ -27,25 +48,21 @@ export default async function TrabajosPage() {
       {grupos.map((g) => (
         <section key={g.titulo} className="space-y-3">
           <TituloSeccion>{g.titulo}</TituloSeccion>
-          <ul className="divide-y rounded-xl border bg-card">
-            {g.filas.map((r) => (
-              <li key={r.id}>
-                <Link href={`/dashboard/webs/trabajos/${r.id}`} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-brand">
-                  <span className="min-w-0 flex-1 basis-60 font-medium [overflow-wrap:anywhere]">{r.title}</span>
-                  <span className="text-sm text-muted-foreground">{r.sitio} · {cuando(r.updatedAt)}</span>
-                  <Chip tono={ESTADO[r.status]?.t}>{ESTADO[r.status]?.l ?? r.status}</Chip>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Lista filas={g.filas} />
         </section>
       ))}
       {webs.length > 0 && (
         <details>
-          <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">Ensayar un trabajo</summary>
+          <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">Ensayar un trabajo{ensayos.length ? ` · ${ensayos.length} sin cerrar` : ''}</summary>
           <div className="space-y-6 pt-4">
             <p className="max-w-prose text-sm">Solo en webs de pruebas. Te enseña los cambios antes de publicarlos y se puede deshacer.</p>
             <Ensayar webs={webs} trabajos={Object.values(RECETAS).map((r) => ({ key: r.key, accion: r.accion })).sort((a, b) => a.accion.localeCompare(b.accion, 'es'))} />
+            {ensayos.length > 0 && (
+              <section className="space-y-3">
+                <TituloSeccion>Ensayos sin cerrar</TituloSeccion>
+                <Lista filas={ensayos} />
+              </section>
+            )}
             {costes.length > 0 && (
               <section className="space-y-3">
               <TituloSeccion>Coste de los ensayos</TituloSeccion>

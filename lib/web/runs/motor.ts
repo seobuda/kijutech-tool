@@ -207,7 +207,7 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     if (pega || !conn || !http || !site) return parar(run, pega ?? 'No se puede trabajar en esta web.');
     const origen = deps.origen ?? conn.origin;
     const sitio = { ...conn, origin: origen };
-    const saber = await contextoNegocio(run);
+    const saber = await contextoNegocio(run, site.env);
     const t: Turno = {
       negocio: saber.negocio, capacidades: Array.isArray(site.env?.capacidades) ? (site.env.capacidades as string[]) : [], run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
       ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), http, sitio, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: saber.conocido }
@@ -687,7 +687,9 @@ async function vigilar(run: WebRun, deps: Deps, ahora: Date): Promise<void> {
 }
 
 /** Trabajos abiertos y recientes, para la pantalla. */
-export async function listarRuns(tenantId: string, f: { siteId?: string; projectId?: string; abiertos?: boolean; limite?: number } = {}): Promise<(WebRun & { sitio: string })[]> {
-  const rows = await db.select({ r: webRuns, sitio: webSites.name }).from(webRuns).innerJoin(webSites, eq(webSites.id, webRuns.siteId)).where(and(eq(webRuns.tenantId, tenantId), f.siteId ? eq(webRuns.siteId, f.siteId) : undefined, f.projectId ? eq(webRuns.projectId, f.projectId) : undefined, f.abiertos ? inArray(webRuns.status, [...EXEC_OPEN]) : undefined)).orderBy(desc(webRuns.updatedAt)).limit(f.limite ?? 50);
+/** Los que se encargan a mano en una web de pruebas (runs/ensayos.ts). */
+const ES_ENSAYO = sql`(${webRuns.originKind} = 'panel' and ${webRuns.input}->>'soloPruebas' = 'true')`;
+export async function listarRuns(tenantId: string, f: { siteId?: string; projectId?: string; abiertos?: boolean; /** Solo ensayos, o todo menos ellos. */ ensayos?: boolean; limite?: number } = {}): Promise<(WebRun & { sitio: string })[]> {
+  const rows = await db.select({ r: webRuns, sitio: webSites.name }).from(webRuns).innerJoin(webSites, eq(webSites.id, webRuns.siteId)).where(and(eq(webRuns.tenantId, tenantId), f.siteId ? eq(webRuns.siteId, f.siteId) : undefined, f.projectId ? eq(webRuns.projectId, f.projectId) : undefined, f.abiertos ? inArray(webRuns.status, [...EXEC_OPEN]) : undefined, f.ensayos === undefined ? undefined : f.ensayos ? ES_ENSAYO : sql`not coalesce(${ES_ENSAYO}, false)`)).orderBy(desc(webRuns.updatedAt)).limit(f.limite ?? 50);
   return rows.map((x) => ({ ...x.r, sitio: x.sitio }));
 }

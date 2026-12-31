@@ -12,6 +12,7 @@ import { refrescarViejas } from '@/lib/web/runs/entorno';
 import { disponible } from '@/lib/web/runs/register';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { deleteSite } from '@/lib/web/store';
+import { contextoNegocio } from '@/lib/web/habilidades/contexto';
 import { WebFalsa } from './web-runs-sim';
 
 const ia = vi.hoisted(() => ({ elegir: vi.fn(), meta: vi.fn(), mejoras: vi.fn(), repasar: vi.fn() }));
@@ -521,6 +522,15 @@ describe('direcciones rotas', () => {
 });
 
 describe('habilidades', () => {
+  it('en cada web se escribe con su marca, no solo con el nombre del cliente', async () => {
+    const [c] = await db.insert(clients).values({ tenantId, name: 'Grupo Prueba' }).returning();
+    const run = { tenantId, clientId: c.id, siteId: site.id, recipe: 'meta', input: {} };
+    const con = await contextoNegocio(run, { nombre: 'Revista | Marca\nPropia' });
+    expect(con.negocio).toMatch(/^Negocio: Grupo Prueba\nTítulo de esta web\.[^\n]+: Revista \| Marca Propia$/m);
+    expect(JSON.parse(con.conocido)[0]).toBe('Grupo Prueba');
+    expect(con.conocido).toContain('Marca Propia');
+    expect((await contextoNegocio(run, {})).negocio).toBe('Negocio: Grupo Prueba');
+  });
   const TITULO = 'Reformas de baños en toda la comarca';
   const pide = { pages: [{ url: `${O}/p1/`, titulo: true }] };
   const conMeta = () => { conAncla(1); ia.meta.mockResolvedValue({ usd: 0.02, valor: { titulo: TITULO, otros: ['Baños reformados en tu casa, comarca', 'Con 40 años de garantía total en baños'] } }); };

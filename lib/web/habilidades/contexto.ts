@@ -10,7 +10,9 @@ const corta = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\
 const linea = (que: string, v: unknown, max = 1200) => { const x = corta(v, max); return x ? `${que}: ${x}` : ''; };
 
 export type Contexto = { /** Para la IA. */ negocio: string; /** Datos ciertos: lo que se escriba con ellos no es inventado. */ conocido: string };
-export async function contextoNegocio(run: Pick<WebRun, 'tenantId' | 'clientId' | 'siteId' | 'recipe' | 'input'>): Promise<Contexto> {
+export async function contextoNegocio(run: Pick<WebRun, 'tenantId' | 'clientId' | 'siteId' | 'recipe' | 'input'>, env: Record<string, unknown> | null = null): Promise<Contexto> {
+  // Un cliente puede tener varias webs con marcas distintas: en cada una se escribe con la suya.
+  const marca = corta(env?.nombre, 100);
   const [c] = run.clientId ? await db.select().from(clients).where(and(eq(clients.id, run.clientId), eq(clients.tenantId, run.tenantId))).limit(1) : [];
   const locales = c ? await db.select().from(clientLocations).where(and(eq(clientLocations.clientId, c.id), eq(clientLocations.tenantId, run.tenantId))).orderBy(desc(clientLocations.isPrimary), asc(clientLocations.createdAt)).limit(10) : [];
   const donde = locales.map((l) => [l.name, l.address, l.postalCode, l.city, l.region, l.phone, l.hours].filter(Boolean).join(', '));
@@ -18,11 +20,11 @@ export async function contextoNegocio(run: Pick<WebRun, 'tenantId' | 'clientId' 
   const notas = await db.select({ note: webSkillNotes.note }).from(webSkillNotes).where(and(eq(webSkillNotes.tenantId, run.tenantId), eq(webSkillNotes.siteId, run.siteId), eq(webSkillNotes.skill, run.recipe), inArray(webSkillNotes.kind, ['corregido', 'deshecho']), isNotNull(webSkillNotes.note), notLike(webSkillNotes.note, 'Título exacto:%'))).orderBy(desc(webSkillNotes.createdAt)).limit(8);
   const ctx = (run.input.contexto ?? {}) as { estrategia?: unknown };
   const negocio = [
-    c && linea('Negocio', c.name), c && linea('A qué se dedica', c.business), c && linea('Servicios y productos', c.offerings), c && linea('Zona', c.area), c && linea('A quién se dirige', c.audience),
+    c && linea('Negocio', c.name), linea('Título de esta web. Si lleva una marca distinta del nombre del negocio, en sus textos se usa la marca', marca), c && linea('A qué se dedica', c.business), c && linea('Servicios y productos', c.offerings), c && linea('Zona', c.area), c && linea('A quién se dirige', c.audience),
     c && linea('Por qué elegirlo', c.valueProposition), c && linea('Tono', c.brandTone, 600), donde.length ? `Locales: ${donde.join(' · ').slice(0, 1500)}` : '', linea('Lo que persigue la estrategia', ctx.estrategia, 1500),
     notas.length ? `Correcciones que ha pedido el equipo en esta web, no las repitas:\n${notas.map((n) => `- ${corta(n.note, 300)}`).join('\n')}` : ''
   ].filter(Boolean).join('\n');
-  return { negocio, conocido: c ? JSON.stringify([c.name, c.business, c.offerings, c.area, c.valueProposition, donde]) : '' };
+  return { negocio, conocido: c ? JSON.stringify([c.name, c.business, c.offerings, c.area, c.valueProposition, donde, marca]) : '' };
 }
 
 /** Lo que se sabe de una página concreta: por qué búsquedas aparece y qué otras páginas tratan lo mismo. */

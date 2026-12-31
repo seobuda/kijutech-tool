@@ -6,7 +6,7 @@ import { clients, projects, tenants, webSites } from '@/lib/db/schema';
 import { costesDeEnsayos, ensayar, websDePrueba } from '@/lib/web/runs/ensayos';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { ejemploDe } from '@/app/(dashboard)/dashboard/webs/trabajos/ejemplos';
-import { leerRun } from '@/lib/web/runs/motor';
+import { crearRun, leerRun, listarRuns } from '@/lib/web/runs/motor';
 import { banco, O } from './web-hab-banco';
 
 const b = banco('webensayos-test');
@@ -36,6 +36,11 @@ describe('ensayos', { timeout: 60_000 }, () => {
     expect(await leerRun(b.tenantId, id)).toMatchObject({ recipe: 'encabezados', status: 'preparando', input: { soloPruebas: true, verAntes: true } });
     expect(await costesDeEnsayos(b.tenantId)).toEqual([{ recipe: 'encabezados', trabajos: 1, filas: 1, usd: 0 }]);
     expect(await websDePrueba(b.tenantId)).toHaveLength(1);
+    // Va aparte: no aparece en lo que le toca mirar al equipo.
+    expect((await listarRuns(b.tenantId, { ensayos: true })).map((r) => r.id)).toEqual([id]);
+    expect(await listarRuns(b.tenantId, { ensayos: false })).toEqual([]);
+    const otro = await crearRun(b.tenantId, { siteId: b.site.id, projectId: null, clientId: null, recipe: 'encabezados', title: 'De verdad', origin: { kind: 'seo_task', ref: null }, input: { pages: [{ url: `${O}/` }] }, by: b.by });
+    expect((await listarRuns(b.tenantId, { ensayos: false })).map((r) => r.id)).toEqual([otro.id]);
   });
   it('no se puede escribir a mano el tope ni la copia', async () => {
     const id = await ensayar(b.tenantId, b.site.id, 'encabezados', JSON.stringify({ pages: [{ url: `${O}/` }], topeUsd: 100, copia: true, soloPruebas: false }), b.by);
