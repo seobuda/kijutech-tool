@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **31 dic 2026 · [Brain por habilidades: la base](sessions/2026-12-31-23-brain-por-habilidades-base.md).** Rama `feature/habilidades-base`, con la migración aditiva `0128_habilidades.sql`; el registro de Brain indica si está desplegada. Cada trabajo de Brain en una web es una habilidad con su carpeta y su versión. Usa solo Opus 5.6, con una segunda pasada que revisa. Detalle en §6.139 y avance en [ESTADO de habilidades](web/habilidades/ESTADO.md).
+
 > **31 dic 2026 · [Brain hace la tarea, la comprueba y la persona revisa](sessions/2026-12-31-12-brain-ejecuta-y-comprueba.md).** **Desplegada** el 31 dic (`0c342e6b`), con la migración aditiva `0127_ejecuciones.sql` (126 aplicadas en producción). Botón «Que lo haga Brain» en las tareas de SEO, plugin de WordPress 2.0, revisión con deshacer, «Que lo vea Enric», rol de responsable de SEO y webs. Después, [plugin 2.0.1](sessions/2026-12-31-16-plugin-2-0-1.md) (`03126151`) y [estreno en dos webs reales de la agencia](sessions/2026-12-31-18-estreno-en-webs-reales.md), con sus arreglos y el plugin 2.0.2 (`6303081e`). En rama, [dos trabajos más y pruebas en paralelo](sessions/2026-12-31-19-brain-mas-trabajos.md). Detalle en §6.138.
 
 > **30 dic 2026 · [SEO: contexto del proyecto y revisar artículos](sessions/2026-12-30-03-contexto-y-revisar-articulos.md).** Rama `feature/seo-contexto-y-paginas`, **sin migración**. **Desplegada** el 30 dic (`dbe42fba`, tres entregas). Se le puede contar el proyecto a Brain y la propuesta lo tiene en cuenta. Vista nueva «Revisar artículos»: cuáles retirar, redirigir o reescribir y cuáles se dejan porque traen visitas. Las páginas por población ya no acaparan los enlaces, con tope de 15 por página de servicio. Detalle en §6.137.
@@ -3837,13 +3839,24 @@ Diseño: [DISENO-EJECUCIONES](web/DISENO-EJECUCIONES.md). Plugin: [PROTOCOLO-CON
 - **Contrato** en `lib/core/executions.ts`: SEO pide y Webs hace, sin importarse. Si Webs falla, la tarea se hace a mano.
 - **Motor** en `lib/web/runs/motor.ts`: trabajo `web.run` y pasada `web.runs.tick` cada 5 minutos. Uno a la vez por web.
 - **Recetas**: enlaces, quitar «nofollow», títulos y descripciones, encabezados, textos de imágenes (se revisan después); redirigir, direcciones que dan 404, retirar y mejorar textos (se aprueban antes).
-- **Frenos**: 3 fallos seguidos, 2 de las 5 primeras, página rota, web sin contestar. IA: 2 $ por trabajo y 5 $ al día.
+- **Frenos**: 3 fallos seguidos, 2 de las 5 primeras, página rota, web sin contestar. IA: ver los topes en §6.139.
 - **Quién lo hace**: `lib/seo/tareas/ejecutor.ts`. Una técnica sin decidir hace fallar `tests/seo-ejecutor.test.ts`.
 - **Estrategia**: se propone sin web conectada, no se pone en marcha. Si no hay web o no es WordPress, no se exige; también lo puede decir una persona («No es WordPress»).
 - **Plugin**: se descarga en `/api/conector/wordpress`, firmado. Al cambiarlo hay que volver a empaquetar y firmar (`tests/conector-descarga.test.ts` lo exige).
 - **Permiso `seo`** y rol `responsable_seo`: estrategia, ajustes de SEO y webs de clientes. Sin usuarios, claves generales ni borrar webs. El rol se cambia en Usuarios (solo super admin).
 - **Encender**: Webs → Ajustes, módulo encendido y modo real. Por web y por tipo, en Webs → Conectar una web.
 - **Prueba contra WordPress real en local**: `tests/web-runs-vivo.test.ts` con `KIJU_WP_TEST`.
+
+### 6.139 Brain por habilidades (31 dic 2026, migración aditiva 0128)
+
+Plan: [PLAN](web/habilidades/PLAN.md). Cómo se hace una: [guía](web/habilidades/COMO-SE-HACE-UNA.md). Avance: [ESTADO](web/habilidades/ESTADO.md).
+
+- **Dónde**: `lib/web/habilidades/<área>/<clave>/`, con ficha, código y versión. El índice es `indice.ts`; las 20 áreas, `lib/core/areas-web.ts`.
+- **IA**: solo Opus 5.6, esfuerzo medio o alto según la habilidad, y una segunda pasada que empieza de cero. Lo calculable va con código.
+- **Topes**: 5 $ por trabajo (se pausa sin perder lo hecho), 10 $ al día y 90 $ al mes en webs. Para todo Brain, 12 $ al día por defecto.
+- **En prueba**: una habilidad nueva solo trabaja en webs marcadas «Es una web de pruebas» (solo administrador). Al estrenarse, sus tres primeros trabajos se aprueban antes.
+- **Notas**: `web_skill_notes` guarda lo aprobado, corregido y deshecho por habilidad y versión. Ninguna habilidad cambia sola.
+- **Contexto**: SEO manda en el encargo la estrategia, las búsquedas reales y las páginas vecinas (`lib/seo/tareas/contexto-brain.ts`).
 
 ## 7. Panel de Automatizaciones: todos los valores
 
@@ -3917,6 +3930,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - **Punto de retorno (28 nov):** el módulo SEO y el plan del Jefe SEO (D0-D6) están terminados y congelados en la etiqueta `seo-v1` (`ff712133`). Al volver al SEO, empezar por `docs/SEO-PUNTO-DE-RETORNO.md`: dónde vive, qué falta (piloto real primero) y cómo no mezclarlo con Google Ads (módulo `ads`, tablas `ads_*`, ramas y documentos de sesión separados).
 
 ## 10. Base de datos
+
+> **0128 (31 dic), aditiva.** `web_skill_notes`; `web_sites.test_site` y `web_runs.skill_hash`: ver §6.139.
 
 > **0127 (31 dic), aditiva.** `web_runs` y `web_run_items`; columnas en `web_sites` y `seo_tasks`; rol `responsable_seo`: ver §6.138.
 
