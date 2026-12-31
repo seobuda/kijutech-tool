@@ -239,6 +239,8 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
         return { sigue: true, estado: 'reintento' };
       }
       await falloDePagina(it, e, receta.antes);
+      // Con otro plugin fallando al guardar, la siguiente página puede quedar igual: decide una persona.
+      if (e.code === 'kiju_a_medias') return parar(run, e.message);
     } finally {
       if (t.usd) await db.update(webRuns).set({ costUsd: sql`${webRuns.costUsd} + ${t.usd.toFixed(6)}::numeric` }).where(eq(webRuns.id, run.id));
     }

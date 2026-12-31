@@ -220,15 +220,21 @@ describe('cuando algo se corta a medias', () => {
     expect((await hasta(run.id)).status).toBe('deshecha');
     expect(web.html('/p1/')).not.toContain('<a ');
   });
-  it('si queda algo a medias en la web, el motivo lo dice', async () => {
-    conAncla(1);
-    const run = await nuevo('enlaces', enlaces(1));
+  it('si queda algo a medias en la web, se para y lo dice', async () => {
+    conAncla(3);
+    const run = await nuevo('enlaces', enlaces(3));
     web.averia = (r) => (r === '/operar' ? { status: 500, body: JSON.stringify({ code: 'kiju_a_medias', message: 'x' }) } : null);
-    await hasta(run.id);
+    const p = await hasta(run.id);
     web.averia = null;
-    const [it1] = await db.select().from(webRunItems).where(eq(webRunItems.runId, run.id));
-    expect(it1.status).toBe('falta');
-    expect(it1.reason).toContain('a medias');
+    // Se para en la primera: las demás no se tocan hasta que alguien lo mire.
+    expect(p.status).toBe('pausada');
+    expect(p.error).toContain('a medias');
+    const filas = await db.select().from(webRunItems).where(eq(webRunItems.runId, run.id));
+    expect(filas.filter((i) => i.status === 'falta').map((i) => i.reason)).toEqual([p.error]);
+    expect(web.escrituras).toBe(0);
+    await seguir(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    expect(web.escrituras).toBe(2);
   });
   it('una página que se cortó al escribir se enseña, cuenta como pendiente y se puede deshacer', async () => {
     conAncla(1);
