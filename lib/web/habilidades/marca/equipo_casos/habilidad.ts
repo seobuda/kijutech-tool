@@ -74,7 +74,7 @@ export const equipo_casos: Receta = {
         tipo: 'cambiar',
         peticiones: [alFinal(p, tras, { tipo: 'tarjetas', titulo, elementos })],
         vista: [{ etiqueta: 'Título de la sección', antes: null, despues: titulo }, ...elementos.map((x) => ({ etiqueta: tipo === 'equipo' ? 'Persona' : 'Trabajo', antes: null, despues: `${x.titulo}\n${x.texto}` }))],
-        dudoso: [t.sinRepasar ? SIN_REPASAR : faltan.length ? `Se ha quedado fuera algo: ${faltan.join(', ')}.` : '', TIPO[tipo].confirma].filter(Boolean).join(' '),
+        dudoso: [faltan.length ? `Se ha quedado fuera algo: ${faltan.join(', ')}.` : t.sinRepasar ? SIN_REPASAR : '', TIPO[tipo].confirma].filter(Boolean).join(' '),
         espera: { textos: [titulo, ...elementos.flatMap((x) => [x.titulo, x.texto])] }
       };
     }
