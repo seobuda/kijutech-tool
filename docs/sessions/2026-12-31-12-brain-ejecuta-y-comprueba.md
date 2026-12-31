@@ -1,7 +1,7 @@
 # Brain hace la tarea, la comprueba y la persona revisa
 **Fecha:** 2026-12-31  
 **Rama:** feature/brain-ejecuta  
-**Commit:** 88b489b5
+**Commit:** f40036f0
 
 ## Qué se construyó
 Protocolo pedido por Enric el 30 dic: todo lo que pueda hacer la IA lo hace Brain con un botón, lo comprueba y queda pendiente de
@@ -54,5 +54,6 @@ revisar. Diseño en [DISENO-EJECUCIONES](../web/DISENO-EJECUCIONES.md).
 - `revisor-codigo` (Sonnet 5.6): sobre `10f12d6f`, no aprobado, con cuatro fallos graves. Sobre `b0ec4dee`, aprobado y con los graves resueltos.
 - `auditor-ux` (Fable 5.2): sobre `10f12d6f`, sin hallazgos altos. Aplicadas sus mejoras de gravedad media y casi todas las bajas.
 - La batería completa sobre `b0ec4dee` dio un fallo (permisos no visibles para la auditoría), corregido en `1b3076bc`.
-- Plugin contra WordPress real en local: 14 de 14 desde Brain y 636 comprobaciones propias, según su batería.
+- Sobre `7870ecb7`: `auditor-ux` aprueba (una mejora media, hecha en `f40036f0`). `revisor-codigo` no aprueba: si otro plugin fallaba después de guardar, el cambio quedaba puesto sin poder deshacerse. Reproducido y corregido en `f40036f0`, también en el texto alternativo de imágenes.
+- Plugin contra WordPress real en local: 14 de 14 desde Brain y 678 comprobaciones propias, sin fallos.
 - El dictamen sobre la versión que se publica está en el registro de `scripts/brain.py`.
