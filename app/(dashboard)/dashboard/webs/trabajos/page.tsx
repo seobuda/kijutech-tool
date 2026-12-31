@@ -1,7 +1,10 @@
 import Link from 'next/link';
-import { boton, Chip, Pantalla, Titulo, TituloSeccion, Vacio } from '@/components/ui/piezas';
-import { requirePagePermission } from '@/lib/auth/permissions';
+import { boton, Chip, Pantalla, Tabla, Titulo, TituloSeccion, Vacio } from '@/components/ui/piezas';
+import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { listarRuns } from '@/lib/web/runs/motor';
+import { costesDeEnsayos, websDePrueba } from '@/lib/web/runs/ensayos';
+import { RECETAS } from '@/lib/web/runs/recetas';
+import { Ensayar } from './ensayar';
 import { cuando, ESTADO, TE_TOCA, VIVO } from './estados';
 
 export const metadata = { title: 'Trabajos de Brain' };
@@ -9,6 +12,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function TrabajosPage() {
   const user = await requirePagePermission('view');
+  const webs = (await checkPermission('admin')).ok ? await websDePrueba(user.tenantId) : [];
+  const costes = webs.length ? await costesDeEnsayos(user.tenantId) : [];
   const [abiertos, todos] = await Promise.all([listarRuns(user.tenantId, { abiertos: true, limite: 100 }), listarRuns(user.tenantId, { limite: 60 })]);
   const grupos = [
     { titulo: 'Te toca mirar', filas: abiertos.filter((r) => TE_TOCA.includes(r.status)) },
@@ -35,6 +40,27 @@ export default async function TrabajosPage() {
           </ul>
         </section>
       ))}
+      {webs.length > 0 && (
+        <details className="rounded-xl border bg-card p-4">
+          <summary className="min-h-11 cursor-pointer content-center font-semibold">Ensayar un trabajo</summary>
+          <div className="space-y-6 pt-4">
+            <p className="max-w-prose text-sm">Solo en webs de pruebas. Te enseña los cambios antes de publicarlos y se puede deshacer.</p>
+            <Ensayar webs={webs} trabajos={Object.values(RECETAS).map((r) => ({ key: r.key, accion: r.accion })).sort((a, b) => a.accion.localeCompare(b.accion, 'es'))} />
+            {costes.length > 0 && (
+              <Tabla etiqueta="Coste de los ensayos" minimo="min-w-[480px]" columnas={[{ texto: 'Trabajo' }, { texto: 'Ensayos', derecha: true }, { texto: 'Páginas', derecha: true }, { texto: 'IA por página', derecha: true }]}>
+                {costes.map((c) => (
+                  <tr key={c.recipe}>
+                    <th scope="row" className="font-normal">{RECETAS[c.recipe]?.accion ?? c.recipe}</th>
+                    <td className="text-right tabular-nums">{c.trabajos}</td>
+                    <td className="text-right tabular-nums">{c.filas}</td>
+                    <td className="text-right tabular-nums">{c.usd ? `${(c.usd / c.filas).toLocaleString('es-ES', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} $` : 'Sin IA'}</td>
+                  </tr>
+                ))}
+              </Tabla>
+            )}
+          </div>
+        </details>
+      )}
     </Pantalla>
   );
 }
