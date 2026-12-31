@@ -4,6 +4,8 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects, tenants, webSites } from '@/lib/db/schema';
 import { costesDeEnsayos, ensayar, websDePrueba } from '@/lib/web/runs/ensayos';
+import { RECETAS } from '@/lib/web/runs/recetas';
+import { ejemploDe } from '@/app/(dashboard)/dashboard/webs/trabajos/ejemplos';
 import { leerRun } from '@/lib/web/runs/motor';
 import { banco, O } from './web-hab-banco';
 
@@ -24,12 +26,23 @@ beforeAll(async () => {
 });
 afterAll(limpiar);
 
+describe('el ejemplo de cada trabajo', () => {
+  it.each(Object.keys(RECETAS))('%s: vale tal cual', (k) => expect(RECETAS[k].entradas(JSON.parse(ejemploDe(k, 'ejemplo.test'))).length).toBeGreaterThan(0));
+});
+
 describe('ensayos', { timeout: 60_000 }, () => {
   it('encarga el trabajo, enseñándolo antes, y cuenta su coste', async () => {
     const id = await ensayar(b.tenantId, b.site.id, 'encabezados', DATOS, b.by);
     expect(await leerRun(b.tenantId, id)).toMatchObject({ recipe: 'encabezados', status: 'preparando', input: { soloPruebas: true, verAntes: true } });
     expect(await costesDeEnsayos(b.tenantId)).toEqual([{ recipe: 'encabezados', trabajos: 1, filas: 1, usd: 0 }]);
     expect(await websDePrueba(b.tenantId)).toHaveLength(1);
+  });
+  it('no se puede escribir a mano el tope ni la copia', async () => {
+    const id = await ensayar(b.tenantId, b.site.id, 'encabezados', JSON.stringify({ pages: [{ url: `${O}/` }], topeUsd: 100, copia: true, soloPruebas: false }), b.by);
+    const { input } = (await leerRun(b.tenantId, id))!;
+    expect(input).not.toHaveProperty('topeUsd');
+    expect(input).not.toHaveProperty('copia');
+    expect(input.soloPruebas).toBe(true);
   });
   it('en la web de un cliente, nunca; ni desde otra cuenta', async () => {
     await expect(ensayar('00000000-0000-4000-8000-000000000000', b.site.id, 'encabezados', DATOS, b.by)).rejects.toThrow();

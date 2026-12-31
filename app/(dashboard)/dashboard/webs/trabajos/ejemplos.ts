@@ -1,0 +1,35 @@
+// Un ejemplo de lo que pide cada trabajo. Los que no salen aquí solo piden páginas. PURO: lo usa el navegador.
+const pagina = (w: string, mas: object = {}) => ({ pages: [{ url: `${w}/pagina/`, ...mas }] });
+const EJEMPLOS: Record<string, (w: string) => object> = {
+  meta: (w) => pagina(w, { titulo: true, descripcion: true, busqueda: 'lo que busca la gente' }),
+  mejorar: (w) => pagina(w, { encargo: 'Qué hay que cambiar', busqueda: 'lo que busca la gente' }),
+  seccion: (w) => pagina(w, { encargo: 'Qué tiene que contar la sección' }),
+  respuesta: (w) => pagina(w, { busqueda: 'pregunta que hace la gente' }),
+  categoria: (w) => pagina(w, { busqueda: 'lo que busca la gente' }),
+  ficha_producto: (w) => pagina(w, { busqueda: 'lo que busca la gente' }),
+  servicio: (w) => pagina(w, { zona: 'Reus' }),
+  recuperar: (w) => pagina(w, { antes: { titulo: 'Título de antes', descripcion: 'Descripción de antes' } }),
+  traducir: (w) => pagina(w, { idioma: 'ca' }),
+  salientes: (w) => pagina(w, { rotos: [{ url: 'https://otra-web.com/no-existe/' }] }),
+  cadenas: (w) => pagina(w, { from: [`${w}/direccion-antigua/`] }),
+  anclas: (w) => pagina(w, { to: [`${w}/contacto/`] }),
+  nofollow: (w) => pagina(w, { to: [`${w}/contacto/`] }),
+  enlaces: (w) => ({ to: `${w}/contacto/`, links: [{ url: `${w}/pagina/`, anchor: 'texto del enlace' }] }),
+  redirigir: (w) => ({ pairs: [{ from: `${w}/antigua/`, to: `${w}/nueva/` }] }),
+  unir: (w) => ({ grupos: [{ busqueda: 'lo que busca la gente', paginas: [{ url: `${w}/una/` }, { url: `${w}/otra/` }] }] }),
+  hreflang: (w) => ({ grupos: [{ idiomas: [{ codigo: 'es', url: `${w}/` }, { codigo: 'ca', url: `${w}/ca/` }] }] }),
+  pagina_servicio: () => ({ nuevas: [{ tema: 'Servicio nuevo', busqueda: 'lo que busca la gente', dato: 'Un dato propio y cierto del negocio' }] }),
+  pagina_zona: () => ({ nuevas: [{ tema: 'Servicio en Reus', zona: 'Reus', busqueda: 'servicio en reus', dato: 'Un trabajo real hecho allí' }] }),
+  aterrizaje: () => ({ campanas: [{ nombre: 'Campaña', anuncia: 'Lo que dice el anuncio', palabras: ['palabra clave'] }] }),
+  equipo_casos: (w) => ({ ...pagina(w), tipo: 'equipo', datos: 'Nombre y a qué se dedica cada persona' }),
+  bloque: (w) => ({ ...pagina(w), resenas: [{ autor: 'Nombre', texto: 'Texto literal de la reseña.', nota: 5, fecha: '2026-12-01' }] }),
+  contacto: (w) => ({ url: `${w}/`, viejo: '977 000 000', nuevo: '977 111 111', pages: [{ url: `${w}/contacto/` }] }),
+  telefono: (w) => ({ url: `${w}/`, plantilla: { telefonos: [] }, ...pagina(w) }),
+  nombres: (w) => ({ url: `${w}/`, plantilla: true, ...pagina(w) }),
+  menu: (w) => ({ url: `${w}/`, paginas: [{ url: `${w}/pagina/` }] }),
+  migas: (w) => ({ url: `${w}/` }),
+  pie: (w) => ({ url: `${w}/` }),
+  medir_contactos: (w) => ({ url: `${w}/` }),
+  actualizar: (w) => ({ url: `${w}/`, plugins: [{ nombre: 'Nombre del plugin' }] })
+};
+export const ejemploDe = (trabajo: string, dominio: string): string => JSON.stringify((Object.hasOwn(EJEMPLOS, trabajo) ? EJEMPLOS[trabajo] : pagina)(`https://${dominio}`), null, 2);
