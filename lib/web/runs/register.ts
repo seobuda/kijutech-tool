@@ -8,7 +8,7 @@ import { registerExecutionProvider, type ExecAvailability, type ExecState } from
 import { registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { normalizeDomain } from '@/lib/web/rules';
 import { findSiteByDomain, getWebSettings, WebError } from '@/lib/web/store';
-import { avanzar, crearRun, encolar, leerItems, leerRun, pasada, RUN_JOB, RUN_TICK, webLista } from '@/lib/web/runs/motor';
+import { avanzar, crearRun, deEstreno, encolar, leerItems, leerRun, pasada, RUN_JOB, RUN_TICK, webLista } from '@/lib/web/runs/motor';
 import { esWordPress } from '@/lib/web/runs/detectar';
 import { sabe } from '@/lib/web/runs/protocolo';
 import { RECETAS } from '@/lib/web/runs/recetas';
@@ -44,16 +44,16 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   const no = await webLista(tenantId, site, q.recipe);
   if (no) return { ok: false, reason: 'pausada', message: no };
   if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin de esta web todavía no puede hacer esto.' };
-  return { ok: true, siteId: site.id, site };
+  return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, receta)), site };
 }
 
 let hecho = false;
 export function registerWebRuns(): void {
   if (hecho) return;
   hecho = true;
-  // Prioridad peor que la de SEO y uno a la vez: un trabajo largo no retrasa lo demás.
+  // Prioridad peor que la de SEO: un trabajo largo no retrasa lo demás. Varias webs a la vez, y dentro de cada una de uno en uno.
   registerJobKind({
-    kind: RUN_JOB, timeoutS: 170, maxConcurrent: 1, maxAttempts: 1,
+    kind: RUN_JOB, timeoutS: 900, maxConcurrent: 3, maxAttempts: 1,
     run: async (ctx, p) => {
       const latido = setInterval(() => void ctx.heartbeat().catch(() => undefined), 20_000);
       try {

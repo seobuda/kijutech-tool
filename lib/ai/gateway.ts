@@ -162,6 +162,8 @@ export const FALLBACK_PRICING: Record<string, [string, string]> = {
   'anthropic/claude-opus-4-8': ['0.005', '0.025'],
   'anthropic/claude-opus-5': ['0.005', '0.025'],
   'anthropic/claude-opus-5-5': ['0.004', '0.020'],
+  'anthropic/claude-opus-5-6': ['0.004', '0.020'],
+  'anthropic/claude-sonnet-5-6': ['0.002', '0.010'],
   'anthropic/claude-haiku-4-5': ['0.001', '0.005'],
   'anthropic/claude-haiku-5-5': ['0.0001', '0.0005']
 };

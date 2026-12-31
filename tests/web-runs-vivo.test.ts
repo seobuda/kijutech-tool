@@ -15,7 +15,7 @@ import { leer, resolver, type Leido } from '@/lib/web/runs/protocolo';
 import { huellaPlan } from '@/lib/web/runs/rules';
 
 const ia = vi.hoisted(() => ({ meta: vi.fn(), mejoras: vi.fn(), alt: vi.fn(), elegir: vi.fn() }));
-vi.mock('@/lib/web/runs/ia', () => ({ elegirSitio: ia.elegir, escribirMeta: ia.meta, proponerMejoras: ia.mejoras, describirImagenes: ia.alt }));
+vi.mock('@/lib/web/runs/ia', () => ({ elegirSitio: ia.elegir, escribirMeta: ia.meta, proponerMejoras: ia.mejoras, describirImagenes: ia.alt, repasar: (async (_q: unknown, _h: string, _e: string, _p: unknown, piezas: { id: string }[]) => ({ usd: 0.01, valor: new Map(piezas.map((x) => [x.id, { veredicto: 'vale', motivo: '' }])) })) }));
 
 const RUTA = process.env.KIJU_WP_TEST;
 type Prueba = { origin: string; origin_red?: string; keyId: string; secret: string; urls: Record<string, string> };

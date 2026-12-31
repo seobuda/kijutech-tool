@@ -8616,6 +8616,8 @@ export const webSites = pgTable(
     execEnabled: boolean('exec_enabled').notNull().default(true),
     recipesOff: jsonb('recipes_off').$type<string[]>().notNull().default([]),
     env: jsonb('env').$type<Record<string, unknown>>().notNull().default({}),
+    // Web de pruebas (0128): solo aquí funcionan las habilidades que aún no han pasado su prueba real.
+    testSite: boolean('test_site').notNull().default(false),
     checkedAt: timestamp('checked_at'),
     createdBy: varchar('created_by', { length: 120 }),
     createdAt: timestamp('created_at').notNull().defaultNow(),
@@ -8666,6 +8668,8 @@ export const webRuns = pgTable(
     clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
     recipe: varchar('recipe', { length: 60 }).notNull(),
     recipeVersion: integer('recipe_version').notNull().default(1),
+    // Huella de las instrucciones con las que trabajó (0128): dice si dos trabajos usaron las mismas.
+    skillHash: varchar('skill_hash', { length: 16 }),
     // Sin CHECK a propósito: mañana llegará de un audio o de un correo.
     originKind: varchar('origin_kind', { length: 24 }).notNull(),
     originRef: varchar('origin_ref', { length: 80 }),
@@ -8729,6 +8733,29 @@ export const webRunItems = pgTable(
   (table) => [unique('web_run_items_target_unique').on(table.runId, table.targetKey), index('web_run_items_run_idx').on(table.runId, table.status, table.position)]
 );
 export type WebRunItem = typeof webRunItems.$inferSelect;
+
+// Lo que las personas dicen de cada habilidad (0128): aprobado, corregido o deshecho. Material para mejorarla; nunca la cambia solo.
+export const webSkillNotes = pgTable(
+  'web_skill_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id').references(() => webSites.id, { onDelete: 'set null' }),
+    runId: uuid('run_id').references(() => webRuns.id, { onDelete: 'set null' }),
+    skill: varchar('skill', { length: 60 }).notNull(),
+    skillVersion: integer('skill_version').notNull().default(1),
+    // aprobado | corregido | deshecho | quitado
+    kind: varchar('kind', { length: 16 }).notNull(),
+    url: text('url'),
+    note: text('note'),
+    before: text('before'),
+    proposed: text('proposed'),
+    byName: varchar('by_name', { length: 120 }).notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (table) => [index('web_skill_notes_skill_idx').on(table.tenantId, table.skill, table.createdAt), index('web_skill_notes_site_idx').on(table.siteId, table.skill, table.createdAt)]
+);
+export type WebSkillNote = typeof webSkillNotes.$inferSelect;
 
 // Solo prácticas sobre cuentas simuladas. El registro de cambios de Google Ads va por separado.
 export const adsPilotExercises = pgTable('ads_pilot_exercises', {

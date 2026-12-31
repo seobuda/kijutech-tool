@@ -97,7 +97,6 @@ async function proyectoDe(t: SeoTask) {
   return { projectId: t.projectId, clientId: p?.clientId ?? null, webUrl };
 }
 
-export const RECETA_ANTES = new Set(['redirigir', 'rotas', 'retirar', 'mejorar']);
 export type EjecucionTarea =
   | { tipo: 'brain'; paginas: number; /** Enseña los cambios antes de publicarlos. */ antes: boolean; ultima: ExecSummary | null }
   | { tipo: 'no'; motivo: string; href?: string; enlace?: string; ultima: ExecSummary | null }
@@ -114,7 +113,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     const w = await trabajoDe(t);
     if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
-    return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: RECETA_ANTES.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
+    return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: d.antes, ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
   } catch (e) {
     console.error('[seo] ejecución de la tarea:', taskId, e instanceof Error ? e.message : e);
     return null;

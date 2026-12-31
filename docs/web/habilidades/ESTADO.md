@@ -1,0 +1,9 @@
+# Brain por habilidades · por dónde vamos
+
+Plan aprobado por Enric el 31 dic 2026: [PLAN.md](PLAN.md). Este archivo dice qué está hecho **de verdad**. Nada figura como
+probado sin su prueba.
+
+| Tanda | Qué lleva | Rama | Estado |
+|---|---|---|---|
+| 1 | Base: Opus 5.6 con esfuerzo por habilidad, segunda pasada, contexto completo, topes, tres webs a la vez, notas de las personas, webs de prueba y los 9 trabajos en su carpeta | `feature/habilidades-base` | En curso |
+| 2 | Plugin 2.1: menús, plantillas, secciones, estilos, imágenes, medición, copias, actualizaciones | la misma | En curso |

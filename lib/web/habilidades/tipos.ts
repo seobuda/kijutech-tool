@@ -1,0 +1,44 @@
+// Módulo Web · qué es una habilidad (31 dic 2026; docs/web/habilidades/PLAN.md).
+import type { Area } from '@/lib/core/areas-web';
+import type { HttpFn } from '@/lib/web/http';
+import type { ConnectorSite } from '@/lib/web/connector';
+import type { Contenido, Objeto, Op } from '@/lib/web/runs/protocolo';
+import type { QuienPide } from '@/lib/web/habilidades/ia';
+
+export type Peticion = { objeto: Objeto | null; ops: Op[] };
+/** Lo que ve la persona que revisa: qué había y qué hay. */
+export type Vista = { etiqueta: string; antes: string | null; despues: string; /** Texto en el que resaltar `despues`. */ contexto?: string; /** Otras propuestas válidas, para cambiarla con un clic. */ otras?: string[] };
+export type Plan =
+  | { tipo: 'cambiar'; peticiones: Peticion[]; vista: Vista[]; dudoso?: string | null; espera: Record<string, unknown> }
+  | { tipo: 'ya'; motivo: string }
+  | { tipo: 'omitir' | 'manual'; motivo: string; /** Solo falta que una persona diga a qué página lleva. */ elige?: boolean };
+export type Entrada = { url: string; clave: string; etiqueta: string; datos: Record<string, unknown> };
+export type Ctx = { /** La página como la ve cualquiera, sin caché. Null: no se ha podido abrir. */ publica: (url: string) => Promise<string | null>; /** Cómo contesta una dirección, siguiendo redirecciones. 0: no se ha podido abrir. */ estado: (url: string) => Promise<{ status: number; finalUrl: string }>; /** Lo publicado en la web. Se pide una vez por tramo. */ publicadas: () => Promise<Contenido[]>; http: HttpFn; sitio: ConnectorSite; origen: string; q: QuienPide; gasto: (usd: number) => void; nota: string | null; conocido: string };
+/** La página como la ve cualquiera, ya leída por el motor. */
+export type Publica = { status: number; html: string | null; finalUrl: string };
+
+export type Receta = {
+  key: string;
+  area: Area;
+  /** Sube con cada cambio de comportamiento: se cuenta por versión lo aprobado, corregido y deshecho. */
+  version: number;
+  /** Sin su prueba real aprobada, solo trabaja en las webs de prueba. */
+  fase: 'probada' | 'en_prueba';
+  /** Recién enseñada: los tres primeros trabajos se ven siempre antes de publicarse. */
+  estreno?: boolean;
+  /** Sin IA («codigo») o con cuánto esfuerzo piensa. */
+  piensa: 'codigo' | 'medio' | 'alto';
+  /** «Poner los enlaces»: el botón y los títulos. */
+  accion: string;
+  necesita: string[];
+  /** Una persona lo aprueba viéndolo antes. Si no, lo revisa después. */
+  antes: boolean;
+  /** Se comprueba que la página sigue abriéndose (retirar y redirigir la quitan a propósito). */
+  sigueViva: boolean;
+  entradas: (input: Record<string, unknown>) => Entrada[];
+  planificar: (ctx: Ctx, e: Entrada) => Promise<Plan>;
+  /** Justo antes de publicar: entre que se enseña y se aprueba pueden pasar días. Null: sigue tocando. */
+  sigueTocando?: (ctx: Ctx, url: string) => Promise<{ hecho: boolean; motivo: string } | null>;
+  /** Null: se ve. Texto: qué falta. */
+  comprobar: (p: Publica, espera: Record<string, unknown>, url: string) => string | null;
+};

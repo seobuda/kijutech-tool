@@ -6,12 +6,15 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, webRunItems, webRuns, webSites, type WebRun, type WebRunItem, type WebSite } from '@/lib/db/schema';
+import { webRunItems, webRuns, webSites, webSkillNotes, type WebRun, type WebRunItem, type WebSite } from '@/lib/db/schema';
 import { AIBudgetError } from '@/lib/ai/budget';
 import { extractPage } from '@/lib/core/crawl-extract';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { emitExecution, EXEC_OPEN, type ExecBy, type ExecOrigin, type ExecState } from '@/lib/core/executions';
 import { enqueueJob, ensureScheduleIfMissing } from '@/lib/core/jobs';
+import { contextoNegocio, contextoPagina } from '@/lib/web/habilidades/contexto';
+import { ErrorConGasto } from '@/lib/web/habilidades/ia';
+import { INSTRUCCIONES } from '@/lib/web/habilidades/instrucciones';
 import type { HttpFn } from '@/lib/web/http';
 import { connection, connectorFor, getSite, getWebSettings, logOperation, WebError } from '@/lib/web/store';
 import { comprobarCambios, ConectorError, contenidos, deshacer, operar, type Cambio } from '@/lib/web/runs/protocolo';
@@ -21,11 +24,16 @@ import { contar, EN_MARCHA, FALLOS_SEGUIDOS, hayQueParar, huellaPlan, POR_HACER,
 export const RUN_JOB = 'web.run';
 export const RUN_TICK = 'web.runs.tick';
 const TRAMO_MS = 75_000;
-const TURNO_MS = 3 * 60_000;
+/** Una página que escribe y se repasa puede tardar varios minutos: el turno se renueva solo mientras se trabaja en ella. */
+const TURNO_MS = 6 * 60_000;
+const RENUEVA_MS = 60_000;
 export const MAX_PAGINAS = 200;
-/** Topes de IA: por trabajo y por día, además del tope general. */
-export const TOPE_TRABAJO_USD = 2;
-export const TOPE_DIA_USD = 5;
+/** Topes de IA de los trabajos en webs, además del tope general (Enric, 31 dic 2026: todo Brain, 150 $ al mes). */
+export const TOPE_TRABAJO_USD = 5;
+export const TOPE_DIA_USD = 10;
+export const TOPE_MES_USD = 90;
+/** Trabajos aceptados hasta que una habilidad recién estrenada deja de enseñar antes lo que va a publicar. */
+export const ESTRENO = 3;
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
 export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean };
@@ -38,6 +46,13 @@ export async function leerRun(tenantId: string, id: string): Promise<WebRun | nu
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const [r] = await db.select().from(webRuns).where(and(eq(webRuns.id, id), eq(webRuns.tenantId, tenantId))).limit(1);
   return r ?? null;
+}
+/** ¿Se enseña antes de publicar? Siempre en las que lo piden, y en los primeros trabajos de una recién estrenada. */
+export const veAntes = (run: Pick<WebRun, 'recipe' | 'input'>): boolean => Boolean(RECETAS[run.recipe]?.antes) || run.input.verAntes === true;
+export async function deEstreno(tenantId: string, receta: Receta): Promise<boolean> {
+  if (receta.antes || !receta.estreno) return false;
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(webRuns).where(and(eq(webRuns.tenantId, tenantId), eq(webRuns.recipe, receta.key), eq(webRuns.status, 'aceptada')));
+  return Number(r?.n ?? 0) < ESTRENO;
 }
 export const leerItems = (runId: string): Promise<WebRunItem[]> => db.select().from(webRunItems).where(eq(webRunItems.runId, runId)).orderBy(asc(webRunItems.position));
 
@@ -73,13 +88,15 @@ export async function crearRun(tenantId: string, n: Nuevo): Promise<WebRun> {
   if (!entradas.length) throw new WebError('No hay ninguna página en la que trabajar.');
   if (entradas.length > MAX_PAGINAS) throw new WebError(`Como mucho ${MAX_PAGINAS} páginas de una vez.`);
   const programada = Boolean(n.runAt && n.runAt.getTime() > Date.now());
+  const estreno = await deEstreno(tenantId, receta);
+  const antes = receta.antes || estreno;
   const run = await db.transaction(async (tx) => {
     const [r] = await tx
       .insert(webRuns)
       .values({
-        tenantId, siteId: n.siteId, projectId: n.projectId, clientId: n.clientId, recipe: receta.key, recipeVersion: receta.version, originKind: n.origin.kind, originRef: n.origin.ref, title: n.title.slice(0, 300),
-        status: programada ? 'programada' : receta.antes ? 'preparando' : 'aplicando', input: n.input, requestedBy: n.by.name.slice(0, 120), requestedByUserId: n.by.userId, runAt: n.runAt ?? null, revertAt: n.revertAt ?? null,
-        ...(receta.antes ? {} : { approvedBy: n.by.name.slice(0, 120), approvedByUserId: n.by.userId, approvedAt: new Date() })
+        tenantId, siteId: n.siteId, projectId: n.projectId, clientId: n.clientId, recipe: receta.key, recipeVersion: receta.version, skillHash: Object.hasOwn(INSTRUCCIONES, receta.key) ? INSTRUCCIONES[receta.key].huella : null, originKind: n.origin.kind, originRef: n.origin.ref, title: n.title.slice(0, 300),
+        status: programada ? 'programada' : antes ? 'preparando' : 'aplicando', input: estreno ? { ...n.input, verAntes: true } : n.input, requestedBy: n.by.name.slice(0, 120), requestedByUserId: n.by.userId, runAt: n.runAt ?? null, revertAt: n.revertAt ?? null,
+        ...(antes ? {} : { approvedBy: n.by.name.slice(0, 120), approvedByUserId: n.by.userId, approvedAt: new Date() })
       })
       .onConflictDoNothing()
       .returning();
@@ -135,14 +152,8 @@ const DE_LA_WEB = new Set(['kiju_solo_lectura', 'kiju_sin_configurar', 'rest_no_
 const deLaWeb = (e: ConectorError) => (e.code !== null && DE_LA_WEB.has(e.code)) || e.status === 401;
 const A_MANO = new Set(['kiju_sin_capacidad', 'kiju_no_editable', 'kiju_no_objeto']);
 
-type Turno = { run: WebRun; receta: Receta; ctx: Ctx; fetcher: Fetcher; usd: number; sigue: () => Promise<boolean> };
+type Turno = { negocio: string; run: WebRun; receta: Receta; ctx: Ctx; fetcher: Fetcher; usd: number; sigue: () => Promise<boolean> };
 const guarda = (id: string, v: Partial<typeof webRunItems.$inferInsert>) => db.update(webRunItems).set({ ...v, updatedAt: new Date() }).where(eq(webRunItems.id, id));
-
-async function conocidoDe(run: WebRun): Promise<string> {
-  if (!run.clientId) return '';
-  const [c] = await db.select().from(clients).where(and(eq(clients.id, run.clientId), eq(clients.tenantId, run.tenantId))).limit(1);
-  return c ? JSON.stringify([c.name, c.business, c.offerings]) : '';
-}
 
 /** ¿Se puede trabajar en esta web ahora? Se mira al empezar cada tramo: apagarla para también lo que está en marcha. */
 export async function webLista(tenantId: string, site: WebSite | null, recipe: string): Promise<string | null> {
@@ -152,6 +163,7 @@ export async function webLista(tenantId: string, site: WebSite | null, recipe: s
   if (site.status === 'pausada') return 'La web está en pausa.';
   if (!site.execEnabled) return 'Los trabajos de Brain están apagados en esta web.';
   if (site.recipesOff.includes(recipe)) return 'Este tipo de trabajo está apagado en esta web.';
+  if (RECETAS[recipe]?.fase === 'en_prueba' && !site.testSite) return 'Brain todavía está aprendiendo a hacer esto: de momento, a mano.';
   if (site.ownership === 'cliente' && !site.clientId) return 'La web no tiene cliente: asígnalo antes de tocarla.';
   return null;
 }
@@ -160,7 +172,10 @@ export async function webLista(tenantId: string, site: WebSite | null, recipe: s
 export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, signal?: AbortSignal): Promise<{ sigue: boolean; estado: string }> {
   const testigo = randomUUID();
   const ahora = deps.now?.() ?? new Date();
-  const [run] = await db
+  const [run] = await db.transaction(async (tx) => {
+    // Con varios trabajadores, dos trabajos de la misma web podrían coger turno en el mismo instante.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('web_run'), hashtext(site_id::text)) FROM web_runs WHERE id = ${runId}`);
+    return tx
     .update(webRuns)
     .set({ leaseToken: testigo, leaseUntil: new Date(ahora.getTime() + TURNO_MS) })
     .where(and(
@@ -169,12 +184,15 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
       sql`NOT EXISTS (SELECT 1 FROM web_runs o WHERE o.site_id = ${webRuns.siteId} AND o.id <> ${webRuns.id} AND o.lease_until > ${ahora.toISOString()}::timestamp)`
     ))
     .returning();
+  });
   if (!run) return { sigue: false, estado: 'ocupado' };
   const sigue = async () => {
     if (signal?.aborted) return false;
     const r = await db.update(webRuns).set({ leaseUntil: new Date((deps.now?.() ?? new Date()).getTime() + TURNO_MS) }).where(and(eq(webRuns.id, runId), eq(webRuns.leaseToken, testigo), eq(webRuns.status, run.status))).returning({ id: webRuns.id });
     return r.length > 0;
   };
+  const latido = setInterval(() => void sigue().catch(aviso(`turno ${runId}`)), RENUEVA_MS);
+  let queda = false;
   try {
     const site = await getSite(tenantId, run.siteId);
     const receta = RECETAS[run.recipe];
@@ -187,33 +205,47 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     if (pega || !conn || !http || !site) return parar(run, pega ?? 'No se puede trabajar en esta web.');
     const origen = deps.origen ?? conn.origin;
     const sitio = { ...conn, origin: origen };
+    const saber = await contextoNegocio(run);
     const t: Turno = {
-      run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
-      ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), http, sitio, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: await conocidoDe(run) }
+      negocio: saber.negocio, run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
+      ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), http, sitio, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: saber.conocido }
     };
     const fin = Date.now() + (deps.tramoMs ?? TRAMO_MS);
-    if (run.status === 'deshaciendo') return await tramoDeshacer(t, fin);
-    return await tramoHacer(t, fin);
+    const r = run.status === 'deshaciendo' ? await tramoDeshacer(t, fin) : await tramoHacer(t, fin);
+    queda = r.sigue;
+    return r;
   } catch (e) {
     if (e instanceof AIBudgetError) return parar(run, 'Se ha llegado al tope de gasto de IA. Sigue cuando se renueve.');
     if (e instanceof ConectorError) return parar(run, e.message);
     aviso(`ejecución ${runId}`)(e);
     return parar(run, 'Ha fallado algo dentro de Brain. Lo hecho está guardado.');
   } finally {
+    clearInterval(latido);
     await db.update(webRuns).set({ leaseToken: null, leaseUntil: null }).where(and(eq(webRuns.id, runId), eq(webRuns.leaseToken, testigo)));
+    if (!queda) await despertar(run).catch(aviso('siguiente trabajo de la web'));
   }
+}
+/** Al acabar uno, el siguiente de la misma web no espera a la pasada. */
+async function despertar(run: WebRun): Promise<void> {
+  const [otro] = await db.select({ id: webRuns.id, tenantId: webRuns.tenantId }).from(webRuns).where(and(eq(webRuns.siteId, run.siteId), sql`${webRuns.id} <> ${run.id}`, inArray(webRuns.status, [...EN_MARCHA]), isNull(webRuns.leaseUntil))).orderBy(asc(webRuns.createdAt)).limit(1);
+  if (otro) await encolar(otro);
 }
 async function parar(run: WebRun, motivo: string): Promise<{ sigue: boolean; estado: string }> {
   await mover(run, 'pausada', { error: motivo.slice(0, 500), failures: 0 });
   return { sigue: false, estado: 'pausada' };
 }
 
+const TOPE_ALCANZADO = 'Este trabajo ha llegado a su tope de gasto de IA';
+/** Seguir después de llegar al tope es autorizar otro tanto. */
+const topeDe = (run: Pick<WebRun, 'input'>) => Math.max(TOPE_TRABAJO_USD, Number(run.input.topeUsd ?? 0) || 0);
 async function gastado(run: WebRun, usd: number): Promise<string | null> {
   const total = Number(run.costUsd) + usd;
-  if (total > TOPE_TRABAJO_USD) return 'Este trabajo ha llegado a su tope de gasto de IA.';
-  const dia = new Date(Date.now() - 86_400_000);
-  const [r] = await db.select({ usd: sql<string>`coalesce(sum(${webRuns.costUsd}), 0)` }).from(webRuns).where(and(eq(webRuns.tenantId, run.tenantId), gte(webRuns.updatedAt, dia)));
-  return Number(r?.usd ?? 0) + usd > TOPE_DIA_USD ? 'Los trabajos en webs han llegado a su tope de IA de hoy.' : null;
+  if (total >= topeDe(run)) return `${TOPE_ALCANZADO} (${topeDe(run)} $). Lo hecho está guardado. Si sigues, tendrá otros ${TOPE_TRABAJO_USD} $.`;
+  const desde = (d: Date) => db.select({ usd: sql<string>`coalesce(sum(${webRuns.costUsd}), 0)` }).from(webRuns).where(and(eq(webRuns.tenantId, run.tenantId), gte(webRuns.updatedAt, d))).then(([r]) => Number(r?.usd ?? 0) + usd);
+  const hoy = new Date();
+  if ((await desde(new Date(hoy.getTime() - 86_400_000))) >= TOPE_DIA_USD) return 'Los trabajos en webs han llegado a su tope de IA de hoy. Sigue mañana.';
+  if ((await desde(new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1)))) >= TOPE_MES_USD) return 'Los trabajos en webs han llegado a su tope de IA de este mes. Lo que no usa IA sigue funcionando.';
+  return null;
 }
 
 async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; estado: string }> {
@@ -230,15 +262,19 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
     t.ctx.nota = it.note;
     try {
       if (it.status === 'pendiente') {
-        const [vivo] = await db.select({ usd: webRuns.costUsd }).from(webRuns).where(eq(webRuns.id, run.id)).limit(1);
-        const tope = await gastado({ ...run, costUsd: vivo?.usd ?? run.costUsd }, 0);
-        if (tope) return parar(run, tope);
+        // Las que se hacen con código no gastan: un tope de IA no las para.
+        if (receta.piensa !== 'codigo') {
+          const [vivo] = await db.select({ usd: webRuns.costUsd }).from(webRuns).where(eq(webRuns.id, run.id)).limit(1);
+          const tope = await gastado({ ...run, costUsd: vivo?.usd ?? run.costUsd }, 0);
+          if (tope) return parar(run, tope);
+        }
         await preparar(t, it);
       } else await aplicar(t, it);
       seguidos = 0;
       if (run.failures) await db.update(webRuns).set({ failures: 0 }).where(eq(webRuns.id, run.id));
     } catch (e) {
       if (e instanceof AIBudgetError) throw e;
+      if (e instanceof ErrorConGasto) t.usd += e.usd;
       if (!(e instanceof ConectorError)) {
         // Algo de dentro ha fallado en esta página (la IA, una imagen): se aparta y se sigue. Si se repite, no es la página.
         aviso(`ejecución ${run.id}, página ${it.url}`)(e);
@@ -254,7 +290,7 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
         if (seguidos >= FALLOS_SEGUIDOS) return parar(run, `La web no contesta bien. ${e.message}`);
         return { sigue: true, estado: 'reintento' };
       }
-      await falloDePagina(it, e, receta.antes);
+      await falloDePagina(it, e, veAntes(run));
       // Con otro plugin fallando al guardar, la siguiente página puede quedar igual: decide una persona.
       if (e.code === 'kiju_a_medias') return parar(run, e.message);
     } finally {
@@ -285,6 +321,7 @@ async function falloDePagina(it: WebRunItem, e: ConectorError, vistoAntes: boole
 }
 
 async function preparar(t: Turno, it: WebRunItem): Promise<void> {
+  t.ctx.q.contexto = [t.negocio, it.url ? contextoPagina(t.run.input, it.url) : ''].filter(Boolean).join('\n');
   const plan: Plan = await t.receta.planificar(t.ctx, { url: it.url ?? '', clave: it.targetKey, etiqueta: it.label, datos: it.input });
   if (plan.tipo === 'ya') return void (await guarda(it.id, { status: 'comprobado', reason: plan.motivo, doubtful: false, payload: { ya: true } satisfies Guardado }));
   if (plan.tipo !== 'cambiar') return void (await guarda(it.id, { status: plan.tipo === 'omitir' ? 'omitido' : 'manual', reason: plan.motivo, payload: plan.elige ? { elige: true } : {} }));
@@ -437,6 +474,7 @@ export async function aprobar(tenantId: string, id: string, huella: string, quit
   if (huellaPlan(items) !== huella) throw new RunError('Lo que ibas a aprobar ha cambiado. Recarga la página y vuelve a mirarlo.');
   const fuera = items.filter((i) => i.status === 'preparado' && quitar.includes(i.id)).map((i) => i.id);
   if (fuera.length === items.filter((i) => i.status === 'preparado').length) throw new RunError('Has quitado todas las páginas. Si no quieres nada, cancela el trabajo.');
+  await apuntar(run, items.filter((i) => fuera.includes(i.id)), 'quitado', by);
   if (fuera.length) await db.update(webRunItems).set({ status: 'descartado', reason: 'Quitada antes de publicar.', decidedBy: by.name.slice(0, 120), decidedAt: new Date(), updatedAt: new Date() }).where(inArray(webRunItems.id, fuera));
   await pasar(run, 'aplicando', { ...firma(by), planHash: huella, error: null }, by);
 }
@@ -444,12 +482,13 @@ export async function aprobar(tenantId: string, id: string, huella: string, quit
 /** «Seguir»: tras una pausa. Lo que falló se queda para revisar; se continúa con el resto. */
 export async function seguir(tenantId: string, id: string, by: ExecBy): Promise<void> {
   const run = await exigir(tenantId, id, ['pausada']);
-  const receta = RECETAS[run.recipe];
   const items = await leerItems(run.id);
   // Si se estaba deshaciendo, seguir es seguir deshaciendo: nunca publicar lo que quedaba.
   if (run.input.deshaciendo) return void (await pasar(run, 'deshaciendo', { error: null }, by));
-  const aprobada = !receta?.antes || Boolean(run.approvedByUserId);
-  await pasar(run, aprobada ? 'aplicando' : 'preparando', { error: null, failures: 0, input: { ...run.input, desde: resultados(items).length }, ...(receta?.antes ? {} : firma(by)) }, by);
+  const antes = veAntes(run);
+  const aprobada = !antes || Boolean(run.approvedByUserId);
+  const alTope = run.error?.startsWith(TOPE_ALCANZADO);
+  await pasar(run, aprobada ? 'aplicando' : 'preparando', { error: null, failures: 0, input: { ...run.input, desde: resultados(items).length, ...(alTope ? { topeUsd: Math.ceil(Number(run.costUsd)) + TOPE_TRABAJO_USD } : {}) }, ...(antes ? {} : firma(by)) }, by);
 }
 export async function pausar(tenantId: string, id: string, by: ExecBy): Promise<void> {
   const run = await exigir(tenantId, id, ['aplicando', 'preparando']);
@@ -468,7 +507,16 @@ export async function cancelar(tenantId: string, id: string, by: ExecBy): Promis
 }
 export async function deshacerTodo(tenantId: string, id: string, by: ExecBy): Promise<void> {
   const run = await exigir(tenantId, id, ['por_revisar', 'aceptada', 'pausada']);
+  await apuntar(run, (await leerItems(run.id)).filter(conCambios), 'deshecho', by);
   await pasar(run, 'deshaciendo', { reviewedBy: by.name.slice(0, 120), reviewedAt: new Date(), error: null, input: { ...run.input, deshaciendo: true } }, by);
+}
+
+/** Lo que dice una persona de lo que hizo la habilidad. Es material para mejorarla; si no se puede guardar, el trabajo sigue. */
+async function apuntar(run: WebRun, items: WebRunItem[], kind: 'aprobado' | 'corregido' | 'deshecho' | 'quitado', by: ExecBy, nota: string | null = null): Promise<void> {
+  if (!items.length) return;
+  const vista = (i: WebRunItem) => (i.payload as Guardado).vista ?? [];
+  const junta = (v: (string | null)[]) => v.filter(Boolean).join('\n').slice(0, 4000) || null;
+  await db.insert(webSkillNotes).values(items.map((i) => ({ tenantId: run.tenantId, siteId: run.siteId, runId: run.id, skill: run.recipe, skillVersion: run.recipeVersion, kind, url: i.url, note: nota, before: junta(vista(i).map((v) => v.antes)), proposed: junta(vista(i).map((v) => v.despues)), byName: by.name.slice(0, 120) }))).catch(aviso('apuntar la corrección'));
 }
 
 /** Cuántas de las que han ido bien hay que abrir antes de aceptar el resto. */
@@ -489,6 +537,7 @@ export async function aceptar(tenantId: string, id: string, vistos: string[], by
   const faltan = obligatorios.filter((x) => !vistos.includes(x)).length;
   if (faltan) throw new RunError(faltan === 1 ? 'Queda un cambio por mirar.' : `Quedan ${faltan} cambios por mirar.`);
   const quien = by.name.slice(0, 120);
+  await apuntar(run, items.filter((i) => i.status === 'comprobado' && i.changes.length), 'aprobado', by);
   await db.update(webRunItems).set({ status: 'aceptado', decidedBy: quien, decidedAt: new Date(), updatedAt: new Date() }).where(and(eq(webRunItems.runId, run.id), eq(webRunItems.status, 'comprobado')));
   await pasar(run, 'aceptada', { reviewedBy: quien, reviewedAt: new Date() }, by);
 }
@@ -514,6 +563,7 @@ const diFallo = (e: unknown): never => { throw e instanceof ConectorError ? new 
 export async function deshacerUno(tenantId: string, id: string, itemId: string, by: ExecBy, deps: Deps = {}): Promise<boolean> {
   const { run, it } = await unItem(tenantId, id, itemId, ['por_revisar', 'pausada']);
   if (!conCambios(it)) throw new RunError('En esa página no hay nada que deshacer.');
+  await apuntar(run, [it], 'deshecho', by);
   return deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120)).catch(diFallo);
 }
 /** «Repetir con mi indicación»: deja la página como estaba y Brain lo vuelve a intentar. */
@@ -523,7 +573,8 @@ export async function corregir(tenantId: string, id: string, itemId: string, not
   const { run, it } = await unItem(tenantId, id, itemId, ['por_revisar', 'lista']);
   if (it.attempts >= 5) throw new RunError('Ya se ha repetido cinco veces. Hazlo a mano en WordPress.');
   if (conCambios(it) && !(await deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120)).catch(diFallo))) throw new RunError('No se ha podido dejar esa página como estaba: cámbiala a mano en WordPress.');
-  const antes = RECETAS[run.recipe]?.antes;
+  const antes = veAntes(run);
+  await apuntar(run, [it], 'corregido', by, limpia);
   if (run.status === 'lista') {
     // Se rehace solo esa y se vuelve a enseñar todo.
     await guarda(it.id, { status: 'pendiente', note: limpia, attempts: it.attempts + 1, payload: {}, reason: null, doubtful: false });
@@ -546,7 +597,7 @@ export async function pasada(tenantId: string, deps: Deps = {}): Promise<{ arran
   ))).limit(20);
   for (const r of vence) {
     if (r.status === 'programada') {
-      const s = await mover(r, RECETAS[r.recipe]?.antes ? 'preparando' : 'aplicando');
+      const s = await mover(r, veAntes(r) ? 'preparando' : 'aplicando');
       if (s) await encolar(s);
     } else if (r.status === 'aceptada') {
       const s = await mover(r, 'deshaciendo', { revertAt: null, input: { ...r.input, deshaciendo: true } });

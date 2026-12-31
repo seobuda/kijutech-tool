@@ -1,21 +1,21 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, jobs, projects, tenants, users, webRunItems, webRuns, webSettings, webSites, type WebSite } from '@/lib/db/schema';
+import { clients, jobs, projects, tenants, users, webRunItems, webRuns, webSettings, webSites, webSkillNotes, type WebSite } from '@/lib/db/schema';
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
-import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, type Deps } from '@/lib/web/runs/motor';
+import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
 import { buscarAncla, datosInventados, elegirDestino, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
 import { disponible } from '@/lib/web/runs/register';
 import { RECETAS } from '@/lib/web/runs/recetas';
-import { RECETA_ANTES } from '@/lib/seo/tareas/ejecucion';
 import { deleteSite } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
 
-const ia = vi.hoisted(() => ({ elegir: vi.fn(), meta: vi.fn(), mejoras: vi.fn() }));
-vi.mock('@/lib/web/runs/ia', () => ({ elegirSitio: ia.elegir, escribirMeta: ia.meta, proponerMejoras: ia.mejoras, describirImagenes: vi.fn() }));
+const ia = vi.hoisted(() => ({ elegir: vi.fn(), meta: vi.fn(), mejoras: vi.fn(), repasar: vi.fn() }));
+const todoVale = async (_q: unknown, _h: string, _e: string, _p: unknown, piezas: { id: string }[]) => ({ usd: 0.01, valor: new Map(piezas.map((x) => [x.id, { veredicto: 'vale', motivo: '' }])) });
+vi.mock('@/lib/web/runs/ia', () => ({ elegirSitio: ia.elegir, escribirMeta: ia.meta, proponerMejoras: ia.mejoras, describirImagenes: vi.fn(), repasar: ia.repasar }));
 
 const SLUG = 'webruns-test';
 const O = 'https://ejemplo.test';
@@ -45,6 +45,7 @@ beforeEach(async () => {
   web = new WebFalsa();
   eventos.length = 0;
   Object.values(ia).forEach((f) => f.mockReset());
+  ia.repasar.mockImplementation(todoVale);
 });
 
 const relleno = 'Trabajamos en toda la comarca con equipo propio y materiales de primera. Contamos con muchos años en el oficio y cuidamos cada detalle de la obra de principio a fin para que quede bien rematada y dure muchos años sin dar ningún problema a nadie de la casa.';
@@ -484,8 +485,124 @@ describe('direcciones rotas', () => {
     expect((await leerItems(run.id))[0]).toMatchObject({ status: 'comprobado', reason: expect.stringContaining('no hacía falta'), payload: { ya: true } });
     expect(web.redir.has('/servicios/reformas-banos/')).toBe(false);
   });
-  it('SEO y Web dicen lo mismo sobre qué se enseña antes', () => {
-    expect(Object.values(RECETAS).filter((r) => r.antes).map((r) => r.key).sort()).toEqual([...RECETA_ANTES].sort());
+});
+
+describe('habilidades', () => {
+  const TITULO = 'Reformas de baños en toda la comarca';
+  const pide = { pages: [{ url: `${O}/p1/`, titulo: true }] };
+  const conMeta = () => { conAncla(1); ia.meta.mockResolvedValue({ usd: 0.02, valor: { titulo: TITULO, otros: ['Baños reformados en tu casa, comarca', 'Con 40 años de garantía total en baños'] } }); };
+  it('lo que se escribe pasa por una segunda mirada: se corrige una vez o se descarta', async () => {
+    conMeta();
+    ia.repasar.mockResolvedValueOnce({ usd: 0.01, valor: new Map([['titulo', { veredicto: 'corregir', texto: 'Reformas de baños en la comarca', motivo: 'sobra' }]]) });
+    const a = await hasta((await nuevo('meta', pide)).id);
+    expect(web.paginas.get('/p1/')!.titulo).toBe('Reformas de baños en la comarca');
+    expect(Number(a.costUsd)).toBeCloseTo(0.03, 5);
+    await db.delete(webRuns).where(eq(webRuns.tenantId, tenantId));
+    ia.repasar.mockResolvedValue({ usd: 0.01, valor: new Map([['titulo', { veredicto: 'descartar', motivo: 'no dice nada' }]]) });
+    const b = await hasta((await nuevo('meta', pide)).id);
+    expect((await leerItems(b.id))[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('no dice nada') });
+  });
+  it('si no se puede repasar, se publica pero alguien tiene que mirarlo', async () => {
+    conMeta();
+    ia.repasar.mockResolvedValue({ usd: 0, valor: null });
+    const r = await hasta((await nuevo('meta', pide)).id);
+    expect((await leerItems(r.id))[0]).toMatchObject({ status: 'comprobado', doubtful: true });
+  });
+  it('una corrección con un dato inventado no se publica', async () => {
+    conMeta();
+    ia.repasar.mockResolvedValue({ usd: 0, valor: new Map([['titulo', { veredicto: 'corregir', texto: 'Reformas de baños desde 990 €', motivo: 'más claro' }]]) });
+    const r = await hasta((await nuevo('meta', pide)).id);
+    expect((await leerItems(r.id))[0].status).toBe('manual');
+    expect(web.escrituras).toBe(0);
+  });
+  it('enseña otros títulos válidos y se cambia con uno de ellos sin volver a escribir', async () => {
+    conMeta();
+    const r = await hasta((await nuevo('meta', pide)).id);
+    const [i] = await leerItems(r.id);
+    expect(i.payload.vista).toEqual([expect.objectContaining({ otras: ['Baños reformados en tu casa, comarca'] })]);
+    await corregir(tenantId, r.id, i.id, 'Título exacto: Baños reformados en tu casa, comarca', by, deps());
+    await hasta(r.id);
+    expect(web.paginas.get('/p1/')!.titulo).toBe('Baños reformados en tu casa, comarca');
+    expect(ia.meta).toHaveBeenCalledTimes(1);
+  });
+  it('sabe del negocio, de la página y de lo que ya le han corregido en esa web, y de ninguna otra', async () => {
+    const [c] = await db.insert(clients).values({ tenantId, name: 'Baños Pérez', business: 'Reformas', brandTone: 'Cercano', monthlyFee: '777' }).returning();
+    const [otra] = await db.insert(webSites).values({ tenantId, name: 'Otra', kind: 'wordpress', ownership: 'propia', domain: 'otra.test', status: 'activa' }).returning();
+    await db.insert(webSkillNotes).values([{ tenantId, siteId: site.id, skill: 'meta', kind: 'corregido', note: 'No digas barato', byName: 'Jesús' }, { tenantId, siteId: otra.id, skill: 'meta', kind: 'corregido', note: 'Secreto de otro cliente', byName: 'Jesús' }]);
+    conMeta();
+    const input = { ...pide, contexto: { estrategia: 'Crecer en baños', paginas: { [`${O}/p1/`]: { busquedas: [{ q: 'reforma baño comarca', clics: 3, impresiones: 90, posicion: 7.2 }] } } } };
+    const run = await crearRun(tenantId, { siteId: site.id, projectId: null, clientId: c.id, recipe: 'meta', title: 'Prueba', origin: { kind: 'panel', ref: null }, input, by });
+    await hasta(run.id);
+    const sabe = ia.meta.mock.calls[0][0].contexto as string;
+    for (const x of ['Baños Pérez', 'Cercano', 'Crecer en baños', 'reforma baño comarca', 'No digas barato']) expect(sabe).toContain(x);
+    expect(sabe).not.toMatch(/777|Secreto/);
+    await db.delete(webSkillNotes).where(eq(webSkillNotes.tenantId, tenantId));
+    await db.delete(webSites).where(eq(webSites.id, otra.id));
+    await db.delete(clients).where(eq(clients.id, c.id));
+  });
+  it('guarda lo que dice cada persona, con la versión de la habilidad', async () => {
+    conMeta();
+    const r = await hasta((await nuevo('meta', pide)).id);
+    const [i] = await leerItems(r.id);
+    await corregir(tenantId, r.id, i.id, 'Más corto', by, deps());
+    await hasta(r.id);
+    const [j] = await leerItems(r.id);
+    await aceptar(tenantId, r.id, [j.id], by);
+    await deshacerTodo(tenantId, r.id, by);
+    const notas = await db.select().from(webSkillNotes).where(eq(webSkillNotes.tenantId, tenantId)).orderBy(webSkillNotes.createdAt);
+    expect(notas.map((n) => n.kind)).toEqual(['corregido', 'aprobado', 'deshecho']);
+    expect(notas[0]).toMatchObject({ skill: 'meta', skillVersion: RECETAS.meta.version, note: 'Más corto', proposed: TITULO, byName: 'Prueba' });
+    expect(r.skillHash).toMatch(/^[0-9a-f]{12}$/);
+    await db.delete(webSkillNotes).where(eq(webSkillNotes.tenantId, tenantId));
+  });
+  it('sin su prueba real, una habilidad solo trabaja en las webs de prueba', async () => {
+    const era = RECETAS.meta.fase;
+    RECETAS.meta.fase = 'en_prueba';
+    try {
+      expect(await webLista(tenantId, site, 'meta')).toContain('aprendiendo');
+      expect(await webLista(tenantId, { ...site, testSite: true }, 'meta')).toBeNull();
+    } finally { RECETAS.meta.fase = era; }
+  });
+  it('recién estrenada, enseña antes los tres primeros trabajos', async () => {
+    conMeta();
+    RECETAS.meta.estreno = true;
+    try {
+      for (let n = 0; n < 3; n++) {
+        const r = await hasta((await nuevo('meta', pide)).id);
+        expect(r.status).toBe('lista');
+        await db.update(webRuns).set({ status: 'aceptada' }).where(eq(webRuns.id, r.id));
+      }
+      expect((await hasta((await nuevo('meta', pide)).id)).status).toBe('por_revisar');
+    } finally { delete RECETAS.meta.estreno; }
+  });
+  it('al llegar al tope se para, y seguir le da otro tanto', async () => {
+    conAncla(2);
+    ia.meta.mockResolvedValue({ usd: 6, valor: { titulo: TITULO } });
+    const run = await nuevo('meta', { pages: [1, 2].map((n) => ({ url: `${O}/p${n}/`, titulo: true })) });
+    const a = await hasta(run.id);
+    expect(a).toMatchObject({ status: 'pausada', error: expect.stringContaining('tope') });
+    expect((await estados(run.id))[0]).toBe('comprobado');
+    // El tope del día también cuenta: se quita de en medio para mirar solo el del trabajo.
+    ia.meta.mockResolvedValue({ usd: 0, valor: { titulo: TITULO } });
+    await seguir(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+  });
+  it('un tope de IA no para lo que se hace con código', async () => {
+    conAncla(1);
+    await db.insert(webRuns).values({ tenantId, siteId: site.id, recipe: 'meta', originKind: 'panel', title: 'Cara', status: 'aceptada', requestedBy: 'x', costUsd: '95' });
+    expect((await hasta((await nuevo('meta', pide)).id)).status).toBe('pausada');
+    web.pagina('/v/', [{ tipo: 'h1', html: 'Uno' }, { tipo: 'h1', html: 'Dos' }]);
+    expect((await hasta((await nuevo('encabezados', { pages: [{ url: `${O}/v/` }] })).id)).status).toBe('por_revisar');
+  });
+  it('dos trabajos de la misma web nunca van a la vez, y el segundo arranca al acabar el primero', async () => {
+    conAncla(2);
+    const a = await nuevo('enlaces', enlaces(1));
+    const b = await nuevo('enlaces', { ...enlaces(2), links: enlaces(2).links.slice(1) });
+    const r = await Promise.all([avanzar(tenantId, a.id, deps()), avanzar(tenantId, b.id, deps())]);
+    expect(r.filter((x) => x.estado === 'ocupado')).toHaveLength(1);
+    const libre = r[0].estado === 'ocupado' ? a.id : b.id;
+    const cola = await db.select().from(jobs).where(eq(jobs.tenantId, tenantId));
+    expect(cola.filter((j) => (j.payload as { runId?: string }).runId === libre).length).toBeGreaterThan(0);
   });
 });
 
