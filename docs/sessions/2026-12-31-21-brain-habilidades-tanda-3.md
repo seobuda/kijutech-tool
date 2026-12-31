@@ -1,7 +1,7 @@
 # Brain: ensayos en webs reales, plugin 2.1, traducir, reseñas e informes
 **Fecha:** 2026-12-31  
 **Rama:** feature/habilidades-base  
-**Commit:** 7395262d
+**Commit:** 71176abb
 
 ## Qué se construyó
 - **Ensayar un trabajo** (Webs → Trabajos de Brain, solo administración): `lib/web/runs/ensayos.ts`. Encarga cualquier trabajo a una web de pruebas, siempre enseñado antes, y suma el coste por habilidad. Publicado antes que lo demás (`095df552`).
@@ -32,6 +32,6 @@ Ninguna.
 - ID: BRAIN-HABILIDADES. Base `095df552`. Construyó Opus 5.6; revisan Sonnet 5.6 (código) y Fable 5.2 (diseño). Veredictos y batería: ver el registro de control.
 - **Pruebas en webs reales:** las que hay, en `docs/web/habilidades/ESTADO.md`. Las que necesitan el plugin 2.1 van después de publicarlo.
 - Sin verificar del plugin: Divi en imágenes, Gravity Forms de pago, Elementor Pro y plugins de caché.
-- `hreflang`, `termino.campos`, `contenido.terminos` y `producto.campos` son operaciones nuevas dentro de permisos que ya existían: se encienden al actualizar.
+- El plugin se actualiza solo en las webs conectadas. Hoy son dos, las de prueba. Al conectar clientes: los permisos nuevos siguen apagados hasta encenderlos en Ajustes → Kijutech.
 - Los avisos nuevos del diagnóstico no se han visto en una tienda real.
 - Las tres pantallas nuevas de SEO no se han mirado en un navegador.
