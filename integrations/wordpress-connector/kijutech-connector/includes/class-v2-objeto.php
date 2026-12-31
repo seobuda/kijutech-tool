@@ -138,6 +138,12 @@ class Kiju2_Objeto {
 		return $camino . ( isset( $p['query'] ) && '' !== $p['query'] ? '?' . $p['query'] : '' );
 	}
 
+	/** Dirección completa de una ruta que empieza por «/». La ruta ya lleva la subcarpeta si WordPress vive en una: home_url() la repetiría. */
+	public static function absoluta( $ruta ) {
+		$casa = wp_parse_url( home_url( '/' ) );
+		return $casa['scheme'] . '://' . $casa['host'] . ( isset( $casa['port'] ) ? ':' . $casa['port'] : '' ) . $ruta;
+	}
+
 	public static function resolver( $url ) {
 		$out    = array( 'url' => is_scalar( $url ) ? (string) $url : '', 'objeto' => null, 'estado' => null, 'titulo' => null, 'editor' => null, 'editable' => false, 'motivo' => null );
 		$camino = is_string( $url ) ? self::camino( $url ) : null;

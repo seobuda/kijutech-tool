@@ -372,7 +372,7 @@ class Kiju2_Documento {
 			return null;
 		}
 		if ( ! array_key_exists( $src, $cache ) ) {
-			$abs = '/' === $src[0] ? home_url( $src ) : $src;
+			$abs = '/' === $src[0] ? Kiju2_Objeto::absoluta( $src ) : $src;
 			$r   = attachment_url_to_postid( $abs );
 			if ( ! $r ) {
 				$r = attachment_url_to_postid( preg_replace( '~-\d+x\d+(\.[a-z0-9]+)$~i', '$1', $abs ) );

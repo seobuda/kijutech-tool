@@ -486,6 +486,9 @@ class Kiju2_Textos {
 		$tag = substr( $h->h, $im['ini'], $im['fin'] - $im['ini'] );
 		$at  = Kiju2_Html::atributos( $tag );
 		if ( 'atributo' === $im['clase'] ) {
+			if ( preg_match( '~%(22|9[123])~', $alt ) ) {
+				throw new Kiju2_Error( 'kiju_valor', 'Divi no admite esos caracteres en el texto de la imagen.' );
+			}
 			$cod  = Kiju2_Html::divi_codificar( Kiju2_Objeto::atributo( $alt ) );
 			$reps = null === $im['v_ini'] ? array( $campo, $im['inserta'], $im['inserta'], " {$im['atributo']}=\"{$cod}\"", true ) : array( $campo, $im['v_ini'], $im['v_fin'], $cod, true );
 		} else {

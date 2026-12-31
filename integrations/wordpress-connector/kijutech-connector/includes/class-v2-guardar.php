@@ -86,12 +86,17 @@ class Kiju2_Guardar {
 		} else {
 			$datos['edit_date'] = true;
 		}
-		$r = self::con_permisos(
-			$post->post_type,
-			function () use ( $datos ) {
-				return wp_update_post( wp_slash( $datos ), true );
-			}
-		);
+		try {
+			$r = self::con_permisos(
+				$post->post_type,
+				function () use ( $datos ) {
+					return wp_update_post( wp_slash( $datos ), true );
+				}
+			);
+		} catch ( \Throwable $e ) {
+			self::reponer( $antes ); // Puede haber fallado otro plugin cuando WordPress ya había escrito.
+			throw $e;
+		}
 		clean_post_cache( $id );
 		$ahora = self::fila( $id );
 		$bien  = ! is_wp_error( $r ) && $r && $ahora;
@@ -146,6 +151,19 @@ class Kiju2_Guardar {
 		foreach ( self::METAS_ELEMENTOR as $k ) {
 			$metas[ $k ] = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s ORDER BY meta_id LIMIT 1", $id, $k ) );
 		}
+		$vuelta = function () use ( $antes, $metas, $id ) {
+			global $wpdb;
+			self::reponer( $antes );
+			foreach ( $metas as $k => $v ) {
+				if ( null === $v ) {
+					delete_post_meta( $id, $k );
+				} else {
+					$wpdb->update( $wpdb->postmeta, array( 'meta_value' => $v ), array( 'post_id' => $id, 'meta_key' => $k ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
+				}
+			}
+			wp_cache_delete( $id, 'post_meta' );
+			Kiju_Connector_Cache::purge( $id );
+		};
 		// Elementor sanea los títulos de TODA la página si quien guarda no es administrador («&» pasa a «&amp;»). Lo nuevo ya
 		// viene saneado; el resto se queda como estaba.
 		$mismo = function ( $data, $doc = null ) use ( $id, $arbol ) {
@@ -162,6 +180,9 @@ class Kiju2_Guardar {
 					return self::documento( $post )->save( array( 'elements' => $arbol ) );
 				}
 			);
+		} catch ( \Throwable $e ) {
+			$vuelta(); // Puede haber fallado otro plugin cuando Elementor ya había escrito.
+			throw $e;
 		} finally {
 			remove_filter( 'elementor/document/save/data', $mismo, PHP_INT_MAX );
 		}
@@ -183,19 +204,6 @@ class Kiju2_Guardar {
 			}
 		}
 		$ajustes = $wpdb->get_var( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = '_elementor_page_settings' ORDER BY meta_id LIMIT 1", $id ) );
-		$vuelta  = function () use ( $antes, $metas, $id ) {
-			global $wpdb;
-			self::reponer( $antes );
-			foreach ( $metas as $k => $v ) {
-				if ( null === $v ) {
-					delete_post_meta( $id, $k );
-				} else {
-					$wpdb->update( $wpdb->postmeta, array( 'meta_value' => $v ), array( 'post_id' => $id, 'meta_key' => $k ) ); // phpcs:ignore WordPress.DB.SlowDBQuery
-				}
-			}
-			wp_cache_delete( $id, 'post_meta' );
-			Kiju_Connector_Cache::purge( $id );
-		};
 		if ( ! $bien || $ajustes !== $metas['_elementor_page_settings'] ) {
 			$vuelta();
 			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Elementor guardó algo distinto de lo pedido: se ha dejado como estaba.' );

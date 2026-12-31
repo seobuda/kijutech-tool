@@ -264,7 +264,10 @@ describe('qué webs hay que conectar', () => {
     const [p] = await db.insert(projects).values({ tenantId, name: 'Rara', clientId: c.id, createdBy: by.userId }).returning();
     const q = { projectId: p.id, clientId: c.id, recipe: 'enlaces', webUrl: 'https://rara-kiju.test' };
     await marcarSinWordPress(tenantId, p.id, q.webUrl, 'Prueba');
-    expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_web' });
+    expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_web', enlace: 'Ver la web' });
+    await marcarSinWordPress(tenantId, p.id, q.webUrl, 'Prueba', false);
+    expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_conectar' });
+    await marcarSinWordPress(tenantId, p.id, q.webUrl, 'Prueba');
     await prepararConexion(tenantId, p.id, q.webUrl, 'Prueba');
     expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_conectar' });
     await db.delete(projects).where(eq(projects.id, p.id));

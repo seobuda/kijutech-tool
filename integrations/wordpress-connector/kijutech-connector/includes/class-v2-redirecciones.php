@@ -279,7 +279,7 @@ class Kiju2_Redirecciones {
 			remove_action( 'template_redirect', 'wp_old_slug_redirect' );
 			return;
 		}
-		$hasta = '/' === $f->hasta[0] ? home_url( $f->hasta ) : $f->hasta;
+		$hasta = '/' === $f->hasta[0] ? Kiju2_Objeto::absoluta( $f->hasta ) : $f->hasta;
 		if ( isset( $solo[1] ) && $f->desde === $solo[0] && false === strpos( $hasta, '?' ) && false === strpos( $hasta, '#' ) ) {
 			$hasta .= '?' . $solo[1];
 		}

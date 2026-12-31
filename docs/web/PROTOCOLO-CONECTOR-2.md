@@ -30,6 +30,7 @@ product…), `termino`, `medio`, `redireccion`. Reservados: `menu`, `plantilla`.
 | `/deshacer` | `{clave, cambio}` | `{ok, estado:"deshecho"\|"ya_deshecho"\|"divergido"}` |
 | `/comprobar` | `{cambios:[id…≤200]}` | `{resultados:[{id, estado:"vigente"\|"divergido"\|"deshecho"\|"no_existe"}]}` |
 | `/registro` | `{desde_id, limite≤200}` | `{filas:[{id, fecha, operacion, objeto, estado}]}` |
+| `/rotar` | `{secreto_nuevo}` (64 hex) | `{ok, repetido}`. Solo https. El secreto anterior vale 10 min, pero no para volver a rotar. Brain aún no la usa |
 
 `/leer` → `{objeto, url, titulo, slug, estado, editor, modificado, huella, segmentos:[…], imagenes:[{ref, src, alt, medio_id, hash}],
 enlaces:[{ref, url, texto, rel, hash}], meta:{titulo, descripcion, canonical, noindex, fuente, hash}, extracto, h1}`.

@@ -38,7 +38,7 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
     const otra = (await findSiteByDomain(tenantId, dominio)) ?? (await findSiteByDomain(tenantId, `www.${dominio}`));
     if (otra || (await esWordPress(q.webUrl!)) === false) return { ok: false, reason: 'sin_web', message: 'La web no es WordPress: esto se hace a mano.' };
   }
-  if (site?.env?.noEsWordPress === true) return { ok: false, reason: 'sin_web', message: 'La web no es WordPress: esto se hace a mano.' };
+  if (site?.env?.noEsWordPress === true) return { ok: false, reason: 'sin_web', message: 'La web no es WordPress: esto se hace a mano.', href: `/dashboard/webs/conectar?proyecto=${q.projectId}`, enlace: 'Ver la web' };
   if (!site || !site.connectorSecret || !site.checkedAt) return { ok: false, reason: 'sin_conectar', message: 'Conecta la web para que lo haga Brain.', href: `/dashboard/webs/conectar?proyecto=${q.projectId}` };
   if (site.clientId && q.clientId && site.clientId !== q.clientId) return { ok: false, reason: 'sin_web', message: 'Esa web está asignada a otro cliente en Webs.' };
   const no = await webLista(tenantId, site, q.recipe);

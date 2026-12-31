@@ -81,11 +81,7 @@ class Kiju2_Operar {
 			$d = $f->datos;
 			if ( 'vigente' !== $f->estado && array_key_exists( 'crear', $d ) ) {
 				// Lo creado a medias va a la papelera; se vuelve a crear entero.
-				foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_kiju_clave' AND meta_value = %s", $clave ) ) as $id ) {
-					if ( 'draft' === get_post_status( $id ) ) {
-						wp_trash_post( $id );
-					}
-				}
+				self::retirar_a_medias( $clave );
 				continue;
 			}
 			if ( isset( $d['redireccion'] ) && ! $d['redireccion']['id'] ) {
@@ -115,7 +111,7 @@ class Kiju2_Operar {
 		}
 		$r = array( 'ok' => true, 'simulado' => false, 'repetido' => false, 'cambios' => $cambios, 'errores' => array(), 'url' => '', 'purgado' => array() );
 		if ( 'redireccion' === $filas[0]->tipo ) {
-			$r['url'] = home_url( $filas[0]->datos['redireccion']['desde'] );
+			$r['url'] = Kiju2_Objeto::absoluta( $filas[0]->datos['redireccion']['desde'] );
 		} else {
 			$obj          = Kiju2_Objeto::abrir( array( 'tipo' => $filas[0]->tipo, 'id' => $filas[0]->objeto_id ) );
 			$r['objeto']  = Kiju2_Objeto::referencia( self::x( $obj ) );
@@ -543,10 +539,18 @@ class Kiju2_Operar {
 				update_post_meta( $id, '_wp_attachment_image_alt', wp_slash( $v ) );
 			}
 		};
-		$pon( $alt );
-		if ( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) !== $alt ) {
-			$pon( $antes );
-			throw new Kiju2_Error( 'kiju_guardado_distinto', 'El texto de la imagen no se ha guardado bien.' );
+		try {
+			$pon( $alt );
+			if ( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) !== $alt ) {
+				throw new Kiju2_Error( 'kiju_guardado_distinto', 'El texto de la imagen no se ha guardado bien.' );
+			}
+		} catch ( \Throwable $e ) {
+			try {
+				$pon( $antes );
+			} catch ( \Throwable $e2 ) {
+				unset( $e2 ); // Falla el mismo gancho, que salta después de escribir: el valor ya está repuesto.
+			}
+			throw $e;
 		}
 		return function () use ( $pon, $antes ) {
 			$pon( $antes );
@@ -620,7 +624,7 @@ class Kiju2_Operar {
 				}
 				self::apuntar( 'redirigir', null, 'ok', array( 'clave' => $clave, 'cambios' => array_column( $cambios, 'id' ) ) );
 			}
-			return array( 'ok' => true, 'simulado' => ! $clave, 'repetido' => false, 'cambios' => $cambios, 'errores' => array(), 'url' => home_url( $planes[0]['desde'] ), 'purgado' => array() );
+			return array( 'ok' => true, 'simulado' => ! $clave, 'repetido' => false, 'cambios' => $cambios, 'errores' => array(), 'url' => Kiju2_Objeto::absoluta( $planes[0]['desde'] ), 'purgado' => array() );
 		} catch ( \Throwable $e ) {
 			foreach ( $hechas as $p ) {
 				Kiju2_Redirecciones::quitar( $p );
@@ -641,6 +645,21 @@ class Kiju2_Operar {
 		}
 		$a = get_users( array( 'role' => 'administrator', 'orderby' => 'ID', 'number' => 1, 'fields' => 'ID' ) );
 		return $a ? intval( $a[0] ) : 0;
+	}
+
+	/** Borradores de una creación que no llegó a terminar: a la papelera, de donde se pueden recuperar. */
+	private static function retirar_a_medias( $clave ) {
+		global $wpdb;
+		foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_kiju_clave' AND meta_value = %s", $clave ) ) as $id ) {
+			if ( 'draft' !== get_post_status( $id ) ) {
+				continue;
+			}
+			try {
+				wp_trash_post( $id );
+			} catch ( \Throwable $e ) {
+				self::apuntar( 'operar', array( 'tipo' => 'entrada', 'id' => intval( $id ) ), 'error', array( 'papelera' => get_class( $e ) ) );
+			}
+		}
 	}
 
 	private static function crear( $clave, $op ) {
@@ -706,14 +725,19 @@ class Kiju2_Operar {
 			return $r;
 		}
 		$cambio = Kiju2_Almacen::preparar( $clave, 0, 'entrada', 0, 'contenido.crear', '', array( 'ver' => $ver, 'crear' => null ) );
-		$id     = Kiju2_Guardar::con_permisos(
-			$tipo,
-			function () use ( $datos, $clave ) {
-				// La marca permite encontrarlo si la petición se corta aquí mismo.
-				$datos['meta_input'] = array( '_kiju_clave' => $clave );
-				return wp_insert_post( wp_slash( $datos ), true );
-			}
-		);
+		try {
+			$id = Kiju2_Guardar::con_permisos(
+				$tipo,
+				function () use ( $datos, $clave ) {
+					// La marca permite encontrarlo si la petición se corta aquí mismo.
+					$datos['meta_input'] = array( '_kiju_clave' => $clave );
+					return wp_insert_post( wp_slash( $datos ), true );
+				}
+			);
+		} catch ( \Throwable $e ) {
+			self::retirar_a_medias( $clave );
+			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al crear el contenido: no se ha creado.' );
+		}
 		if ( is_wp_error( $id ) || ! $id ) {
 			throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress no ha creado el contenido.' );
 		}

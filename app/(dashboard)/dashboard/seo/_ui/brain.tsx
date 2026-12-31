@@ -59,7 +59,7 @@ export function BrainTarea({ taskId, e, puede, abierta }: { taskId: string; e: E
     return (
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/40 p-4">
         <p className="text-sm">{e.motivo}</p>
-        {e.href && puede && <Link href={e.href} className={boton()}>Conectar la web</Link>}
+        {e.href && puede && <Link href={e.href} className={boton()}>{e.enlace ?? 'Conectar la web'}</Link>}
         {anterior}
       </section>
     );

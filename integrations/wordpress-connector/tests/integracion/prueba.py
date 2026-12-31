@@ -383,6 +383,39 @@ def g_estado():
     ok(operar(0, [{'op': 'contenido.crear', 'subtipo': 'nav_menu_item', 'titulo': 'x', 'bloques': []}])[0] == 422, 'crear tipo no público')
 
 
+def g_gancho():
+    """Otro plugin falla justo después de guardar: la página queda como estaba, no se apunta nada y se puede volver a intentar."""
+    i = D['ids']
+
+    def con_fallo(gancho, id, ops, nombre, tipo='entrada'):
+        t0, k = crudo(id), f'gancho:{uuid.uuid4()}'
+        aux('opcion', 0, {'kiju_prueba_falla': gancho})
+        e, x = operar(id, ops, clave=k, tipo=tipo)
+        aux('opcion', 0, {'kiju_prueba_falla': None})
+        t1 = crudo(id)
+        ok(e >= 400 and x['code'] == 'kiju_guardado_distinto', f'{nombre}: avisa del fallo', x)
+        ok(contenido(t1) == contenido(t0) and t1['fila'] == t0['fila'], f'{nombre}: queda como estaba', cambio_unico(json.dumps(t0), json.dumps(t1)))
+        e, x = operar(id, ops, clave=k, tipo=tipo)
+        ok(e == 200 and not x['repetido'], f'{nombre}: se puede repetir', x)
+        ok(deshacer(x['cambios'][0]['id'])[1]['estado'] == 'deshecho' and contenido(crudo(id)) == contenido(t0), f'{nombre}: y deshacer')
+
+    for ed, ganchos in (('clasico', ['save_post']), ('gutenberg', ['save_post', 'post_updated']), ('divi4', ['save_post']), ('elementor', ['save_post', 'elementor/document/after_save', 'updated_post_meta'])):
+        for g in ganchos:
+            s = next(x for x in leer(i[ed])['segmentos'] if x['editable'] and x['tipo'] == 'p')
+            con_fallo(g, i[ed], [{'op': 'texto.sustituir', 'ref': s['ref'], 'hash': s['hash'], 'html': 'Texto que no debe quedarse.'}], f'{ed} con {g}')
+    con_fallo('transition_post_status', i['clasico'], [{'op': 'contenido.estado', 'hash_estado': 'publish', 'estado': 'draft'}], 'retirar')
+    medio = i['bano']
+    for g, alt in (('added_post_meta', None), ('updated_post_meta', 'El de siempre')):
+        aux('meta', medio, {'_wp_attachment_image_alt': alt})
+        m = leer(medio, 'medio')['imagenes'][0]
+        con_fallo(g, medio, [{'op': 'imagen.alt', 'ref': m['ref'], 'hash': m['hash'], 'alt': 'Alt que no debe quedarse'}], f'alt con {g}', 'medio')
+    n = [{'op': 'contenido.crear', 'subtipo': 'post', 'titulo': 'Huérfano no', 'bloques': [{'tipo': 'p', 'html': 'Hola'}]}]
+    aux('opcion', 0, {'kiju_prueba_falla': 'save_post'})
+    ok(operar(0, n)[0] >= 400, 'crear con fallo: avisa')
+    aux('opcion', 0, {'kiju_prueba_falla': None})
+    ok(not [c for c in v2('contenidos', {'subtipo': 'post', 'por_pagina': 100})[1]['contenidos'] if c['titulo'] == 'Huérfano no'], 'crear con fallo: no deja un borrador suelto')
+
+
 def g_meta(nombre='conector'):
     i = D['ids']
     for id, tipo, url in ((i['clasico'], 'entrada', D['urls']['clasico']), (i['elementor'], 'entrada', D['urls']['elementor']), (i['termino'], 'termino', D['urls']['termino'])):

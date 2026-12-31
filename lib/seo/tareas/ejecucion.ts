@@ -56,7 +56,7 @@ async function proyectoDe(t: SeoTask) {
 export const RECETA_ANTES = new Set(['redirigir', 'retirar', 'mejorar']);
 export type EjecucionTarea =
   | { tipo: 'brain'; paginas: number; /** Enseña los cambios antes de publicarlos. */ antes: boolean; ultima: ExecSummary | null }
-  | { tipo: 'no'; motivo: string; href?: string; ultima: ExecSummary | null }
+  | { tipo: 'no'; motivo: string; href?: string; enlace?: string; ultima: ExecSummary | null }
   | { tipo: 'persona'; motivo: string; ultima: ExecSummary | null };
 /** Lo que se enseña en la ficha. Nunca lanza: sin esto, la tarea se hace a mano. */
 export async function ejecucionDe(tenantId: string, taskId: string, technique: string | null): Promise<EjecucionTarea | null> {
@@ -70,7 +70,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     const w = await trabajoDe(t);
     if (!w) return ultima ? { tipo: 'no', motivo: '', ultima } : null;
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
-    return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: RECETA_ANTES.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, ultima };
+    return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: RECETA_ANTES.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
   } catch (e) {
     console.error('[seo] ejecución de la tarea:', taskId, e instanceof Error ? e.message : e);
     return null;

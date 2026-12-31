@@ -14,6 +14,7 @@ type RecetaFila = { key: string; accion: string; /** El plugin de esa web lo per
 
 function Pasos({ projectId, admin, siteId, preparada, volver }: { projectId: string; admin: string; siteId: string | null; preparada: boolean; /** Solo si ya estaba conectada: vuelve sin tocar nada. */ volver?: () => void }) {
   const a = useAccionTarea();
+  const router = useRouter();
   const [codigo, setCodigo] = useState<string | null>(null);
   const [web, setWeb] = useState(siteId);
   const [avisa, setAvisa] = useState(false);
@@ -57,8 +58,22 @@ function Pasos({ projectId, admin, siteId, preparada, volver }: { projectId: str
           <button type="button" disabled={a.pendiente || !web} onClick={() => a.enviar(() => comprobarConexionAction(web!), volver)} className={`${boton('principal')} self-start`}>{a.pendiente ? 'Comprobando…' : 'Comprobar la conexión'}</button>
         </li>
       </ol>
-      {!volver && !codigo && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => noEsWordPressAction(projectId))} className={boton('borde')}>No es WordPress</button>}
+      {!volver && !codigo && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => noEsWordPressAction(projectId), () => router.refresh())} className={boton('borde')}>La web no es WordPress</button>}
       {volver && !codigo && <button type="button" onClick={volver} className={boton('borde')}>Dejarla como está</button>}
+      <AvisoAccion aviso={a.aviso} lento={a.lento} />
+    </Caja>
+  );
+}
+
+/** Alguien dijo que la web no es WordPress: se ve, y se puede corregir. */
+function SinWordPress({ projectId }: { projectId: string }) {
+  const a = useAccionTarea();
+  const router = useRouter();
+  return (
+    <Caja className="space-y-4">
+      <h2 className="text-lg font-semibold">Marcada como web que no es WordPress</h2>
+      <p className="max-w-prose text-sm">Brain no trabaja en ella: sus tareas se hacen a mano.</p>
+      <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => noEsWordPressAction(projectId, false), () => router.refresh())} className={boton('secundario')}>{a.pendiente ? 'Un momento…' : 'Sí es WordPress'}</button>
       <AvisoAccion aviso={a.aviso} lento={a.lento} />
     </Caja>
   );
@@ -103,8 +118,9 @@ function Conectada({ projectId, site, recetas, cambiar }: { projectId: string; s
   );
 }
 
-export function Conectar({ projectId, admin, site, recetas }: { projectId: string; admin: string; site: Web | null; recetas: RecetaFila[] }) {
+export function Conectar({ projectId, admin, site, recetas, sinWordPress }: { projectId: string; admin: string; site: Web | null; recetas: RecetaFila[]; /** Una persona dijo que no es WordPress. */ sinWordPress: boolean }) {
   const [otra, setOtra] = useState(false);
   if (site?.conectada && !otra) return <Conectada projectId={projectId} site={site} recetas={recetas} cambiar={() => setOtra(true)} />;
+  if (sinWordPress) return <SinWordPress projectId={projectId} />;
   return <Pasos projectId={projectId} admin={admin} siteId={site?.id ?? null} preparada={Boolean(site?.preparada)} volver={otra ? () => setOtra(false) : undefined} />;
 }

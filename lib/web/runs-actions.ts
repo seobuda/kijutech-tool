@@ -56,8 +56,8 @@ export async function corregirCambioAction(id: string, itemId: string, nota: str
   return hacer(requirePermission('seo'), [id, itemId], async (t, by) => { await corregir(t, id, itemId, String(nota ?? ''), by); return 'Brain lo está repitiendo.'; }, 'No se pudo repetir');
 }
 
-export async function noEsWordPressAction(projectId: string): Promise<Res> {
-  return hacer(requirePermission('seo'), [projectId], async (t, by) => { await marcarSinWordPress(t, projectId, await projectWebUrl(t, projectId), by.name); return 'Apuntado. Sus tareas se hacen a mano.'; }, 'No se pudo guardar');
+export async function noEsWordPressAction(projectId: string, no = true): Promise<Res> {
+  return hacer(requirePermission('seo'), [projectId], async (t, by) => { await marcarSinWordPress(t, projectId, await projectWebUrl(t, projectId), by.name, no !== false); return no !== false ? 'Apuntado. Sus tareas se hacen a mano.' : 'Hecho. Ya puedes conectarla.'; }, 'No se pudo guardar');
 }
 
 /** El código se enseña una vez. */

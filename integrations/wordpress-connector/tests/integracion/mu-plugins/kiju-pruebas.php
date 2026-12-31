@@ -124,3 +124,16 @@ add_action(
 	},
 	99
 );
+
+// «Otro plugin» que falla justo DESPUÉS de que se haya guardado: la prueba pone el nombre del gancho en esta opción.
+$kiju_falla = get_option( 'kiju_prueba_falla' );
+if ( $kiju_falla ) {
+	add_action(
+		$kiju_falla,
+		function () {
+			if ( ! isset( $_GET['kiju_prueba'] ) ) {
+				throw new Exception( 'Fallo de otro plugin (prueba)' );
+			}
+		}
+	);
+}

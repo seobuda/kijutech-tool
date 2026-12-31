@@ -29,7 +29,7 @@ export default async function TrabajoPage({ params }: { params: Promise<{ id: st
   const cambios: Cambio[] = items.map((i) => {
     const p = i.payload as Guardado;
     return {
-      id: i.id, url: i.url && /^https?:\/\//.test(i.url) ? i.url : null, pagina: camino(i.url), etiqueta: i.label, estado: i.status, dudoso: i.doubtful, muestra: muestra.has(i.id), motivo: i.reason ?? (i.status === 'aplicando' ? 'Se cortó a medias. Pulsa «Seguir» para terminarla.' : null), nota: i.note,
+      id: i.id, url: i.url && /^https?:\/\//.test(i.url) ? i.url : null, pagina: camino(i.url), etiqueta: i.label, estado: i.status, dudoso: i.doubtful, muestra: muestra.has(i.id), motivo: i.reason ?? (i.status === 'aplicando' ? (run.status === 'pausada' ? 'Se cortó a medias. Pulsa «Seguir» para terminarla.' : 'Se cortó a medias: mírala en la web.') : null), nota: i.note,
       vista: p.vista ?? [], ya: Boolean(p.ya), tocada: i.changes.some((c) => !c.deshecho), aMedias: i.status === 'aplicando' || Boolean(p.aMedias), movida: Boolean(i.verify?.deriva)
     };
   });

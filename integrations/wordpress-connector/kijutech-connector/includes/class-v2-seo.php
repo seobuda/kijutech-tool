@@ -304,7 +304,7 @@ class Kiju2_Seo {
 			if ( null !== $c && ! preg_match( '~^(https?://|/)~i', $c ) ) {
 				throw new Kiju2_Error( 'kiju_valor', 'La canónica tiene que ser una página.' );
 			}
-			$n['canonical'] = null !== $c && '/' === $c[0] ? home_url( $c ) : $c;
+			$n['canonical'] = null !== $c && '/' === $c[0] ? Kiju2_Objeto::absoluta( $c ) : $c;
 		}
 		if ( array_key_exists( 'noindex', $op ) ) {
 			if ( null !== $op['noindex'] && ! is_bool( $op['noindex'] ) ) {

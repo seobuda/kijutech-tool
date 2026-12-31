@@ -37,7 +37,7 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
                 <Link href={`/dashboard/webs/conectar?proyecto=${x.id}`} className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-brand">
                   <span className="min-w-0 flex-1 basis-48 font-medium">{x.name}</span>
                   <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{x.url!.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
-                  <Chip tono={x.site?.checkedAt ? 'bien' : 'neutro'}>{x.site?.checkedAt ? 'Conectada' : 'Sin conectar'}</Chip>
+                  <Chip tono={x.site?.checkedAt ? 'bien' : 'neutro'}>{x.site?.checkedAt ? 'Conectada' : x.site?.env?.noEsWordPress === true ? 'No es WordPress' : 'Sin conectar'}</Chip>
                 </Link>
               </li>
             ))}
@@ -57,7 +57,7 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
         : !encendido ? <Vacio titulo="Los trabajos en webs están apagados" accion={<Link href="/dashboard/webs" className={boton()}>Ir a Webs</Link>}>Los enciende un administrador en sus ajustes.</Vacio>
           : !puede ? <Vacio titulo="La conecta el responsable de SEO" />
             : <Conectar
-                projectId={p.id} admin={`${new URL(url).origin}/wp-admin/`}
+                projectId={p.id} sinWordPress={site?.env?.noEsWordPress === true} admin={`${new URL(url).origin}/wp-admin/`}
                 site={site ? { id: site.id, preparada: Boolean(site.connectorKeyId), conectada: Boolean(site.checkedAt), activa: site.execEnabled, apagadas: site.recipesOff, version: String(site.env?.version ?? ''), editores: Array.isArray(site.env?.editores) ? (site.env.editores as string[]).join(', ') : '', soloLectura: site.env?.soloLectura === true } : null}
                 recetas={Object.values(RECETAS).map((r) => ({ key: r.key, accion: r.accion, sabe: sabe(caps, r.necesita) }))}
               />}
