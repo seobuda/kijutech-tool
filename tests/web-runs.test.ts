@@ -677,7 +677,7 @@ describe('copia antes de escribir', () => {
     RECETAS.enlaces.alcance = 'web';
     try {
       await con(web.capacidades);
-      expect(await hasta((await nuevo('enlaces', enlaces(1))).id)).toMatchObject({ status: 'pausada', error: expect.stringContaining('Actualiza el plugin') });
+      expect(await hasta((await nuevo('enlaces', enlaces(1))).id)).toMatchObject({ status: 'pausada', error: expect.stringContaining('enciende «Copias»') });
       expect(web.escrituras).toBe(0);
     } finally { delete RECETAS.enlaces.alcance; }
   });
