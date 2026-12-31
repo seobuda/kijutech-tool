@@ -1,0 +1,54 @@
+// Módulo Web · lo que se ve en una página desde fuera: sus enlaces, si se sabe adónde llevan sin verlos, y cómo carga sus
+// imágenes. PURO. Mismo criterio que el diagnóstico (lib/web/diagnostico/reglas.ts), que es quien encuentra los fallos.
+import { parse } from 'parse5';
+import { decodificar, plano } from '@/lib/web/runs/rules';
+
+type Nodo = { nodeName: string; tagName?: string; value?: string; attrs?: { name: string; value: string }[]; childNodes?: Nodo[]; parentNode?: Nodo };
+const at = (n: Nodo, k: string): string | null => n.attrs?.find((a) => a.name === k)?.value ?? null;
+const FUERA = new Set(['script', 'style', 'noscript', 'template', 'svg', 'head']);
+function todos(n: Nodo, salta: (x: Nodo) => boolean = () => false): Nodo[] {
+  const out: Nodo[] = [];
+  const pila = [n];
+  while (pila.length) {
+    const x = pila.pop()!;
+    if (salta(x)) continue;
+    out.push(x);
+    for (let i = (x.childNodes?.length ?? 0) - 1; i >= 0; i--) pila.push(x.childNodes![i]);
+  }
+  return out;
+}
+const texto = (n: Nodo) => todos(n, (x) => FUERA.has(x.nodeName)).map((x) => (x.nodeName === '#text' ? x.value : '')).join(' ').replace(/\s+/g, ' ').trim();
+const nombrado = (n: Nodo) => Boolean(at(n, 'aria-label')?.trim() || at(n, 'aria-labelledby') || at(n, 'title')?.trim() || todos(n).some((x) => (x.tagName === 'img' && at(x, 'alt')?.trim()) || (x.nodeName === 'title' && x.childNodes?.some((c) => c.value?.trim())) || at(x, 'aria-label')?.trim()));
+const oculto = (n: Nodo) => { for (let p: Nodo | undefined = n; p; p = p.parentNode) if (at(p, 'aria-hidden') === 'true' || at(p, 'hidden') !== null || /display\s*:\s*none/i.test(at(p, 'style') ?? '')) return true; return false; };
+const arbol = (html: string) => parse(html) as unknown as Nodo;
+
+/** Una dirección escrita de la misma forma venga de WordPress o de la página pública. */
+export const claveEnlace = (href: string, base: string): string => {
+  try {
+    return new URL(decodificar(href).trim(), base).toString();
+  } catch {
+    return href.trim();
+  }
+};
+export type EnlaceVisto = { href: string; clave: string; texto: string; /** Quien no lo ve sabe qué es. */ nombre: boolean; oculto: boolean };
+export const enlacesVistos = (html: string, base: string): EnlaceVisto[] => todos(arbol(html)).flatMap((n) => {
+  const href = n.tagName === 'a' ? at(n, 'href') : null;
+  if (!href) return [];
+  const t = texto(n);
+  return [{ href, clave: claveEnlace(href, base), texto: t, nombre: Boolean(t) || nombrado(n), oculto: oculto(n) }];
+});
+
+/** La misma imagen en cualquiera de sus tamaños, como la reconoce el plugin. */
+export function claveImagen(src: string, base: string): string | null {
+  try {
+    const u = new URL(decodificar(src).trim(), base);
+    return /^https?:$/.test(u.protocol) ? `${u.hostname.replace(/^www\./, '')}${decodeURIComponent(u.pathname).replace(/(-scaled)?(-\d+x\d+)?(\.[a-z0-9]+)$/i, '$3')}` : null;
+  } catch {
+    return null;
+  }
+}
+export const imagenesVistas = (html: string, base: string) => todos(arbol(html)).filter((n) => n.tagName === 'img').map((n) => ({ clave: claveImagen(at(n, 'src') ?? '', base), tarde: at(n, 'loading') === 'lazy', prioritaria: at(n, 'fetchpriority') === 'high' }));
+
+const letras = (s: string) => plano(decodificar(s)).replace(/[^\p{L}\p{N}]+/gu, '');
+/** ¿Se lee ese texto en la página? Sin fijarse en espacios, signos ni etiquetas por medio. */
+export const seLee = (html: string, t: string): boolean => letras(todos(arbol(html), (x) => FUERA.has(x.nodeName)).map((x) => (x.nodeName === '#text' ? x.value : '')).join('')).includes(letras(t));

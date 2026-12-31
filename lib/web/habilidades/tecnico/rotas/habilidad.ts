@@ -1,21 +1,11 @@
 import 'server-only';
 
 import { redirigir } from '@/lib/web/habilidades/tecnico/redirigir/habilidad';
-import { comoEnlace, filas, ruta, txt, web } from '@/lib/web/habilidades/comun';
+import { comoEnlace, filas, pedidaEn, ruta, txt, web } from '@/lib/web/habilidades/comun';
 import type { Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { resolver } from '@/lib/web/runs/protocolo';
 import { elegirDestino, mismaUrl, parecidas } from '@/lib/web/runs/rules';
 
-/** La dirección de la misma web que alguien ha escrito en su indicación. */
-const pedidaEn = (nota: string, origen: string): string | null => {
-  const x = /https?:\/\/[^\s<>"«»]+|(?<![^\s(«"])\/[^\s<>"«»]+/i.exec(nota)?.[0].replace(/[.,;:)]+$/, '');
-  try {
-    const u = x ? new URL(x, origen) : null;
-    return u && u.origin === new URL(origen).origin ? u.toString() : null;
-  } catch {
-    return null;
-  }
-};
 /** Direcciones que dan 404. Solo se redirigen si hay una página publicada claramente parecida. Sin IA. */
 export const rotas: Receta = {
   key: 'rotas',

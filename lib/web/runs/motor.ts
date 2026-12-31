@@ -8,7 +8,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lte, or, sql
 import { db } from '@/lib/db/drizzle';
 import { aiJobs, webRunItems, webRuns, webSites, webSkillNotes, type WebRun, type WebRunItem, type WebSite } from '@/lib/db/schema';
 import { AIBudgetError } from '@/lib/ai/budget';
-import { extractPage } from '@/lib/core/crawl-extract';
+import { extractPage, sameSite } from '@/lib/core/crawl-extract';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { emitExecution, EXEC_OPEN, type ExecBy, type ExecOrigin, type ExecState } from '@/lib/core/executions';
 import { enqueueJob, ensureScheduleIfMissing } from '@/lib/core/jobs';
@@ -16,6 +16,7 @@ import { contextoNegocio, contextoPagina } from '@/lib/web/habilidades/contexto'
 import { ErrorConGasto } from '@/lib/web/habilidades/ia';
 import { INSTRUCCIONES } from '@/lib/web/habilidades/instrucciones';
 import type { HttpFn } from '@/lib/web/http';
+import { mirarBorrador, sobreNuevo } from '@/lib/web/runs/borrador';
 import { connection, connectorFor, getSite, getWebSettings, logOperation, WebError } from '@/lib/web/store';
 import { comprobarCambios, ConectorError, contenidos, deshacer, operar, sabe, type Cambio } from '@/lib/web/runs/protocolo';
 import { RECETAS, type Ctx, type Peticion, type Plan, type Publica, type Receta, type Vista } from '@/lib/web/runs/recetas';
@@ -140,7 +141,7 @@ function miradas(fetcher: Fetcher, http: HttpFn, sitio: Ctx['sitio']): Pick<Ctx,
   let todo: ReturnType<typeof contenidos> | null = null;
   return {
     publica: comoLaVen(fetcher),
-    estado: async (url) => { const r = await mirar(fetcher, url, true).catch(() => null); return { status: r?.status ?? 0, finalUrl: r?.finalUrl ?? url }; },
+    estado: async (url) => { const r = await mirar(fetcher, url, sameSite(url, sitio.origin)).catch(() => null); return { status: r?.status ?? 0, finalUrl: r?.finalUrl ?? url }; },
     publicadas: async () => (await (todo ??= contenidos(http, sitio))).filter((c) => c.estado === 'publish')
   };
 }
@@ -358,8 +359,10 @@ async function copiaPrevia(t: Turno, items: WebRunItem[]): Promise<string | null
     if (!r.ok) throw new ConectorError(500, null, r.errores?.[0] ?? '');
     copia = { at: new Date().toISOString(), cambio: r.cambios[0]?.id ?? null };
   } catch (e) {
-    // Si la web no contesta, tampoco se podría escribir: que lo trate quien lleva los reintentos.
-    if (!(e instanceof ConectorError) || e.red || e.code === 'kiju_ocupada' || deLaWeb(e)) throw e;
+    if (!(e instanceof ConectorError) || e.code === 'kiju_ocupada' || deLaWeb(e)) throw e;
+    // Si la web no contesta, que lo trate quien lleva los reintentos. Pero una copia que no era obligada y no termina en una web
+    // grande no puede dejar el trabajo parado para siempre: al segundo intento se sigue sin ella.
+    if (e.red && (obligada || !run.failures)) throw e;
     if (obligada) return 'No se ha podido hacer una copia de la web antes de empezar. No se ha tocado nada.';
     aviso(`copia previa ${run.id}`)(e);
     copia = { at: new Date().toISOString(), fallo: true };
@@ -377,7 +380,8 @@ async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
   await guarda(it.id, { status: 'aplicando', payload: p as Record<string, unknown> });
   const hechos: Hecho[] = [];
   try {
-    for (const [i, pet] of (p.peticiones ?? []).entries()) {
+    for (const [i, suya] of (p.peticiones ?? []).entries()) {
+      const pet = await sobreNuevo(t.ctx.http, t.ctx.sitio, suya, hechos);
       const r = await operar(t.ctx.http, t.ctx.sitio, `${it.id}:${it.attempts}:${i}`, pet.objeto, pet.ops);
       if (!r.ok) throw new ConectorError(500, null, r.errores?.[0]?.slice(0, 200) || 'WordPress no ha guardado el cambio.');
       hechos.push(...r.cambios);
@@ -397,6 +401,10 @@ async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
 
 async function comprobar(t: Turno, it: WebRunItem, p: Guardado): Promise<void> {
   const url = it.url ?? '';
+  if (t.receta.borrador) {
+    const falla = await mirarBorrador(t.ctx.http, t.ctx.sitio, t.receta, it.changes as unknown as Hecho[], p.espera ?? {});
+    return void (await guarda(it.id, { status: falla ? 'falta' : 'comprobado', ...(falla ? { reason: falla } : {}), verify: { ok: !falla, at: new Date().toISOString() } }));
+  }
   let pagina = await mirar(t.fetcher, url, true);
   let falla = t.receta.comprobar(pagina, p.espera ?? {}, url);
   if (t.receta.sigueViva) {
@@ -642,6 +650,8 @@ export async function pasada(tenantId: string, deps: Deps = {}): Promise<{ arran
   return { arrancados: vence.length, vigilados: mirar.length };
 }
 async function vigilar(run: WebRun, deps: Deps, ahora: Date): Promise<void> {
+  // Un borrador está para que lo retoquen: que cambie no es que se haya perdido.
+  if (RECETAS[run.recipe]?.borrador) return void (await db.update(webRuns).set({ driftAt: null }).where(eq(webRuns.id, run.id)));
   const viejo = ahora.getTime() - run.createdAt.getTime() > 30 * 86_400_000;
   await db.update(webRuns).set({ driftAt: viejo ? null : new Date(ahora.getTime() + 7 * 86_400_000) }).where(eq(webRuns.id, run.id));
   const items = (await leerItems(run.id)).filter(conCambios);

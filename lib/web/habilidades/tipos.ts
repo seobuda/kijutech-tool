@@ -2,10 +2,10 @@
 import type { Area } from '@/lib/core/areas-web';
 import type { HttpFn } from '@/lib/web/http';
 import type { ConnectorSite } from '@/lib/web/connector';
-import type { Contenido, Objeto, Op } from '@/lib/web/runs/protocolo';
+import type { Contenido, Leido, Objeto, Op } from '@/lib/web/runs/protocolo';
 import type { QuienPide } from '@/lib/web/habilidades/ia';
 
-export type Peticion = { objeto: Objeto | null; ops: Op[] };
+export type Peticion = { objeto: Objeto | null; ops: Op[]; /** Se hace sobre lo que ha creado una petición anterior del mismo trabajo (runs/borrador.ts). */ nuevo?: true };
 /** Lo que ve la persona que revisa: qué había y qué hay. */
 export type Vista = { etiqueta: string; antes: string | null; despues: string; /** Texto en el que resaltar `despues`. */ contexto?: string; /** Otras propuestas válidas, para cambiarla con un clic. */ otras?: string[] };
 export type Plan =
@@ -43,4 +43,6 @@ export type Receta = {
   sigueTocando?: (ctx: Ctx, url: string) => Promise<{ hecho: boolean; motivo: string } | null>;
   /** Null: se ve. Texto: qué falta. */
   comprobar: (p: Publica, espera: Record<string, unknown>, url: string) => string | null;
+  /** Crea un borrador: no hay página pública, se comprueba leyéndolo en WordPress. Null: está bien. */
+  borrador?: (p: Leido, espera: Record<string, unknown>) => string | null;
 };

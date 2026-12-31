@@ -3,7 +3,7 @@
 // internet; en modo «real», realHttp (destinos en lista blanca) y, para las webs, fetchPublic del núcleo (sin redes privadas).
 import { fetchPublic } from '@/lib/core/net';
 
-export type HttpRequest = { method: string; url: string; headers: Record<string, string>; body?: string };
+export type HttpRequest = { method: string; url: string; headers: Record<string, string>; body?: string; /** Cuánto se espera. De serie, 30 segundos. */ plazoMs?: number };
 export type HttpResponse = { status: number; body: string; headers?: Record<string, string> };
 export type HttpFn = (req: HttpRequest) => Promise<HttpResponse>;
 
@@ -17,7 +17,7 @@ export function isApiDestination(url: string): boolean {
 
 /** Transporte real. Las APIs con token van con fetch a su origen fijo; el resto (webs) por fetchPublic, que bloquea IPs privadas. */
 export const realHttp: HttpFn = async (req) => {
-  const init = { method: req.method, headers: req.headers, body: req.body, signal: AbortSignal.timeout(30_000) };
+  const init = { method: req.method, headers: req.headers, body: req.body, signal: AbortSignal.timeout(req.plazoMs ?? 30_000) };
   if (isApiDestination(req.url)) {
     const res = await fetch(req.url, { ...init, redirect: 'error' });
     return { status: res.status, body: await res.text() };

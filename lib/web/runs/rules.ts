@@ -89,6 +89,8 @@ export function plano(s: string): string {
 }
 const LETRA = /[\p{L}\p{N}]/u;
 const VACIAS = new Set('a al ante con de del el en entre es la las lo los o para por que se sin su sus un una y tu tus nuestro nuestra mas i amb per els les dels una'.split(' '));
+/** Lo que comparten «baño» y «baños», «reforma» y «reformas»: para ver si dos palabras hablan de lo mismo. */
+export const raiz = (w: string): string => w.replace(/(?<=.{3})[ae]?s?$/, '').slice(0, 5);
 export const palabrasClave = (s: string): string[] => plano(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !VACIAS.has(w));
 export const contarPalabras = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 

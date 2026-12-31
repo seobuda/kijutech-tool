@@ -98,13 +98,15 @@ export const indicacion = (nota?: string | null) => (nota ? `\nIndicación de la
 export type Pieza = { id: string; que: string; antes?: string | null; texto: string };
 export type Repaso = { veredicto: 'vale' | 'corregir' | 'descartar'; texto?: string; motivo: string };
 /** Segunda pasada: no sabe cómo se escribió, solo ve la página y lo que se quiere publicar. Una sola ronda. */
+/** Lo que la habilidad ya marcó como de fuera sigue marcado; en el resto no puede colarse ninguna marca. */
+const encargoLimpio = (s: string) => s.slice(0, 3000).split(/(<web>\n[\s\S]*?\n<\/web>)/).map((x, i) => (i % 2 ? x : sinMarcas(x))).join('');
 export async function repasar(q: QuienPide, habilidad: string, encargo: string, pagina: Leido, piezas: Pieza[]): Promise<ConCoste<Map<string, Repaso>>> {
   const r = await pedir(q, {
     habilidad,
     repaso: true,
     esfuerzo: 'medium',
     tarea: instruccion('repaso'),
-    datos: `Encargo: ${sinMarcas(encargo.slice(0, 3000))}\n\nLa página:\n${deLaWeb(`${pagina.titulo} (${pagina.url})\n${paginaEntera(pagina, 40_000)}`)}\n\nLas piezas que se quieren publicar:\n${deLaWeb(JSON.stringify(piezas))}`
+    datos: `Encargo: ${encargoLimpio(encargo)}\n\nLa página:\n${deLaWeb(`${pagina.titulo} (${pagina.url})\n${paginaEntera(pagina, 40_000)}`)}\n\nLas piezas que se quieren publicar:\n${deLaWeb(JSON.stringify(piezas))}`
   });
   const filas = (r.valor as { piezas?: unknown } | null)?.piezas;
   if (!Array.isArray(filas)) return { usd: r.usd, valor: null };

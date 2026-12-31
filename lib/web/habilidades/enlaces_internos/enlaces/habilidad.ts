@@ -2,10 +2,11 @@ import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
 import { abrirTextos, comoEnlace, filas, ruta, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
+import { deLaWeb } from '@/lib/web/habilidades/ia';
 import type { Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { elegirSitio, repasar } from '@/lib/web/runs/ia';
 import { resolver } from '@/lib/web/runs/protocolo';
-import { buscarAncla, mismaUrl, montarFrase, palabrasClave } from '@/lib/web/runs/rules';
+import { buscarAncla, mismaUrl, montarFrase, palabrasClave, raiz } from '@/lib/web/runs/rules';
 
 export const enlaces: Receta = {
   key: 'enlaces',
@@ -22,9 +23,11 @@ export const enlaces: Receta = {
     const vistas = new Map<string, number>();
     return filas(i.links).filter((l) => web(txt(l.url)) && txt(l.anchor)).map((l) => {
       const url = txt(l.url);
+      // Un encargo de reforzar varias páginas trae un destino por enlace.
+      const suyo = txt(l.to) || to;
       const n = (vistas.get(url) ?? 0) + 1;
       vistas.set(url, n);
-      return { url, clave: `${url}${n > 1 ? `#${n}` : ''}`, etiqueta: `Enlace hacia ${ruta(to)}`, datos: { to, anchor: txt(l.anchor, 200) } };
+      return { url, clave: `${url}${n > 1 ? `#${n}` : ''}`, etiqueta: `Enlace hacia ${ruta(suyo)}`, datos: { to: suyo, anchor: txt(l.anchor, 200) } };
     });
   },
   planificar: async (ctx, e) => {
@@ -52,8 +55,8 @@ export const enlaces: Receta = {
     if (!ia.valor || !seg || !seg.editable) return { tipo: 'manual', motivo: 'Ese texto no está en la página y no hay ningún párrafo donde el enlace encaje.' };
     if (!ia.valor.frase) {
       const l = buscarAncla([seg], ia.valor.ancla);
-      const afin = new Set([...palabrasClave(anchor), ...palabrasClave(destino.titulo)].map((w) => w.slice(0, 5)));
-      if (l && palabrasClave(l.ancla).some((w) => afin.has(w.slice(0, 5))) && l.ancla.split(/\s+/).length <= 9) return poner(l, 'El texto propuesto no estaba: se han usado otras palabras de la página.');
+      const afin = new Set([...palabrasClave(anchor), ...palabrasClave(destino.titulo)].map(raiz));
+      if (l && palabrasClave(l.ancla).some((w) => afin.has(raiz(w))) && l.ancla.split(/\s+/).length <= 9) return poner(l, 'El texto propuesto no estaba: se han usado otras palabras de la página.');
       return { tipo: 'manual', motivo: 'Ese texto no está en la página y no hay unas palabras parecidas.' };
     }
     const f = montarFrase(seg, { ref: seg.ref, frase: ia.valor.frase, ancla: ia.valor.ancla }, url, `${textoDe(p)} ${destino.titulo}`);
@@ -61,7 +64,7 @@ export const enlaces: Receta = {
     if (!f || !seg.enlazable) return NO_ENCAJA;
     // Corregirla movería el enlace de sitio: la frase vale entera o no se pone.
     const piezas = [{ id: 'frase', que: `Frase nueva, con un enlace a «${destino.titulo}», detrás de: ${seg.texto.replace(/\s+/g, ' ').slice(-300)}`, texto: f.frase }];
-    const rep = await repasar(ctx.q, 'enlaces', `Enlazar hacia ${destino.titulo} con una frase que encaje. ${ctx.nota ?? ''}`.trim(), p, piezas);
+    const rep = await repasar(ctx.q, 'enlaces', `Enlazar hacia la página de destino con una frase que encaje.\n${deLaWeb(`Destino: ${destino.titulo}`)}\n${ctx.nota ?? ''}`.trim(), p, piezas);
     ctx.gasto(rep.usd);
     const t = trasRepaso(rep.valor, piezas, () => false);
     if (!t.quedan.length) return NO_ENCAJA;

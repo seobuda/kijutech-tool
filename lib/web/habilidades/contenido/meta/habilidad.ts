@@ -2,6 +2,7 @@ import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
 import { abrir, filas, norm, ruta, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
+import { deLaWeb } from '@/lib/web/habilidades/ia';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 import { escribirMeta, repasar } from '@/lib/web/runs/ia';
 import type { Op } from '@/lib/web/runs/protocolo';
@@ -56,7 +57,7 @@ export const meta: Receta = {
       pegas = v.pegas;
       if ((pide.titulo && !v.titulo) || (pide.descripcion && !v.descripcion)) continue;
       const piezas = [...(v.titulo ? [{ id: 'titulo', que: 'Título para Google, de 35 a 58 caracteres', antes: p.meta.titulo ?? p.titulo, texto: v.titulo }] : []), ...(v.descripcion ? [{ id: 'descripcion', que: 'Descripción para Google, de 120 a 150 caracteres', antes: p.meta.descripcion, texto: v.descripcion }] : [])];
-      const rep = await repasar(ctx.q, 'meta', `Escribir ${piezas.map((x) => x.que).join(' y ')}.${pide.busqueda ? ` Búsqueda principal: ${pide.busqueda}.` : ''} ${pide.nota ?? ''}`.trim(), p, piezas);
+      const rep = await repasar(ctx.q, 'meta', `Escribir ${piezas.map((x) => x.que).join(' y ')}.${pide.busqueda ? `\n${deLaWeb(`Búsqueda principal: ${pide.busqueda}`)}\n` : ''} ${pide.nota ?? ''}`.trim(), p, piezas);
       ctx.gasto(rep.usd);
       const t = trasRepaso(rep.valor, piezas, (x, texto) => Boolean(validarMeta({ [x.id]: texto }, conocido)[x.id as 'titulo' | 'descripcion']));
       pegas = t.fuera;

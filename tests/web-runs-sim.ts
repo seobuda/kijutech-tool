@@ -4,8 +4,9 @@ import type { FetchResult, Fetcher } from '@/lib/core/crawler';
 import type { HttpFn } from '@/lib/web/http';
 import { decodificar } from '@/lib/web/runs/rules';
 
-type Pagina = { id: number; titulo: string; descripcion: string; estado: string; trozos: { tipo: string; html: string }[] };
-type Guardado = { id: number; op: string; antes: unknown; despues: unknown; deshecho: boolean; repone: () => boolean };
+type Pagina = { id: number; titulo: string; descripcion: string; estado: string; trozos: { tipo: string; html: string }[]; canonical: string | null; noindex: boolean | null; /** Los datos para Google que pone el plugin de Brain. */ datos?: unknown; /** Descripción de una categoría o de un producto: su `/leer` cambia de forma. */ termino?: { descripcion: string }; producto?: { descripcion: string; corta: string; atributos: string; editor: string }; idiomas?: { codigo: string; url: string }[] | null };
+export type MenuFalso = { id: number; nombre: string; ubicaciones: string[]; bloques?: boolean; elementos: { id: number | string; texto: string; url: string; padre: number | string | null }[] };
+type Guardado = { id: number; op: string; antes: unknown; despues: unknown; deshecho: boolean; repone: () => boolean; objeto?: { tipo: string; id: number } };
 const h = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 16);
 
 export class WebFalsa {
@@ -16,29 +17,50 @@ export class WebFalsa {
   escrituras = 0;
   /** Cuántos cambios había al hacer cada copia. */
   copias: number[] = [];
-  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado'];
+  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'datos_estructurados'];
+  /** Otras direcciones: webs ajenas o variantes, por dirección completa. Estado 0: no contesta. */
+  fuera = new Map<string, { status: number; location?: string }>();
   /** Averías que se quieran probar: se llama antes de cada petición al plugin. */
   averia: ((ruta: string, body: Record<string, unknown>) => { status: number; body: string } | null) | null = null;
   /** Después de escribir pero sin contestar: la red se corta con el trabajo hecho. */
   cortaTras: ((ruta: string) => boolean) | null = null;
   /** Lo que ve la gente, por si se quiere romper una página. */
   pinta: ((path: string, html: string) => { status: number; html: string }) | null = null;
+  menus: MenuFalso[] = [];
+  migas = false;
+  /** Quién pone ya las migas, si no es Brain. */
+  migasDe: string | null = null;
+  medicion = false;
   constructor(public origen = 'https://ejemplo.test') {}
 
   pagina(path: string, trozos: (string | { tipo: string; html: string })[], extra: Partial<Pagina> = {}) {
-    this.paginas.set(path, { id: this.paginas.size + 1, titulo: `Página ${path}`, descripcion: '', estado: 'publish', trozos: trozos.map((t) => (typeof t === 'string' ? { tipo: 'p', html: t } : t)), ...extra });
+    this.paginas.set(path, { id: this.paginas.size + 1, titulo: `Página ${path}`, descripcion: '', estado: 'publish', canonical: null, noindex: null, trozos: trozos.map((t) => (typeof t === 'string' ? { tipo: 'p', html: t } : t)), ...extra });
+    // Lo que no es texto de la página se escribe con un tipo propio: así cabe también en un examen.json.
+    const p = this.paginas.get(path)!;
+    const saca = (tipo: string) => { const x = p.trozos.filter((t) => t.tipo === tipo).map((t) => t.html).join(''); p.trozos = p.trozos.filter((t) => t.tipo !== tipo); return x; };
+    const [descripcion, corta, atributos, menu] = ['descripcion', 'corta', 'atributos', 'menu'].map(saca);
+    if (path.startsWith('/categoria-producto/')) p.termino = { descripcion };
+    if (path.startsWith('/producto/')) p.producto = { descripcion, corta, atributos, editor: 'clasico' };
+    if (menu) this.menus = [{ id: 900, nombre: 'Principal', ubicaciones: ['primary'], elementos: [...menu.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map((m, i) => ({ id: 901 + i, texto: decodificar(m[2]), url: new URL(m[1], this.origen).href, padre: null })) }];
   }
+  private menuHash = (m: MenuFalso) => h(JSON.stringify(m.elementos));
   html(path: string): string {
     const p = this.paginas.get(path)!;
-    return `<html><head><title>${p.titulo}</title><meta name="description" content="${p.descripcion}"></head><body><main>${p.trozos.map((t) => `<${t.tipo}>${t.html}</${t.tipo}>`).join('')}</main></body></html>`;
+    return `<html><head><title>${p.titulo}</title><meta name="description" content="${p.descripcion}">${p.canonical ? `<link rel="canonical" href="${p.canonical}">` : ''}${p.noindex ? '<meta name="robots" content="noindex, follow">' : ''}${p.datos ? `<script type="application/ld+json" class="kijutech-datos">${JSON.stringify(p.datos)}</script>` : ''}${(p.idiomas ?? []).map((i) => `<link rel="alternate" hreflang="${i.codigo}" href="${i.url}" />`).join('')}</head><body>${this.menus.map((m) => `<nav>${m.elementos.map((e) => `<a href="${e.url}">${e.texto}</a>`).join('')}</nav>`).join('')}<main>${this.migas && path !== '/' && !p.termino && !p.producto ? `<nav class="kiju-migas"><a href="/">Inicio</a> › <span>${p.titulo}</span></nav>` : ''}${p.termino ? `<h1>${p.titulo}</h1><div class="term-description">${p.termino.descripcion}</div>` : ''}${p.producto ? `<h1>${p.titulo}</h1><div class="short">${p.producto.corta}</div><div>${p.producto.descripcion}</div>${p.producto.atributos ? `<table class="woocommerce-product-attributes shop_attributes">${p.producto.atributos}</table>` : ''}` : ''}${p.trozos.map((t) => `<${t.tipo}>${t.html}</${t.tipo}>`).join('')}</main>${this.medicion ? '<script id="kijutech-medicion">x()</script>' : ''}</body></html>`;
   }
   private porId = (id: unknown) => [...this.paginas.entries()].find(([, p]) => p.id === id);
   private segs = (p: Pagina) => p.trozos.map((t, i) => ({ ref: `c:${i}`, tipo: t.tipo, html: t.html, texto: decodificar(t.html.replace(/<[^>]+>/g, '')), hash: h(t.html), enlazable: t.tipo === 'p', editable: true }));
-  private metaHash = (p: Pagina) => h(`${p.titulo}|${p.descripcion}`);
+  private metaHash = (p: Pagina) => h(`${p.titulo}|${p.descripcion}|${p.canonical}|${p.noindex}`);
 
   fetcher: Fetcher = async (url) => {
     const u = new URL(url);
     const r = (status: number, body: string | null, location: string | null = null): FetchResult => ({ status, location, contentType: 'text/html', xRobots: null, body, bytes: 0, ms: 1 }) as FetchResult;
+    u.searchParams.delete('kiju');
+    const otra = this.fuera.get(u.toString());
+    if (otra) {
+      if (!otra.status) throw new Error('no contesta');
+      return r(otra.status, null, otra.location ?? null);
+    }
     const a = this.redir.get(u.pathname);
     if (a) return r(301, null, a);
     const p = this.paginas.get(u.pathname);
@@ -59,19 +81,21 @@ export class WebFalsa {
   private responde(ruta: string, b: Record<string, unknown>): { status: number; body: unknown } {
     const error = (status: number, code: string) => ({ status, body: { code, message: code } });
     if (ruta === '/sitio') return { status: 200, body: { protocolo: 2, version: '2.0.0', wp: '6.9', php: '8.3', nombre: 'Ejemplo', url: this.origen, hora: 1, capacidades: this.capacidades, solo_lectura: false, entorno: { editores: ['gutenberg'] } } };
-    if (ruta === '/resolver') return { status: 200, body: { resultados: (b.urls as string[]).map((url) => { const p = this.paginas.get(new URL(url).pathname); return { url, objeto: p ? { tipo: 'entrada', id: p.id } : null, estado: p?.estado, titulo: p?.titulo, editable: true }; }) } };
+    if (ruta === '/resolver') return { status: 200, body: { resultados: (b.urls as string[]).map((url) => { const p = this.paginas.get(new URL(url).pathname); return { url, objeto: p ? { tipo: p.termino ? 'termino' : 'entrada', id: p.id } : null, estado: p?.estado, titulo: p?.titulo, editable: true }; }) } };
     if (ruta === '/contenidos') {
-      const todas = [...this.paginas.entries()].map(([path, p]) => ({ objeto: { tipo: 'entrada', id: p.id }, url: this.origen + path, titulo: p.titulo, estado: p.estado }));
+      const todas = [...this.paginas.entries()].filter(([, p]) => !p.termino).map(([path, p]) => ({ objeto: { tipo: 'entrada', id: p.id }, url: this.origen + path, titulo: p.titulo, estado: p.estado }));
       const n = Number(b.por_pagina);
       return { status: 200, body: { total: todas.length, contenidos: todas.slice((Number(b.pagina) - 1) * n, Number(b.pagina) * n) } };
     }
+    if (ruta === '/estructura') return { status: 200, body: { menus: this.menus.map((m) => ({ objeto: m.bloques ? { tipo: 'entrada', id: m.id, subtipo: 'wp_navigation' } : { tipo: 'menu', id: m.id }, nombre: m.nombre, ubicaciones: m.ubicaciones, hash: this.menuHash(m), elementos: m.elementos.map((e, i) => ({ ...e, orden: i + 1, objeto: null })) })), plantillas: [], portada: null, migas: { pone: this.migasDe } } };
+    if (ruta === '/ajustes') return { status: 200, body: { migas: { activo: this.migas, hash: h(`migas${this.migas}`) }, medicion: { activo: this.medicion, hash: h(`medicion${this.medicion}`) } } };
     if (ruta === '/leer') {
       const e = this.porId((b.objeto as { id: number }).id);
       if (!e) return error(404, 'kiju_no_objeto');
       const [path, p] = e;
       const segmentos = this.segs(p);
       const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
-      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: null, noindex: false, fuente: 'yoast', hash: this.metaHash(p) }, h1: null } };
+      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { segmentos: [], enlaces: [], editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}) } };
     }
     if (ruta === '/operar') {
       const clave = String(b.clave);
@@ -79,7 +103,7 @@ export class WebFalsa {
       const r = this.opera(b);
       if ('code' in r) return error(r.status, r.code);
       this.escrituras++;
-      const body = { ok: true, simulado: false, repetido: false, cambios: r.cambios.map((c) => ({ id: c.id, op: c.op, antes: c.antes, despues: c.despues })), errores: [] };
+      const body = { ok: true, simulado: false, repetido: false, cambios: r.cambios.map((c) => ({ id: c.id, op: c.op, antes: c.antes, despues: c.despues, ...(c.objeto ? { objeto: c.objeto } : {}) })), errores: [] };
       this.claves.set(clave, body);
       return { status: 200, body };
     }
@@ -96,6 +120,9 @@ export class WebFalsa {
   private opera(b: Record<string, unknown>): { cambios: Guardado[] } | { status: number; code: string } {
     const p = b.objeto ? this.porId((b.objeto as { id: number }).id)?.[1] : null;
     const hechos: Guardado[] = [];
+    let hashMenu: string | null = null;
+    // Las referencias son las de antes de la petición, aunque una operación meta textos por medio.
+    const orden = p ? [...p.trozos] : [];
     const apunta = (op: string, antes: unknown, despues: unknown, repone: () => boolean) => { const c = { id: this.cambios.length + 1, op, antes, despues, deshecho: false, repone }; this.cambios.push(c); hechos.push(c); };
     for (const o of b.ops as Record<string, string & number>[]) {
       if (o.op === 'copia.crear') {
@@ -108,7 +135,77 @@ export class WebFalsa {
         apunta(o.op, null, o.hasta, () => this.redir.delete(o.desde));
         continue;
       }
+      if (o.op === 'contenido.crear') {
+        const { titulo, slug, bloques } = o as unknown as { titulo: string; slug: string; bloques: { tipo: string; html?: string; items?: string[] }[] };
+        const path = `/${slug}/`;
+        if (this.paginas.has(path)) return { status: 400, code: 'kiju_valor' };
+        const id = Math.max(0, ...[...this.paginas.values()].map((x) => x.id)) + 1;
+        this.pagina(path, bloques.map((x) => ({ tipo: x.tipo, html: x.items ? x.items.map((i) => `<li>${i}</li>`).join('') : x.html! })), { id, titulo, estado: 'draft' });
+        apunta(o.op, null, titulo, () => this.paginas.delete(path));
+        hechos.at(-1)!.objeto = { tipo: 'entrada', id };
+        continue;
+      }
+      if (o.op === 'migas.poner' || o.op === 'medicion.contactos') {
+        const que = o.op === 'migas.poner' ? 'migas' : 'medicion';
+        const antes = this[que];
+        if (o.hash !== h(`${que}${antes}`)) return { status: 409, code: 'kiju_cambiada' };
+        this[que] = Boolean(o.activo);
+        apunta(o.op, antes, o.activo, () => { this[que] = antes; return true; });
+        continue;
+      }
+      if (o.op === 'menu.anadir' || o.op === 'menu.editar') {
+        const m = this.menus.find((x) => x.id === (b.objeto as { id: number }).id);
+        if (!m) return { status: 404, code: 'kiju_no_objeto' };
+        const anade = o.op === 'menu.anadir';
+        // Todas las de una petición se miran contra el menú de antes; en uno clásico solo cabe un elemento nuevo por petición.
+        if (o.hash !== (hashMenu ??= this.menuHash(m))) return { status: 409, code: 'kiju_cambiada' };
+        if (anade && !m.bloques && hechos.some((c) => c.op === 'menu.anadir')) return { status: 400, code: 'kiju_valor' };
+        if (anade) {
+          const e = { id: m.bloques ? `x${this.cambios.length}` : 1000 + this.cambios.length, texto: o.texto, url: o.url, padre: o.padre ?? null };
+          const tras = m.elementos.findIndex((x) => x.id === (o.despues_de ?? o.padre));
+          m.elementos.splice(tras < 0 ? m.elementos.length : tras + 1, 0, e);
+          apunta(o.op, null, e, () => { m.elementos = m.elementos.filter((x) => x.id !== e.id); return true; });
+          continue;
+        }
+        const e = m.elementos.find((x) => x.id === o.elemento);
+        if (!e) return { status: 400, code: 'kiju_valor' };
+        const antes = { ...e };
+        Object.assign(e, { ...(o.texto ? { texto: o.texto } : {}), ...(o.url ? { url: o.url } : {}) });
+        apunta(o.op, antes, { ...e }, () => { Object.assign(e, antes); return true; });
+        continue;
+      }
       if (!p) return { status: 404, code: 'kiju_no_objeto' };
+      if (o.op === 'hreflang') {
+        const antes = p.idiomas ?? null;
+        if (o.hash !== h(JSON.stringify(antes))) return { status: 409, code: 'kiju_cambiada' };
+        p.idiomas = o.idiomas as unknown as Pagina['idiomas'];
+        apunta(o.op, antes, o.idiomas, () => { p.idiomas = antes; return true; });
+        continue;
+      }
+      if (o.op === 'termino.campos') {
+        const x = p.termino;
+        if (!x) return { status: 400, code: 'kiju_no_editable' };
+        const antes = x.descripcion;
+        if (o.hash !== h(p.titulo + antes)) return { status: 409, code: 'kiju_cambiada' };
+        x.descripcion = o.descripcion;
+        apunta(o.op, antes, o.descripcion, () => { x.descripcion = antes; return true; });
+        continue;
+      }
+      if (o.op === 'producto.campos') {
+        const x = p.producto;
+        if (!x) return { status: 400, code: 'kiju_no_editable' };
+        const antes = { ...x };
+        if (o.hash !== h(antes.descripcion + antes.corta)) return { status: 409, code: 'kiju_cambiada' };
+        Object.assign(x, { ...('descripcion' in o ? { descripcion: o.descripcion } : {}), ...('descripcion_corta' in o ? { corta: o.descripcion_corta } : {}) });
+        apunta(o.op, antes, { ...x }, () => { Object.assign(x, antes); return true; });
+        continue;
+      }
+      if (o.op === 'datos_estructurados') {
+        const antes = p.datos;
+        p.datos = o.jsonld;
+        apunta(o.op, antes ?? null, o.jsonld, () => { p.datos = antes; return true; });
+        continue;
+      }
       if (o.op === 'contenido.estado') {
         const antes = p.estado;
         if (antes !== o.hash_estado) return { status: 409, code: 'kiju_cambiada' };
@@ -118,18 +215,27 @@ export class WebFalsa {
       }
       if (o.op === 'meta') {
         if (o.hash !== this.metaHash(p)) return { status: 409, code: 'kiju_cambiada' };
-        const antes = { t: p.titulo, d: p.descripcion };
+        const antes = { t: p.titulo, d: p.descripcion, c: p.canonical, n: p.noindex };
         if (o.titulo) p.titulo = o.titulo;
         if (o.descripcion) p.descripcion = o.descripcion;
-        apunta(o.op, antes, null, () => { p.titulo = antes.t; p.descripcion = antes.d; return true; });
+        if ('canonical' in o) p.canonical = o.canonical;
+        if ('noindex' in o) p.noindex = o.noindex as unknown as boolean | null;
+        apunta(o.op, antes, null, () => { p.titulo = antes.t; p.descripcion = antes.d; p.canonical = antes.c; p.noindex = antes.n; return true; });
         continue;
       }
-      const t = p.trozos[Number(String(o.ref).split(':')[1])];
+      const t = orden[Number(String(o.ref).split(':')[1])];
       if (o.op === 'enlace.editar') {
-        const viejo = t && [...t.html.matchAll(/<a href="[^"]+"[^>]*>.*?<\/a>/g)][Number(String(o.ref).split(':a')[1])]?.[0];
+        // Si antes se ha quitado otro del mismo párrafo, la posición ya no vale: se busca por su contenido.
+        const todos = t ? [...t.html.matchAll(/<a href="[^"]+"[^>]*>.*?<\/a>/g)].map((m) => m[0]) : [];
+        const suyo = todos[Number(String(o.ref).split(':a')[1])];
+        const viejo = suyo && h(suyo) === o.hash ? suyo : todos.find((x) => h(x) === o.hash);
         if (!viejo || h(viejo) !== o.hash) return { status: 409, code: 'kiju_cambiada' };
         const antes = t.html;
-        t.html = antes.replace(viejo, () => viejo.replace(/ rel="[^"]*"/, o.rel ? ` rel="${o.rel}"` : ''));
+        t.html = antes.replace(viejo, () => {
+          if (o.quitar) return viejo.replace(/^<a [^>]*>|<\/a>$/g, '');
+          const x = 'rel' in o ? viejo.replace(/ rel="[^"]*"/, o.rel ? ` rel="${o.rel}"` : '') : viejo;
+          return o.url ? x.replace(/href="[^"]+"/, () => `href="${o.url}"`) : x;
+        });
         const despues = t.html;
         apunta(o.op, viejo, despues, () => { if (t.html !== despues) return false; t.html = antes; return true; });
         continue;
@@ -139,6 +245,12 @@ export class WebFalsa {
         const tipo = t.tipo;
         t.tipo = `h${o.nivel}`;
         apunta(o.op, tipo, t.tipo, () => { t.tipo = tipo; return true; });
+        continue;
+      }
+      if (o.op === 'texto.insertar') {
+        const nuevos = (o.bloques as unknown as { tipo: string; html?: string; items?: string[] }[]).map((x) => ({ tipo: x.tipo, html: x.items ? x.items.map((i) => `<li>${i}</li>`).join('') : x.html! }));
+        p.trozos.splice(p.trozos.indexOf(t) + (o.posicion === 'antes' ? 0 : 1), 0, ...nuevos);
+        apunta(o.op, null, nuevos.map((x) => x.html).join('\n'), () => { p.trozos = p.trozos.filter((x) => !nuevos.includes(x)); return true; });
         continue;
       }
       const antes = t.html;

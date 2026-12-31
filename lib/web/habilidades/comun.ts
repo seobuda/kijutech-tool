@@ -1,6 +1,8 @@
 import 'server-only';
 
 // Módulo Web · lo que comparten las habilidades: abrir una página, leer sus textos y entender lo que llega en el encargo.
+import { isGenericAnchor } from '@/lib/core/anclas';
+import { normalizeUrl, sameSite } from '@/lib/core/crawl-extract';
 import { leer, resolver, type Leido } from '@/lib/web/runs/protocolo';
 import { decodificar, plano, soloVisibles } from '@/lib/web/runs/rules';
 import type { Repaso } from '@/lib/web/habilidades/ia';
@@ -16,6 +18,13 @@ export const ruta = (u: string) => {
     return u;
   }
 };
+/** La dirección exacta, como la guarda el rastreo: aquí sí cuentan http, «www» y la barra final. */
+export const direccion = (u: string, base = u): string | null => normalizeUrl(u, base);
+/** Direcciones de una lista, sin repetir. */
+export const listaWeb = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.flatMap((x) => (web(txt(x)) ? [direccion(txt(x)) ?? ''] : [])).filter(Boolean))] : []);
+export const mismoDominio = sameSite;
+/** «Aquí», «leer más»… */
+export const anclaVacia = isGenericAnchor;
 export const norm = (s: string | null | undefined) => plano(decodificar(s ?? '')).replace(/\s+/g, ' ').trim();
 
 /** Encuentra la página en WordPress. */
@@ -47,6 +56,16 @@ export const textoDe = (p: Leido) => [p.titulo, p.h1, p.meta.titulo, p.meta.desc
 export const comoEnlace = (ctx: Ctx, url: string) => {
   const u = new URL(url);
   return `${new URL(ctx.origen).origin}${u.pathname}${u.search}`;
+};
+/** La dirección de la misma web que alguien ha escrito en su indicación. */
+export const pedidaEn = (nota: string, origen: string): string | null => {
+  const x = /https?:\/\/[^\s<>"«»]+|(?<![^\s(«"])\/[^\s<>"«»]+/i.exec(nota)?.[0].replace(/[.,;:)]+$/, '');
+  try {
+    const u = x ? new URL(x, origen) : null;
+    return u && u.origin === new URL(origen).origin ? u.toString() : null;
+  } catch {
+    return null;
+  }
 };
 /** Un dato que falta, para leer de un vistazo: sin aclaraciones, sin punto final y sin cortar palabras. */
 export const corto = (s: string) => {

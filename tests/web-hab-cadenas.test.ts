@@ -1,0 +1,60 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { banco, O, relleno } from './web-hab-banco';
+
+const b = banco('webhab-cadenas-test');
+beforeAll(b.montar);
+afterAll(b.limpiar);
+beforeEach(b.otraWeb);
+const PIDE = { pages: [{ url: `${O}/blog/`, from: [`${O}/vieja/`] }] };
+
+const monta = () => {
+  b.web.pagina('/blog/', [`Mira <a href="${O}/vieja/#precios" class="x">nuestros baños</a> y <a href="${O}/otra/">otra cosa</a>.`, relleno]);
+  b.web.pagina('/banos/', [relleno]);
+  b.web.pagina('/', [relleno]);
+  b.web.redir.set('/vieja/', '/media/');
+  b.web.redir.set('/media/', '/banos/');
+};
+describe('cadenas', () => {
+  it('lleva el enlace a su página final sin tocar lo demás, y se deshace entero', async () => {
+    monta();
+    const antes = b.web.html('/blog/');
+    const r = await b.prepara('cadenas', PIDE);
+    expect(r).toMatchObject({ estado: 'lista' });
+    expect(b.web.html('/blog/')).toBe(antes);
+    expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+    expect(b.web.html('/blog/')).toBe(antes.replace('/vieja/#precios', '/banos/#precios'));
+    expect(b.web.redir.size).toBe(2);
+    expect(await b.deshace(r.id)).toBe('deshecha');
+    expect(b.web.html('/blog/')).toBe(antes);
+  });
+  it.each([
+    ['vueltas', () => b.web.redir.set('/media/', '/vieja/')],
+    ['portada', () => b.web.redir.set('/media/', '/')],
+    ['error 404', () => b.web.redir.set('/media/', '/nada/')],
+    ['otra web', () => { b.web.fuera.set(`${O}/media/`, { status: 301, location: 'https://ajena.test/banos/' }); }]
+  ])('si acaba en %s, lo decide una persona', async (motivo, rompe) => {
+    monta();
+    rompe();
+    const { items } = await b.prepara('cadenas', PIDE);
+    expect(items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining(motivo) });
+    expect(b.web.escrituras).toBe(0);
+  });
+  it('si el enlace ya no está, no hace nada; si lo pone el tema, lo dice', async () => {
+    monta();
+    b.web.paginas.get('/blog/')!.trozos[0].html = 'Sin enlaces.';
+    expect((await b.prepara('cadenas', PIDE)).items[0]).toMatchObject({ status: 'comprobado', reason: expect.stringContaining('ya no están') });
+    await b.otraWeb();
+    monta();
+    b.web.paginas.get('/blog/')!.trozos[0].html = 'Sin enlaces.';
+    b.web.pinta = (_p, html) => ({ status: 200, html: html.replace('</main>', `</main><footer><a href="${O}/vieja/">Baños</a></footer>`) });
+    expect((await b.prepara('cadenas', PIDE)).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('pie') });
+  });
+  it('si alguien edita la página mientras tanto, no la pisa', async () => {
+    monta();
+    const r = await b.prepara('cadenas', PIDE);
+    b.web.paginas.get('/blog/')!.trozos[0].html = `Texto nuevo con <a href="${O}/vieja/">otro enlace</a>.`;
+    await b.aprueba(r.id);
+    expect(b.web.html('/blog/')).toContain('Texto nuevo con');
+    expect(b.web.html('/blog/')).not.toContain('nuestros baños');
+  });
+});

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { Chip, Pantalla, Titulo } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { getSite } from '@/lib/web/store';
+import { RECETAS } from '@/lib/web/runs/recetas';
 import { leerItems, leerRun, muestraDe, veAntes, type Guardado } from '@/lib/web/runs/motor';
 import { huellaPlan } from '@/lib/web/runs/rules';
 import { cuando, ESTADO } from '../estados';
@@ -42,7 +43,7 @@ export default async function TrabajoPage({ params }: { params: Promise<{ id: st
       >
         {run.title}
       </Titulo>
-      <Trabajo id={run.id} estado={run.status} error={run.error} huella={run.status === 'lista' ? huellaPlan(items) : null} antes={veAntes(run)} cambios={cambios} puede={puede} tarea={tarea} destino={run.recipe === 'rotas'} />
+      <Trabajo id={run.id} estado={run.status} error={run.error} huella={run.status === 'lista' ? huellaPlan(items) : null} antes={veAntes(run)} cambios={cambios} puede={puede} tarea={tarea} destino={run.recipe === 'rotas' || run.recipe === 'soft404'} borrador={Boolean(RECETAS[run.recipe]?.borrador)} />
     </Pantalla>
   );
 }

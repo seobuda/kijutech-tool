@@ -20,9 +20,15 @@ export type Leido = {
   segmentos: Segmento[];
   imagenes: { ref: string; src: string; alt: string; medio_id: number | null; hash: string }[];
   enlaces: { ref: string; url: string; texto: string; rel: string | null; hash: string }[];
-  meta: { titulo: string | null; descripcion: string | null; canonical: string | null; noindex: boolean; fuente: string; hash: string };
+  meta: { titulo: string | null; descripcion: string | null; canonical: string | null; noindex: boolean; fuente: string; hash: string; /** Lo puesto en esta página, sin lo que venga de un ajuste general. */ guardado?: { titulo: string | null; descripcion: string | null; canonical: string | null; noindex: boolean | null } };
   extracto?: string | null;
   h1?: string | null;
+  /** Los que puso Brain en esa página, no los de otros plugins. */
+  datos_estructurados?: Record<string, unknown> | null;
+  /** Solo en categorías y etiquetas. */
+  descripcion?: string | null;
+  hash_campos?: string;
+  extras?: { hreflang?: { idiomas: { codigo: string; url: string }[] | null; hash: string }; producto?: { descripcion: string; descripcion_corta: string; hash: string } };
 };
 export type Op = { op: string } & Record<string, unknown>;
 export type Cambio = { id: string | number; op: string; ref?: string | null; antes: unknown; despues: unknown; objeto?: Objeto | null };
@@ -54,7 +60,7 @@ const TEXTOS: Record<string, string> = {
   kiju_caducada: 'El reloj del servidor de esa web va mal: la firma caduca.'
 };
 
-export async function llamar<T>(http: HttpFn, site: ConnectorSite, ruta: string, body?: unknown): Promise<T> {
+export async function llamar<T>(http: HttpFn, site: ConnectorSite, ruta: string, body?: unknown, plazoMs?: number): Promise<T> {
   const route = `/kijutech/v2${ruta}`;
   const method = body === undefined ? 'GET' : 'POST';
   const raw = body === undefined ? '' : JSON.stringify(body);
@@ -64,6 +70,7 @@ export async function llamar<T>(http: HttpFn, site: ConnectorSite, ruta: string,
       method,
       url: `${site.origin.replace(/\/+$/, '')}/?rest_route=${encodeURIComponent(route).replace(/%2F/g, '/')}`,
       headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...signedHeaders({ keyId: site.keyId, secret: site.secret, method, route, body: raw }) },
+      ...(plazoMs ? { plazoMs } : {}),
       body: raw || undefined
     });
   } catch (e) {
@@ -92,7 +99,9 @@ export async function contenidos(http: HttpFn, s: ConnectorSite, max = 2000): Pr
   }
   return out;
 }
-export const operar = (http: HttpFn, s: ConnectorSite, clave: string, objeto: Objeto | null, ops: Op[], simular = false) => llamar<Resultado>(http, s, '/operar', { clave, simular, ...(objeto ? { objeto } : {}), ops });
+/** Tardan más que un cambio de texto: copiar la base de datos, actualizar, recomprimir. */
+const LENTAS = new Set(['copia.crear', 'plugin.actualizar', 'imagen.optimizar', 'imagen.subir']);
+export const operar = (http: HttpFn, s: ConnectorSite, clave: string, objeto: Objeto | null, ops: Op[], simular = false) => llamar<Resultado>(http, s, '/operar', { clave, simular, ...(objeto ? { objeto } : {}), ops }, ops.some((o) => LENTAS.has(o.op)) ? 120_000 : undefined);
 export const deshacer = (http: HttpFn, s: ConnectorSite, clave: string, cambio: string | number) => llamar<{ ok: boolean; estado: 'deshecho' | 'ya_deshecho' | 'divergido' }>(http, s, '/deshacer', { clave, cambio });
 export const comprobarCambios = async (http: HttpFn, s: ConnectorSite, cambios: (string | number)[]) => (await llamar<{ resultados: { id: string | number; estado: string }[] }>(http, s, '/comprobar', { cambios })).resultados;
 

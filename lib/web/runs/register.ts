@@ -31,6 +31,8 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   const s = await getWebSettings(tenantId);
   if (!s.enabled || s.mode !== 'real') return { ok: false, reason: 'apagado', message: 'Los trabajos en webs están apagados.' };
   const site = await webDeProyecto(tenantId, q.projectId, q.webUrl);
+  // Antes que «conéctala»: conectar la web de un cliente no serviría de nada.
+  if (receta.fase === 'en_prueba' && !site?.testSite) return { ok: false, reason: 'no_sabe', message: 'Brain todavía está aprendiendo a hacer esto: de momento, a mano.' };
   if (!site) {
     // «sin_web»: no hay nada que conectar, así que nadie tiene que esperar a que se conecte.
     const dominio = sinW(normalizeDomain(q.webUrl ?? ''));
@@ -44,7 +46,7 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   const no = await webLista(tenantId, site, q.recipe);
   if (no) return { ok: false, reason: 'pausada', message: no };
   if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin de esta web todavía no puede hacer esto.' };
-  return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, receta)), site };
+  return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, receta)), pruebas: site.testSite, site };
 }
 
 let hecho = false;

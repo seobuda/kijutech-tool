@@ -643,6 +643,17 @@ describe('copia antes de escribir', () => {
     await hasta((await nuevo('enlaces', enlaces(2))).id);
     expect(web.copias).toHaveLength(1);
   });
+  it('una copia que no termina no deja el trabajo parado si no era obligada', async () => {
+    conAncla(6);
+    await con([...web.capacidades, 'copia.crear']);
+    let cortes = 0;
+    web.averia = (_, x) => { if (!JSON.stringify(x).includes('copia.crear')) return null; cortes++; throw new Error('se cortó la red'); };
+    const r = await hasta((await nuevo('enlaces', enlaces(6))).id);
+    web.averia = null;
+    expect(cortes).toBe(2);
+    expect(r.input.copia).toMatchObject({ fallo: true });
+    expect(web.escrituras).toBeGreaterThan(0);
+  });
   it('lo que se ve en toda la web no se toca sin copia', async () => {
     conAncla(1);
     RECETAS.enlaces.alcance = 'web';

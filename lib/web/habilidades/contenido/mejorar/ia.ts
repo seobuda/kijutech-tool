@@ -9,5 +9,5 @@ export const proponerMejoras = (q: QuienPide, pagina: Leido, encargo: string, bu
     habilidad: 'mejorar',
     esfuerzo: 'high',
     tarea: instruccion('mejorar'),
-    datos: `Página: ${pagina.titulo} (${pagina.url})${busqueda ? `\nBúsqueda principal: ${busqueda}` : ''}\nEncargo: ${encargo.slice(0, 3000)}${indicacion(nota)}\n\n${deLaWeb(paginaEntera(pagina))}`
+    datos: `Encargo: ${encargo.slice(0, 3000)}${indicacion(nota)}\n\n${deLaWeb(`Página: ${pagina.titulo} (${pagina.url})${busqueda ? `\nBúsqueda principal: ${busqueda}` : ''}\n\n${paginaEntera(pagina)}`)}`
   });
