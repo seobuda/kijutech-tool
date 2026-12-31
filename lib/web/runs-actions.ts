@@ -6,7 +6,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import type { ExecBy } from '@/lib/core/executions';
 import { publicError } from '@/lib/errors';
 import { projectWebUrl } from '@/lib/core/project-web';
-import { ajustarWeb, comprobarConexion, prepararConexion } from '@/lib/web/runs/conectar';
+import { ajustarWeb, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { aceptar, aprobar, cancelar, corregir, deshacerTodo, deshacerUno, pausar, seguir } from '@/lib/web/runs/motor';
 import { WebError } from '@/lib/web/store';
 
@@ -54,6 +54,10 @@ export async function deshacerCambioAction(id: string, itemId: string): Promise<
 }
 export async function corregirCambioAction(id: string, itemId: string, nota: string): Promise<Res> {
   return hacer([id, itemId], async (t, by) => { await corregir(t, id, itemId, String(nota ?? ''), by); return 'Brain lo está repitiendo.'; }, 'No se pudo repetir');
+}
+
+export async function noEsWordPressAction(projectId: string): Promise<Res> {
+  return hacer([projectId], async (t, by) => { await marcarSinWordPress(t, projectId, await projectWebUrl(t, projectId), by.name); return 'Apuntado. Sus tareas se hacen a mano.'; }, 'No se pudo guardar');
 }
 
 /** El código se enseña una vez. */

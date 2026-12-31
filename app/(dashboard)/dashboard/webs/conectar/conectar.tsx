@@ -7,7 +7,7 @@ import { useState, useTransition } from 'react';
 import { AvisoAccion, useAccionTarea } from '@/components/tareas/accion';
 import { ExternalLink } from 'lucide-react';
 import { boton, Caja, Chip } from '@/components/ui/piezas';
-import { ajustarWebAction, comprobarConexionAction, prepararConexionAction } from '@/lib/web/runs-actions';
+import { ajustarWebAction, comprobarConexionAction, noEsWordPressAction, prepararConexionAction } from '@/lib/web/runs-actions';
 
 type Web = { id: string; preparada: boolean; conectada: boolean; activa: boolean; apagadas: string[]; version: string; editores: string; soloLectura: boolean };
 type RecetaFila = { key: string; accion: string; /** El plugin de esa web lo permite. */ sabe: boolean };
@@ -57,6 +57,7 @@ function Pasos({ projectId, admin, siteId, preparada, volver }: { projectId: str
           <button type="button" disabled={a.pendiente || !web} onClick={() => a.enviar(() => comprobarConexionAction(web!), volver)} className={`${boton('principal')} self-start`}>{a.pendiente ? 'Comprobando…' : 'Comprobar la conexión'}</button>
         </li>
       </ol>
+      {!volver && !codigo && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => noEsWordPressAction(projectId))} className={boton('borde')}>No es WordPress</button>}
       {volver && !codigo && <button type="button" onClick={volver} className={boton('borde')}>Dejarla como está</button>}
       <AvisoAccion aviso={a.aviso} lento={a.lento} />
     </Caja>

@@ -5,7 +5,13 @@ import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 
 const PLAZO_MS = 2_500;
 const vistas = new Map<string, { es: boolean | null; hasta: number }>();
-export const pareceWordPress = (html: string): boolean => /\/wp-(content|includes|json)\b|<meta[^>]+generator[^>]+wordpress/i.test(html);
+/** Solo cuentan las rutas de la propia web: enlazar una imagen de un WordPress ajeno no la convierte en uno. */
+export function pareceWordPress(html: string, url: string): boolean {
+  if (/<meta[^>]+generator[^>]+wordpress/i.test(html)) return true;
+  const sinW = (h: string) => h.replace(/^www\./, '');
+  const casa = sinW(new URL(url).hostname);
+  return [...html.replace(/\\\//g, '/').matchAll(/["'(\s]((?:https?:)?\/\/[^/"'\s)]+)?\/(?:[^"'\s)?]*\/)?wp-(?:content|includes|json)\b/gi)].some((m) => !m[1] || sinW(m[1].replace(/^(https?:)?\/\//i, '').replace(/:\d+$/, '').toLowerCase()) === casa);
+}
 
 /** null: no se ha podido mirar, y se trata como si lo fuera. */
 export async function esWordPress(url: string, fetcher: Fetcher = safeFetcher): Promise<boolean | null> {
@@ -27,7 +33,7 @@ async function mirar(url: string, fetcher: Fetcher): Promise<boolean | null> {
       u = new URL(r.location, u).toString();
       continue;
     }
-    return r.status === 200 && r.body ? pareceWordPress(r.body) : null;
+    return r.status === 200 && r.body ? pareceWordPress(r.body, u) : null;
   }
   return null;
 }

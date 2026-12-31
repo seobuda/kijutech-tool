@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { jobs, tenants, users, webRunItems, webRuns, webSettings, webSites, type WebSite } from '@/lib/db/schema';
+import { clients, jobs, projects, tenants, users, webRunItems, webRuns, webSettings, webSites, type WebSite } from '@/lib/db/schema';
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
 import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, type Deps } from '@/lib/web/runs/motor';
 import { buscarAncla, datosInventados, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
-import { codigoDe, comprobarConexion } from '@/lib/web/runs/conectar';
+import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
 import { disponible } from '@/lib/web/runs/register';
 import { deleteSite } from '@/lib/web/store';
@@ -259,10 +259,22 @@ describe('qué webs hay que conectar', () => {
     await db.delete(webSites).where(eq(webSites.id, astro.id));
     expect(await disponible(tenantId, { ...q, webUrl: 'https://no-existe-kiju.test' })).toMatchObject({ ok: false, reason: 'sin_conectar' });
   });
+  it('una persona puede decir que no es WordPress, y generar un código lo deja sin efecto', async () => {
+    const [c] = await db.insert(clients).values({ tenantId, name: 'Cliente raro' }).returning();
+    const [p] = await db.insert(projects).values({ tenantId, name: 'Rara', clientId: c.id, createdBy: by.userId }).returning();
+    const q = { projectId: p.id, clientId: c.id, recipe: 'enlaces', webUrl: 'https://rara-kiju.test' };
+    await marcarSinWordPress(tenantId, p.id, q.webUrl, 'Prueba');
+    expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_web' });
+    await prepararConexion(tenantId, p.id, q.webUrl, 'Prueba');
+    expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_conectar' });
+    await db.delete(projects).where(eq(projects.id, p.id));
+  });
   it('reconoce WordPress por su portada', () => {
-    expect(pareceWordPress('<link href="https://a.es/wp-content/themes/x.css">')).toBe(true);
-    expect(pareceWordPress('<meta name="generator" content="WordPress 6.9">')).toBe(true);
-    expect(pareceWordPress('<script src="https://cdn.shopify.com/x.js"></script>')).toBe(false);
+    expect(pareceWordPress('<img src="https://otra.com/wp-content/a.jpg">', 'https://a.es')).toBe(false);
+    expect(pareceWordPress('<link href="/wp-content/x.css">', 'https://a.es')).toBe(true);
+    expect(pareceWordPress('<link href="https://www.a.es/wp-content/themes/x.css">', 'https://a.es')).toBe(true);
+    expect(pareceWordPress('<meta name="generator" content="WordPress 6.9">', 'https://a.es')).toBe(true);
+    expect(pareceWordPress('<script src="https://cdn.shopify.com/x.js"></script>', 'https://a.es')).toBe(false);
   });
 });
 

@@ -30,9 +30,23 @@ export async function prepararConexion(tenantId: string, projectId: string, webU
   }
   if (site.clientId && p.clientId && site.clientId !== p.clientId) throw new WebError('Esa web está asignada a otro cliente en Webs.');
   const k = await rotateConnectorSecret(tenantId, site.id);
-  await db.update(webSites).set({ projectId, clientId: site.clientId ?? p.clientId, checkedAt: null, updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
+  await db.update(webSites).set({ projectId, clientId: site.clientId ?? p.clientId, checkedAt: null, env: { ...site.env, noEsWordPress: false }, updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
   await logOperation(tenantId, site.id, { kind: 'conectar', status: 'ok', summary: 'Código de conexión nuevo.', by });
   return { siteId: site.id, codigo: codigoDe(k, `https://${site.domain}`) };
+}
+
+/** Lo dice una persona cuando Brain no lo puede ver solo. Generar un código lo deja sin efecto. */
+export async function marcarSinWordPress(tenantId: string, projectId: string, webUrl: string | null, by: string): Promise<void> {
+  const [p] = await db.select({ name: projects.name, clientId: projects.clientId }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
+  const dominio = normalizeDomain(webUrl ?? '');
+  if (!p || !dominio) throw new WebError('El proyecto no tiene web: ponla en Editar proyecto.');
+  let site = await webDeProyecto(tenantId, projectId, webUrl);
+  if (!site && ((await findSiteByDomain(tenantId, dominio)) ?? (await findSiteByDomain(tenantId, otraW(dominio))))) return;
+  if (site?.checkedAt) throw new WebError('Esa web ya está conectada con el plugin de WordPress.');
+  if (site?.clientId && p.clientId && site.clientId !== p.clientId) throw new WebError('Esa web está asignada a otro cliente en Webs.');
+  site ??= await createSite(tenantId, { name: p.name, kind: 'wordpress', ownership: p.clientId ? 'cliente' : 'propia', domain: dominio, clientId: p.clientId }, by);
+  await db.update(webSites).set({ projectId, env: { ...site.env, noEsWordPress: true }, updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
+  await logOperation(tenantId, site.id, { kind: 'conectar', status: 'ok', summary: 'Marcada como web que no es WordPress.', by });
 }
 
 /** Pregunta al plugin quién es. Si la web vive con (o sin) www, se corrige sola. */

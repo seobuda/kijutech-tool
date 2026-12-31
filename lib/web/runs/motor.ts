@@ -374,7 +374,7 @@ async function tramoDeshacer(t: Turno, fin: number): Promise<{ sigue: boolean; e
   for (const it of (await leerItems(run.id)).filter((i) => i.status === 'aplicando' || (i.payload as Guardado).aMedias)) {
     if (!(await t.sigue())) return { sigue: false, estado: 'cortado' };
     await aplicar(t, it).catch((e) => {
-      if (!(e instanceof ConectorError) || e.red || deLaWeb(e)) throw e;
+      if (!(e instanceof ConectorError) || e.red || e.code === 'kiju_ocupada' || deLaWeb(e)) throw e;
       return falloDePagina(it, e, true);
     });
   }
