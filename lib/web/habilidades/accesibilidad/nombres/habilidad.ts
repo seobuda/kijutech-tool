@@ -3,7 +3,7 @@ import 'server-only';
 import { abrirTextos, filas, norm, txt, web } from '@/lib/web/habilidades/comun';
 import { nombreDeDestino } from '@/lib/web/habilidades/comun/destinos';
 import { admitidos, plantillas, PLUGIN_ANTIGUO, portadaDe } from '@/lib/web/habilidades/comun/plantillas';
-import { claveEnlace, enlacesVistos } from '@/lib/web/habilidades/comun/vista';
+import { claveEnlace, enlacesVistos, soloCuerpo } from '@/lib/web/habilidades/comun/vista';
 import type { Receta, Vista } from '@/lib/web/habilidades/tipos';
 import { mirarPagina } from '@/lib/web/diagnostico/reglas';
 import type { Leido } from '@/lib/web/runs/protocolo';
@@ -67,7 +67,7 @@ export const nombres: Receta = {
         vista.push({ etiqueta: 'Nombre del icono', antes: null, despues: String(o.aria), contexto: `Lleva a ${l.url.slice(0, 120)}` });
       }
     }
-    if (!peticiones.length) return e.datos.conPlantilla ? { tipo: 'omitir', motivo: 'Los botones son de la cabecera o el pie: se arreglan allí, en este mismo trabajo.' } : { tipo: 'manual', motivo: 'No está claro qué hace cada icono, o los pone el tema: ponles nombre en WordPress.' };
+    if (!peticiones.length) return e.datos.conPlantilla && !mirarPagina(soloCuerpo(html)).sinNombre ? { tipo: 'omitir', motivo: 'Los botones son de la cabecera o el pie: se arreglan allí, en este mismo trabajo.' } : { tipo: 'manual', motivo: 'No está claro qué hace cada icono, o los pone el tema: ponles nombre en WordPress.' };
     const resto = total - vista.length;
     return {
       tipo: 'cambiar',

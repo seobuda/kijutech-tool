@@ -29,8 +29,8 @@ beforeAll(async () => {
   await db.insert(crawlPages).values(RUTAS.map((r) => ({ runId: run.id, url: `${O}${r}`, urlHash: sha1(`${O}${r}`), statusCode: 200, title: r, wordCount: 300, depth: 1 })));
 });
 afterAll(limpiar);
-const pasada = (estado: (ruta: string) => { status: number; html?: string }) => diagnosticarWeb(b.tenantId, site, {
-  fetcher: async (u) => { const x = estado(new URL(u).pathname); return { status: x.status, location: null, contentType: 'text/html', xRobots: null, body: x.html ?? null, bytes: 0, ms: 1 }; },
+const pasada = (estado: (ruta: string) => { status: number; html?: string; a?: string }) => diagnosticarWeb(b.tenantId, site, {
+  fetcher: async (u) => { const x = estado(new URL(u).pathname); return { status: x.status, location: x.a ?? null, contentType: 'text/html', xRobots: null, body: x.html ?? null, bytes: 0, ms: 1 }; },
   contenedor: async () => null
 });
 const abiertos = async () => (await db.select({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId!), eq(findings.kind, 'web.texto_de_relleno'), eq(findings.status, 'abierto')))).map((f) => new URL(f.url!).pathname).sort();
@@ -47,5 +47,13 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     expect(await abiertos()).toEqual(MALAS);
     await pasada((r) => (MALAS.includes(r) ? { status: 404 } : { status: 200, html: BIEN }));
     expect(await abiertos()).toEqual([]);
+  });
+  it('si la portada manda a /es/, esa es la portada', async () => {
+    const r = await pasada((x) => (x === '/' ? { status: 302, a: '/es/' } : { status: 200, html: x === '/a/' ? RELLENO : BIEN }));
+    expect(r?.paginas).toBe(RUTAS.length);
+    expect(await abiertos()).toEqual(['/a/']);
+    // A otra web no se la sigue.
+    expect(await pasada((x) => (x === '/' ? { status: 301, a: 'https://otra-web.example/' } : { status: 200, html: BIEN }))).toMatchObject({ paginas: 0 });
+    expect(await abiertos()).toEqual(['/a/']);
   });
 });

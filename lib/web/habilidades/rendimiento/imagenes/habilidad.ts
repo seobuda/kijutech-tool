@@ -43,7 +43,7 @@ export const imagenes: Receta = {
     let conOtra = 0;
     const suya = (m: Medio) => { const en = m.usado_en.some((u) => mismaUrl(u.url, e.url)); const otra = en && m.usado_en.some((u) => antes.some((a) => mismaUrl(a, u.url))); if (otra) conOtra++; return en && !otra; };
     const medios = await pesados(ctx, id ? (m) => Number(m.objeto.id) === id : suya, id ? 1 : DESDE_KB, id ? 1 : POR_PAGINA);
-    if (!medios.length) return id ? { tipo: 'omitir', motivo: 'Esa imagen ya no está en la biblioteca.' } : conOtra ? { tipo: 'omitir', motivo: 'Sus imágenes salen también en otra página de este trabajo y se aligeran allí.' } : { tipo: 'ya', motivo: 'Esta página no tiene imágenes pesadas de la biblioteca.' };
+    if (!medios.length) return id ? { tipo: 'omitir', motivo: 'Esa imagen ya no está en la biblioteca.' } : conOtra ? { tipo: 'omitir', motivo: 'Sus imágenes salen también en otra página de este trabajo: se miran allí.' } : { tipo: 'ya', motivo: 'Esta página no tiene imágenes pesadas de la biblioteca.' };
     const peticiones = [];
     const vista: Vista[] = [];
     let noDeja = 0;

@@ -12,6 +12,7 @@ import { registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { HttpFn } from '@/lib/web/http';
 import { connection, connectorFor, getWebSettings } from '@/lib/web/store';
 import { llamar } from '@/lib/web/runs/protocolo';
+import { mismaUrl } from '@/lib/web/runs/rules';
 import { aCiegas, cuentaContactos, diagnosticar, mirados, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { elegirPaginas } from './paginas';
 
@@ -20,6 +21,19 @@ const CADA_MS = 6.5 * 86_400_000;
 
 /** Los plugins anteriores al 2.1 no saben contar cómo está la web. */
 export const cuentaSalud = (v: unknown): boolean => { const [a, m] = String(v ?? '').split('.').map(Number); return a > 2 || (a === 2 && m >= 1); };
+/** Muchas webs con idiomas mandan la portada a /es/: la portada es esa. Sin salir de la web. */
+async function portadaDe(url: string, fetcher: Fetcher): Promise<string> {
+  const sitio = (u: string) => new URL(u).hostname.replace(/^www\./, '');
+  let va = url;
+  for (let salto = 0; salto < 3; salto++) {
+    const r = await fetcher(va).catch(() => null);
+    if (!r || r.status < 300 || r.status >= 400 || !r.location || !URL.canParse(r.location, va)) return va;
+    const a = new URL(r.location, va).href;
+    if (sitio(a) !== sitio(url)) return url;
+    va = a;
+  }
+  return url;
+}
 /** Baja las páginas de una en una y despacio: es la web de un cliente en marcha. */
 async function bajar(urls: { url: string; vende: boolean }[], fetcher: Fetcher, signal?: AbortSignal): Promise<{ paginas: PaginaWeb[]; /** También las que ya no existen: su fallo se ha ido con ellas. */ vistas: Set<string>; /** Las que ya no están. */ idas: number }> {
   const out: PaginaWeb[] = [];
@@ -59,11 +73,16 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { co
   const todas = elegirPaginas(`https://${site.domain}/`, filas, 500);
   const vende = new Map(todas.map((p) => [p.url, p.vende]));
   for (const { url } of con) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
-  const { paginas, vistas, idas } = await bajar(elegidas, dep.fetcher ?? safeFetcher, dep.signal);
+  const fetcher = dep.fetcher ?? safeFetcher;
+  const raiz = elegidas[0].url;
+  const casa = await portadaDe(raiz, fetcher);
+  const lista = [{ url: casa, vende: true }, ...elegidas.slice(1).filter((p) => !mismaUrl(p.url, casa))];
+  const { paginas, vistas, idas } = await bajar(lista, fetcher, dep.signal);
   if (dep.signal?.aborted) return null;
   // Con media web sin contestar no se puede decir que algo se haya arreglado.
   // Las borradas sí han contestado: no cuentan como fallo. Sin la portada no se sabe qué se repite en toda la web.
-  const fiables = paginas[0]?.url === elegidas[0].url && paginas.length >= (elegidas.length - idas) * 0.7;
+  const fiables = paginas[0]?.url === casa && paginas.length >= (lista.length - idas) * 0.7;
+  if (vistas.has(casa)) vistas.add(raiz);
   let salud: Salud | null = null;
   const conn = connectorFor(site);
   if (conn && cuentaSalud(site.env?.version)) salud = await llamar<Salud>(dep.http ?? (await connection(tenantId)).http, conn, '/salud', {}).catch(() => null);

@@ -52,3 +52,6 @@ export const imagenesVistas = (html: string, base: string) => todos(arbol(html))
 const letras = (s: string) => plano(decodificar(s)).replace(/[^\p{L}\p{N}]+/gu, '');
 /** ¿Se lee ese texto en la página? Sin fijarse en espacios, signos ni etiquetas por medio. */
 export const seLee = (html: string, t: string): boolean => letras(todos(arbol(html), (x) => FUERA.has(x.nodeName)).map((x) => (x.nodeName === '#text' ? x.value : '')).join('')).includes(letras(t));
+
+/** La página sin su cabecera ni su pie: lo que queda es suyo y no de toda la web. */
+export const soloCuerpo = (html: string): string => html.replace(/<(header|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');

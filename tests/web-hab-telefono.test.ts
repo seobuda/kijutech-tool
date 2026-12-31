@@ -45,6 +45,10 @@ describe('telefono', () => {
     w.plantillas = [{ id: 'c', zona: 'cabecera', trozos: [{ tipo: 'p', html: 'Tel. 977 123 456' }] }];
     const r = await b.prepara('telefono', { url: `${O}/`, plantilla: { telefonos: ['977 123 456'] }, pages: [{ url: `${O}/z/`, telefonos: ['977 123 456'] }] });
     expect(r.items.map((i) => i.status)).toEqual(['preparado', 'omitido']);
+    // Si el que falta está en el cuerpo de la página, no se dice que se arregla en la cabecera.
+    w.pagina('/z/', [{ tipo: 'h2', html: 'Llama al 977 123 456' }]);
+    const s = await b.prepara('telefono', { url: `${O}/`, plantilla: { telefonos: ['977 123 456'] }, pages: [{ url: `${O}/z/`, telefonos: ['977 123 456'] }] });
+    expect(s.items[1].status).toBe('manual');
   });
   it.each([
     ['ya está dentro de un enlace', '<a href="/contacto/">977 12 34 56</a>', 'manual'],

@@ -27,7 +27,7 @@ export const recuperar: Receta = {
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Título y descripción de antes', datos: { antes: p.antes ?? null, ahora: p.ahora ?? null } })),
   planificar: async (ctx, e) => {
     const antes = textos(e.datos.antes);
-    if (!antes.titulo && !antes.descripcion) return { tipo: 'manual', motivo: 'No consta qué título ni qué descripción tenía antes.' };
+    if (!antes.titulo && !antes.descripcion) return { tipo: 'manual', motivo: 'No consta qué título ni qué descripción tenía antes: escríbelos tú en el plugin de SEO.' };
     const a = await abrir(ctx, e.url);
     if ('plan' in a) return a.plan;
     const html = await ctx.publica(e.url);

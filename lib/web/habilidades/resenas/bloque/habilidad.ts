@@ -61,7 +61,7 @@ export const bloque: Receta = {
     return {
       tipo: 'cambiar',
       peticiones: [alFinal(p, tras, { tipo: 'resenas', ...(Object.hasOwn(TITULOS, idioma) ? TITULOS[idioma] : {}), elementos })],
-      vista: candidatas.map((r, i) => ({ etiqueta: `Reseña de ${r.autor}`, antes: null, despues: r.texto, contexto: `${r.nota} estrellas. ${elementos[i].origen}.${r.texto.includes('…') && !todas.some((x) => x.texto === r.texto) ? ' Recortada por frases enteras.' : ''}` })),
+      vista: [...(Object.hasOwn(TITULOS, idioma) ? [{ etiqueta: 'Título de la sección', antes: null, despues: `${TITULOS[idioma].titulo}\n${TITULOS[idioma].texto}` }] : []), ...candidatas.map((r, i) => ({ etiqueta: `Reseña de ${r.autor}`, antes: null, despues: r.texto, contexto: `${r.nota} estrellas. ${elementos[i].origen}.${r.texto.includes('…') && !todas.some((x) => x.texto === r.texto) ? ' Recortada por frases enteras.' : ''}` }))],
       dudoso: entendida ? null : 'Brain solo puede poner o quitar reseñas si le dices el nombre de quien la escribió.',
       espera: { textos: elementos.flatMap((x) => [x.texto, x.autor]) }
     };

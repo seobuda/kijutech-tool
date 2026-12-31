@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { abrirTextos, filas, filasTexto, norm, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
-import { alFinal, elegidaEn, elementosDe, frasesCortas, linea, otrasDe, sinRespaldo, SIN_SITIO, ultimoTexto, type Elemento } from '@/lib/web/habilidades/comun/propuestas';
+import { alFinal, elegidaEn, elementosDe, frasesCortas, linea, otrasDe, porque, sinRespaldo, SIN_SITIO, ultimoTexto, type Elemento } from '@/lib/web/habilidades/comun/propuestas';
 import { seLee } from '@/lib/web/habilidades/comun/vista';
 import { deLaWeb } from '@/lib/web/habilidades/ia';
 import type { Receta } from '@/lib/web/habilidades/tipos';
@@ -58,7 +58,7 @@ export const seccion: Receta = {
     const pon = (o: Opcion, otras: Opcion[], dudoso: string | null) => ({
       tipo: 'cambiar' as const,
       peticiones: [alFinal(p, tras, o)],
-      vista: [{ etiqueta: 'Sección', antes: null, despues: junta(o), contexto: 'Al final de la página, con el estilo de la web.', ...(otras.length ? { otras: otras.map(junta) } : {}) }],
+      vista: [{ etiqueta: 'Sección: tipo · título · entrada · apartados', antes: null, despues: junta(o), contexto: 'Al final de la página, con el estilo de la web.', ...(otras.length ? { otras: otras.map(junta) } : {}) }],
       dudoso,
       espera: { textos: [o.titulo, ...o.elementos.flatMap((x) => [x.titulo, x.texto])] }
     });
@@ -91,7 +91,7 @@ export const seccion: Receta = {
       const [o, ...otras] = t.quedan.map((x) => separa(linea(x.texto))!);
       if (o) return pon(o, otras, t.sinRepasar ? SIN_REPASAR : null);
     }
-    return { tipo: 'manual', motivo: `Brain no ha dado con una sección que valga${pegas[0] ? ` (${pegas[0]})` : ''}.` };
+    return { tipo: 'manual', motivo: `Brain no ha dado con una sección que valga${porque(pegas)}.` };
   },
   sigueTocando: async (ctx, url, espera) => {
     const html = await ctx.publica(url);

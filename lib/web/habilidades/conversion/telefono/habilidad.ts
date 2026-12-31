@@ -3,7 +3,7 @@ import 'server-only';
 import { abrirTextos, corto, filas, txt, web } from '@/lib/web/habilidades/comun';
 import { admitidos, plantillas, PLUGIN_ANTIGUO, portadaDe } from '@/lib/web/habilidades/comun/plantillas';
 import { cifras, escritos, telefonosDe } from '@/lib/web/habilidades/comun/telefonos';
-import { enlacesVistos } from '@/lib/web/habilidades/comun/vista';
+import { enlacesVistos, soloCuerpo } from '@/lib/web/habilidades/comun/vista';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 import { mirarPagina } from '@/lib/web/diagnostico/reglas';
 import type { Leido } from '@/lib/web/runs/protocolo';
@@ -61,7 +61,7 @@ export const telefono: Receta = {
     }
     const hechos = [...new Set(puestos.map((x) => x.tel))];
     const quedan = faltan.filter((t) => !hechos.includes(t));
-    if (!peticiones.length) return quedan.every((t) => otros.has(t)) ? { tipo: 'omitir', motivo: 'Ese número parece una referencia, no un teléfono.' } : e.datos.conPlantilla ? { tipo: 'omitir', motivo: 'El teléfono está en la cabecera o el pie: se arregla allí, en este mismo trabajo.' } : { tipo: 'manual', motivo: 'El teléfono está en un título, en una imagen o lo pone el tema: enlázalo en WordPress.' };
+    if (!peticiones.length) return quedan.every((t) => otros.has(t)) ? { tipo: 'omitir', motivo: 'Ese número parece una referencia, no un teléfono.' } : e.datos.conPlantilla && !mirarPagina(soloCuerpo(html)).telefonos.some((t) => quedan.includes(cifras(t))) ? { tipo: 'omitir', motivo: 'El teléfono está en la cabecera o el pie: se arregla allí, en este mismo trabajo.' } : { tipo: 'manual', motivo: 'El teléfono está en un título, en una imagen o lo pone el tema: enlázalo en WordPress.' };
     return {
       tipo: 'cambiar',
       peticiones,

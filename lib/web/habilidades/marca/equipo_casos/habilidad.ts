@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { abrirTextos, filas, filasTexto, norm, SIN_REPASAR, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
-import { alFinal, elementosDe, frasesCortas, linea, sinRespaldo, SIN_SITIO, ultimoTexto, type Elemento } from '@/lib/web/habilidades/comun/propuestas';
+import { alFinal, elementosDe, frasesCortas, linea, porque, sinRespaldo, SIN_SITIO, ultimoTexto, type Elemento } from '@/lib/web/habilidades/comun/propuestas';
 import { seLee } from '@/lib/web/habilidades/comun/vista';
 import { deLaWeb } from '@/lib/web/habilidades/ia';
 import type { Receta } from '@/lib/web/habilidades/tipos';
@@ -74,11 +74,11 @@ export const equipo_casos: Receta = {
         tipo: 'cambiar',
         peticiones: [alFinal(p, tras, { tipo: 'tarjetas', titulo, elementos })],
         vista: [{ etiqueta: 'Título de la sección', antes: null, despues: titulo }, ...elementos.map((x) => ({ etiqueta: tipo === 'equipo' ? 'Persona' : 'Trabajo', antes: null, despues: `${x.titulo}\n${x.texto}` }))],
-        dudoso: [t.sinRepasar ? SIN_REPASAR : '', faltan.length ? `Se ha quedado fuera algo: ${faltan.join(', ')}.` : '', TIPO[tipo].confirma].filter(Boolean).join(' '),
+        dudoso: [t.sinRepasar ? SIN_REPASAR : faltan.length ? `Se ha quedado fuera algo: ${faltan.join(', ')}.` : '', TIPO[tipo].confirma].filter(Boolean).join(' '),
         espera: { textos: [titulo, ...elementos.flatMap((x) => [x.titulo, x.texto])] }
       };
     }
-    return { tipo: 'manual', elige: true, motivo: `Brain no ha podido ordenarlo sin añadir nada${pegas[0] ? ` (${pegas[0]})` : ''}. Escríbelo con más detalle.` };
+    return { tipo: 'manual', elige: true, motivo: `Brain no ha podido ordenarlo sin añadir nada${porque(pegas)}. Escríbelo con más detalle.` };
   },
   sigueTocando: async (ctx, url, espera) => {
     const html = await ctx.publica(url);

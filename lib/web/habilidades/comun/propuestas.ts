@@ -22,6 +22,10 @@ export function sinRespaldo(texto: string, conocido: string): string | null {
   return [...datosInventados(texto, conocido), ...promesasNuevas(texto, conocido), ...prisasNuevas(texto, conocido), ...(texto.match(CUANTOS) ?? []).filter((x) => !sabe.includes(plano(x))), ...nombresNuevos(texto, sabe)][0] ?? null;
 }
 
+/** Las pegas son para que la IA corrija; a la persona se le dicen con sus palabras. */
+const LLANO: Record<string, string> = { formato: 'no ha salido con la forma pedida', 'demasiado larga': 'es demasiado larga', 'título de la sección': 'el título no vale' };
+export const porque = (pegas: string[]): string => (pegas[0] ? ` (${LLANO[pegas[0]] ?? pegas[0]})` : '');
+
 export type Elemento = { titulo: string; texto: string };
 export const linea = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
 export const elementosDe = (v: unknown): Elemento[] => (Array.isArray(v) ? v.map((x: Record<string, unknown> | null) => ({ titulo: linea(x?.titulo).replace(/[.:]$/, ''), texto: linea(x?.texto) })) : []);
@@ -29,7 +33,7 @@ export const elementosDe = (v: unknown): Elemento[] => (Array.isArray(v) ? v.map
 export const frasesCortas = (s: string): boolean => s.split(/(?<=[.!?…])\s+/).every((f) => f.split(' ').length < 25);
 
 export const ultimoTexto = (p: Leido): Segmento | undefined => p.segmentos.filter((s) => s.editable).at(-1);
-export const SIN_SITIO = 'La página no tiene un texto junto al que ponerla.';
+export const SIN_SITIO = 'La página no tiene un texto junto al que ponerla: ponla a mano en WordPress.';
 /** La sección, detrás del último texto. El plugin espera los textos en HTML y los títulos y nombres tal cual. */
 export const alFinal = (p: Leido, tras: Segmento, s: { tipo: string; titulo?: string; texto?: string; fondo?: string; elementos: ({ texto: string } & Record<string, unknown>)[] }): Peticion => ({
   objeto: p.objeto,

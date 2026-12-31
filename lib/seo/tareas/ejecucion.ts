@@ -147,6 +147,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     if (e.quien === 'persona') return { tipo: 'persona', motivo: e.motivo, ultima };
     const w = await trabajoDe(t);
     if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
+    if (DEJA_BORRADOR.has(w.receta) && ultima?.state === 'aceptada') return { tipo: 'no', motivo: 'El borrador ya está hecho: falta publicarlo en WordPress, en Páginas.', ultima };
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     if (d.ok && w.soloPruebas && !d.pruebas) return { tipo: 'no', motivo: APRENDE, ultima };
     return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: d.antes, borrador: DEJA_BORRADOR.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };

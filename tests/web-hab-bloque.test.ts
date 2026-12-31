@@ -69,7 +69,7 @@ describe('bloque', () => {
     expect(p).toMatchObject({ peticiones: [{ ops: [{ seccion: { elementos: [{ texto: expect.stringMatching(/^&lt;script&gt;/) }] } }] }] });
   });
   it('quien revisa quita o elige por el nombre', async () => {
-    const de = async (n: string) => { const p = await plan(n); return p.tipo === 'cambiar' ? [p.vista.map((v) => v.etiqueta), Boolean(p.dudoso)] : p.tipo; };
+    const de = async (n: string) => { const p = await plan(n); return p.tipo === 'cambiar' ? [p.vista.slice(1).map((v) => v.etiqueta), Boolean(p.dudoso)] : p.tipo; };
     expect(await de('Quita la de Marta')).toEqual([['Reseña de Pep'], false]);
     expect(await de('Solo la de Marta')).toEqual([['Reseña de Marta Gil'], false]);
     expect(await de('Hazlas más alegres')).toEqual([['Reseña de Marta Gil', 'Reseña de Pep'], true]);

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { abrirTextos, anclaVacia, comoEnlace, filas, norm, pedidaEn, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
-import { elegidaEn, otrasDe, prisasNuevas } from '@/lib/web/habilidades/comun/propuestas';
+import { elegidaEn, otrasDe, porque, prisasNuevas, SIN_SITIO } from '@/lib/web/habilidades/comun/propuestas';
 import { telefonosDe } from '@/lib/web/habilidades/comun/telefonos';
 import { claveEnlace, enlacesVistos, seLee } from '@/lib/web/habilidades/comun/vista';
 import type { Ctx, Receta } from '@/lib/web/habilidades/tipos';
@@ -68,7 +68,7 @@ export const llamada: Receta = {
     if (mirarPagina(html).contacto) return { tipo: 'ya', motivo: YA };
     if (esContacto(e.url)) return { tipo: 'omitir', motivo: 'Es la página de contacto: no la necesita.' };
     const ultimo = p.segmentos.filter((s) => s.editable).at(-1);
-    if (!ultimo) return { tipo: 'manual', motivo: 'La página no tiene un texto junto al que ponerla.' };
+    if (!ultimo) return { tipo: 'manual', motivo: SIN_SITIO };
     // Al elegir otra opción, la indicación es su texto («Llamar ahora»), no un destino: se queda el que había.
     const elegida = elegidaEn(ctx.nota);
     const era = ctx.previa;
@@ -86,7 +86,7 @@ export const llamada: Receta = {
     if (elegida) {
       const o = separa(elegida);
       const pega = o ? vale(o, conocido) : 'formato';
-      return o && !pega ? pon(o, otrasDe(ctx.nota!).flatMap((x) => { const y = separa(x); return y && junta(y) !== junta(o) && !vale(y, conocido) ? [y] : []; }), null) : { tipo: 'manual', motivo: `Esa opción no vale (${pega}).` };
+      return o && !pega ? pon(o, otrasDe(ctx.nota!).flatMap((x) => { const y = separa(x); return y && junta(y) !== junta(o) && !vale(y, conocido) ? [y] : []; }), null) : { tipo: 'manual', motivo: `Esa opción no vale${porque([pega!])}.` };
     }
     let pegas: string[] = [];
     for (let intento = 0; intento < 2; intento++) {
@@ -105,7 +105,7 @@ export const llamada: Receta = {
       const [o, ...otras] = t.quedan.map((x) => x.o);
       return pon(o, otras, t.sinRepasar ? SIN_REPASAR : null);
     }
-    return { tipo: 'manual', motivo: `Brain no ha dado con una llamada que valga${pegas[0] ? ` (${pegas[0]})` : ''}.` };
+    return { tipo: 'manual', motivo: `Brain no ha dado con una llamada que valga${porque(pegas)}.` };
   },
   sigueTocando: async (ctx, url) => {
     const html = await ctx.publica(url);
