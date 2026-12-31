@@ -40,7 +40,7 @@ export function instruccion(clave: string, huecos: Record<string, string> = {}):
 
 export type Pedido = { /** Clave de la habilidad: así se cuenta lo que gasta cada una. */ habilidad: string; tarea: string; datos: string; esfuerzo: Esfuerzo; imagenes?: string[]; repaso?: boolean };
 export async function pedir(q: QuienPide, p: Pedido): Promise<ConCoste<unknown>> {
-  const funcion = `${p.repaso ? 'web_repasar' : 'web_hacer'}_${p.habilidad}`.slice(0, 60);
+  const funcion = `${p.repaso ? 'web_repasar' : 'web_hacer'}_${p.habilidad}`.slice(0, 50);
   const desde = new Date(Date.now() - 1000);
   const negocio = q.contexto ? `<negocio>\n${q.contexto.replace(/<\/?(negocio|web)>/gi, '')}\n</negocio>\n\n` : '';
   let res: Awaited<ReturnType<typeof callAI>>;
