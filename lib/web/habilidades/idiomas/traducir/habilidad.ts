@@ -151,7 +151,7 @@ export const traducir: Receta = {
     // Delante, solo la más importante: lo demás se lee al mirar el cambio.
     const [duda, ...otras] = [sinRepasar && SIN_REPASAR, cerrados.length && `${cerrados.length === 1 ? 'Queda un texto' : `Quedan ${cerrados.length} textos`} en ${de} que Brain no puede cambiar: «${cerrados[0].texto.trim().slice(0, 60)}».`, usados.length && `Nombres que cambian: ${usados.slice(0, 6).map((c) => `${c.de} → ${c.a}`).join(', ')}.`].filter((x): x is string => Boolean(x));
     const vista: Vista[] = [
-      { etiqueta: 'Se crea en borrador', antes: null, despues: `Copia de ${ruta(url)} en ${a}, con el mismo diseño. Nadie la ve hasta que la publiques.\n${conPlugin ? `Antes, elige su idioma en WordPress y di de qué página es traducción.` : 'Después, pide a Brain que una las dos versiones.'}\nSus enlaces siguen llevando a las páginas en ${de}.${CON_FORMULARIO.test(html) ? ` Los campos del formulario también se quedan en ${de}.` : ''}` },
+      { etiqueta: 'Se crea en borrador', antes: null, despues: `Copia de ${ruta(url)} en ${a}, con el mismo diseño. Nadie la ve hasta que la publiques.\n${conPlugin ? `Antes, elige su idioma en WordPress y di de qué página es traducción.` : 'Después, pide a Brain que una las dos versiones.'}\nSus enlaces siguen llevando a las páginas en ${de}.${CON_FORMULARIO.test(html) ? ` Los campos del formulario también se quedan en ${de}: tradúcelos en WordPress.` : ''}` },
       ...(otras.length ? [{ etiqueta: 'Mira también', antes: null, despues: otras.join('\n') }] : []),
       { etiqueta: 'Título', antes: p.titulo, despues: titulo },
       { etiqueta: 'Dirección', antes: ruta(url), despues: `${padre ? ruta(padre.url).replace(/\/*$/, '/') : '/'}${slug}/` },

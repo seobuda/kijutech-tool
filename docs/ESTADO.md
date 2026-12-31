@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **31 dic 2026 · [Brain: cierre de las pruebas reales](sessions/2026-12-31-23-brain-habilidades-tanda-7.md).** Sin migración; el registro de Brain indica si está desplegada. Plugin 2.1.4 y sección nueva, probada. Detalle en §6.139.
+>
 > **31 dic 2026 · [Brain: secciones que se leen en cualquier web de Elementor](sessions/2026-12-31-23-brain-habilidades-tanda-6.md).** Sin migración; el registro de Brain indica si está desplegada. Plugin 2.1.3 y traducir, probada. Detalle en §6.139.
 >
 > **31 dic 2026 · [Brain: secciones en Elementor, traducir y pantallas más claras](sessions/2026-12-31-23-brain-habilidades-tanda-5.md).** Sin migración; el registro de Brain indica si está desplegada. Plugin 2.1.2. Detalle en §6.139.
@@ -3873,7 +3875,7 @@ Plan: [PLAN](web/habilidades/PLAN.md). Cómo se hace una: [guía](web/habilidade
 - **Diagnóstico** (`lib/web/diagnostico`): proceso diario `web.diagnostico`, que mira cada web conectada una vez por semana, sin IA. Deja los fallos en `core` y de ahí salen las tareas de SEO. Solo da por arreglado lo que ha vuelto a mirar.
 - **Enlace con SEO**: `lib/seo/tareas/web-brain.ts` y `paginas-brain.ts` pasan cada fallo al encargo de su habilidad.
 - **Para copiar** (`lib/seo/prepara`, 31 dic): respuestas a una reseña pegada, publicación para la ficha y revisión de tres meses. El informe mensual puede prepararse solo: apagado por defecto, y siempre lo aprueba una persona.
-- **Probadas en real** (31 dic, tandas 4 a 6): quince habilidades nuevas ya sirven en webs de clientes, con sus tres primeros trabajos vistos antes. Las demás siguen «en prueba». Cuáles y cuánto cuestan: [ESTADO](web/habilidades/ESTADO.md).
+- **Probadas en real** (31 dic, tandas 4 a 7): dieciséis habilidades nuevas ya sirven en webs de clientes, con sus tres primeros trabajos vistos antes. Las demás siguen «en prueba». Cuáles y cuánto cuestan: [ESTADO](web/habilidades/ESTADO.md).
 - **Lo que sabe el plugin** (`lib/web/runs/entorno.ts`): versión y permisos se vuelven a preguntar cada seis horas y antes de decir que una web no puede.
 - **Plugin 2.1**: menús, plantillas, secciones, estilos, imágenes, medición, copias y actualizaciones. Contrato en [PROTOCOLO 2.1](web/PROTOCOLO-CONECTOR-2-1.md).
 

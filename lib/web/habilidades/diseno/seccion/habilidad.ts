@@ -38,7 +38,7 @@ export const seccion: Receta = {
   key: 'seccion',
   area: 'diseno',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'medio',
   accion: 'Añadir una sección',

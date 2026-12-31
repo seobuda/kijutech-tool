@@ -115,7 +115,7 @@ class Kiju2_Secciones {
 			}
 			$o['imagen'] = self::imagen( isset( $s['imagen'] ) ? $s['imagen'] : null );
 		}
-		$n = isset( $s['columnas'] ) ? $s['columnas'] : max( 1, min( 'datos' === $tipo ? 4 : 3, count( $o['elementos'] ) ) );
+		$n = isset( $s['columnas'] ) ? $s['columnas'] : max( 1, min( 'datos' === $tipo || 4 === count( $o['elementos'] ) ? 4 : 3, count( $o['elementos'] ) ) ); // Cuatro van en una fila: con tres columnas, una se quedaría sola.
 		if ( ! is_int( $n ) || $n < 1 || $n > 4 ) {
 			throw self::mal( 'Las columnas van de 1 a 4.' );
 		}
@@ -417,8 +417,8 @@ class Kiju2_Secciones {
 		}
 		list( $t, $x ) = array( $out['titulo'][0], $out['texto'][0] );
 		if ( $t && $x && Kiju2_Estilos::claro( $t ) !== Kiju2_Estilos::claro( $x ) ) {
-			// Lo que ya se ve en la página gana a un valor de fábrica; si los dos se ven, o ninguno, el que se lee sobre blanco.
-			$bueno             = $vis['titulo'] !== $vis['texto'] ? ( $vis['titulo'] ? $t : $x ) : ( Kiju2_Estilos::claro( $t ) ? $x : $t );
+			// Un texto corrido claro dice que la página es oscura. Un título claro, no: puede estar en una cabecera pintada por el tema.
+			$bueno             = $vis['texto'] && ! $vis['titulo'] ? $x : ( Kiju2_Estilos::claro( $t ) ? $x : $t );
 			$out['titulo'][0] = $bueno;
 			$out['texto'][0]  = $bueno;
 		}

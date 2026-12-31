@@ -321,6 +321,7 @@ def g_colores():
         'como decoranwo': ([caja('cc00001', [w('cc00002', 'heading', title='Oficinas', title_color='#333333', **propia), {**fin, 'settings': {**fin['settings'], 'text_color': '#626161', **propia}}]), roja], '#333333', '#626161', 'Roboto'),
         'sin títulos en la página': ([caja('cc00001', [fin]), roja], '#272727', None, None),
         'web oscura': ([caja('cc00001', [w('cc00002', 'heading', title='Noche', title_color='#ffffff'), {**fin, 'settings': {**fin['settings'], 'text_color': '#eeeeee'}}])], '#ffffff', '#eeeeee', None),
+        'cabecera pintada por el tema': ([caja('cc00001', [w('cc00002', 'heading', title='Hola', title_color='#ffffff')]), caja('cc00005', [fin])], '#272727', None, None),
         'color global': ([caja('cc00001', [w('cc00002', 'heading', title='Azul', __globals__={'title_color': 'globals/colors?id=secondary'}), fin])], '#024494', None, None),
     }
     ids = []
@@ -339,11 +340,21 @@ def g_colores():
                 clave = {'heading': ('title_color', None, ''), 'icon-box': ('title_color', 'description_color', 'title_'), 'accordion': ('title_color', 'content_color', 'title_'), 'testimonial': ('name_text_color', 'content_content_color', 'name_')}
                 ok(nuevos and all(s.get(clave[k][0]) == titulo and (not clave[k][1] or s.get(clave[k][1]) == texto) and s.get(clave[k][2] + 'typography_font_family') == letra for k, s in nuevos), f'colores {n}, {t}: color y letra', nuevos)
                 ok(deshacer(a)[1]['estado'] == 'deshecho', f'colores {n}, {t}: deshecho')
+        q = seg(leer(ids[0]), 'Final de la página.')
+        a, = hazlo('cuatro pasos', obj(ids[0]), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': {'tipo': 'pasos', 'elementos': [{'titulo': f'P{i}', 'texto': 'x'} for i in range(4)]}}) or [0]
+        ok('"grid_columns_grid":{"unit":"fr","size":4' in php_r(f"$r = get_post_meta({ids[0]}, '_elementor_data', true);"), 'cuatro pasos: en una fila')
+        deshacer(a)
         # El color de la web no es un blanco roto: se usa el siguiente que sirva.
         q = seg(leer(ids[0]), 'Final de la página.')
         a, = hazlo('colores: marca', obj(ids[0]), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': SECCIONES['llamada']}) or [0]
         d = php_r(f"$r = get_post_meta({ids[0]}, '_elementor_data', true);")
         ok('id=accent' in d and '"background_color":"#222222"' in d and '"title_color":"#ffffff"' in d, 'colores: la marca se ve', d[-1500:])
+        deshacer(a)
+        pon(primary='#FFED00', secondary='#024494', text='#272727', accent='#222222')
+        q = seg(leer(ids[0]), 'Final de la página.')
+        a, = hazlo('colores: marca amarilla', obj(ids[0]), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': SECCIONES['llamada']}) or [0]
+        d = php_r(f"$r = get_post_meta({ids[0]}, '_elementor_data', true);")
+        ok('id=primary' in d and '"background_color":"#ffed00"' in d and '"title_color":"#111111"' in d, 'colores: marca amarilla, con letra oscura', d[-1500:])
         deshacer(a)
         # Con unos colores normales no se fija ninguno: mandan los de la web.
         pon(primary='#024494', secondary='#54595f', text='#272727', accent='#222222')

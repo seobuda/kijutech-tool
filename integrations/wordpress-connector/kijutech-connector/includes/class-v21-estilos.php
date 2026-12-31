@@ -197,7 +197,7 @@ class Kiju2_Estilos {
 		foreach ( self::candidatos() as $c ) {
 			$hex = self::hex( $c[0] );
 			// Un blanco roto o un negro no son el color de nadie: suelen ser el fondo o la letra.
-			if ( $hex && self::luz( $hex ) < 0.8 && self::luz( $hex ) > 0.012 ) {
+			if ( $hex && self::vivo( $hex ) ) {
 				$r = array( $hex, self::encima( $hex ), $c[1], $c[2] );
 				return $r;
 			}
@@ -249,6 +249,13 @@ class Kiju2_Estilos {
 			}
 		}
 		return $out;
+	}
+
+	/** ¿Tiene color? Un amarillo es muy claro y es de marca; un blanco roto, no. */
+	private static function vivo( $hex ) {
+		$c = array( hexdec( substr( $hex, 1, 2 ) ), hexdec( substr( $hex, 3, 2 ) ), hexdec( substr( $hex, 5, 2 ) ) );
+		$l = self::luz( $hex );
+		return $l > 0.012 && ( $l < 0.8 || max( $c ) - min( $c ) > 60 );
 	}
 
 	/** ¿Es un color claro, de los que no se leen sobre blanco? */

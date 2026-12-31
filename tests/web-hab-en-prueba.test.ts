@@ -12,7 +12,7 @@ beforeAll(b.montar);
 afterAll(b.limpiar);
 const NUEVAS = ['indexacion', 'soft404', 'salientes', 'anclas', 'hreflang', 'categoria', 'ficha_producto'];
 // Hechas, miradas y deshechas en las webs de pruebas (docs/web/habilidades/ESTADO.md). Las tres primeras de cada web se ven antes.
-const PROBADAS = ['traducir', 'cadenas', 'canonical', 'menu', 'migas', 'medir_contactos', 'imagenes', 'actualizar', 'nombres', 'recuperar', 'respuesta', 'unir', 'pagina_servicio', 'pagina_zona', 'aterrizaje'];
+const PROBADAS = ['traducir', 'seccion', 'cadenas', 'canonical', 'menu', 'migas', 'medir_contactos', 'imagenes', 'actualizar', 'nombres', 'recuperar', 'respuesta', 'unir', 'pagina_servicio', 'pagina_zona', 'aterrizaje'];
 const mira = (recipe: string, webUrl = 'https://ejemplo.test') => disponible(b.tenantId, { projectId: '11111111-1111-4111-8111-111111111111', clientId: null, webUrl, recipe });
 const pon = (v: Partial<typeof webSites.$inferInsert>) => db.update(webSites).set(v).where(eq(webSites.id, b.site.id));
 
