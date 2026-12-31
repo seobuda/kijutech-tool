@@ -1,7 +1,7 @@
 # Brain: treinta habilidades nuevas y el diagnóstico semanal
 **Fecha:** 2026-12-31  
 **Rama:** feature/habilidades-base  
-**Commit:** aff1eed2
+**Commit:** a1734c9d
 
 ## Qué se construyó
 - **Habilidades nuevas** en `lib/web/habilidades/`, todas `en_prueba` (solo trabajan en webs marcadas como de pruebas) y con visto bueno previo:
@@ -27,7 +27,7 @@ Ninguna.
 - **Las tareas de contacto, avisos legales, pie o mantenimiento ya no prometen clics.** Mejoran la web, no la posición en Google.
 - **Esfuerzo medio o alto:** comparados en 13 habilidades; los dos aprueban todos los casos. Alto en textos largos, medio en lo demás.
 - **Dos ajustes del examen los decidió el revisor**, que es otro modelo, no quien construye: un caso de `unir` y qué mira el corrector en `pagina_zona`.
-- **Hallazgos de la revisión, corregidos:** `unir` no comprobaba que la página que se queda se abriera; los ensayos gastaban el estreno; un borrador cortado podía perderse; el diagnóstico daba por arreglado lo que no había mirado y se paraba si se borraban varias páginas; el menú salía roto por un teléfono en la cabecera; elegir otra llamada cambiaba su destino; una imagen compartida fallaba en la segunda página; y un reintento podía dejar dos idiomas a medias.
+- **Hallazgos de la revisión, corregidos:** `unir` no comprobaba que la página que se queda se abriera; los ensayos gastaban el estreno; un borrador cortado podía perderse; el diagnóstico daba por arreglado lo que no había mirado y se paraba si se borraban varias páginas; el menú salía roto por un teléfono en la cabecera; elegir otra llamada cambiaba su destino; una imagen compartida fallaba en la segunda página; un reintento podía dejar dos idiomas a medias; y las webs cuya portada redirige a `/es/` se quedaban sin diagnóstico.
 
 ## Qué verificar manualmente
 - Salud web de MuyNoni y DecoranWo: los fallos nuevos, tras la primera pasada del diagnóstico.
