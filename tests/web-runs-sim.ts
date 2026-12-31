@@ -14,7 +14,7 @@ export class WebFalsa {
   cambios: Guardado[] = [];
   claves = new Map<string, unknown>();
   escrituras = 0;
-  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado'];
+  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado'];
   /** Averías que se quieran probar: se llama antes de cada petición al plugin. */
   averia: ((ruta: string, body: Record<string, unknown>) => { status: number; body: string } | null) | null = null;
   /** Después de escribir pero sin contestar: la red se corta con el trabajo hecho. */
@@ -58,12 +58,17 @@ export class WebFalsa {
     const error = (status: number, code: string) => ({ status, body: { code, message: code } });
     if (ruta === '/sitio') return { status: 200, body: { protocolo: 2, version: '2.0.0', wp: '6.9', php: '8.3', nombre: 'Ejemplo', url: this.origen, hora: 1, capacidades: this.capacidades, solo_lectura: false, entorno: { editores: ['gutenberg'] } } };
     if (ruta === '/resolver') return { status: 200, body: { resultados: (b.urls as string[]).map((url) => { const p = this.paginas.get(new URL(url).pathname); return { url, objeto: p ? { tipo: 'entrada', id: p.id } : null, estado: p?.estado, titulo: p?.titulo, editable: true }; }) } };
+    if (ruta === '/contenidos') {
+      const todas = [...this.paginas.entries()].map(([path, p]) => ({ objeto: { tipo: 'entrada', id: p.id }, url: this.origen + path, titulo: p.titulo, estado: p.estado }));
+      const n = Number(b.por_pagina);
+      return { status: 200, body: { total: todas.length, contenidos: todas.slice((Number(b.pagina) - 1) * n, Number(b.pagina) * n) } };
+    }
     if (ruta === '/leer') {
       const e = this.porId((b.objeto as { id: number }).id);
       if (!e) return error(404, 'kiju_no_objeto');
       const [path, p] = e;
       const segmentos = this.segs(p);
-      const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: null, hash: h(m[0]) })));
+      const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
       return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: null, noindex: false, fuente: 'yoast', hash: this.metaHash(p) }, h1: null } };
     }
     if (ruta === '/operar') {
@@ -113,6 +118,15 @@ export class WebFalsa {
         continue;
       }
       const t = p.trozos[Number(String(o.ref).split(':')[1])];
+      if (o.op === 'enlace.editar') {
+        const viejo = t && [...t.html.matchAll(/<a href="[^"]+"[^>]*>.*?<\/a>/g)][Number(String(o.ref).split(':a')[1])]?.[0];
+        if (!viejo || h(viejo) !== o.hash) return { status: 409, code: 'kiju_cambiada' };
+        const antes = t.html;
+        t.html = antes.replace(viejo, () => viejo.replace(/ rel="[^"]*"/, o.rel ? ` rel="${o.rel}"` : ''));
+        const despues = t.html;
+        apunta(o.op, viejo, despues, () => { if (t.html !== despues) return false; t.html = antes; return true; });
+        continue;
+      }
       if (!t || h(t.html) !== o.hash) return { status: 409, code: 'kiju_cambiada' };
       if (o.op === 'texto.nivel') {
         const tipo = t.tipo;

@@ -14,7 +14,7 @@ import { emitExecution, EXEC_OPEN, type ExecBy, type ExecOrigin, type ExecState 
 import { enqueueJob, ensureScheduleIfMissing } from '@/lib/core/jobs';
 import type { HttpFn } from '@/lib/web/http';
 import { connection, connectorFor, getSite, getWebSettings, logOperation, WebError } from '@/lib/web/store';
-import { comprobarCambios, ConectorError, deshacer, operar, type Cambio } from '@/lib/web/runs/protocolo';
+import { comprobarCambios, ConectorError, contenidos, deshacer, operar, type Cambio } from '@/lib/web/runs/protocolo';
 import { RECETAS, type Ctx, type Peticion, type Plan, type Publica, type Receta, type Vista } from '@/lib/web/runs/recetas';
 import { contar, EN_MARCHA, FALLOS_SEGUIDOS, hayQueParar, huellaPlan, POR_HACER, puedePasar, rota } from '@/lib/web/runs/rules';
 
@@ -118,6 +118,15 @@ const comoLaVen = (fetcher: Fetcher) => async (url: string): Promise<string | nu
   const r = await mirar(fetcher, url, true).catch(() => null);
   return r?.status === 200 ? r.html : null;
 };
+/** Lo que una receta puede mirar de la web antes de decidir. */
+function miradas(fetcher: Fetcher, http: HttpFn, sitio: Ctx['sitio']): Pick<Ctx, 'publica' | 'estado' | 'publicadas'> {
+  let todo: ReturnType<typeof contenidos> | null = null;
+  return {
+    publica: comoLaVen(fetcher),
+    estado: async (url) => { const r = await mirar(fetcher, url, true).catch(() => null); return { status: r?.status ?? 0, finalUrl: r?.finalUrl ?? url }; },
+    publicadas: async () => (await (todo ??= contenidos(http, sitio))).filter((c) => c.estado === 'publish')
+  };
+}
 
 // --- Un tramo ----------------------------------------------------------------------------------------------------------
 
@@ -177,9 +186,10 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     const pega = no ?? (!receta ? 'Brain ya no tiene ese tipo de trabajo.' : !conn ? 'La web no está conectada.' : !http ? 'Los trabajos en webs están en modo de prueba.' : run.status === 'aplicando' && !run.approvedByUserId ? 'Falta el visto bueno de una persona.' : null);
     if (pega || !conn || !http || !site) return parar(run, pega ?? 'No se puede trabajar en esta web.');
     const origen = deps.origen ?? conn.origin;
+    const sitio = { ...conn, origin: origen };
     const t: Turno = {
       run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
-      ctx: { publica: comoLaVen(deps.fetcher ?? safeFetcher), http, sitio: { ...conn, origin: origen }, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: await conocidoDe(run) }
+      ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), http, sitio, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: await conocidoDe(run) }
     };
     const fin = Date.now() + (deps.tramoMs ?? TRAMO_MS);
     if (run.status === 'deshaciendo') return await tramoDeshacer(t, fin);
@@ -487,7 +497,8 @@ async function contextoSuelto(run: WebRun, deps: Deps): Promise<Pick<Turno, 'ctx
   const http = deps.http ?? (c.mode === 'real' ? c.http : null);
   if (!conn || !http) throw new RunError('La web no está conectada.');
   const origen = deps.origen ?? conn.origin;
-  return { ctx: { publica: comoLaVen(deps.fetcher ?? safeFetcher), http, sitio: { ...conn, origin: origen }, origen, q: { tenantId: run.tenantId, projectId: run.projectId }, gasto: () => undefined, nota: null, conocido: '' } };
+  const sitio = { ...conn, origin: origen };
+  return { ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), http, sitio, origen, q: { tenantId: run.tenantId, projectId: run.projectId }, gasto: () => undefined, nota: null, conocido: '' } };
 }
 async function unItem(tenantId: string, id: string, itemId: string, estados: ExecState[]): Promise<{ run: WebRun; it: WebRunItem }> {
   const run = await exigir(tenantId, id, estados);

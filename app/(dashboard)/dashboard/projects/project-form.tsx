@@ -170,7 +170,7 @@ export function ProjectForm({ project, clients, scope, defaultClient, conectar }
               </p>
             ) : (
               <>
-                <p className="text-xs text-muted-foreground">Marca las webs, propiedades de Google, fichas y redes que trabaja este proyecto.</p>
+                <p className="text-xs text-muted-foreground">{conectar ? 'Marca la web que vas a conectar.' : 'Marca las webs, propiedades de Google, fichas y redes que trabaja este proyecto.'}</p>
                 <ul className="grid gap-1.5 sm:grid-cols-2">
                   {client.assets.map((a) => (
                     <li key={a.id}>

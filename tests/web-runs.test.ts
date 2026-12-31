@@ -5,10 +5,12 @@ import { clients, jobs, projects, tenants, users, webRunItems, webRuns, webSetti
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
 import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, type Deps } from '@/lib/web/runs/motor';
-import { buscarAncla, datosInventados, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { buscarAncla, datosInventados, elegirDestino, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
 import { disponible } from '@/lib/web/runs/register';
+import { RECETAS } from '@/lib/web/runs/recetas';
+import { RECETA_ANTES } from '@/lib/seo/tareas/ejecucion';
 import { deleteSite } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
 
@@ -332,7 +334,7 @@ describe('qué webs hay que conectar', () => {
     const [p] = await db.insert(projects).values({ tenantId, name: 'Rara', clientId: c.id, createdBy: by.userId }).returning();
     const q = { projectId: p.id, clientId: c.id, recipe: 'enlaces', webUrl: 'https://rara-kiju.test' };
     await marcarSinWordPress(tenantId, p.id, q.webUrl, 'Prueba');
-    expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_web', enlace: 'Ver la web' });
+    expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_web', enlace: 'Ver la conexión' });
     await marcarSinWordPress(tenantId, p.id, q.webUrl, 'Prueba', false);
     expect(await disponible(tenantId, q)).toMatchObject({ reason: 'sin_conectar' });
     await marcarSinWordPress(tenantId, p.id, q.webUrl, 'Prueba');
@@ -380,6 +382,100 @@ describe('lo que se aprueba antes', () => {
     await hasta(run.id);
     expect((await leerItems(run.id))[0]).toMatchObject({ status: 'falta' });
     expect(web.html('/p1/')).toContain('Hacemos piscinas y spas.');
+  });
+});
+
+describe('quitar el «nofollow»', () => {
+  const nofollow = async (to = [`${O}/banos/`]) => { const run = await nuevo('nofollow', { pages: [{ url: `${O}/a/`, to }] }); await hasta(run.id); return { run, it: (await leerItems(run.id))[0] }; };
+  it('solo toca los enlaces hacia esas páginas, conserva el resto del rel y se deshace', async () => {
+    web.pagina('/banos/', [relleno]);
+    web.pagina('/a/', [`Mira <a href="${O}/banos/" rel="noopener nofollow">baños</a> y <a href="/banos/" rel="nofollow">más</a>.`, `Lee el <a href="${O}/aviso-legal/" rel="nofollow">aviso legal</a>.`, relleno]);
+    const antes = web.html('/a/');
+    const { run, it } = await nofollow();
+    expect(it).toMatchObject({ status: 'comprobado', doubtful: false });
+    expect(web.html('/a/')).toContain(`<a href="${O}/banos/" rel="noopener">baños</a> y <a href="/banos/">más</a>`);
+    expect(web.html('/a/')).toContain(`<a href="${O}/aviso-legal/" rel="nofollow">`);
+    await deshacerTodo(tenantId, run.id, by);
+    await hasta(run.id);
+    expect(web.html('/a/')).toBe(antes);
+  });
+  it('lo del menú queda para una persona; si hay de los dos, arregla el del texto y avisa', async () => {
+    const menu = () => { web.pinta = (_p, html) => ({ status: 200, html: html.replace('<main>', `<nav><a href="${O}/banos/" rel="nofollow">Baños</a></nav><main>`) }); };
+    web.pagina('/a/', [relleno]);
+    menu();
+    const { it: solo } = await nofollow();
+    expect(solo.status).toBe('manual');
+    expect(solo.reason).toContain('menú');
+    expect(web.escrituras).toBe(0);
+    web.pagina('/a/', [`Mira <a href="${O}/banos/" rel="nofollow">baños</a>.`, relleno]);
+    const { it: dos } = await nofollow();
+    expect(dos).toMatchObject({ status: 'comprobado', doubtful: true });
+    expect(web.html('/a/')).not.toContain('nofollow');
+  });
+  it('si ya no lo lleva, no toca nada', async () => {
+    web.pagina('/a/', [`Mira <a href="${O}/banos/">baños</a>.`, relleno]);
+    expect((await nofollow()).it.status).toBe('comprobado');
+    expect(web.escrituras).toBe(0);
+  });
+});
+
+describe('direcciones rotas', () => {
+  const c = (path: string, titulo = '') => ({ url: O + path, titulo });
+  const elige = (path: string, cs: ReturnType<typeof c>[], titulo: string | null = null) => { const d = elegirDestino(O + path, titulo, cs); return typeof d === 'string' ? d : new URL(d.url).pathname; };
+  it('elige la página que trata lo mismo, por dirección o por título', () => {
+    expect(elige('/servicios/reforma-de-bano/', [c('/'), c('/reformas-banos/'), c('/cocinas/')])).toBe('/reformas-banos/');
+    expect(elige('/reformas-banos.html', [c('/que-hacemos/', 'Reformas de baños')])).toBe('/que-hacemos/');
+    expect(elige('/reformas-banos-sabadell/', [c('/reformas-banos/')])).toBe('/reformas-banos/');
+    expect(elegirDestino(`${O}/reformas-banos-sabadell/`, null, [c('/reformas-banos/')])).toMatchObject({ exacta: false });
+    // Se pierde la carpeta: puede ser otra cosa, así que se avisa.
+    expect(elegirDestino(`${O}/banos/precios/`, null, [c('/precios/')])).toMatchObject({ exacta: false });
+    expect(elegirDestino(`${O}/reformas-de-banos/`, null, [c('/reforma-bano/')])).toMatchObject({ exacta: true });
+  });
+  it('sin una clara no se inventa', () => {
+    expect(elige('/precios-antiguos/', [c('/', 'Precios antiguos'), c('/contacto/')])).toBe('ninguna');
+    expect(elige('/reformas-integrales-banos-sabadell/', [c('/reformas-integrales-banos-terrassa/')])).toBe('ninguna');
+    expect(elige('/sabadell/reformas-banos/', [c('/terrassa/reformas-banos/')])).toBe('ninguna');
+    expect(elige('/silla-roja-10/', [c('/silla-roja-20/')])).toBe('ninguna');
+    expect(elige('/ca/contacte/', [c('/contacte/')])).toBe('ninguna');
+    expect(elige('/reformas-banos/', [c('/reformas-banos-sabadell/'), c('/reformas-banos-terrassa/')])).toBe('varias');
+  });
+  it('enseña el destino antes de publicar, no toca lo que no es un 404 y se deshace', async () => {
+    web.pagina('/reformas-banos/', [relleno]);
+    web.pagina('/viva/', [relleno]);
+    web.pagina('/borrador-reformas-cocina/', [relleno], { estado: 'draft', titulo: 'Reformas cocina' });
+    web.redir.set('/vieja/', `${O}/perdida/`);
+    const run = await nuevo('rotas', { pages: ['/servicios/reformas-banos/', '/viva/', '/reformas-cocina/', '/vieja/', '/foto.jpg'].map((p) => ({ url: O + p })) });
+    expect((await hasta(run.id)).status).toBe('lista');
+    expect(web.escrituras).toBe(0);
+    const items = await leerItems(run.id);
+    // Un borrador no vale como destino: la de cocinas se queda sin página.
+    expect(items.map((i) => i.status)).toEqual(['preparado', 'comprobado', 'manual', 'manual', 'manual']);
+    expect(items[0].payload).toMatchObject({ vista: [{ antes: '/servicios/reformas-banos/', despues: '/reformas-banos/' }] });
+    await aprobar(tenantId, run.id, huellaPlan(items), [], by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    expect((await leerItems(run.id))[0].status).toBe('comprobado');
+    expect(web.redir.get('/servicios/reformas-banos/')).toBe(`${O}/reformas-banos/`);
+    await deshacerTodo(tenantId, run.id, by);
+    await hasta(run.id);
+    expect(web.redir.has('/servicios/reformas-banos/')).toBe(false);
+    expect(web.redir.has('/vieja/')).toBe(true);
+  });
+  it('quien revisa puede escribir el destino, solo de esta web', async () => {
+    web.pagina('/contacto/', [relleno]);
+    const run = await nuevo('rotas', { pages: [{ url: `${O}/zzz-antigua/` }] });
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    const [it1] = await leerItems(run.id);
+    expect(it1.status).toBe('manual');
+    await corregir(tenantId, run.id, it1.id, 'llévala a https://otra-web.es/contacto/', by, deps());
+    await hasta(run.id);
+    expect((await leerItems(run.id))[0].status).toBe('manual');
+    await corregir(tenantId, run.id, it1.id, 'Llévala a /contacto/.', by, deps());
+    expect((await hasta(run.id)).status).toBe('lista');
+    expect((await leerItems(run.id))[0].payload).toMatchObject({ vista: [{ antes: '/zzz-antigua/', despues: '/contacto/' }] });
+    expect(web.redir.has('/zzz-antigua/')).toBe(false);
+  });
+  it('SEO y Web dicen lo mismo sobre qué se enseña antes', () => {
+    expect(Object.values(RECETAS).filter((r) => r.antes).map((r) => r.key).sort()).toEqual([...RECETA_ANTES].sort());
   });
 });
 

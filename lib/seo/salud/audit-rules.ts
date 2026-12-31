@@ -67,6 +67,28 @@ export function isIndexable(p: AuditPage): boolean {
   return isHtml(p) && ok(p) && !noindex(p) && (!p.canonical || sameUrl(p.canonical, p.url));
 }
 
+/** Páginas a las que es normal (y en España, habitual) enlazar con nofollow: legales, cookies, carrito, cuenta, acceso. */
+export const NOFOLLOW_OK = /(^|\/)(aviso-legal|avis-legal|legal|nota-legal|privacidad|politica-de-privacidad|privacitat|privadesa|privacy|privacy-policy|cookies?|politica-de-cookies|galetes|condiciones|condicions|terminos|terms|carrito|cistella|cart|checkout|finalizar-compra|cuenta|mi-cuenta|compte|my-account|login|wp-login\.php|wp-admin|acceder|registro|feed)(\/|$)/i;
+/** Otras que tampoco deben posicionar: gracias, estado del pedido y variantes de las legales. Segmentos enteros de la ruta. */
+const SIN_BUSQUEDAS = /\/(gracias|gracies|gracias-por-[\w-]+|gracies-per-[\w-]+|thank-you|thankyou|order-(failed|confirmation|confirmed|received|complete|completed|cancelled|canceled)|pedido-(recibido|confirmado|completado|fallido|cancelado)|confirmacion-(de-)?pedido|finalizar-pedido|politica-(de-)?(privacidad|cookies)(-ue)?|(terminos|condiciones)-(y-condiciones|generales|legales|(generales-)?de-(uso|venta|compra|contratacion))|terms-(and-conditions|of-service|of-use)|cookie-policy)(-\d+)?(\/|$)/;
+/** Dentro de estas secciones, «legal» o «cookies» es un servicio, un producto o un artículo. */
+const SECCION_PROPIA = /\/(servicios?|serveis|services|productos?|productes|products?|blog|noticias|news)\//;
+const CONTACTO = /\/(contacto|contacta|contactar|contactanos|contactenos|contacte|contacta-con-nosotros|contact|contact-us)\/?$/;
+const rutaDe = (u: string) => {
+  try {
+    return decodeURIComponent(new URL(u).pathname).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  } catch {
+    return '';
+  }
+};
+/** Página de servicio de la web (legal, carrito, pago, cuenta, gracias): no debe posicionar ni necesita textos para Google. */
+export function noDebePosicionar(url: string): boolean {
+  const ruta = rutaDe(url);
+  return !SECCION_PROPIA.test(ruta) && (NOFOLLOW_OK.test(ruta) || SIN_BUSQUEDAS.test(ruta));
+}
+/** La página de contacto: lleva título y descripción, pero tener poco texto es lo normal. */
+export const esContacto = (url: string): boolean => CONTACTO.test(rutaDe(url));
+
 const ORG_TYPES = /^(Organization|Corporation|LocalBusiness|ProfessionalService|Store|Restaurant|Dentist|MedicalBusiness|MedicalClinic|LegalService|Attorney|HomeAndConstructionBusiness|AutomotiveBusiness|HealthAndBeautyBusiness|SportsActivityLocation|FinancialService|RealEstateAgent|LodgingBusiness|FoodEstablishment|EducationalOrganization|.*Business|.*Store|.*Service)$/;
 
 /** Nodos JSON-LD aplanados (raíz, @graph y listas). */
@@ -161,7 +183,8 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       if (!v) continue;
       m.set(v, [...(m.get(v) ?? []), p]);
     }
-    return [...m.entries()].filter(([, ps]) => ps.length > 1);
+    // Primero las que deben posicionar: la primera es la que representa al grupo en el plan.
+    return [...m.entries()].filter(([, ps]) => ps.length > 1).map(([v, ps]) => [v, [...ps].sort((a, b) => Number(noDebePosicionar(a.url)) - Number(noDebePosicionar(b.url)))] as const);
   };
   for (const [title, ps] of groupBy((p) => p.title?.trim().toLowerCase() || null)) {
     add('seo.title_duplicate', short(title), { url: ps[0].url, metric: 'paginas', value: ps.length, evidence: { title: ps[0].title?.slice(0, 200), urls: ps.slice(0, 20).map((p) => p.url) } });

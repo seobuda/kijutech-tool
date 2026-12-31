@@ -2,9 +2,10 @@ import 'server-only';
 
 // SEO · «Que lo haga Brain» (30 dic 2026). Pide el trabajo por el núcleo y se entera de cómo va: no conoce el módulo Web. Si
 // ese módulo falla o está apagado, la tarea se sigue pudiendo hacer a mano.
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { projects, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
+import { crawlLinks, crawlPages, crawlRuns, findings, projects, seoPlanItems, seoTaskEvents, seoTasks, type SeoPlanItem, type SeoTask } from '@/lib/db/schema';
+import { sha1 } from '@/lib/core/crawl-extract';
 import { canExecute, executionSummary, onExecution, requestExecution, type ExecBy, type ExecEvent, type ExecState, type ExecSummary } from '@/lib/core/executions';
 import { projectWebUrl } from '@/lib/core/project-web';
 import { destinosDelTexto } from '@/lib/seo/paginas/rules';
@@ -20,6 +21,45 @@ async function filaDe(tenantId: string, taskId: string): Promise<SeoTask | null>
   return t ?? null;
 }
 
+async function hallazgosDe(item: SeoPlanItem) {
+  if (!item.findingIds.length) return [];
+  return db.select({ url: findings.url, value: findings.value, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, item.tenantId), eq(findings.projectId, item.projectId), inArray(findings.id, item.findingIds)));
+}
+/** De un trabajo que mezcla errores, solo las direcciones que no existen. Las demás se quedan para una persona. */
+async function con404(item: SeoPlanItem, urls: string[]): Promise<string[]> {
+  const no = new Set((await hallazgosDe(item)).filter((f) => Number((f.evidence as { status?: unknown } | null)?.status ?? f.value) === 404).map((f) => f.url));
+  return urls.filter((u) => no.has(u));
+}
+/** El motor no admite más de una vez; lo que falte vuelve a salir en el siguiente repaso de la web. */
+const MAX_ORIGENES = 200;
+/**
+ * El hallazgo dice a qué páginas se enlaza con «nofollow»; aquí se saca desde cuáles, con el último rastreo. Un enlace repetido
+ * en más de media web es del menú o del pie: no está en el contenido de ninguna página.
+ */
+async function paginasConNofollow(item: SeoPlanItem): Promise<{ url: string; to: string[] }[]> {
+  const hacia = new Map((await hallazgosDe(item)).flatMap((f) => (f.evidence as { top?: { url?: unknown }[] } | null)?.top ?? []).flatMap((x) => (typeof x.url === 'string' ? [[sha1(x.url), x.url] as const] : [])));
+  if (!hacia.size) return [];
+  const [run] = await db.select({ id: crawlRuns.id, paginas: crawlRuns.pagesDone }).from(crawlRuns).where(and(eq(crawlRuns.tenantId, item.tenantId), eq(crawlRuns.projectId, item.projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'))).orderBy(desc(crawlRuns.finishedAt)).limit(1);
+  if (!run) return [];
+  const rows = await db
+    .selectDistinct({ url: crawlPages.url, to: crawlLinks.toHash, anchor: crawlLinks.anchor })
+    .from(crawlLinks)
+    .innerJoin(crawlPages, and(eq(crawlPages.runId, crawlLinks.runId), eq(crawlPages.urlHash, crawlLinks.fromHash)))
+    .where(and(eq(crawlLinks.runId, run.id), eq(crawlLinks.nofollow, true), inArray(crawlLinks.toHash, [...hacia.keys()]), ne(crawlLinks.fromHash, crawlLinks.toHash)))
+    .orderBy(crawlPages.url);
+  const clave = (r: { to: string; anchor: string | null }) => `${r.to}|${r.anchor ?? ''}`;
+  const veces = new Map<string, number>();
+  for (const r of rows) veces.set(clave(r), (veces.get(clave(r)) ?? 0) + 1);
+  const out = new Map<string, Set<string>>();
+  for (const r of rows) if (veces.get(clave(r))! <= Math.max(5, run.paginas / 2)) out.set(r.url, (out.get(r.url) ?? new Set()).add(hacia.get(r.to)!));
+  return [...out].slice(0, MAX_ORIGENES).map(([url, to]) => ({ url, to: [...to] }));
+}
+/** Por qué no se ofrece Brain en un trabajo que otras veces sí hace. */
+const NADA: Record<string, string> = {
+  rotas: 'No consta ninguna dirección con error 404 que redirigir: esto se arregla a mano.',
+  nofollow: 'Esos enlaces no parecen estar en los textos: suelen estar en el menú, el pie o el tema.'
+};
+
 /** Lo que Brain haría: solo lo que nadie ha marcado ya como hecho. */
 async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   const hecho = new Set(t.points.filter((p) => puntoHecho(t, p.key)).map((p) => p.key.replace(/#\d+$/, '')));
@@ -34,6 +74,10 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   const e = ejecutorDe(t.origin, item?.technique);
   const urls = item?.urls.filter(falta) ?? [];
   if (!item || e.quien !== 'brain' || !urls.length) return null;
+  if (e.receta === 'rotas' || e.receta === 'nofollow') {
+    const pages = e.receta === 'rotas' ? (await con404(item, urls)).map((url) => ({ url })) : await paginasConNofollow(item);
+    return pages.length ? { receta: e.receta, input: { pages }, paginas: pages.length } : null;
+  }
   const busqueda = busquedaDelTexto(item.description);
   const input = (): Record<string, unknown> | null => {
     if (e.receta === 'meta') return { pages: urls.map((url) => ({ url, titulo: item.technique === 'titulo_reescrito', descripcion: item.technique === 'meta_descripcion', busqueda })) };
@@ -53,7 +97,7 @@ async function proyectoDe(t: SeoTask) {
   return { projectId: t.projectId, clientId: p?.clientId ?? null, webUrl };
 }
 
-export const RECETA_ANTES = new Set(['redirigir', 'retirar', 'mejorar']);
+export const RECETA_ANTES = new Set(['redirigir', 'rotas', 'retirar', 'mejorar']);
 export type EjecucionTarea =
   | { tipo: 'brain'; paginas: number; /** Enseña los cambios antes de publicarlos. */ antes: boolean; ultima: ExecSummary | null }
   | { tipo: 'no'; motivo: string; href?: string; enlace?: string; ultima: ExecSummary | null }
@@ -68,7 +112,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     const e = ejecutorDe(t.origin, technique);
     if (e.quien === 'persona') return { tipo: 'persona', motivo: e.motivo, ultima };
     const w = await trabajoDe(t);
-    if (!w) return ultima ? { tipo: 'no', motivo: '', ultima } : null;
+    if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: RECETA_ANTES.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
   } catch (e) {

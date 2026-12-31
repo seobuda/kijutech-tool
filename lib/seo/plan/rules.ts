@@ -7,6 +7,8 @@
 // propuesta lleva los clics al mes que puede traer y el porqué de su puesto, y las propuestas se reparten por meses con
 // las horas del proyecto (scheduleMonths).
 
+import { esContacto, noDebePosicionar } from '@/lib/seo/salud/audit-rules';
+
 export type PlanSeverity = 'critico' | 'importante' | 'aviso' | 'info';
 export type PlanFinding = {
   id: string;
@@ -20,6 +22,8 @@ export type PlanFinding = {
   valor?: number | null;
   /** Clics al mes que se podrían ganar (oportunidades del mapa). */
   gain?: number | null;
+  /** Textos de los H1 de la página (solo en «varios H1»). */
+  h1?: string[] | null;
 };
 export type PlanHypothesis = { metric?: string; direction?: 'sube' | 'baja'; magnitudePct?: number; windowDays?: number };
 export type PlanDraft = {
@@ -227,6 +231,49 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);
 
+/** Trabajos de texto para Google: no se proponen en páginas que no deben posicionar. */
+const PARA_POSICIONAR = new Set(['titulo_reescrito', 'meta_descripcion', 'encabezados', 'contenido_ampliado']);
+const sobra = (technique: string, url: string | null) => Boolean(url) && ((PARA_POSICIONAR.has(technique) && noDebePosicionar(url!)) || (technique === 'contenido_ampliado' && esContacto(url!)));
+
+/** El H1 de plantilla va como cambio de la web: lo hace una persona en el tema, no Brain página a página. */
+const PLANTILLA = 'web_cambio';
+/** Páginas con el mismo H1 sobrante a partir de las cuales se entiende que lo pone la plantilla. */
+export const MIN_PLANTILLA = 5;
+// La cifra del principio no cuenta: «0 comentarios» y «3 comentarios» son el mismo H1; «Habitación 1» y «Habitación 2», no.
+const claveH1 = (t: string) => t.trim().replace(/\s+/g, ' ').replace(/^\d+ /, '').toLowerCase();
+/**
+ * H1 que se repiten igual en muchas páginas con varios H1: los pone la plantilla del tema y son UN arreglo. Una página solo
+ * entra si, sin ellos, le queda como mucho un H1; si no, sigue necesitando trabajo a mano.
+ */
+function h1DePlantilla(list: PlanFinding[]): { textos: string[]; suyos: PlanFinding[] } {
+  const paginas = new Map<string, { texto: string; n: number }>();
+  for (const f of list) {
+    for (const [k, t] of new Map((f.h1 ?? []).map((t) => [claveH1(t), t.trim().replace(/\s+/g, ' ')]))) {
+      if (k) paginas.set(k, { texto: paginas.get(k)?.texto ?? t, n: (paginas.get(k)?.n ?? 0) + 1 });
+    }
+  }
+  const repetidos = new Map([...paginas].filter(([, v]) => v.n >= MIN_PLANTILLA));
+  const suyos = list.filter((f) => {
+    const quedan = (f.h1 ?? []).filter((t) => !repetidos.has(claveH1(t)));
+    return quedan.length <= 1 && quedan.length < (f.h1?.length ?? 0);
+  });
+  const vistos = new Set(suyos.flatMap((f) => (f.h1 ?? []).map(claveH1)));
+  return { textos: [...repetidos].filter(([k]) => vistos.has(k)).sort((a, b) => b[1].n - a[1].n).map(([, v]) => v.texto), suyos };
+}
+function recetaPlantilla(textos: string[]): Recipe {
+  const corto = (t: string) => `«${t.length > 60 ? `${t.slice(0, 60)}…` : t}»`;
+  const cuales = textos.slice(0, 3).map(corto).join(', ');
+  return {
+    technique: PLANTILLA,
+    title: (n) => `Quitar de la plantilla el H1 ${corto(textos[0])}, que se repite en ${n} página(s)`,
+    how: `Busca en la plantilla del tema el H1 que se repite: ${cuales}.\nCámbialo allí una sola vez por un H2 o un párrafo, con el mismo aspecto.\nNo lo cambies página a página: al salir igual en tantas, casi seguro lo pone la plantilla.\nMira después dos o tres páginas: debe quedar un solo H1, el que dice de qué trata.`,
+    minutesPerUrl: 0,
+    baseHours: 1,
+    metric: 'posicion',
+    windowDays: 42
+  };
+}
+
 const SEV_WEIGHT: Record<PlanSeverity, number> = { critico: 8, importante: 4, aviso: 2, info: 1 };
 const SEV_ORDER: PlanSeverity[] = ['critico', 'importante', 'aviso', 'info'];
 
@@ -242,17 +289,25 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
   const byTech = new Map<string, PlanFinding[]>();
   for (const f of findings) {
     const t = KIND_TECHNIQUE[f.kind];
-    if (!t || NO_PROPOSAL.has(f.kind)) continue;
+    if (!t || NO_PROPOSAL.has(f.kind) || sobra(t, f.url)) continue;
     byTech.set(t, [...(byTech.get(t) ?? []), f]);
+  }
+  const { textos, suyos } = h1DePlantilla((byTech.get('encabezados') ?? []).filter((f) => f.kind === 'seo.h1_multiple' && f.url));
+  if (suyos.length) {
+    const aMano = byTech.get('encabezados')!.filter((f) => !suyos.includes(f));
+    if (aMano.length) byTech.set('encabezados', aMano);
+    else byTech.delete('encabezados');
+    byTech.set(PLANTILLA, suyos);
   }
   const drafts: PlanDraft[] = [];
   for (const [technique, list] of byTech) {
-    const r = RECIPES[technique];
+    const plantilla = technique === PLANTILLA;
+    const r = plantilla ? recetaPlantilla(textos) : RECIPES[technique];
     // URLs únicas, las que más se ven primero; los hallazgos sin URL (de todo el sitio) siempre entran.
     const urlImpr = new Map<string, number>();
     for (const f of list) if (f.url) urlImpr.set(f.url, impressions.get(f.url) ?? 0);
     const ranked = [...urlImpr.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    const batch = ranked.slice(0, BATCH).map(([u]) => u);
+    const batch = ranked.slice(0, plantilla ? ranked.length : BATCH).map(([u]) => u);
     const inBatch = new Set(batch);
     const chosen = list.filter((f) => !f.url || inBatch.has(f.url));
     const severity = SEV_ORDER.find((s) => chosen.some((f) => f.severity === s)) ?? 'info';
@@ -282,7 +337,8 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
     const kinds: Record<string, number> = {};
     for (const f of chosen) kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;
     const rest = ranked.length - batch.length;
-    const lines = [
+    // De esta descripción salen los pasos de la tarea (web_cambio no tiene receta fija): solo pasos y unos ejemplos.
+    const lines = plantilla ? [r.how, `Páginas de ejemplo: ${batch.filter((u) => !esContacto(u)).slice(0, 3).join(' , ')}`, 'Cuando esté hecho, vuelve a pasar la auditoría (Proyectos → Salud): lo arreglado se cierra solo.'] : [
       r.how,
       '',
       '**Qué ha encontrado la auditoría:**',
@@ -297,7 +353,8 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
       title: plural(r.title(r.minutesPerFinding ? chosen.length : pages)),
       description: lines.join('\n'),
       findingIds: chosen.map((f) => f.id),
-      urls: batch,
+      // Sin páginas: es un arreglo del tema. Lo que se comprueba, página a página, son sus hallazgos.
+      urls: plantilla ? [] : batch,
       priority,
       score,
       estHours,

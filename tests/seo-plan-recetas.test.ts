@@ -1,6 +1,7 @@
 // Cada técnica a la que apunta un tipo de hallazgo tiene receta en el plan (si no, el plan fallaría al agrupar).
 import { describe, expect, it } from 'vitest';
-import { buildPlan, KIND_TECHNIQUE, NO_PROPOSAL, techniqueRecipe } from '@/lib/seo/plan/rules';
+import { BATCH, buildPlan, KIND_TECHNIQUE, MIN_PLANTILLA, NO_PROPOSAL, techniqueRecipe } from '@/lib/seo/plan/rules';
+import { auditCrawl } from '@/lib/seo/salud/audit-rules';
 
 describe('recetas del plan', () => {
   it('ninguna técnica sin receta', () => {
@@ -14,5 +15,54 @@ describe('recetas del plan', () => {
   // Las reseñas dependen del cliente: van por su programa, no por el plan (Enric, 26 dic 2026). Otra excepción se decide aquí.
   it('solo los avisos de reseñas se quedan sin propuesta', () => {
     expect([...NO_PROPOSAL].sort()).toEqual(['seo.reviews_behind', 'seo.reviews_stalled']);
+  });
+});
+
+describe('páginas que no deben posicionar', () => {
+  const W = 'https://w.es';
+  const f = (kind: string, path: string) => ({ id: `${kind}:${path}`, kind, severity: 'aviso' as const, url: `${W}${path}` });
+  const tecnicas = (kind: string, path: string) => buildPlan([f(kind, path)], new Map(), null).map((d) => d.technique);
+  const TEXTOS = ['seo.thin_content', 'seo.title_missing', 'seo.meta_description_missing', 'seo.h1_missing'];
+
+  it('ni contenido, ni título, ni descripción, ni H1', () => {
+    const fuera = ['/checkout', '/order-failed', '/order-confirmation/', '/gracias-por-contactarnos', '/carrito/', '/es/carrito', '/mi-cuenta/pedidos', '/aviso-legal', '/politica-de-privacidad/', '/pol%C3%ADtica-de-cookies', '/politica-privacidad', '/terminos-y-condiciones'];
+    for (const p of fuera) for (const k of TEXTOS) expect(tecnicas(k, p), `${k} ${p}`).toEqual([]);
+    // Un error en ellas sí se arregla.
+    expect(tecnicas('seo.http_5xx', '/checkout')).toEqual(['error_servidor_corregido']);
+  });
+  it('contacto lleva título y descripción, pero no se le pide más texto', () => {
+    expect(TEXTOS.map((k) => tecnicas(k, '/contacto/'))).toEqual([[], ['titulo_reescrito'], ['meta_descripcion'], ['encabezados']]);
+  });
+  it('casa segmentos enteros de la ruta, no trozos', () => {
+    for (const p of ['/como-elegir-un-carrito-de-bebe', '/blog/cookies', '/servicios/legal/', '/asesoria-legal-empresas', '/lentes-de-contacto', '/checkout-express-para-tiendas', '/']) {
+      expect(tecnicas('seo.thin_content', p), p).toEqual(['contenido_ampliado']);
+    }
+  });
+  it('un título repetido lo representa la página que sí debe posicionar', () => {
+    const page = (path: string) => ({ url: `${W}${path}`, urlHash: path, statusCode: 200, redirectTo: null, contentType: 'text/html', title: 'Igual', metaDescription: 'Igual', h1: ['x'], canonical: null, robotsMeta: null, xRobots: null, wordCount: 500, contentHash: path, simhash: null, depth: 1, inSitemap: false, jsonld: null, schemaTypes: null, imagesWithoutAlt: 0, error: null });
+    const out = auditCrawl({ rootUrl: `${W}/`, pages: [page('/checkout'), page('/reformas')], inlinks: new Map(), truncated: false });
+    for (const k of ['seo.title_duplicate', 'seo.meta_description_duplicate']) expect(out.find((x) => x.kind === k)?.url, k).toBe(`${W}/reformas`);
+  });
+});
+
+describe('el mismo H1 sobrante en muchas páginas', () => {
+  const f = (i: number, h1: string[] | null) => ({ id: `h${i}`, kind: 'seo.h1_multiple', severity: 'info' as const, url: `https://w.es/p${i}`, h1 });
+  const muchas = (n: number) => Array.from({ length: n }, (_, i) => f(i, [`Artículo ${i}`, i % 2 ? '0 comentarios' : ' 3  Comentarios ']));
+
+  it('es un solo arreglo de la plantilla, lo dice y cubre todas las páginas', () => {
+    const plan = buildPlan(muchas(BATCH + 8), new Map(), null);
+    expect(plan).toHaveLength(1);
+    expect(plan[0]).toMatchObject({ technique: 'web_cambio', urls: [], estHours: 1 });
+    expect(plan[0].title).toBe('Quitar de la plantilla el H1 «3 Comentarios», que se repite en 48 páginas');
+    expect(plan[0].findingIds).toHaveLength(BATCH + 8);
+    expect(plan[0].evidence.pagesTotal).toBe(BATCH + 8);
+  });
+  it('lo que hay que mirar página a página sigue en su propuesta', () => {
+    const plan = buildPlan([...muchas(MIN_PLANTILLA), f(90, ['Uno', 'Dos']), f(91, ['Uno más', 'Otro', '0 comentarios']), f(92, null)], new Map(), null);
+    expect(plan.find((d) => d.technique === 'web_cambio')!.findingIds).toHaveLength(MIN_PLANTILLA);
+    expect(plan.find((d) => d.technique === 'encabezados')!.findingIds.sort()).toEqual(['h90', 'h91', 'h92']);
+  });
+  it('en pocas páginas no se da por hecho que sea la plantilla', () => {
+    expect(buildPlan(muchas(MIN_PLANTILLA - 1), new Map(), null).map((d) => d.technique)).toEqual(['encabezados']);
   });
 });

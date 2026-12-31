@@ -39,11 +39,11 @@ export default async function TrabajoPage({ params }: { params: Promise<{ id: st
     <Pantalla>
       <Titulo
         contexto={<><Link href="/dashboard/webs/trabajos" className="underline underline-offset-2">Trabajos de Brain</Link> · {site?.name}</>}
-        bajada={<span className="flex flex-wrap items-center gap-2"><Chip tono={e?.t}>{e?.l ?? run.status}</Chip><span className="text-sm text-muted-foreground">Lo pidió {run.requestedBy}, {cuando(run.createdAt)}{run.reviewedBy && ` · Lo revisó ${run.reviewedBy}`}</span></span>}
+        bajada={<span className="flex flex-wrap items-center gap-2"><span role="status"><Chip tono={e?.t}>{e?.l ?? run.status}</Chip></span><span className="text-sm text-muted-foreground">Lo pidió {run.requestedBy}, {cuando(run.createdAt)}{run.reviewedBy && ` · Lo revisó ${run.reviewedBy}`}</span></span>}
       >
         {run.title}
       </Titulo>
-      <Trabajo id={run.id} estado={run.status} error={run.error} huella={run.status === 'lista' ? huellaPlan(items) : null} antes={Boolean(RECETAS[run.recipe]?.antes)} cambios={cambios} puede={puede} tarea={tarea} />
+      <Trabajo id={run.id} estado={run.status} error={run.error} huella={run.status === 'lista' ? huellaPlan(items) : null} antes={Boolean(RECETAS[run.recipe]?.antes)} cambios={cambios} puede={puede} tarea={tarea} destino={run.recipe === 'rotas'} />
     </Pantalla>
   );
 }

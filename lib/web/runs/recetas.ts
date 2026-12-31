@@ -6,8 +6,8 @@ import 'server-only';
 import { extractPage } from '@/lib/core/crawl-extract';
 import type { HttpFn } from '@/lib/web/http';
 import type { ConnectorSite } from '@/lib/web/connector';
-import { leer, resolver, type Leido, type Objeto, type Op } from '@/lib/web/runs/protocolo';
-import { soloVisibles, buscarAncla, datosInventados, decodificar, mismaUrl, montarFrase, palabrasClave, plano, promesasNuevas, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { leer, resolver, type Contenido, type Leido, type Objeto, type Op } from '@/lib/web/runs/protocolo';
+import { soloVisibles, buscarAncla, datosInventados, decodificar, elegirDestino, mismaUrl, montarFrase, palabrasClave, plano, promesasNuevas, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { describirImagenes, elegirSitio, escribirMeta, proponerMejoras, type QuienPide } from '@/lib/web/runs/ia';
 
 export type Peticion = { objeto: Objeto | null; ops: Op[] };
@@ -18,7 +18,7 @@ export type Plan =
   | { tipo: 'ya'; motivo: string }
   | { tipo: 'omitir' | 'manual'; motivo: string };
 export type Entrada = { url: string; clave: string; etiqueta: string; datos: Record<string, unknown> };
-export type Ctx = { /** La página como la ve cualquiera, sin caché. Null: no se ha podido abrir. */ publica: (url: string) => Promise<string | null>; http: HttpFn; sitio: ConnectorSite; origen: string; q: QuienPide; gasto: (usd: number) => void; nota: string | null; conocido: string };
+export type Ctx = { /** La página como la ve cualquiera, sin caché. Null: no se ha podido abrir. */ publica: (url: string) => Promise<string | null>; /** Cómo contesta una dirección, siguiendo redirecciones. 0: no se ha podido abrir. */ estado: (url: string) => Promise<{ status: number; finalUrl: string }>; /** Lo publicado en la web. Se pide una vez por tramo. */ publicadas: () => Promise<Contenido[]>; http: HttpFn; sitio: ConnectorSite; origen: string; q: QuienPide; gasto: (usd: number) => void; nota: string | null; conocido: string };
 /** La página como la ve cualquiera, ya leída por el motor. */
 export type Publica = { status: number; html: string | null; finalUrl: string };
 
@@ -303,6 +303,88 @@ const redirigir: Receta = {
   comprobar: (p, espera) => (p.status < 400 && mismaUrl(p.finalUrl, String(espera.to)) ? null : 'La dirección antigua todavía no lleva a la nueva.')
 };
 
+/** Los enlaces con «nofollow» hacia unas páginas, tal como los ve la gente. */
+const conNofollow = (html: string, url: string, hacia: string[]) => extractPage(html, url).links.filter((l) => l.nofollow && hacia.some((t) => mismaUrl(l.url, t, url))).length;
+const nofollow: Receta = {
+  key: 'nofollow',
+  version: 1,
+  accion: 'Quitar el «nofollow»',
+  necesita: ['enlace.editar'],
+  antes: false,
+  sigueViva: true,
+  entradas: (i) => filas(i.pages).map((p) => ({ url: txt(p.url), to: Array.isArray(p.to) ? p.to.map((x) => txt(x)).filter(web) : [] })).filter((p) => web(p.url) && p.to.length).map((p) => ({ url: p.url, clave: p.url, etiqueta: 'Enlaces con «nofollow»', datos: { to: p.to } })),
+  planificar: async (ctx, e) => {
+    const a = await abrirTextos(ctx, e.url);
+    if ('plan' in a) return a.plan;
+    const p = a.pagina;
+    const hacia = e.datos.to as string[];
+    const suyos = p.enlaces.filter((l) => /\bnofollow\b/i.test(l.rel ?? '') && hacia.some((t) => mismaUrl(l.url, t, p.url))).slice(0, 50);
+    const vistos = a.html === null ? null : conNofollow(a.html, e.url, hacia);
+    if (vistos === 0) return { tipo: 'ya', motivo: 'Esos enlaces ya no llevan «nofollow».' };
+    if (!suyos.length) return { tipo: 'manual', motivo: vistos === null ? 'Brain no ha podido abrir la página para ver sus enlaces.' : 'El «nofollow» no está en el contenido: lo pone el menú, el pie, el tema o un plugin.' };
+    const quedan = Math.max(0, (vistos ?? 0) - suyos.length);
+    return {
+      tipo: 'cambiar',
+      // Lo demás que lleve el rel («noopener», «sponsored») se queda.
+      peticiones: [{ objeto: p.objeto, ops: suyos.map((l) => ({ op: 'enlace.editar', ref: l.ref, hash: l.hash, rel: l.rel!.toLowerCase().split(/\s+/).filter((x) => x && x !== 'nofollow').join(' ') })) }],
+      vista: suyos.map((l) => ({ etiqueta: 'Enlace sin «nofollow»', antes: null, despues: l.texto || 'Enlace sin texto', contexto: `Lleva a ${ruta(new URL(l.url, p.url).toString())}` })),
+      dudoso: quedan ? `${quedan === 1 ? 'Queda un enlace' : `Quedan ${quedan} enlaces`} con «nofollow» fuera del contenido: en el menú, el pie o el tema.` : null,
+      espera: { to: hacia, quedan }
+    };
+  },
+  comprobar: (p, espera, url) => (conNofollow(p.html ?? '', url, espera.to as string[]) > Number(espera.quedan) ? 'El enlace sigue saliendo con «nofollow».' : null)
+};
+
+/** La dirección de la misma web que alguien ha escrito en su indicación. */
+const pedidaEn = (nota: string, origen: string): string | null => {
+  const x = /https?:\/\/[^\s<>"«»]+|(?<![^\s(«"])\/[^\s<>"«»]+/i.exec(nota)?.[0].replace(/[.,;:)]+$/, '');
+  try {
+    const u = x ? new URL(x, origen) : null;
+    return u && u.origin === new URL(origen).origin ? u.toString() : null;
+  } catch {
+    return null;
+  }
+};
+/** Direcciones que dan 404. Solo se redirigen si hay una página publicada claramente parecida. Sin IA. */
+const rotas: Receta = {
+  key: 'rotas',
+  version: 1,
+  accion: 'Redirigir las direcciones rotas',
+  necesita: ['redireccion.crear'],
+  antes: true,
+  sigueViva: false,
+  entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Dirección que no existe', datos: {} })),
+  planificar: async (ctx, e) => {
+    const manual = (motivo: string): Plan => ({ tipo: 'manual', motivo });
+    const u = new URL(e.url);
+    if (ruta(e.url) === '/') return manual('La portada no se redirige.');
+    if (u.search || /\.(?!html?$|php$)[a-z0-9]{2,5}$/i.test(u.pathname)) return manual('Es un archivo o una dirección con parámetros: hay que mirarla a mano.');
+    const v = await ctx.estado(e.url);
+    if (!v.status) return manual('Brain no ha podido abrir la dirección para comprobarla.');
+    if (v.status < 300) return ruta(v.finalUrl) === '/' ? manual('Ahora lleva a la portada: es mejor llevarla a una página parecida.') : { tipo: 'ya', motivo: 'La dirección ya no da error.' };
+    if (v.status !== 404) return manual(v.status < 400 ? 'Sus redirecciones no llegan a ninguna página: hay que arreglarlas a mano.' : `Contesta con un error ${v.status}, no con un 404: hay que mirarlo a mano.`);
+    if (!mismaUrl(v.finalUrl, e.url)) return manual('Ya tiene una redirección, pero lleva a una página que no existe: cámbiala en WordPress.');
+    const [de] = await resolver(ctx.http, ctx.sitio, [e.url]);
+    if (de?.objeto && de.estado === 'publish') return manual('WordPress la tiene publicada, pero no se abre: hay que ver por qué.');
+    // Si quien revisa escribe otra dirección de la misma web, manda la suya.
+    const pedida = ctx.nota ? pedidaEn(ctx.nota, ctx.origen) : null;
+    if (ctx.nota && !pedida) return manual('Escribe la dirección completa de la página a la que debe llevar.');
+    const d = pedida ? { url: pedida, titulo: '', exacta: true } : elegirDestino(e.url, de?.titulo ?? null, await ctx.publicadas());
+    if (d === 'ninguna') return manual('Ninguna página publicada se parece lo bastante: elige tú a cuál llevarla.');
+    if (d === 'varias') return manual('Hay varias páginas igual de parecidas: elige tú a cuál llevarla.');
+    const a = await ctx.estado(d.url);
+    if (a.status !== 200 || !mismaUrl(a.finalUrl, d.url)) return manual(pedida ? 'La página que has escrito no se abre bien.' : 'La página más parecida no se abre bien: elige tú a cuál llevarla.');
+    return {
+      tipo: 'cambiar',
+      peticiones: [{ objeto: null, ops: [{ op: 'redireccion.crear', desde: u.pathname, hasta: comoEnlace(ctx, d.url), codigo: 301 }] }],
+      vista: [{ etiqueta: 'Redirección', antes: ruta(e.url), despues: ruta(d.url), ...(d.titulo ? { contexto: d.titulo } : {}) }],
+      dudoso: de?.objeto ? 'WordPress la guarda sin publicar: quizá sea mejor volver a publicarla.' : d.exacta ? null : 'Se parecen, pero no son iguales: mira si tratan de lo mismo.',
+      espera: { to: d.url }
+    };
+  },
+  comprobar: redirigir.comprobar
+};
+
 const retirar: Receta = {
   key: 'retirar',
   version: 1,
@@ -363,4 +445,4 @@ const corto = (s: string) => {
 const filasTexto = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => corto(txt(x, 400))).filter(Boolean).slice(0, 3) : []);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export const RECETAS: Record<string, Receta> = Object.fromEntries([enlaces, meta, encabezados, alt, redirigir, retirar, mejorar].map((r) => [r.key, r]));
+export const RECETAS: Record<string, Receta> = Object.fromEntries([enlaces, nofollow, meta, encabezados, alt, redirigir, rotas, retirar, mejorar].map((r) => [r.key, r]));

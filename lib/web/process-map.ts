@@ -132,14 +132,14 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/web/runs/motor.ts',
     when: 'Al pulsar «Que lo haga Brain» en una tarea. Cada 5 minutos se retoma lo que se haya cortado.',
     ai: 'Elige dónde encaja un enlace si el texto propuesto no está, y escribe títulos, descripciones, textos de imágenes y mejoras. Un dato que no esté en la web o en la ficha se rechaza por código.',
-    code: 'Un trabajo a la vez por web. Repetir una petición no escribe dos veces. Se para con 3 fallos seguidos, con 2 de las 5 primeras o con una página rota. Tope de IA: 2 $ por trabajo y 5 $ al día.',
+    code: 'Una dirección rota solo se redirige si hay una página publicada claramente parecida, por dirección y título; nunca a la portada. Un trabajo a la vez por web. Repetir una petición no escribe dos veces. Se para con 3 fallos seguidos, con 2 de las 5 primeras o con una página rota. Tope de IA: 2 $ por trabajo y 5 $ al día.',
     tables: ['web_runs', 'web_run_items', 'web_sites']
   },
   {
     id: 'web-revisar',
     lane: 'Brain ejecuta',
     name: 'Revisar lo que ha hecho Brain',
-    description: 'Enlaces, títulos, imágenes y encabezados se revisan después. Redirigir, retirar y mejorar textos se aprueban antes de publicar.',
+    description: 'Enlaces, «nofollow», títulos, imágenes y encabezados se revisan después. Redirigir (también las direcciones rotas), retirar y mejorar textos se aprueban antes de publicar.',
     status: 'built',
     file: 'lib/web/runs/recetas.ts',
     when: 'Al terminar el trabajo. La tarea queda «Pendiente de revisar».',

@@ -29,6 +29,8 @@ export type Cambio = { id: string | number; op: string; ref?: string | null; ant
 export type Resultado = { ok: boolean; simulado?: boolean; repetido?: boolean; cambios: Cambio[]; errores?: string[]; url?: string; purgado?: string[]; objeto?: Objeto };
 export type Resuelto = { url: string; objeto: Objeto | null; estado?: string; titulo?: string; editor?: string; editable?: boolean; motivo?: string | null };
 
+export type Contenido = { objeto: Objeto; url: string; titulo: string; estado: string };
+
 /** Un fallo del conector con su código. `red`: la web no contestó como el plugin (caída, cortafuegos, caché). */
 export class ConectorError extends Error {
   constructor(public readonly status: number, public readonly code: string | null, message: string, public readonly red = false) {
@@ -80,6 +82,16 @@ export async function llamar<T>(http: HttpFn, site: ConnectorSite, ruta: string,
 export const leerSitio = (http: HttpFn, s: ConnectorSite) => llamar<Entorno>(http, s, '/sitio');
 export const resolver = async (http: HttpFn, s: ConnectorSite, urls: string[]) => (await llamar<{ resultados: Resuelto[] }>(http, s, '/resolver', { urls })).resultados;
 export const leer = (http: HttpFn, s: ConnectorSite, objeto: Objeto) => llamar<Leido>(http, s, '/leer', { objeto });
+/** Todo lo que hay en la web, con tope. El plugin da también borradores: quien lo use mira `estado`. */
+export async function contenidos(http: HttpFn, s: ConnectorSite, max = 2000): Promise<Contenido[]> {
+  const out: Contenido[] = [];
+  for (let pagina = 1; out.length < max; pagina++) {
+    const r = await llamar<{ total: number; contenidos: Contenido[] }>(http, s, '/contenidos', { pagina, por_pagina: 100 });
+    out.push(...r.contenidos);
+    if (!r.contenidos.length || out.length >= r.total) break;
+  }
+  return out;
+}
 export const operar = (http: HttpFn, s: ConnectorSite, clave: string, objeto: Objeto | null, ops: Op[], simular = false) => llamar<Resultado>(http, s, '/operar', { clave, simular, ...(objeto ? { objeto } : {}), ops });
 export const deshacer = (http: HttpFn, s: ConnectorSite, clave: string, cambio: string | number) => llamar<{ ok: boolean; estado: 'deshecho' | 'ya_deshecho' | 'divergido' }>(http, s, '/deshacer', { clave, cambio });
 export const comprobarCambios = async (http: HttpFn, s: ConnectorSite, cambios: (string | number)[]) => (await llamar<{ resultados: { id: string | number; estado: string }[] }>(http, s, '/comprobar', { cambios })).resultados;

@@ -15,6 +15,9 @@ const TEMA = 'Depende del tema o de un plugin de la web: puede romper el diseño
 export const EJECUTOR: Record<string, Ejecutor> = {
   // Lo hace Brain
   enlazado_interno: brain('enlaces'),
+  quitar_nofollow_interno: brain('nofollow'),
+  // Solo las que dan 404; los errores del servidor los sigue arreglando una persona.
+  error_servidor_corregido: brain('rotas'),
   titulo_reescrito: brain('meta'),
   meta_descripcion: brain('meta'),
   encabezados: brain('encabezados'),
@@ -26,11 +29,10 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   reforzar_pagina_tema: brain('mejorar'),
   optimizar_al_alcance: brain('mejorar'),
   // Se pueden automatizar más adelante
-  redireccion_corregida: luego('Hay que elegir a qué página lleva cada dirección rota.'),
+  redireccion_corregida: luego('Son redirecciones en cadena o en bucle y enlaces a direcciones antiguas: falta la receta.'),
   canonical_corregido: luego('El plugin ya sabe cambiarlo; falta decidir solo el destino correcto.'),
   indexacion_corregida: luego('Hay que decidir si la página debe salir en Google.'),
   corregir_soft_404: luego('Hay que decidir si la página se completa o se quita.'),
-  quitar_nofollow_interno: luego('El plugin ya sabe quitarlo; falta la receta.'),
   enlaces_externos_corregidos: luego('Hay que elegir por qué enlace se cambia.'),
   schema_negocio: luego('El plugin ya sabe ponerlo; falta sacarlo de la ficha del cliente.'),
   schema_limpieza: luego('Lo pone otro plugin de la web: hay que apagarlo allí.'),
@@ -51,7 +53,6 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   unificar_o_diferenciar: luego('Primero una persona decide qué página se queda.'),
   arquitectura: luego('Cambia el menú de toda la web.'),
   // Las hace una persona
-  error_servidor_corregido: persona(SERVIDOR),
   https: persona(SERVIDOR),
   limpiar_hackeo: persona('Una web atacada la limpia una persona con una copia de seguridad delante.'),
   sitemap_corregido: persona(TEMA),

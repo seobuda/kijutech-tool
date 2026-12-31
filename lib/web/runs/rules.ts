@@ -148,6 +148,42 @@ export function mismaUrl(a: string, b: string, base?: string): boolean {
   return norm(a) === norm(b);
 }
 
+// --- A qué página lleva una dirección rota --------------------------------------------------------------------------
+
+export type Candidata = { url: string; titulo: string };
+/** Por debajo, no se parecen lo bastante. Dos con menos distancia que el margen: decide una persona. */
+export const PARECIDO_MIN = 0.75;
+export const PARECIDO_MARGEN = 0.1;
+/** Palabras que dicen de qué va, sin plurales. Los números cuentan: «silla-10» no es «silla-20». */
+const temas = (s: string) => new Set(plano(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w && !VACIAS.has(w)).map((w) => w.replace(/e?s$/, '').replace(/e$/, '') || w));
+/** Una contiene a la otra. «reformas-sabadell» y «reformas-terrassa» no: cada una dice algo que la otra no. */
+const cabe = (a: Set<string>, b: Set<string>) => [...a].every((w) => b.has(w)) || [...b].every((w) => a.has(w));
+const parecido = (a: Set<string>, b: Set<string>) => (a.size && b.size && cabe(a, b) ? (2 * Math.min(a.size, b.size)) / (a.size + b.size) : 0);
+function partesDe(url: string): { idioma: string; carpetas: Set<string>; final: string } {
+  let camino = new URL(url).pathname;
+  try { camino = decodeURI(camino); } catch { /* se compara tal cual */ }
+  const p = camino.replace(/\.(html?|php)$/i, '').split('/').filter(Boolean);
+  const idioma = p.length && /^[a-z]{2}(-[a-z]{2})?$/i.test(p[0]) ? p.shift()!.toLowerCase() : '';
+  const final = p.pop() ?? '';
+  return { idioma, carpetas: temas(p.filter((x) => !/^\d+$/.test(x)).join(' ')), final };
+}
+/** La página publicada más parecida, por dirección y título. Nunca la portada ni otro idioma. Sin una clara, no se inventa. */
+export function elegirDestino(rota: string, titulo: string | null, candidatas: Candidata[]): { url: string; titulo: string; exacta: boolean } | 'ninguna' | 'varias' {
+  const r = partesDe(rota);
+  const suyos = [r.final, titulo ?? ''].map(temas);
+  const notas = candidatas.flatMap((c) => {
+    if (mismaUrl(c.url, rota)) return [];
+    const x = partesDe(c.url);
+    if (!x.final || x.idioma !== r.idioma || !cabe(r.carpetas, x.carpetas)) return [];
+    const nota = Math.max(...[x.final, c.titulo].map(temas).flatMap((b) => suyos.map((a) => parecido(a, b))));
+    return nota >= PARECIDO_MIN ? [{ url: c.url, titulo: c.titulo, nota, exacta: nota === 1 && x.carpetas.size === r.carpetas.size }] : [];
+  }).sort((a, b) => b.nota - a.nota);
+  const [a, b] = notas;
+  if (!a) return 'ninguna';
+  if (b && a.nota - b.nota < PARECIDO_MARGEN) return 'varias';
+  return { url: a.url, titulo: a.titulo, exacta: a.exacta };
+}
+
 // --- Lo que escribe la IA --------------------------------------------------------------------------------------------
 
 /** Cifras, precios, teléfonos y correos que no están en lo que ya sabemos. Brain nunca publica un dato inventado. */

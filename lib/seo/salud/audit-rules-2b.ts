@@ -4,7 +4,7 @@
 import { sha1 } from '@/lib/core/crawl-extract';
 import type { FindingInput } from '@/lib/core/findings-rules';
 import { normPhone } from '@/lib/seo/expediente/rules';
-import { isOrgNode, jsonldNodes, sameUrl, type AuditPage } from '@/lib/seo/salud/audit-rules';
+import { isOrgNode, jsonldNodes, NOFOLLOW_OK, sameUrl, type AuditPage } from '@/lib/seo/salud/audit-rules';
 import type { TecnicoPage } from '@/lib/seo/salud/audit-rules-tecnico';
 
 const short = (u: string) => sha1(u).slice(0, 16);
@@ -97,9 +97,6 @@ export function stagingLeftovers(rootUrl: string, pages: TecnicoPage[]): Finding
 }
 
 // --- Nofollow interno ---------------------------------------------------------------------------------------------------
-
-/** Páginas a las que es normal (y en España, habitual) enlazar con nofollow: legales, cookies, carrito, cuenta, acceso. */
-const NOFOLLOW_OK = /(^|\/)(aviso-legal|avis-legal|legal|nota-legal|privacidad|politica-de-privacidad|privacitat|privadesa|privacy|privacy-policy|cookies?|politica-de-cookies|galetes|condiciones|condicions|terminos|terms|carrito|cistella|cart|checkout|finalizar-compra|cuenta|mi-cuenta|compte|my-account|login|wp-login\.php|wp-admin|acceder|registro|feed)(\/|$)/i;
 
 /** Enlaces internos con nofollow hacia páginas indexables (sin las legales, carrito ni cuenta). Un hallazgo por rastreo. */
 export function internalNofollow(pages: AuditPage[], nofollowIn: Map<string, number>, isIndexable: (p: AuditPage) => boolean): FindingInput[] {
