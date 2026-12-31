@@ -453,6 +453,25 @@ class Kiju2_Valores {
 		}
 	}
 
+	/** Cada columna, o cada categoría, es de las de antes o de las nuestras. Los demás valores se escriben de una vez. */
+	public static function a_medias( $obj, $d ) {
+		$x = self::x( $obj );
+		self::soltar_cache( $x );
+		$v = self::leer( $d['op'], $d['donde'], $x );
+		if ( $v === $d['antes'] || isset( self::METAS[ $d['op'] ] ) || ! is_array( $v ) ) {
+			return false;
+		}
+		if ( 'contenido.terminos' === $d['op'] ) {
+			return ! array_diff( $v, $d['antes'], $d['despues'] ) && ! array_diff( array_intersect( $d['antes'], $d['despues'] ), $v );
+		}
+		foreach ( $v as $k => $y ) {
+			if ( $y !== $d['antes'][ $k ] && $y !== $d['despues'][ $k ] ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	public static function estado( $obj, $d ) {
 		$x = self::x( $obj );
 		self::soltar_cache( $x );

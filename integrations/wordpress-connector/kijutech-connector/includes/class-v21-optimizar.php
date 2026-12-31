@@ -53,6 +53,10 @@ class Kiju2_Optimizar {
 
 	/** Recomprime un archivo en memoria. Devuelve array( datos, ancho, alto ). */
 	private static function comprimir( $ruta, $mime, $max, $calidad ) {
+		$t = getimagesize( $ruta );
+		if ( 'WP_Image_Editor_Imagick' !== _wp_image_editor_choose( array( 'mime_type' => $mime ) ) && ! Kiju2_Medios::cabe( $t[0], $t[1], $mime ) ) {
+			throw new Kiju2_Error( 'kiju_no_editable', 'Esa imagen es demasiado grande para la memoria de este servidor.' );
+		}
 		$ed = wp_get_image_editor( $ruta, array( 'mime_type' => $mime ) );
 		if ( is_wp_error( $ed ) ) {
 			throw new Kiju2_Error( 'kiju_no_editable', 'El servidor no puede abrir esa imagen.' );
@@ -226,22 +230,30 @@ class Kiju2_Optimizar {
 
 	public static function estado( $d ) {
 		$veo = self::mirar( $d );
-		if ( in_array( false, $veo, true ) || ( in_array( 0, $veo, true ) && in_array( 1, $veo, true ) ) ) {
+		if ( in_array( false, $veo, true ) ) {
 			return 'divergido';
+		}
+		if ( in_array( 0, $veo, true ) && in_array( 1, $veo, true ) ) {
+			return 'a_medias';
 		}
 		return in_array( 1, $veo, true ) ? 'vigente' : 'antes';
 	}
 
-	private static function reponer( $d ) {
+	/** Con $respetar, lo que no es ni lo de antes ni lo nuestro (alguien puso otra imagen) se deja. */
+	private static function reponer( $d, $respetar = false ) {
 		$dir = self::carpeta( $d );
 		Kiju2_Caja::leer(
 			$d['caja'],
-			function ( $f, $bytes ) use ( $dir ) {
-				Kiju2_Caja::poner_archivo( $dir . $f, $bytes );
+			function ( $f, $bytes ) use ( $dir, $d, $respetar ) {
+				if ( ! $respetar || ( is_file( $dir . $f ) && hash_file( 'sha256', $dir . $f ) === $d['archivos'][ $f ][1] ) ) {
+					Kiju2_Caja::poner_archivo( $dir . $f, $bytes );
+				}
 			}
 		);
-		self::poner_meta( $d['id'], $d['meta'][0] );
-		if ( 'antes' !== self::estado( $d ) ) {
+		if ( ! $respetar || self::meta_cruda( $d['id'] ) === $d['meta'][1] ) {
+			self::poner_meta( $d['id'], $d['meta'][0] );
+		}
+		if ( $respetar ? in_array( 1, self::mirar( $d ), true ) : 'antes' !== self::estado( $d ) ) {
 			throw new Kiju2_Error( 'kiju_a_medias', 'La imagen original no se ha podido reponer entera.' );
 		}
 		self::purgar( $d['id'] );
@@ -256,15 +268,14 @@ class Kiju2_Optimizar {
 		return null;
 	}
 
-	/** Se cortó a medias: si cada archivo es el de antes o el nuestro, se repone; si alguien ha puesto otro, no se pisa. */
+	/** Se cortó a medias: se repone lo que llegó a ponerse. Sin caja no hay nada que hacer: ya se repuso. */
 	public static function recuperar( $d, $clave ) {
-		if ( ! $d['caja'] || 'antes' === self::estado( $d ) ) {
+		if ( ! $d['caja'] || ! Kiju2_Caja::existe( $d['caja'] ) ) {
 			return;
 		}
-		if ( in_array( false, self::mirar( $d ), true ) ) {
-			throw new Kiju2_Error( 'kiju_a_medias', 'Un intento anterior se cortó y alguien ha cambiado la imagen después: hay que revisarla.' );
+		if ( 'antes' !== self::estado( $d ) ) {
+			self::reponer( $d, '' !== $clave );
 		}
-		self::reponer( $d );
 		Kiju2_Caja::borrar( $d['caja'] );
 	}
 }

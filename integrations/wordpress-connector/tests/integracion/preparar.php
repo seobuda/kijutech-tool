@@ -23,6 +23,7 @@ foreach ( array( 'redirection_items', 'rank_math_redirections', 'rank_math_redir
 delete_transient( 'kiju_hay_divi' );
 update_option( 'kiju_connector_read_only', false );
 delete_option( 'kiju_connector_apagados' );
+update_option( 'kiju_connector_encendidos', Kiju2_Alta::NACEN_APAGADOS );
 Kiju2_Alta::conectar( (string) getenv( 'KIJU_CODIGO' ) );
 
 $admin = 1;

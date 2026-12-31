@@ -37,9 +37,10 @@ add_filter(
 	3
 );
 
-// Una vez: el gancho de kiju_b_falla lanza un error; el de kiju_b_muere mata el proceso, como un servidor que se cae.
+// Una vez: el gancho de kiju_b_falla lanza un error; el de kiju_b_muere mata el proceso, como un servidor que se cae;
+// el de kiju_b_agota lo deja sin tiempo (error fatal de PHP). kiju_b_cierra: carpetas que ese fallo deja sin permiso de escritura.
 // «query~expresión» espera a esa consulta de la base de datos.
-foreach ( array( 'falla', 'muere' ) as $kiju_que ) {
+foreach ( array( 'falla', 'muere', 'agota' ) as $kiju_que ) {
 	$kiju_h = get_option( "kiju_b_{$kiju_que}" );
 	if ( $kiju_h ) {
 		list( $kiju_h, $kiju_re ) = explode( '~', $kiju_h . '~' );
@@ -50,6 +51,15 @@ foreach ( array( 'falla', 'muere' ) as $kiju_que ) {
 					return $x;
 				}
 				delete_option( "kiju_b_{$kiju_que}" );
+				foreach ( (array) get_option( 'kiju_b_cierra', array() ) as $d ) {
+					chmod( $d, 0555 );
+				}
+				if ( 'agota' === $kiju_que ) {
+					set_time_limit( 1 );
+					while ( true ) {
+						md5( 'x' );
+					}
+				}
 				if ( 'muere' === $kiju_que ) {
 					posix_kill( getmypid(), 9 );
 				}
@@ -66,3 +76,23 @@ if ( get_option( 'kiju_b_idiomas' ) ) {
 if ( get_option( 'kiju_b_sin_archivos' ) ) {
 	define( 'DISALLOW_FILE_MODS', true );
 }
+
+// Un formulario que hace lo mismo que Gravity Forms: valida en el servidor, en «wp», y avisa a los plugins solo si ha valido.
+add_action(
+	'wp',
+	function () {
+		if ( isset( $_POST['kiju_gf'] ) && 'mal' !== $_POST['kiju_gf'] ) {
+			do_action( 'gform_after_submission', array( 'status' => 'spam' === $_POST['kiju_gf'] ? 'spam' : 'active' ), array() );
+		}
+	},
+	9
+);
+// Tipos de otros plugins con datos de personas: ninguno se llama de forma reconocible.
+add_action(
+	'init',
+	function () {
+		foreach ( array( 'mphb_booking', 'wpcf7s', 'elementor_cf_db', 'tribe_rsvp_attendees' ) as $t ) {
+			register_post_type( $t, array( 'public' => false ) );
+		}
+	}
+);

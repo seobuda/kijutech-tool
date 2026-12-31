@@ -12,6 +12,12 @@ class Kiju2_Medios {
 		return $ruta && is_file( $ruta ) ? substr( hash_file( 'sha256', $ruta ), 0, 16 ) : null;
 	}
 
+	/** ¿Cabe abierta en la memoria de PHP? GD usa 4 octetos por píxel (el doble al leer webp), más lo que ocupe reducirla. */
+	public static function cabe( $ancho, $alto, $mime ) {
+		$tope = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+		return $tope <= 0 || memory_get_usage() + $ancho * $alto * ( 'image/webp' === $mime ? 9 : 5 ) + 24 * MB_IN_BYTES < $tope;
+	}
+
 	/** Datos del archivo que se sirve (el «-scaled» si WordPress lo redujo). */
 	public static function ficha( $id ) {
 		$ruta = get_attached_file( $id );

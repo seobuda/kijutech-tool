@@ -75,5 +75,6 @@ add_action( 'template_redirect', array( 'Kiju2_Redirecciones', 'servir' ), 0 );
 add_action( 'wp', array( 'Kiju2_Seo', 'enganchar' ) );
 add_action( 'wp', array( 'Kiju2_Estilos', 'enganchar' ) );
 add_action( 'wp', array( 'Kiju2_Cabeza', 'enganchar' ) );
+add_action( 'gform_after_submission', array( 'Kiju2_Medicion', 'gravity' ) );
 Kiju2_Alta::cerrar_puertas();
 Kiju2_Actualizar::enganchar();

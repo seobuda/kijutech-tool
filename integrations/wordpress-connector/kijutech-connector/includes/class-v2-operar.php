@@ -17,7 +17,8 @@ class Kiju2_Operar {
 	 * Operaciones de la ampliación 2.1 con su propio almacén: operación → clase. Cada clase tiene
 	 *   planificar( $obj, $op ) → array( 'antes', 'despues', 'mas' => $d ), con $d['clase'] y lo necesario para rehacer y deshacer;
 	 *   poner( $obj, $d, 'ida' | 'vuelta' | 'reponer' ), que escribe y relee («reponer»: falló a medias, todo como estaba);
-	 *   estado( $obj, $d ) → 'vigente' | 'original' | 'otro'.
+	 *   estado( $obj, $d ) → 'vigente' | 'original' | 'otro';
+	 *   a_medias( $obj, $d ), solo si escribe en varios pasos → ¿lo que hay puede ser un guardado nuestro cortado?
 	 */
 	const MAS = array(
 		'menu.anadir' => 'Kiju2_Menus',
@@ -88,7 +89,10 @@ class Kiju2_Operar {
 			Kiju2_Almacen::terminar( $clave, $r );
 			return $r;
 		} catch ( \Throwable $e ) {
-			Kiju2_Almacen::soltar( $clave );
+			// Si no se ha podido reponer, la fila es lo único que sabe dónde están los originales: se conserva para reintentarlo.
+			if ( ! Kiju2_Sueltas::pendiente( $clave ) ) {
+				Kiju2_Almacen::soltar( $clave );
+			}
 			throw $e;
 		}
 	}
@@ -124,8 +128,14 @@ class Kiju2_Operar {
 			}
 		}
 		if ( ! $filas || count( $puestos ) < count( $filas ) ) {
-			foreach ( array_reverse( $puestos ) as $f ) {
-				$r = self::revertir( $f );
+			foreach ( array_reverse( $filas ) as $f ) {
+				if ( in_array( $f, $puestos, true ) ) {
+					$r = self::revertir( $f );
+				} elseif ( isset( $f->datos['mas'] ) ) {
+					$r = array( 'ok' => self::reponer_mas( $f ) );
+				} else {
+					continue;
+				}
 				if ( ! $r['ok'] ) {
 					throw new Kiju2_Error( 'kiju_cambiada', 'Un intento anterior se cortó a medias y la página ha cambiado después: hay que revisarla.' );
 				}
@@ -152,6 +162,25 @@ class Kiju2_Operar {
 		}
 		Kiju2_Almacen::terminar( $clave, $r );
 		return array_merge( $r, array( 'repetido' => true ) );
+	}
+
+	/** Una operación de MAS que se cortó mientras escribía. Lo que haya puesto otra persona después no se pisa. */
+	private static function reponer_mas( $f ) {
+		$d       = $f->datos['mas'];
+		$candado = Kiju2_Almacen::bloquear( $f->tipo, $f->objeto_id );
+		try {
+			$obj = Kiju2_Objeto::abrir( array( 'tipo' => $f->tipo, 'id' => $f->objeto_id ) );
+			if ( method_exists( $d['clase'], 'a_medias' ) && self::mas( $d, 'a_medias', array( $obj, $d ) ) ) {
+				self::mas( $d, 'poner', array( $obj, $d, 'reponer' ) );
+				self::purgar( $obj );
+			}
+			return true;
+		} catch ( \Throwable $e ) {
+			self::apuntar( 'recuperar', array( 'tipo' => $f->tipo, 'id' => $f->objeto_id ), 'error', array( 'fallo' => substr( $e->getMessage(), 0, 300 ) ) );
+			return false;
+		} finally {
+			Kiju2_Almacen::liberar( $candado );
+		}
 	}
 
 	private static function ejecutar( $clave, $objeto, $ops ) {

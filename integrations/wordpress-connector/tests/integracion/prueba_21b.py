@@ -9,6 +9,7 @@ comun.ORIGEN = ORIGEN = 'http://127.0.0.1:8098'
 C = 'kiju_wp_test_b'
 ENV = {**os.environ, 'MSYS_NO_PATHCONV': '1'}
 D = {}
+TODOS = ['estructura', 'secciones', 'archivos', 'medicion', 'copias', 'actualizaciones']
 bien, mal = 0, []
 
 
@@ -149,24 +150,104 @@ def ciclo(nombre, o, op, mirar, comprobar, otro=None):
 
 # --- Grupos -------------------------------------------------------------------------------------------------------------------
 
+def filas_a_medias():
+    return php("global $wpdb; $r = (int) $wpdb->get_var(\"SELECT COUNT(*) FROM {$wpdb->prefix}kiju_cambios WHERE estado='preparado'\");")
+
+
+def operar_crudo(op, k):
+    """Código HTTP de una petición que acaba en error fatal: no contesta JSON."""
+    try:
+        return operar(None, op, clave=k)[0]
+    except ValueError:
+        return 500
+
+
 def g_sitio():
     c = v2('sitio')[1]['capacidades']
     for x in ('imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga', 'hreflang', 'termino.campos', 'contenido.terminos', 'medicion.contactos', 'producto.campos', 'copia.crear', 'plugin.actualizar'):
         ok(x in c, f'declara {x}', c)
-    opcion('kiju_connector_encendidos', None)
+    opcion('kiju_connector_encendidos', [x for x in TODOS if x != 'actualizaciones'])
     ok('plugin.actualizar' not in v2('sitio')[1]['capacidades'], 'actualizaciones nace apagado')
     e, r = operar(None, {'op': 'plugin.actualizar', 'archivo': 'woocommerce/woocommerce.php', 'version_actual': '1'})
     ok(e == 501, 'apagado: no actualiza', r)
-    opcion('kiju_connector_encendidos', ['actualizaciones'])
+    opcion('kiju_connector_encendidos', TODOS)
     opcion('kiju_b_sin_archivos', 1)
     ok('plugin.actualizar' not in v2('sitio')[1]['capacidades'], 'DISALLOW_FILE_MODS: no se declara')
     opcion('kiju_b_sin_archivos', None)
-    opcion('kiju_connector_apagados', ['imagenes', 'medicion', 'copias'])
+    opcion('kiju_connector_apagados', ['archivos', 'medicion', 'copias'])
     c = v2('sitio')[1]['capacidades']
     ok(not {'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga', 'medicion.contactos', 'copia.crear'} & set(c), 'grupos apagados', c)
     opcion('kiju_connector_apagados', None)
-    for g in ('Imágenes', 'Medición', 'Actualizaciones'):
+    ok('imagen.alt' in c, 'el texto alternativo va en su propio grupo', c)
+    for g in ('Textos alternativos', 'Imágenes', 'Medición', 'Actualizaciones'):
         ok(g in php("require_once ABSPATH.'wp-admin/includes/template.php'; wp_set_current_user(1); ob_start(); Kiju_Connector_Admin::page(); $r = ob_get_clean();"), f'ajustes: grupo {g}')
+
+
+def g_alta():
+    """Qué nace encendido: en una instalación nueva, todo menos actualizar; en una web que ya tenía el plugin, nada de lo nuevo."""
+    nuevas = {'menu.anadir', 'estilo', 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga', 'medicion.contactos', 'copia.crear', 'plugin.actualizar'}
+    caps = lambda: set(v2('sitio')[1]['capacidades'])
+    apagados = lambda: sorted(php("$r = Kiju2_Alta::apagados();"))
+    php("delete_option('kiju_connector_encendidos'); update_option('kiju_connector_esquema', 1); Kiju2_Alta::al_dia();")
+    ok(apagados() == sorted(TODOS) and not nuevas & caps() and 'imagen.alt' in caps(), 'alta: al actualizar, lo nuevo sigue apagado', apagados())
+    ok(operar(None, {'op': 'copia.crear', 'motivo': 'x'})[0] == 501, 'alta: y no se ejecuta')
+    php("foreach (array('encendidos','esquema','key_id','user') as $o) { delete_option('kiju_connector_'.$o); } Kiju2_Alta::instalar(); Kiju2_Alta::conectar(getenv('KIJU_CODIGO'));", KIJU_CODIGO=codigo())
+    ok(apagados() == ['actualizaciones'] and nuevas - caps() == {'plugin.actualizar'}, 'alta: instalación nueva, solo actualizar apagado', (apagados(), nuevas - caps()))
+    e, r = v2('leer', {'objeto': {'tipo': 'web'}})
+    ok(e == 404 and r['code'] == 'kiju_no_objeto', 'leer la web entera: no es un contenido', (e, r))
+    r = php("$a = Kiju2_Almacen::bloquear('w_block', 1); try { Kiju2_Almacen::bloquear('w_block', 2); $r = 'pasa'; } catch (Kiju2_Error $e) { $r = $e->codigo; } Kiju2_Almacen::liberar($a); $b = Kiju2_Almacen::bloquear('w_text', 2); Kiju2_Almacen::liberar($b);")
+    ok(r == 'kiju_ocupada', 'widgets de la misma clase: un cambio a la vez', r)
+
+
+def g_desinstalar():
+    operar(None, {'op': 'copia.crear', 'motivo': 'x'})
+    c = carpeta()
+    sh('sh', '-c', f'echo x > {c}/antes-1-{"0" * 24}.php; echo x > /var/www/html/wp-content/uploads/no-es-nuestro.txt')
+    ok(sh('ls', c), 'desinstalar: hay copias')
+    php("define('WP_UNINSTALL_PLUGIN', 'x'); include WP_PLUGIN_DIR.'/kijutech-connector/uninstall.php';")
+    ok(sh('sh', '-c', f'ls -d {c} 2>/dev/null || true') == b'' and php("$r = get_option('kiju_connector_carpeta');") is False, 'desinstalar: se van la carpeta de copias y su nombre')
+    ok(sh('ls', '/var/www/html/wp-content/uploads/no-es-nuestro.txt'), 'desinstalar: lo demás sigue')
+    php("Kiju2_Alta::instalar();")
+
+
+def g_retomar():
+    """Cortes en mitad de operaciones que escriben en varios pasos."""
+    e = D['ids']['entrada']
+    def corte(o, op, donde):
+        k = f'muere:{uuid.uuid4()}'
+        opcion('kiju_b_muere', donde)
+        try:
+            operar(o, op, clave=k)
+            ok(False, f'retomar: el corte en {donde} no ha cortado')
+        except Exception:
+            pass
+        caducar(k)
+        return k
+    terminos = lambda: leer(e)['extras']['terminos']['category']
+    x, a = terminos(), foto(e)
+    op = {'op': 'contenido.terminos', 'hash': x['hash'], 'taxonomia': 'category', 'terminos': [D['ids']['noticias']]}
+    k = corte(obj(e), op, 'added_term_relationship')
+    ok(terminos()['terminos'] != x['terminos'], 'retomar categorías: quedaron a medias', terminos())
+    s, r = operar(obj(e), op, clave=k)
+    ok(s == 200 and terminos()['terminos'] == [D['ids']['noticias']], 'retomar categorías: repone y termina', r)
+    ok(s == 200 and deshacer(r['cambios'][0]['id'])[1]['estado'] == 'deshecho' and foto(e) == a, 'retomar categorías: deshacer vuelve al original de verdad')
+    # Después del corte, una persona deja otras: no se pisan.
+    k = corte(obj(e), op, 'added_term_relationship')
+    php(f"wp_set_object_terms({e}, array(1), 'category');")
+    s, r = operar(obj(e), op, clave=k)
+    ok(s == 409 and terminos()['terminos'] == [1], 'retomar categorías: lo que puso otra persona se queda', (r, terminos()))
+    # Un menú.
+    m = php("$m = get_term_by('name','kiju-b','nav_menu'); if ($m) { wp_delete_nav_menu($m); } $r = wp_create_nav_menu('kiju-b'); foreach (array('Uno','Dos','Tres') as $i=>$t) { wp_update_nav_menu_item($r, 0, array('menu-item-title'=>$t,'menu-item-url'=>'https://ejemplo.com/'.$i,'menu-item-status'=>'publish','menu-item-type'=>'custom','menu-item-position'=>$i+1)); }")
+    menu = lambda: v2('leer', {'objeto': {'tipo': 'menu', 'id': m}})[1]
+    sueltos = lambda: php("global $wpdb; $r = (int) $wpdb->get_var(\"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type='nav_menu_item'\");")
+    y, n = menu(), sueltos()
+    op = {'op': 'menu.anadir', 'hash': y['hash'], 'texto': 'Nuevo', 'url': 'https://ejemplo.com/n', 'despues_de': y['elementos'][0]['id']}
+    for donde in ('added_post_meta', 'query~UPDATE.*menu_order'):
+        k = corte({'tipo': 'menu', 'id': m}, op, donde)
+        ok(sueltos() == n + 1, f'retomar menú ({donde}): quedó un elemento a medias', sueltos())
+        s, r = operar({'tipo': 'menu', 'id': m}, op, clave=k)
+        ok(s == 200 and sueltos() == n + 1 and [q['texto'] for q in menu()['elementos']] == ['Uno', 'Nuevo', 'Dos', 'Tres'], f'retomar menú ({donde}): uno solo y en su sitio', (r, menu()['elementos']))
+        ok(s == 200 and deshacer(r['cambios'][0]['id'])[1]['estado'] == 'deshecho' and menu() == y and sueltos() == n, f'retomar menú ({donde}): deshacer')
 
 
 def g_medios():
@@ -241,6 +322,36 @@ def g_optimizar():
     e, r = operar(o, op, clave=k)
     ok(e == 200 and not r['repetido'] and archivos() != a_medias, 'optimizar: repetir tras el corte repone y termina', r)
     ok(deshacer(r['cambios'][0]['id'])[1]['estado'] == 'deshecho' and archivos() + foto(id) == antes, 'optimizar: y deshacer vuelve al original de verdad')
+    # Una vuelta atrás que se corta se puede terminar.
+    e, r = operar(o, op)
+    c = r['cambios'][0]['id']
+    opcion('kiju_b_muere', 'query~^UPDATE.*_wp_attachment_metadata')
+    try:
+        deshacer(c)
+        ok(False, 'optimizar: el corte al deshacer no ha cortado')
+    except Exception:
+        pass
+    caducar('')
+    ok(archivos() + foto(id) != antes and estado(c) == 'divergido', 'optimizar: deshacer cortado deja una mezcla')
+    e, r = deshacer(c)
+    ok(r.get('estado') == 'deshecho' and archivos() + foto(id) == antes, 'optimizar: deshacer otra vez la termina', r)
+    # Cortada a medias y, después, alguien pone otra imagen en el mismo archivo: esa se respeta.
+    k = f'muere:{uuid.uuid4()}'
+    opcion('kiju_b_muere', 'query~^UPDATE.*_wp_attachment_metadata')
+    try:
+        operar(o, op, clave=k)
+    except Exception:
+        pass
+    ruta = php(f"$r = get_attached_file({id});")
+    sh('sh', '-c', f'printf otra > "{ruta}"')
+    caducar(k)
+    php('Kiju2_Sueltas::recoger();')
+    a = [x for x in antes.splitlines() if 'cocina-grande-' in x and '-scaled' not in x]
+    ok(sh('cat', ruta) == b'otra' and all(x in archivos() for x in a) and not filas_a_medias() and not cajas('antes'), 'optimizar: repone lo suyo y respeta la imagen de otro', (filas_a_medias(), cajas('antes')))
+    preparar()
+    id = D['ids']['grande']
+    o = obj(id, 'medio')
+    op['hash'] = leer(id, 'medio')['extras']['archivo']['hash']
     e, r = operar(o, op)
     h2 = leer(id, 'medio')['extras']['archivo']['hash']
     e, r = operar(o, {**op, 'hash': h2, 'calidad': 90})
@@ -272,6 +383,11 @@ def g_subir():
     ok(operar(None, {**op, 'mime': 'image/jpeg'})[0] == 422, 'subir: rechaza el tipo que no es')
     ok(operar(None, {**op, 'datos': 'no es base64 %%%'})[0] == 422, 'subir: rechaza base64 roto')
     ok(operar(None, {**op, 'datos': b64(png() + os.urandom(6291456))})[0] == 422, 'subir: rechaza más de 6 MB')
+    ok(operar(None, {**op, 'datos': b64(png(6000, 5000))}, simular=True)[0] == 422, 'subir: rechaza 30 millones de píxeles')
+    e, r = operar(None, {**op, 'datos': b64(png(6000, 4000))}, simular=True)
+    ok(e == 200, 'subir: 24 millones de píxeles caben', r)
+    m = php("$r = array(); foreach (array('140M', '400M', '-1') as $l) { ini_set('memory_limit', $l); $r[] = Kiju2_Medios::cabe(6000, 4000, 'image/jpeg'); }")
+    ok(m == [False, True, True], 'subir: se mira la memoria que hay', m)
     ok(archivos() == antes and v2('medios', {'pagina': 1})[1]['total'] == n0, 'subir: los rechazados no dejan nada')
     k = f'subir:{uuid.uuid4()}'
     e, r = operar(None, op, clave=k)
@@ -518,8 +634,16 @@ def g_medicion():
         with open(os.path.join(AQUI, 'medicion.js'), encoding='utf8') as f:
             r = subprocess.run(['docker', 'run', '--rm', '-i', '--network', 'none', 'node:24-alpine', 'node', '-'], input=('const CODIGO=' + json.dumps(js.group(1)) + ';\n' + f.read()).encode(), capture_output=True, env=ENV)
         x = r.stdout.decode().strip()
-        ok(x == 'telefono correo whatsapp whatsapp formulario formulario | sin datos', 'medición: qué apunta y qué no', x + r.stderr.decode()[-500:])
+        ok(x == 'formulario formulario telefono correo whatsapp whatsapp formulario formulario | sin datos', 'medición: qué apunta y qué no', x + r.stderr.decode()[-500:])
 
+    def galleta(v):
+        c = http(D['urls']['pagina'], f'kiju_gf={v}'.encode(), {'Content-Type': 'application/x-www-form-urlencoded'})[1]
+        return 'kiju_contacto=1' in str(c.get('Set-Cookie', ''))
+
+    ok(not galleta('bien'), 'medición: apagada, sin cookie')
+    opcion('kiju_connector_medicion', '1')
+    ok(galleta('bien') and not galleta('mal') and not galleta('spam'), 'medición: Gravity sin AJAX cuenta solo si ha valido')
+    opcion('kiju_connector_medicion', None)
     ciclo('medición', None, {'op': 'medicion.contactos', 'hash': s()['hash'], 'activo': True}, mirar, comprobar)
     ok(operar(obj(D['ids']['pagina']), {'op': 'medicion.contactos', 'hash': s()['hash'], 'activo': True})[0] in (409, 422), 'medición: no lleva objeto')
 
@@ -546,14 +670,17 @@ def g_copias():
     print('    copia:', d)
     sql = abrir_copia(d['nombre'])
     ok(sql.rstrip().endswith('-- Fin') and 'Página con imágenes' in sql and 'blogname' in sql, 'copia: entera')
-    for x in ('secreto-pedido', 'secreto-sesion', 'secreto-transitorio', 'secreto-comentario', comun.SECRETO, comun.CLAVE, 'admin@example.test\',\'admin', 'wp_users` ', 'wp_usermeta', 'user_pass', 'session_tokens', 'kiju_connector_carpeta', 'CREATE TABLE IF NOT EXISTS `wp_comments'):
+    php("foreach (array('wp_mail_smtp','woocommerce_stripe_settings','woocommerce_ppcp-gateway_settings','mi_plugin_api_key','elementor_pro_license_key','redsys_datos') as $o) { update_option($o, array('x'=>'secreto-opcion')); } update_option('mi_tema_color', 'opcion-normal');")
+    sql = abrir_copia(operar(None, op)[1]['cambios'][0]['despues']['nombre'])
+    ok('opcion-normal' in sql and 'nav_menu_item' in sql and '\'_form\'' in sql, 'copia: ajustes, menús y formularios sí')
+    for x in ('secreto-opcion', 'secreto-mphb_booking', 'secreto-wpcf7s', 'secreto-elementor_cf_db', 'secreto-tribe_rsvp_attendees', 'secreto-pedido', 'secreto-sesion', 'secreto-transitorio', 'secreto-comentario', comun.SECRETO, comun.CLAVE, 'admin@example.test\',\'admin', 'wp_users` ', 'wp_usermeta', 'user_pass', 'session_tokens', 'kiju_connector_carpeta', 'CREATE TABLE IF NOT EXISTS `wp_comments'):
         ok(x not in sql, f'copia: no lleva «{x[:30]}»')
     # Restaurada en una base vacía, deja las mismas filas.
     m = lambda *a, entrada=None: subprocess.run(['docker', 'exec', '-i', 'kiju_wp_db_b', 'mariadb', '-uroot', '-praiz_local', *a], input=entrada, capture_output=True, env=ENV)
     m('-e', 'DROP DATABASE IF EXISTS copia; CREATE DATABASE copia;')
     x = m('copia', entrada=sql.encode())
     ok(x.returncode == 0, 'copia: se puede importar', x.stderr[-500:])
-    q = "SELECT MD5(GROUP_CONCAT(CONCAT(ID,MD5(post_content),MD5(post_title)) ORDER BY ID SEPARATOR ',')) FROM {}.wp_posts WHERE post_type NOT IN ('revision','shop_order') AND post_type NOT LIKE 'shop_order%'; SELECT COUNT(*), MD5(GROUP_CONCAT(MD5(m.meta_value) ORDER BY m.meta_id)) FROM {}.wp_postmeta m JOIN {}.wp_posts p ON p.ID=m.post_id WHERE p.post_type NOT IN ('revision','shop_order'); SELECT COUNT(*) FROM {}.wp_term_relationships WHERE object_id NOT IN (SELECT ID FROM wp.wp_posts WHERE post_type='shop_order');"
+    q = "SELECT MD5(GROUP_CONCAT(CONCAT(ID,MD5(post_content),MD5(post_title)) ORDER BY ID SEPARATOR ',')) FROM {}.wp_posts WHERE post_type IN ({t}); SELECT COUNT(*), MD5(GROUP_CONCAT(MD5(m.meta_value) ORDER BY m.meta_id)) FROM {}.wp_postmeta m JOIN {}.wp_posts p ON p.ID=m.post_id WHERE p.post_type IN ({t}); SELECT COUNT(*) FROM {}.wp_term_relationships WHERE object_id IN (SELECT ID FROM wp.wp_posts WHERE post_type IN ({t}));".replace('{t}', "'page','post','attachment','product','wpcf7_contact_form','elementor_library','nav_menu_item'")
     a, b = (m('-N', '-e', 'SET SESSION group_concat_max_len=100000000; ' + q.replace('{}', z)).stdout for z in ('wp', 'copia'))
     ok(a == b and len(a) > 40, 'copia: importada, mismas filas', (a, b))
     m('-e', 'DROP DATABASE copia;')
@@ -571,7 +698,7 @@ def g_copias():
     cortar(k)
     ok(operar(None, op, clave=k)[1]['cambios'][0]['id'] == id and cajas('copia') == hay, 'copia: tras un corte retoma la hecha, no duplica')
     s = v2('salud', {})[1]['copias']['propias']
-    ok(s['cuantas'] == n + 1 and s['tope_mb'] == 200, 'copia: sale en salud', s)
+    ok(s['cuantas'] == n + 2 and s['tope_mb'] == 200, 'copia: sale en salud', s)
     ids = [operar(None, op)[1]['cambios'][0] for _ in range(6)]
     ok(len(cajas('copia')) == 5 and ids[-1]['despues']['nombre'] in cajas('copia') and estado(id) == 'divergido', 'copia: se guardan las 5 últimas', cajas('copia'))
     c = ids[-1]
@@ -668,6 +795,64 @@ def g_plugins():
     opcion('kiju_b_falla', 'upgrader_process_complete')
     e, r = operar(None, op)
     ok(e == 500 and arbol() == antes, 'plugin: falla otro plugin al terminar', r)
+    plugins_dir = '/var/www/html/wp-content/plugins'
+    # No se puede renombrar en la carpeta de plugins (pasa lo mismo entre dos discos): se copia encima.
+    opcion('kiju_b_cierra', [plugins_dir])
+    opcion('kiju_b_falla', 'upgrader_process_complete')
+    e, r = operar(None, op)
+    sh('chmod', '755', plugins_dir)
+    ok(e == 500 and r['code'] == 'kiju_guardado_distinto' and arbol() == antes and not filas_a_medias() and not cajas('antes'), 'plugin: sin poder renombrar también se repone', (r, arbol()))
+    # Tampoco se puede escribir dentro: la reposición falla y no se pierde con qué reintentarla.
+    opcion('kiju_b_cierra', [plugins_dir, d])
+    opcion('kiju_b_falla', 'upgrader_process_complete')
+    k = f'falla:{uuid.uuid4()}'
+    e, r = operar(None, op, clave=k)
+    ok(e == 500 and r['code'] == 'kiju_a_medias' and filas_a_medias() == 1 and len(cajas('antes')) == 1 and arbol() != antes, 'plugin: si no se puede reponer, se dice y se guarda la copia', (r, filas_a_medias(), cajas('antes')))
+    opcion('kiju_b_cierra', None)
+    php(f"global $wpdb; $wpdb->query(\"UPDATE {{$wpdb->prefix}}kiju_peticiones SET creada='2025-01-01'\"); $wpdb->query(\"UPDATE {{$wpdb->prefix}}kiju_cambios SET creado='2025-01-01'\");")
+    sh('sh', '-c', f'touch -d 2025-01-01 {carpeta()}/antes-*')
+    php('Kiju2_Almacen::purgar(); Kiju2_Caja::purgar();')
+    ok(filas_a_medias() == 1 and len(cajas('antes')) == 1, 'plugin: la limpieza respeta lo que está a medias')
+    sh('chmod', '755', plugins_dir, d)
+    caducar(k)
+    opcion('auto_updater.lock', int(time.time()))
+    php('Kiju2_Sueltas::recoger();')
+    ok(filas_a_medias() == 1 and arbol() != antes, 'plugin: mientras WordPress actualiza, no se repone')
+    opcion('auto_updater.lock', None)
+    php('Kiju2_Sueltas::recoger();')
+    ok(arbol() == antes and not filas_a_medias() and not cajas('antes'), 'plugin: en cuanto se puede, la limpieza horaria repone', arbol())
+    # PHP se queda sin tiempo: se repone al salir y no queda nada pendiente.
+    k = f'agota:{uuid.uuid4()}'
+    opcion('kiju_b_agota', 'upgrader_process_complete')
+    e = operar_crudo(op, k)
+    ok(e == 500 and arbol() == antes and not filas_a_medias() and not cajas('antes'), 'plugin: sin tiempo, se repone al salir y queda resuelto', (e, filas_a_medias(), cajas('antes')))
+    e, r = operar(None, op, clave=k)
+    ok(e == 200, 'plugin: y se puede repetir enseguida', r)
+    ok(deshacer(r['cambios'][0]['id'])[1]['estado'] == 'deshecho' and arbol() == antes, 'plugin: deshecho')
+    # Se corta y, antes de reponer, una persona instala otra versión a mano y apaga otro plugin.
+    k = f'muere:{uuid.uuid4()}'
+    opcion('kiju_b_muere', 'upgrader_process_complete')
+    try:
+        operar(None, op, clave=k)
+    except Exception:
+        pass
+    sh('rm', '-f', '/var/www/html/.maintenance')
+    instalar(n, '3.0.0')
+    php("update_option('active_plugins', array_values(array_diff(get_option('active_plugins'), array('contact-form-7/wp-contact-form-7.php'))));")
+    x = arbol()
+    caducar(k)
+    php('Kiju2_Sueltas::recoger();')
+    ok(arbol() == x and not filas_a_medias() and not cajas('antes'), 'plugin: la versión que puso una persona no se pisa, y queda resuelto', (filas_a_medias(), cajas('antes')))
+    php("require_once ABSPATH.'wp-admin/includes/plugin.php'; activate_plugin('contact-form-7/wp-contact-form-7.php');")
+    instalar(n)
+    antes = arbol()
+    # Una vuelta atrás cortada a medias se termina.
+    e, r = operar(None, op)
+    c = r['cambios'][0]['id']
+    php(f"$f = Kiju2_Almacen::cambio({c}); $x = $f->datos; $x['suelta']['deshaciendo'] = true; Kiju2_Almacen::actualizar({c}, array('datos'=>$x));")
+    sh('rm', '-rf', f'{d}/nuevo')
+    e, r = deshacer(c)
+    ok(r.get('estado') == 'deshecho' and arbol() == antes, 'plugin: una vuelta atrás cortada se termina', r)
     # La web ya fallaba: no se toca.
     opcion('kiju_b_falla', None)
     php("$f = WP_PLUGIN_DIR.'/kiju-malo'; @mkdir($f); file_put_contents($f.'/kiju-malo.php', \"<?php\\n/* Plugin Name: Malo */\\nadd_action('template_redirect', function () { no_existe(); });\"); update_option('active_plugins', array_merge(get_option('active_plugins'), array('kiju-malo/kiju-malo.php')));")

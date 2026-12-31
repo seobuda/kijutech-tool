@@ -91,10 +91,24 @@ class Kiju2_Sueltas {
 			throw $e;
 		} catch ( \Throwable $e ) {
 			Kiju2_Operar::apuntar( 'operar', null, 'error', array( 'op' => $op['op'], 'fallo' => substr( $e->getMessage(), 0, 300 ) ) );
+			if ( self::pendiente( $clave ) ) {
+				throw new Kiju2_Error( 'kiju_a_medias', 'Algo ha fallado en la web y no se ha podido reponer del todo: se reintentará solo cada hora.' );
+			}
 			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Algo ha fallado en la web al hacer el cambio: se ha dejado como estaba.' );
 		} finally {
 			Kiju2_Almacen::liberar( $candado );
 		}
+	}
+
+	/** ¿Queda algo por reponer de esa petición? Mientras exista la copia de los originales, o lo subido, sí. */
+	public static function pendiente( $clave ) {
+		foreach ( Kiju2_Almacen::de_clave( $clave ) as $f ) {
+			$d = isset( $f->datos['suelta'] ) && 'preparado' === $f->estado ? $f->datos['suelta'] : array();
+			if ( ( ! empty( $d['caja'] ) && Kiju2_Caja::existe( $d['caja'] ) ) || ( ! empty( $d['archivo'] ) && 'imagen.subir' === $f->op && Kiju2_Subir::queda( $d ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Un intento anterior se cortó. Devuelve su respuesta si llegó a hacerse entero, o null si hay que volver a empezar. */
@@ -149,7 +163,14 @@ class Kiju2_Sueltas {
 		if ( 'antes' === $e ) {
 			return array( 'ya_deshecho', null );
 		}
-		$motivo = 'vigente' === $e ? $h::revertir( $f->datos['suelta'] ) : 'editado_despues';
+		// «a_medias»: una vuelta atrás anterior se cortó y todo lo que hay es de antes o nuestro. Se termina.
+		if ( ! in_array( $e, array( 'vigente', 'a_medias' ), true ) ) {
+			return array( 'divergido', 'editado_despues' );
+		}
+		$d                         = $f->datos;
+		$d['suelta']['deshaciendo'] = true;
+		Kiju2_Almacen::actualizar( $f->id, array( 'datos' => $d ) );
+		$motivo = $h::revertir( $d['suelta'] );
 		return $motivo ? array( 'divergido', $motivo ) : array( 'deshecho', null );
 	}
 }

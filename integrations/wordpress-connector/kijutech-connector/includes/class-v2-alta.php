@@ -16,24 +16,35 @@ class Kiju2_Alta {
 	const GRUPOS  = array(
 		'textos'         => array( 'Textos y encabezados', array( 'texto.sustituir', 'texto.insertar', 'texto.borrar', 'texto.nivel' ) ),
 		'enlaces'        => array( 'Enlaces', array( 'texto.enlace', 'enlace.editar' ) ),
-		'imagenes'       => array( 'Imágenes: textos alternativos, peso, carga y subida', array( 'imagen.alt', 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga' ) ),
+		'imagenes'       => array( 'Textos alternativos de imágenes', array( 'imagen.alt' ) ),
 		'seo'            => array( 'Título, descripción y datos para Google', array( 'meta', 'datos_estructurados', 'hreflang' ) ),
 		'redirecciones'  => array( 'Redirecciones', array( 'redireccion.crear' ) ),
 		'contenidos'     => array( 'Contenidos, categorías y productos: crear borradores, publicar y cambiar sus textos', array( 'contenido.crear', 'contenido.estado', 'contenido.campos', 'contenido.terminos', 'termino.campos', 'producto.campos' ) ),
 		'estructura'     => array( 'Menús y plantillas', array( 'menu.anadir', 'menu.editar', 'menu.quitar', 'menu.mover' ) ),
 		'secciones'      => array( 'Secciones y estilos', array( 'seccion.insertar', 'seccion.borrar', 'estilo', 'migas.poner', 'boton_fijo' ) ),
+		'archivos'       => array( 'Imágenes: recomprimir, subir y ajustar su carga', array( 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga' ) ),
 		'medicion'       => array( 'Medición: apuntar los contactos (teléfono, correo, WhatsApp y formularios), sin datos personales', array( 'medicion.contactos' ) ),
 		'copias'         => array( 'Copias de los contenidos y ajustes, sin usuarios', array( 'copia.crear' ) ),
 		'actualizaciones' => array( 'Actualizaciones: poner al día un plugin, con copia y vuelta atrás', array( 'plugin.actualizar' ) ),
 	);
-	/** Grupos que un administrador tiene que encender. */
-	const NACEN_APAGADOS = array( 'actualizaciones' );
+	/**
+	 * Grupos de la 2.1: solo valen si están en «encendidos». Una instalación nueva los enciende (menos las actualizaciones); una
+	 * web que ya tenía el plugin no ha dado permiso para ellos, y al ponerse al día siguen apagados hasta que alguien los marque.
+	 */
+	const NACEN_APAGADOS = array( 'estructura', 'secciones', 'archivos', 'medicion', 'copias', 'actualizaciones' );
 	/** Permisos del protocolo 1, dentro de su petición firmada. */
 	const PERMISOS_1 = array( 'read', 'edit_posts', 'edit_others_posts', 'edit_published_posts', 'edit_pages', 'edit_others_pages', 'edit_published_pages' );
 
 	public static function instalar() {
 		remove_role( KIJU_CONNECTOR_ROLE );
 		add_role( KIJU_CONNECTOR_ROLE, 'Kijutech Connector', array() );
+		$nueva = true;
+		foreach ( array( 'esquema', 'key_id', 'user', 'encendidos' ) as $o ) {
+			$nueva = $nueva && false === get_option( 'kiju_connector_' . $o );
+		}
+		if ( $nueva ) {
+			update_option( 'kiju_connector_encendidos', array_values( array_diff( self::NACEN_APAGADOS, array( 'actualizaciones' ) ) ), false );
+		}
 		Kiju2_Almacen::instalar();
 		self::usuario();
 		if ( ! wp_next_scheduled( 'kiju_connector_cleanup' ) ) {

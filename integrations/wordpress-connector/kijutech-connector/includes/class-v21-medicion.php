@@ -63,6 +63,16 @@ class Kiju2_Medicion {
 	// --- En la página ----------------------------------------------------------------------------------------------------------
 
 	/**
+	 * Gravity Forms valida en el servidor y puede acabar en un mensaje, en otra página o en un marco: solo aquí se sabe que el
+	 * envío ha valido. Se avisa a la página siguiente con una cookie de dos minutos que solo dice «hubo un envío».
+	 */
+	public static function gravity( $envio ) {
+		if ( self::activo() && ! headers_sent() && ! ( isset( $envio['status'] ) && 'spam' === $envio['status'] ) ) {
+			setcookie( 'kiju_contacto', '1', array( 'expires' => time() + 120, 'path' => '/', 'secure' => is_ssl(), 'samesite' => 'Lax' ) );
+		}
+	}
+
+	/**
 	 * Los formularios que se envían sin cambiar de página avisan con su propio evento cuando de verdad se han enviado; en los
 	 * demás cuenta el envío normal del navegador. Quedan fuera la búsqueda, el acceso, los comentarios y el carrito.
 	 */
@@ -93,7 +103,9 @@ if(x.matches(propios)||(x.getAttribute('method')||'get').toLowerCase()!=='post'|
 if(x.matches('[role=search],.cart,.woocommerce-cart-form,.checkout,#commentform,.post-password-form'))return;
 f();
 });
-function jq(){var $=w.jQuery;if(!$)return;$(d).on('submit_success',f).on('wpformsAjaxSubmitSuccess',f).on('gform_confirmation_loaded',f).on('nfFormSubmitResponse',f);}
+function g(){if(/(^|; )kiju_contacto=1/.test(d.cookie)){d.cookie='kiju_contacto=; path=/; max-age=0';f();}}
+g();
+function jq(){var $=w.jQuery;if(!$)return;$(d).on('submit_success',f).on('wpformsAjaxSubmitSuccess',f).on('gform_confirmation_loaded',g).on('nfFormSubmitResponse',f);}
 if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',jq);else jq();
 })(window,document);
 JS

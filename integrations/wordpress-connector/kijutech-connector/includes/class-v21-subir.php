@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Kiju2_Subir {
 	const TIPO     = 'medio';
 	const MAX      = 6291456;
-	const MAX_PIX  = 50000000;
+	const MAX_PIX  = 25000000;
 	const FORMATOS = array( 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp' );
 
 	/** Los bytes, ya comprobados, y su tipo real. */
@@ -29,7 +29,7 @@ class Kiju2_Subir {
 			throw new Kiju2_Error( 'kiju_valor', 'El archivo no es del tipo que parece.' );
 		}
 		if ( $t[0] * $t[1] > self::MAX_PIX ) {
-			throw new Kiju2_Error( 'kiju_valor', 'La imagen tiene demasiados píxeles.' );
+			throw new Kiju2_Error( 'kiju_valor', 'La imagen tiene demasiados píxeles: como mucho, 25 millones.' );
 		}
 		if ( preg_match( '~<\?php|<script\b|__halt_compiler~i', $b ) ) {
 			throw new Kiju2_Error( 'kiju_valor', 'La imagen lleva código dentro.' );
@@ -37,6 +37,9 @@ class Kiju2_Subir {
 		wp_raise_memory_limit( 'image' );
 		$lee = array( 'image/jpeg' => 'imagecreatefromjpeg', 'image/png' => 'imagecreatefrompng', 'image/webp' => 'imagecreatefromwebp' )[ $mime ];
 		if ( function_exists( $lee ) ) {
+			if ( ! Kiju2_Medios::cabe( $t[0], $t[1], $mime ) ) {
+				throw new Kiju2_Error( 'kiju_valor', 'La imagen es demasiado grande para la memoria de este servidor: redúcela antes de subirla.' );
+			}
 			$im = @imagecreatefromstring( $b ); // phpcs:ignore WordPress.PHP.NoSilencedErrors
 			if ( ! $im ) {
 				throw new Kiju2_Error( 'kiju_valor', 'La imagen está dañada.' );
@@ -164,6 +167,11 @@ class Kiju2_Subir {
 			throw new Kiju2_Error( 'kiju_a_medias', 'Otro plugin no ha dejado quitar la imagen: sigue en la biblioteca.' );
 		}
 		return null;
+	}
+
+	/** ¿Sigue en la web algo de una subida que no terminó? */
+	public static function queda( $d ) {
+		return ( $d['id'] && get_post( $d['id'] ) ) || is_file( wp_upload_dir( null, false )['basedir'] . '/' . $d['archivo'] );
 	}
 
 	/** Una subida que no terminó no la ha visto nadie: se quita entera. */

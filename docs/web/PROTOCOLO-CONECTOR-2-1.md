@@ -69,18 +69,19 @@ Una operación solo se declara en `/sitio` si esa web la admite de verdad. `simu
 | op | Campos | Notas |
 |---|---|---|
 | `imagen.optimizar` | `hash, max_ancho≤2560, calidad 60…90` | `objeto` = medio. Recomprime en la misma dirección y formato, con sus tamaños. Guarda el original para deshacer. Si ahorra menos del 10 % no hace nada y responde `kiju_valor`. `max_ancho` desde 320. No toca imágenes animadas ni las que perderían el giro o el perfil de color |
-| `imagen.subir` | `nombre, mime, datos(base64 ≤ 6 MB), alt` | Sin `objeto`. Solo jpg, png o webp reales, comprobados por contenido. Deshacer: a la papelera |
+| `imagen.subir` | `nombre, mime, datos(base64 ≤ 6 MB), alt` | Sin `objeto`. Solo jpg, png o webp reales, comprobados por contenido, hasta 25 millones de píxeles y si caben en la memoria del servidor (si no, `kiju_valor`). Deshacer: a la papelera |
 | `imagen.carga` | `ref, hash, carga:"diferida"\|"normal", prioridad?:"alta"\|null` | Atributos `loading` y `fetchpriority` de esa imagen al pintarla |
 | `precarga` | `hash, url\|null` | Precarga la imagen principal de ese objeto. Solo de la propia web |
 | `hreflang` | `hash, idiomas:[{codigo, url}]\|null` | Solo si ningún plugin de idiomas lo pone. Incluye siempre la propia página |
 | `termino.campos` | `hash, nombre?, descripcion?` | Texto de una categoría o etiqueta. Añade a `/leer` de término: `descripcion`, `hash_campos` |
 | `contenido.terminos` | `hash, taxonomia, terminos[]` | Asigna categorías existentes a una entrada |
-| `medicion.contactos` | `hash, activo` | Apunta en `dataLayer` los toques en teléfono, correo y WhatsApp y los envíos de formulario: `{event:"kiju_contacto", tipo}`. Sin datos personales |
+| `medicion.contactos` | `hash, activo` | Apunta en `dataLayer` los toques en teléfono, correo y WhatsApp y los envíos de formulario: `{event:"kiju_contacto", tipo}`. Sin datos personales. Con Gravity Forms usa la cookie `kiju_contacto=1` (dos minutos, sin identificar a nadie) |
 | `producto.campos` | `hash, descripcion?, descripcion_corta?` | Solo textos: nunca precio, impuestos ni existencias |
-| `copia.crear` | `motivo` | Copia comprimida de las tablas de contenido y ajustes (sin usuarios, comentarios, pedidos, envíos de formularios, revisiones, sesiones ni claves del conector; hasta 200 MB) en una carpeta no accesible desde fuera. Conserva las 5 últimas. Devuelve `{nombre, kb, tablas}` |
+| `copia.crear` | `motivo` | Copia comprimida de las tablas de contenido y ajustes (sin usuarios, comentarios, pedidos, envíos de formularios, revisiones, sesiones ni claves del conector; hasta 200 MB). De los contenidos solo salen los tipos públicos y los de estructura (menús, plantillas, bloques, campos, formularios); un tipo de un plugin apagado o desconocido se queda fuera. No salen los ajustes que por su nombre guardan contraseñas o claves (correo, pasarelas, licencias). **Límite:** una clave metida entre las opciones de un tema o de un plugin con otro nombre sí sale. Se guarda en una carpeta no accesible desde fuera. Conserva las 5 últimas. Devuelve `{nombre, kb, tablas}` |
 | `plugin.actualizar` | `archivo, version_actual` | Uno cada vez, desde wordpress.org o su propio canal oficial ya configurado. Copia la carpeta antes; tras actualizar abre la portada y el panel, y si algo falla repone la anterior y devuelve error. Deshacer repone los archivos de la versión anterior, no lo que el plugin haya cambiado en la base de datos. Si la web no puede abrirse a sí misma o ya da errores, no se toca (`kiju_no_editable`) |
 
-`imagen.optimizar`, `imagen.subir`, `copia.crear` y `plugin.actualizar` van solas en su petición. `hash` sale de: `/medios` o
+`imagen.optimizar`, `imagen.subir`, `copia.crear` y `plugin.actualizar` van solas en su petición. Si una falla y no se puede reponer del todo, responde
+`kiju_a_medias`: la copia de los originales se conserva y se reintenta sola cada hora (o al repetir la clave). `hash` sale de: `/medios` o
 `extras.archivo.hash` (`imagen.optimizar`), `imagenes[]` (`imagen.carga`), `hash_campos` (`termino.campos`),
 `extras.terminos[<taxonomia>].hash` (`contenido.terminos`), `extras.producto.hash` (`producto.campos`), `extras.precarga`,
 `extras.hreflang` y `/ajustes` los suyos. Lo puesto con `imagen.carga` se lee en `extras.carga`.
@@ -90,6 +91,7 @@ En `/leer`, los valores propios de una entrada salen en `extras:{estilo:{css,has
 
 ## Seguridad que se añade
 - Los permisos nuevos (`edit_theme_options`, `upload_files`, `update_plugins`) se conceden al usuario del conector solo durante esa operación.
-- Grupos que se pueden apagar en Ajustes → Kijutech: «Menús y plantillas», «Secciones y estilos», «Imágenes», «Medición», «Copias», «Actualizaciones» (nace apagado).
+- Grupos que se pueden apagar en Ajustes → Kijutech: «Menús y plantillas», «Secciones y estilos», «Imágenes» (recomprimir, subir y carga; el texto alternativo sigue en su grupo), «Medición», «Copias», «Actualizaciones».
+  En una instalación nueva nacen encendidos menos «Actualizaciones»; en una web que ya tenía el plugin, **todos apagados** hasta que un administrador los marque.
 - El plugin nunca descarga de una dirección que mande Brain, ni ejecuta código recibido.
-- Las copias se guardan con nombre aleatorio, cabecera que impide abrirlas y sin listado de carpeta.
+- Las copias se guardan con nombre aleatorio, cabecera que impide abrirlas y sin listado de carpeta. Al desinstalar el plugin se borran.

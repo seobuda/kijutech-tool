@@ -78,11 +78,14 @@ class Kiju2_Almacen {
 	public static function purgar() {
 		global $wpdb;
 		$limite = gmdate( 'Y-m-d H:i:s', time() - self::DIAS * DAY_IN_SECONDS );
+		// Lo que quedó a medias con originales guardados no caduca: sin su fila no se podría reponer.
+		$sueltas = "'" . implode( "','", array_keys( Kiju2_Sueltas::CLASES ) ) . "'";
+		$salvo   = array( 'creada' => ' AND clave NOT IN (SELECT clave FROM ' . self::t( 'cambios' ) . " WHERE estado = 'preparado' AND op IN ({$sueltas}))", 'creado' => " AND NOT (estado = 'preparado' AND op IN ({$sueltas}))", 'created_at' => '' );
 		foreach ( array( self::t( 'peticiones' ) => 'creada', self::t( 'cambios' ) => 'creado', Kiju_Connector_Log::table() => 'created_at' ) as $tabla => $col ) {
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$tabla} WHERE {$col} < %s", $limite ) );
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$tabla} WHERE {$col} < %s{$salvo[$col]}", $limite ) ); // phpcs:ignore
 			$corte = intval( $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$tabla} ORDER BY id DESC LIMIT 1 OFFSET %d", self::MAX_FILAS ) ) );
 			if ( $corte ) {
-				$wpdb->query( $wpdb->prepare( "DELETE FROM {$tabla} WHERE id <= %d", $corte ) );
+				$wpdb->query( $wpdb->prepare( "DELETE FROM {$tabla} WHERE id <= %d{$salvo[$col]}", $corte ) ); // phpcs:ignore
 			}
 		}
 	}
@@ -183,6 +186,9 @@ class Kiju2_Almacen {
 	/** Un cambio a la vez por contenido; las entradas comparten candado con el protocolo 1. */
 	public static function bloquear( $tipo, $id ) {
 		global $wpdb;
+		if ( isset( Kiju2_Estructura::WIDGETS[ $tipo ] ) ) {
+			$id = 0; // Todos los widgets de una clase viven en la misma opción.
+		}
 		$n = 'kiju_l_' . ( in_array( $tipo, array( 'entrada', 'medio' ), true ) ? '' : $tipo . '_' ) . $id;
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value < %s", $n, (string) ( time() - self::COLGADA ) ) );
 		if ( 1 !== intval( $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $n, (string) time() ) ) ) ) {
@@ -205,6 +211,16 @@ class Kiju2_Almacen {
 		}
 		if ( self::$candado_vivo ) {
 			$wpdb->update( $wpdb->options, array( 'option_value' => (string) time() ), array( 'option_name' => self::$candado_vivo ) );
+		}
+	}
+
+	/** PHP se ha muerto y ya está todo repuesto: la clave y el candado quedan libres. */
+	public static function rendirse() {
+		if ( self::$clave_viva ) {
+			self::soltar( self::$clave_viva );
+		}
+		if ( self::$candado_vivo ) {
+			self::liberar( self::$candado_vivo );
 		}
 	}
 

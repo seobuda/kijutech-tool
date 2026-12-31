@@ -7,17 +7,17 @@ if ( 'http://127.0.0.1:8098' !== get_option( 'home' ) ) {
 require_once ABSPATH . 'wp-admin/includes/image.php';
 kses_remove_filters();
 global $wpdb;
-foreach ( get_posts( array( 'post_type' => array( 'post', 'page', 'attachment', 'product', 'shop_order', 'wpcf7_contact_form' ), 'post_status' => array( 'any', 'trash' ), 'numberposts' => -1 ) ) as $p ) {
+foreach ( get_posts( array( 'post_type' => array( 'post', 'page', 'attachment', 'product', 'shop_order', 'wpcf7_contact_form', 'mphb_booking', 'wpcf7s', 'elementor_cf_db', 'tribe_rsvp_attendees' ), 'post_status' => array( 'any', 'trash' ), 'numberposts' => -1 ) ) as $p ) {
 	wp_delete_post( $p->ID, true );
 }
 foreach ( array( 'peticiones', 'cambios', 'redirecciones', 'connector_log' ) as $t ) {
 	$wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}kiju_{$t}" );
 }
-foreach ( array( 'kiju_connector_read_only', 'kiju_connector_apagados', 'kiju_connector_medicion', 'kiju_b_falla', 'kiju_b_muere', 'kiju_b_idiomas', 'kiju_b_sin_archivos', 'auto_updater.lock' ) as $o ) {
+foreach ( array( 'kiju_connector_read_only', 'kiju_connector_apagados', 'kiju_connector_medicion', 'kiju_b_falla', 'kiju_b_muere', 'kiju_b_agota', 'kiju_b_cierra', 'kiju_b_idiomas', 'kiju_b_sin_archivos', 'auto_updater.lock' ) as $o ) {
 	delete_option( $o );
 }
 $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'kiju\_l\_%'" ); // Candados de una tanda cortada.
-update_option( 'kiju_connector_encendidos', array( 'actualizaciones' ) );
+update_option( 'kiju_connector_encendidos', Kiju2_Alta::NACEN_APAGADOS );
 Kiju2_Alta::conectar( (string) getenv( 'KIJU_CODIGO' ) );
 
 $ids  = array();
@@ -76,6 +76,9 @@ foreach ( array( '_price' => '49.90', '_regular_price' => '49.90', '_stock' => '
 }
 $ids['pedido'] = $nuevo( 'shop_order', 'Pedido secreto-pedido', 'nota secreto-pedido' );
 update_post_meta( $ids['pedido'], '_billing_email', 'secreto-pedido@example.test' );
+foreach ( array( 'mphb_booking', 'wpcf7s', 'elementor_cf_db', 'tribe_rsvp_attendees' ) as $t ) {
+	update_post_meta( $nuevo( $t, "secreto-{$t}", "secreto-{$t}" ), '_correo', "secreto-{$t}@example.test" );
+}
 $ids['cf7'] = $nuevo( 'wpcf7_contact_form', 'Contacto', '' );
 update_post_meta( $ids['cf7'], '_form', "[text* your-name]\n[email* your-email]\n[textarea your-message]\n[submit \"Enviar\"]" );
 update_post_meta( $ids['cf7'], '_mail', array( 'recipient' => 'info@reformas.example.test', 'subject' => 'x' ) );

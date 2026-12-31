@@ -292,6 +292,20 @@ class Kiju2_Menus {
 		return array_slice( $d['despues'], 0, 2 ) === $v ? 'vigente' : ( array_slice( $d['antes'], 0, 2 ) === $v ? 'original' : 'otro' );
 	}
 
+	/** El elemento nuevo lleva nuestra marca; quitar y mover tocan varios a la vez y «original» no basta para saber si acabó. */
+	public static function a_medias( $obj, $d ) {
+		if ( 'editar' !== $d['accion'] ) {
+			return true;
+		}
+		$filas = self::filas( $obj['id'] );
+		foreach ( isset( $filas[ $d['id'] ] ) ? array_intersect_key( $filas[ $d['id'] ], $d['despues'] ) : array() as $k => $v ) {
+			if ( $v != $d['antes'][ $k ] && $v != $d['despues'][ $k ] ) { // phpcs:ignore -- Números y textos, como en estado().
+				return false;
+			}
+		}
+		return isset( $filas[ $d['id'] ] );
+	}
+
 	public static function poner( $obj, $d, $sentido ) {
 		$menu = $obj['id'];
 		$ida  = 'ida' === $sentido;

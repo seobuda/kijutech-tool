@@ -4,7 +4,9 @@
  * más que un puñado de filas.
  *
  * Lista cerrada de tablas: usuarios, sesiones, comentarios, pedidos y respuestas de formularios no salen nunca, tampoco los
- * que viven dentro de posts. De los ajustes se quitan la conexión del propio conector, las sesiones y las claves de WordPress.
+ * que viven dentro de posts: solo salen los tipos públicos y los de estructura. De los ajustes se quitan la conexión del propio
+ * conector, las sesiones, las claves de WordPress y los que por su nombre guardan contraseñas o claves de otros servicios. Una
+ * clave metida entre las opciones de un tema no se puede distinguir: por eso la caja tampoco se lee desde fuera.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -24,9 +26,16 @@ class Kiju2_Copias {
 		'kiju_redirecciones', 'redirection_items', 'redirection_groups', 'rank_math_redirections', 'aioseo_posts', 'aioseo_terms', 'aioseo_redirects', 'seopress_significant_keywords',
 		'icl_translations', 'icl_strings', 'icl_string_translations', 'icl_languages', 'woocommerce_attribute_taxonomies', 'woocommerce_termmeta', 'fluentform_forms', 'gf_form', 'gf_form_meta', 'nf3_forms', 'nf3_form_meta', 'nf3_fields', 'nf3_field_meta',
 	);
-	/** Revisiones y contenidos que en realidad son datos de personas. */
+	/** Tipos sin página propia que son parte de cómo está hecha la web. Cualquier otro tipo no público se queda fuera. */
+	const ESTRUCTURA = array(
+		'nav_menu_item', 'custom_css', 'wp_block', 'wp_template', 'wp_template_part', 'wp_global_styles', 'wp_navigation', 'wp_font_family', 'wp_font_face', 'product_variation',
+		'elementor_library', 'elementor_font', 'elementor_icons', 'elementor_snippet', 'elementor_component', 'et_pb_layout', 'et_template', 'et_theme_builder', 'et_header_layout', 'et_body_layout', 'et_footer_layout', 'et_theme_options', 'et_code_snippet',
+		'fl-builder-template', 'fl-theme-layout', 'bricks_template', 'ct_template', 'oxy_user_library', 'gp_elements', 'astra-advanced-hook', 'oceanwp_library', 'kadence_element', 'jet-theme-core', 'jet-engine',
+		'acf-field-group', 'acf-field', 'acf-post-type', 'acf-taxonomy', 'acf-ui-options-page', 'wpcf7_contact_form', 'wpforms', 'forminator_forms', 'mc4wp-form', 'tablepress_table', 'popup', 'popup_theme', 'rank_math_schema', 'polylang_mo',
+	);
+	/** Aunque alguien los haya hecho públicos: son datos de personas. */
 	const POSTS_FUERA    = '~^(revision|shop_order.*|shop_subscription|wc_order.*|flamingo_.*|feedback|nf_sub|wpforms_entries|elementor_lead|edd_payment|give_payment|user_request|customize_changeset|oembed_cache|booking|wc_booking|bookings?_.*|jp_pay_order|sfwd-.*attempts|.*_(entry|entries|submission|submissions))$~';
-	const OPCIONES_FUERA = '~^(kiju_.*|_transient_.*|_site_transient_.*|_wp_session_.*|_wc_session_.*|(auth|secure_auth|logged_in|nonce)_(key|salt)|secret_key|recovery_keys|recovery_mode_.*|auto_updater\.lock|core_updater\.lock|cron)$~';
+	const OPCIONES_FUERA = '~^(kiju_.*|_transient_.*|_site_transient_.*|_wp_session_.*|_wc_session_.*|(auth|secure_auth|logged_in|nonce)_(key|salt)|secret_key|recovery_keys|recovery_mode_.*|auto_updater\.lock|core_updater\.lock|cron|mailserver_.*|.*(smtp|mailer|secret|passw|passwd|token|credential|api_?key|private_?key|licen[cs]e).*|woocommerce_.*_settings|woocommerce_bacs_accounts|.*(stripe|paypal|ppcp|redsys|bizum|mollie|klarna).*|jetpack_.*options|updraft_.*|googlesitekit_.*|rank_math_connect_data)$~i';
 
 	public static function posible() {
 		return function_exists( 'deflate_init' ) && Kiju2_Caja::posible();
@@ -141,19 +150,21 @@ class Kiju2_Copias {
 			}
 			$nums[ $c['Field'] ] = (bool) preg_match( '~int\(|int |int$~i', $c['Type'] );
 		}
-		$sola  = 1 === count( $clave ) && $nums[ $clave[0] ];
-		$fuera = array();
+		$sola   = 1 === count( $clave ) && $nums[ $clave[0] ];
+		$dentro = array( "''" );
 		if ( $wpdb->posts === $t || $wpdb->postmeta === $t || $wpdb->term_relationships === $t ) {
 			foreach ( $wpdb->get_col( "SELECT DISTINCT post_type FROM {$wpdb->posts}" ) as $pt ) {
-				if ( preg_match( self::POSTS_FUERA, $pt ) ) {
-					$fuera[] = "'" . esc_sql( $pt ) . "'";
+				if ( ( is_post_type_viewable( $pt ) || in_array( $pt, self::ESTRUCTURA, true ) ) && ! preg_match( self::POSTS_FUERA, $pt ) ) {
+					$dentro[] = "'" . esc_sql( $pt ) . "'";
 				}
 			}
 		}
 		$donde = '1=1';
-		if ( $fuera ) {
-			$en    = implode( ',', $fuera );
-			$donde = $wpdb->posts === $t ? "post_type NOT IN ({$en})" : ( $wpdb->postmeta === $t ? 'post_id' : 'object_id' ) . " NOT IN (SELECT ID FROM {$wpdb->posts} WHERE post_type IN ({$en}))";
+		$en    = implode( ',', $dentro );
+		if ( $wpdb->posts === $t ) {
+			$donde = "post_type IN ({$en})";
+		} elseif ( $wpdb->postmeta === $t || $wpdb->term_relationships === $t ) {
+			$donde = ( $wpdb->postmeta === $t ? 'post_id' : 'object_id' ) . " IN (SELECT ID FROM {$wpdb->posts} WHERE post_type IN ({$en}))";
 		}
 		if ( ! $sola ) {
 			$orden = $clave ? ' ORDER BY `' . implode( '`,`', $clave ) . '`' : '';

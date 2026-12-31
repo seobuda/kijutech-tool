@@ -148,6 +148,9 @@ class Kiju2_Rest {
 
 	private static function leer( $c ) {
 		$obj = Kiju2_Objeto::abrir( isset( $c['objeto'] ) ? $c['objeto'] : null );
+		if ( 'web' === $obj['tipo'] ) {
+			throw new Kiju2_Error( 'kiju_no_objeto', 'Lo que es de toda la web se lee en /ajustes.' );
+		}
 		if ( 'menu' === $obj['tipo'] ) {
 			return Kiju2_Menus::leer( $obj['termino'] );
 		}
