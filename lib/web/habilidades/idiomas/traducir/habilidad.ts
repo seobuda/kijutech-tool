@@ -121,7 +121,7 @@ export const traducir: Receta = {
     }
     // Una página a medio traducir es peor que ninguna: o van todas o no va.
     const falta = piezas.find((x) => !listas.has(x.id));
-    if (falta) return manual(`Brain no ha dado con una traducción que valga para «${sinMarcas(falta.viejo).slice(0, 60)}»${porque([pegas.get(falta.id)?.motivo ?? ''])}: tradúcela en WordPress.`);
+    if (falta) return manual(`Brain no ha sabido traducir «${sinMarcas(falta.viejo).slice(0, 60)}»${porque([pegas.get(falta.id)?.motivo ?? ''])}. Traduce la página en WordPress.`);
 
     const de_ = (id: string) => listas.get(id) ?? null;
     const titulo = de_('titulo') ?? p.titulo;

@@ -133,9 +133,11 @@ const contexto = (t: string, literal: string): string => {
   const limpio = t.replace(/\s+/g, ' ').trim();
   const at = limpio.indexOf(literal);
   if (limpio.length <= 220 || at < 0) return limpio.slice(0, 220);
-  const de = Math.max(0, at - 90);
-  return `${de ? '…' : ''}${limpio.slice(de, at + literal.length + 90)}…`;
+  const fin = at + literal.length;
+  return `${cola(limpio.slice(0, at), 90)}${literal}${limpio.slice(fin, fin + 90).replace(/\S*$/, '')}…`;
 };
+/** El final de un texto, desde una palabra entera. */
+export const cola = (t: string, max: number): string => (t.length <= max ? t : `…${t.slice(-max).replace(/^\S*\s+/, '')}`);
 
 /** Misma página: da igual http o https, «www», la barra final y si la dirección es relativa. */
 export function mismaUrl(a: string, b: string, base?: string): boolean {

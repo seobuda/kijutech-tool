@@ -7,7 +7,7 @@ import { db } from '@/lib/db/drizzle';
 import { webSites, type WebSite } from '@/lib/db/schema';
 import type { HttpFn } from '@/lib/web/http';
 import { leerSitio, type Entorno } from '@/lib/web/runs/protocolo';
-import { connection, connectorFor } from '@/lib/web/store';
+import { connection, connectorFor, getWebSettings } from '@/lib/web/store';
 
 export const envDe = (e: Entorno): Record<string, unknown> => ({ version: e.version, wp: e.wp, php: e.php, nombre: e.nombre, capacidades: e.capacidades, soloLectura: e.solo_lectura, ...e.entorno, vistoAt: new Date().toISOString() });
 
@@ -26,6 +26,7 @@ export async function refrescar(tenantId: string, site: WebSite, http?: HttpFn):
 const CADA_H = 6;
 /** Unas pocas por pasada: las que hace más que no se miran. */
 export async function refrescarViejas(tenantId: string, http?: HttpFn): Promise<number> {
+  if (!http && !(await getWebSettings(tenantId)).enabled) return 0;
   const visto = sql`(${webSites.env}->>'vistoAt')`;
   const rows = await db.select().from(webSites).where(and(eq(webSites.tenantId, tenantId), eq(webSites.kind, 'wordpress'), isNotNull(webSites.checkedAt), isNotNull(webSites.connectorSecret), sql`${webSites.status} <> 'pausada'`, sql`(${visto} IS NULL OR ${visto}::timestamptz < now() - make_interval(hours => ${CADA_H}))`)).orderBy(asc(sql`coalesce(${visto}, '')`)).limit(5);
   for (const s of rows) await refrescar(tenantId, s, http);

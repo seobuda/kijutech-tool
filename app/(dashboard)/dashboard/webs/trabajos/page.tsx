@@ -31,26 +31,29 @@ export default async function TrabajosPage() {
   const webs = (await checkPermission('admin')).ok ? await websDePrueba(user.tenantId) : [];
   const costes = webs.length ? await costesDeEnsayos(user.tenantId) : [];
   // Los ensayos no son trabajo de nadie: van aparte, para quien los encarga.
-  const [abiertos, todos, ensayos] = await Promise.all([
+  const [abiertos, todos, ensayos, ensayados] = await Promise.all([
     listarRuns(user.tenantId, { abiertos: true, ensayos: false, limite: 100 }),
     listarRuns(user.tenantId, { ensayos: false, limite: 60 }),
-    webs.length ? listarRuns(user.tenantId, { abiertos: true, ensayos: true, limite: 40 }) : []
+    webs.length ? listarRuns(user.tenantId, { abiertos: true, ensayos: true, limite: 40 }) : [],
+    webs.length ? listarRuns(user.tenantId, { ensayos: true, limite: 30 }) : []
   ]);
   const grupos = [
     { titulo: 'Te toca mirar', filas: abiertos.filter((r) => TE_TOCA.includes(r.status)) },
-    { titulo: 'Brain está en ello', filas: abiertos.filter((r) => VIVO.includes(r.status)) },
-    { titulo: 'Terminados', filas: todos.filter((r) => !TE_TOCA.includes(r.status) && !VIVO.includes(r.status)) }
+    { titulo: 'Brain está en ello', filas: abiertos.filter((r) => VIVO.includes(r.status)) }
   ].filter((g) => g.filas.length);
+  const cerrados = ensayados.filter((r) => !ensayos.some((e) => e.id === r.id)).slice(0, 10);
+  const terminados = todos.filter((r) => !TE_TOCA.includes(r.status) && !VIVO.includes(r.status));
+  const seccion = (g: { titulo: string; filas: typeof todos }) => (
+    <section key={g.titulo} className="space-y-3">
+      <TituloSeccion>{g.titulo}</TituloSeccion>
+      <Lista filas={g.filas} />
+    </section>
+  );
   return (
     <Pantalla>
       <Titulo contexto={<Link href="/dashboard/webs" className="underline underline-offset-2">Webs</Link>} acciones={<Link href="/dashboard/webs/conectar" className={boton()}>Conectar una web</Link>}>Trabajos de Brain</Titulo>
-      {!grupos.length && <Vacio titulo="Brain aún no ha trabajado en webs" accion={<Link href="/dashboard/seo" className={boton('principal')}>Ver las tareas</Link>}>Se encargan desde cada tarea de SEO.</Vacio>}
-      {grupos.map((g) => (
-        <section key={g.titulo} className="space-y-3">
-          <TituloSeccion>{g.titulo}</TituloSeccion>
-          <Lista filas={g.filas} />
-        </section>
-      ))}
+      {!grupos.length && !terminados.length && <Vacio titulo="Brain aún no ha trabajado en webs" accion={<Link href="/dashboard/seo" className={boton('principal')}>Ver las tareas</Link>}>Se encargan desde cada tarea de SEO.</Vacio>}
+      {grupos.map(seccion)}
       {webs.length > 0 && (
         <details>
           <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand">Ensayar un trabajo{ensayos.length ? ` · ${ensayos.length} sin cerrar` : ''}</summary>
@@ -61,6 +64,12 @@ export default async function TrabajosPage() {
               <section className="space-y-3">
                 <TituloSeccion>Ensayos sin cerrar</TituloSeccion>
                 <Lista filas={ensayos} />
+              </section>
+            )}
+            {cerrados.length > 0 && (
+              <section className="space-y-3">
+                <TituloSeccion>Últimos ensayos cerrados</TituloSeccion>
+                <Lista filas={cerrados} />
               </section>
             )}
             {costes.length > 0 && (
@@ -81,6 +90,7 @@ export default async function TrabajosPage() {
           </div>
         </details>
       )}
+      {terminados.length > 0 && seccion({ titulo: 'Terminados', filas: terminados })}
     </Pantalla>
   );
 }

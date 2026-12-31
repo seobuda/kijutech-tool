@@ -66,7 +66,7 @@ describe('categoria', () => {
     expect(await item()).toMatchObject({ status: 'manual', reason: expect.stringContaining('imágenes') });
     x.termino!.descripcion = '<p>Montaje en 48 horas.</p>';
     b.web.pinta = (_p, html) => ({ status: 200, html: html.replace('Montaje en 48 horas.', '') });
-    expect(await item()).toMatchObject({ status: 'manual', reason: expect.stringContaining('plantilla') });
+    expect(await item()).toMatchObject({ status: 'manual', reason: expect.stringContaining('El tema no enseña') });
     b.web.pinta = null;
     x.trozos = [];
     expect(await item()).toMatchObject({ status: 'manual', reason: expect.stringContaining('menos de dos') });

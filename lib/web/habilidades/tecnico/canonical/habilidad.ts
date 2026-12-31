@@ -45,7 +45,7 @@ export const canonical: Receta = {
     const distancia = ella ? (ella.contentHash === suya.contentHash ? 0 : hamming(ella.simhash, suya.simhash)) : 64;
     const copia = distancia <= COPIA;
     if (copia && igual(otra.finalUrl, hacia)) return { tipo: 'omitir', motivo: `Es una copia de ${ruta(hacia)}: está bien que la señale.` };
-    if (copia && !mismoDominio(otra.finalUrl, e.url)) return manual(`Es una copia, pero señala una dirección que ya lleva a ${ruta(otra.finalUrl)}.`);
+    if (copia && !mismoDominio(otra.finalUrl, e.url)) return manual('Es una copia, pero la dirección que señala lleva ahora a otra web. Decide a cuál debe señalar.');
     const a = await abrir(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;

@@ -101,7 +101,7 @@ describe('traducir', () => {
     const p = await plan();
     expect(p.tipo, visto(p)).toBe('manual');
     // Se dice qué texto se ha atascado; las marcas y las razones para la IA, no.
-    expect(visto(p)).toMatch(/^Brain no ha dado con una traducción que valga para «[^«»⟦⟧]{1,60}» \([^«»⟦⟧]+\): tradúcela en WordPress\.$/);
+    expect(visto(p)).toMatch(/^Brain no ha sabido traducir «[^«»⟦⟧]{1,60}» \([^«»⟦⟧]+\)\. Traduce la página en WordPress\.$/);
     expect(ia.traducir).toHaveBeenCalledTimes(3);
   });
   it('ni un enlace perdido o cruzado', async () => {

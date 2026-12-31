@@ -6,7 +6,7 @@ import { deLaWeb } from '@/lib/web/habilidades/ia';
 import type { Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { elegirSitio, repasar } from '@/lib/web/runs/ia';
 import { resolver } from '@/lib/web/runs/protocolo';
-import { buscarAncla, mismaUrl, montarFrase, palabrasClave, raiz } from '@/lib/web/runs/rules';
+import { buscarAncla, cola, mismaUrl, montarFrase, palabrasClave, raiz } from '@/lib/web/runs/rules';
 
 export const enlaces: Receta = {
   key: 'enlaces',
@@ -71,7 +71,7 @@ export const enlaces: Receta = {
     return {
       tipo: 'cambiar',
       peticiones: [{ objeto: p.objeto, ops: [{ op: 'texto.sustituir', ref: seg.ref, hash: seg.hash, html: f.html }] }],
-      vista: [{ etiqueta: 'Frase nueva', antes: null, despues: f.frase, contexto: `${seg.texto.replace(/\s+/g, ' ').slice(-160)} ${f.frase}` }],
+      vista: [{ etiqueta: 'Frase nueva', antes: null, despues: f.frase, contexto: `${cola(seg.texto.replace(/\s+/g, ' ').trim(), 160)} ${f.frase}` }],
       dudoso: t.sinRepasar ? SIN_REPASAR : 'Brain ha escrito una frase nueva para el enlace.',
       espera: { to, ancla: ia.valor.ancla }
     };

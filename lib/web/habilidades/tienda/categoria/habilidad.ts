@@ -39,7 +39,7 @@ export const categoria: Receta = {
     const html = await ctx.publica(e.url);
     if (!html) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la categoría.' };
     const actual = sinHtml(vieja);
-    if (actual && seVen(html, [actual], 'no')) return { tipo: 'manual', motivo: 'La plantilla de la web no enseña la descripción: cambiarla no se vería.' };
+    if (actual && seVen(html, [actual], 'no')) return { tipo: 'manual', motivo: 'El tema no enseña la descripción: cambiarla no se vería.' };
     const dentro = loQueHay(html, e.url, await ctx.publicadas());
     if (dentro.length < 2) return { tipo: 'manual', motivo: 'Brain ve menos de dos cosas en esta categoría: no hay de qué escribir.' };
     const busqueda = txt(e.datos.busqueda, 200) || null;
@@ -77,5 +77,5 @@ export const categoria: Receta = {
   },
   // Muchos temas (Divi, Elementor) no enseñan la descripción de una categoría.
   siNoSeVe: 'quitar',
-  comprobar: (p, espera) => seVen(p.html, espera.textos as string[], 'La plantilla de la web no enseña la descripción de las categorías.')
+  comprobar: (p, espera) => seVen(p.html, espera.textos as string[], 'El tema no enseña la descripción de las categorías.')
 };

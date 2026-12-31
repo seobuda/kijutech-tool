@@ -5,7 +5,7 @@ import { aiJobs, clients, jobs, projects, tenants, users, webRunItems, webRuns, 
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
 import { aceptar, aprobar, avanzar, corregir, crearRun, deEstreno, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
-import { buscarAncla, datosInventados, deformada, elegirDestino, forma, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { buscarAncla, cola, datosInventados, deformada, elegirDestino, forma, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
 import { refrescarViejas } from '@/lib/web/runs/entorno';
@@ -69,6 +69,10 @@ describe('reglas de los trabajos', () => {
     expect(buscarAncla([s('<a href="/x">reformas</a> y reformas')], 'reformas')).toMatchObject({ n: 1 });
     expect(buscarAncla([s('Más &amp; más piscinas')], 'más & más')).toMatchObject({ ancla: 'Más & más' });
     expect(buscarAncla([s('Las reformasteis')], 'reformas')).toBeNull();
+    // El trozo que se enseña empieza y acaba en palabra entera.
+    expect(buscarAncla([s(`${'abcdefgh '.repeat(30)}reformas ${'abcdefgh '.repeat(30)}`)], 'reformas')?.contexto).toMatch(/^…(abcdefgh )+reformas( abcdefgh)+ …$/);
+    expect(cola('uno importante descanso', 14)).toBe('…descanso');
+    expect(cola('corto', 14)).toBe('corto');
     expect(buscarAncla([s('reformas', { enlazable: false })], 'reformas')).toBeNull();
   });
   it('para con tres fallos seguidos o dos de las cinco primeras', () => {

@@ -448,7 +448,7 @@ async function comprobar(t: Turno, it: WebRunItem, p: Guardado): Promise<void> {
   if (falla && !pagina.status) return void (await guarda(it.id, { status: 'comprobado', doubtful: true, reason: 'WordPress lo ha guardado, pero Brain no ha podido abrir la página.', verify }));
   if (falla && t.receta.siNoSeVe) {
     const quedan = await deshacerCambios(t, it, it.changes as unknown as Hecho[]);
-    return void (await guarda(it.id, { status: 'falta', changes: quedan as Record<string, unknown>[], reason: `${falla} ${quedan.some((c) => !c.deshecho) ? 'No se ha podido quitar: míralo.' : 'Se ha dejado como estaba.'}`, verify }));
+    return void (await guarda(it.id, { status: 'falta', changes: quedan as Record<string, unknown>[], reason: `${falla} ${quedan.some((c) => !c.deshecho) ? 'No se ha podido quitar: míralo en WordPress.' : 'Se ha dejado como estaba.'}`, verify }));
   }
   await guarda(it.id, falla ? { status: 'falta', reason: falla, verify } : { status: 'comprobado', verify });
 }
