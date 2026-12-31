@@ -1,6 +1,8 @@
 export type AIMessage = {
   role: 'user' | 'assistant' | 'system';
   content: string;
+  /** Direcciones https de imágenes que tiene que mirar. Solo Anthropic: pedirlo con `requireProvider`. */
+  images?: string[];
 };
 
 export type AIResponse = {

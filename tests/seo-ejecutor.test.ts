@@ -1,0 +1,105 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { clients, projects, seoPlanItems, seoTaskEvents, seoTasks, tenants, users, type SeoTask } from '@/lib/db/schema';
+import { emitExecution, registerExecutionProvider, type ExecEvent, type ExecRequest } from '@/lib/core/executions';
+import { TECHNIQUES } from '@/lib/core/techniques';
+import { EJECUTOR, EJECUTOR_ORIGEN, ejecutorDe } from '@/lib/seo/tareas/ejecutor';
+import { ejecucionDe, pedirABrain, porRevisar, registerSeoEjecuciones } from '@/lib/seo/tareas/ejecucion';
+import { answerTask, startedIds } from '@/lib/seo/tareas/tareas';
+
+const SLUG = 'seoejec-test';
+let tenantId: string;
+let projectId: string;
+let by: { userId: number; name: string };
+let pedido: ExecRequest | null = null;
+let disponible: { ok: true; siteId: string } | { ok: false; reason: 'sin_conectar'; message: string; href: string } = { ok: true, siteId: 's' };
+const RUN = '11111111-1111-4111-8111-111111111111';
+const A = 'https://ejemplo.test/a/';
+const B = 'https://ejemplo.test/b/';
+const limpiar = async () => {
+  const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, SLUG));
+  if (t) await db.delete(projects).where(eq(projects.tenantId, t.id));
+  await db.delete(users).where(eq(users.email, `${SLUG}@kijutech.test`));
+  await db.delete(tenants).where(eq(tenants.slug, SLUG));
+};
+
+beforeAll(async () => {
+  await limpiar();
+  tenantId = (await db.insert(tenants).values({ name: 'Ejecutor (prueba)', slug: SLUG }).returning())[0].id;
+  const [u] = await db.insert(users).values({ email: `${SLUG}@kijutech.test`, name: 'Prueba', passwordHash: 'x', tenantId }).returning();
+  by = { userId: u.id, name: 'Prueba' };
+  const [c] = await db.insert(clients).values({ tenantId, name: 'Cliente' }).returning();
+  projectId = (await db.insert(projects).values({ tenantId, name: 'Proyecto', clientId: c.id, createdBy: u.id }).returning())[0].id;
+  registerSeoEjecuciones();
+  registerExecutionProvider('web', {
+    availability: async () => disponible,
+    request: async (_t, r) => { pedido = r; return { ok: true, id: RUN }; },
+    summary: async (_t, id) => ({ id, state: 'por_revisar', recipe: 'meta', title: 'x', counts: { total: 2, hechos: 2, dudosos: 0, omitidos: 0, fallidos: 0 }, error: null, updatedAt: '' })
+  } as Parameters<typeof registerExecutionProvider>[1]);
+});
+afterAll(limpiar);
+beforeEach(async () => { pedido = null; disponible = { ok: true, siteId: 's' }; await db.delete(seoTasks).where(eq(seoTasks.tenantId, tenantId)); });
+
+async function tarea(technique = 'titulo_reescrito', marks: SeoTask['marks'] = {}): Promise<SeoTask> {
+  const [item] = await db.insert(seoPlanItems).values({ tenantId, projectId, planKey: `k${Math.random()}`, estHours: '1', technique, title: 'Reescribir títulos', description: `Cambiar el título de ${A} y ${B}.`, urls: [A, B], status: 'aprobada' } as unknown as typeof seoPlanItems.$inferInsert).returning();
+  const punto = (u: string) => ({ key: u.replace('https://', '').replace(/\/$/, ''), url: u, label: u });
+  const [t] = await db.insert(seoTasks).values({ tenantId, projectId, dedupeKey: `plan:${item.id}`, origin: 'plan', originRef: item.id, title: 'Títulos', why: '', gain: '', doneWhen: '', points: [punto(A), punto(B)], marks } as unknown as typeof seoTasks.$inferInsert).returning();
+  return t;
+}
+const lee = async (id: string) => (await db.select().from(seoTasks).where(eq(seoTasks.id, id)))[0];
+const evento = (t: SeoTask, state: ExecEvent['state'], x: Partial<ExecEvent> = {}): ExecEvent => ({ tenantId, id: RUN, origin: { kind: 'seo_task', ref: t.id }, state, urls: [], pendientes: [], counts: { total: 2, hechos: 2, dudosos: 0, omitidos: 0, fallidos: 0 }, by, note: null, ...x });
+
+describe('quién hace cada trabajo', () => {
+  it('ninguna técnica se queda sin decidir y «persona» lleva su motivo', () => {
+    expect(TECHNIQUES.filter((t) => t.domain !== 'ads').map((t) => t.key).filter((k) => !Object.hasOwn(EJECUTOR, k))).toEqual([]);
+    for (const e of [...Object.values(EJECUTOR), ...Object.values(EJECUTOR_ORIGEN)]) if (e.quien === 'persona') expect(e.motivo.length).toBeGreaterThan(15);
+    expect(ejecutorDe('plan', 'inventada')).toEqual(EJECUTOR.otra);
+  });
+});
+
+describe('«Que lo haga Brain»', () => {
+  it('manda solo lo que nadie ha hecho ya', async () => {
+    const t = await tarea();
+    const [uno] = t.points;
+    await db.update(seoTasks).set({ marks: { [uno.key]: { by: 'Jesús', at: '2026-12-30' } } }).where(eq(seoTasks.id, t.id));
+    expect(await ejecucionDe(tenantId, t.id, 'titulo_reescrito')).toMatchObject({ tipo: 'brain', paginas: 1, antes: false });
+    expect(await pedirABrain(tenantId, t.id, by)).toMatchObject({ ok: true, id: RUN });
+    expect(pedido).toMatchObject({ recipe: 'meta', projectId, input: { pages: [{ url: B, titulo: true, descripcion: false }] } });
+  });
+  it('sin web conectada dice qué falta y la tarea se puede hacer a mano', async () => {
+    disponible = { ok: false, reason: 'sin_conectar', message: 'Conecta la web', href: '/x' };
+    const t = await tarea();
+    expect(await ejecucionDe(tenantId, t.id, 'titulo_reescrito')).toMatchObject({ tipo: 'no', motivo: 'Conecta la web', href: '/x' });
+    expect(await ejecucionDe(tenantId, (await tarea('velocidad')).id, 'velocidad')).toMatchObject({ tipo: 'persona' });
+  });
+  it('mientras Brain trabaja no se cierra a mano ni se retira; al darlo por bueno queda hecha', async () => {
+    const t = await tarea();
+    await emitExecution(evento(t, 'aplicando'));
+    expect((await pedirABrain(tenantId, t.id, by)).ok).toBe(false);
+    expect(await answerTask(tenantId, t.id, { kind: 'hecha', completar: true }, by)).toMatchObject({ ok: false });
+    expect((await startedIds(db, [await lee(t.id)])).has(t.id)).toBe(true);
+    await emitExecution(evento(t, 'por_revisar', { by: null }));
+    expect(await porRevisar(tenantId)).toBe(1);
+    await emitExecution(evento(t, 'aceptada', { urls: [A, B] }));
+    const fin = await lee(t.id);
+    expect(fin.status).toBe('hecha');
+    expect(Object.keys(fin.marks)).toHaveLength(2);
+    expect((await db.select({ k: seoTaskEvents.kind }).from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, t.id)))).map((x) => x.k)).toEqual(expect.arrayContaining(['brain_encargada', 'brain_por_revisar', 'brain_aceptada', 'hecha']));
+  });
+  it('si queda algo a mano, la tarea sigue abierta con lo demás marcado', async () => {
+    const t = await tarea();
+    await emitExecution(evento(t, 'aceptada', { urls: [A], pendientes: [B] }));
+    const fin = await lee(t.id);
+    expect(fin.status).toBe('pendiente');
+    expect(Object.keys(fin.marks)).toHaveLength(1);
+  });
+  it('deshacer quita solo las marcas de Brain y reabre la tarea', async () => {
+    const t = await tarea();
+    await emitExecution(evento(t, 'aceptada', { urls: [A, B] }));
+    await emitExecution(evento(t, 'deshecha'));
+    const fin = await lee(t.id);
+    expect(fin.status).toBe('pendiente');
+    expect(fin.marks).toEqual({});
+  });
+});

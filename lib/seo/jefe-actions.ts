@@ -28,7 +28,7 @@ async function ownProject(tenantId: string, projectId: string): Promise<boolean>
 
 export async function requestMasterPlanAction(projectId: string, horizonMonths: number): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const r = await requestMasterPlan(user.tenantId, projectId, user.name || user.email, Number(horizonMonths) || 12);
     paths(projectId);
@@ -40,7 +40,7 @@ export async function requestMasterPlanAction(projectId: string, horizonMonths: 
 
 export async function approvePlanAction(projectId: string, planId: string, note: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(planId)) return { ok: false, error: 'Plan no encontrado' };
     await approvePlan(user.tenantId, projectId, planId, user.name || user.email, String(note ?? '').trim() || null);
     paths(projectId);
@@ -52,7 +52,7 @@ export async function approvePlanAction(projectId: string, planId: string, note:
 
 export async function rejectPlanAction(projectId: string, planId: string, reason: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(planId)) return { ok: false, error: 'Plan no encontrado' };
     await rejectPlan(user.tenantId, projectId, planId, user.name || user.email, String(reason ?? ''));
     paths(projectId);
@@ -64,7 +64,7 @@ export async function rejectPlanAction(projectId: string, planId: string, reason
 
 export async function scorePlanAction(projectId: string, planId: string, score: number, note: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(planId)) return { ok: false, error: 'Plan no encontrado' };
     await scorePlanShadow(user.tenantId, projectId, planId, Number(score), String(note ?? ''));
     paths(projectId);
@@ -79,7 +79,7 @@ export async function scorePlanAction(projectId: string, planId: string, score: 
 
 export async function sendJefeMessageAction(projectId: string, text: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const msg = String(text ?? '').trim();
     if (msg.length < 2) return { ok: false, error: 'Escribe un mensaje.' };
@@ -113,7 +113,7 @@ export async function sendJefeMessageAction(projectId: string, text: string): Pr
 
 export async function jefeThreadAction(projectId: string): Promise<{ ok: true; messages: AgentChatMessage[]; busy: boolean } | { ok: false; error: string }> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     wireApp();
     const chat = agentChat();
@@ -127,7 +127,7 @@ export async function jefeThreadAction(projectId: string): Promise<{ ok: true; m
 
 export async function decidePlanChangeAction(projectId: string, changeId: string, accept: boolean, reason: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(changeId)) return { ok: false, error: 'Cambio no encontrado' };
     await decidePlanChange(user.tenantId, projectId, changeId, accept ? 'aprobada' : 'rechazada', user.name || user.email, String(reason ?? '').slice(0, 2000) || null);
     paths(projectId);
@@ -141,7 +141,7 @@ export async function decidePlanChangeAction(projectId: string, changeId: string
 
 export async function decideRevisionAction(projectId: string, proposalId: string, accept: boolean, reason: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(proposalId)) return { ok: false, error: 'Propuesta no encontrada' };
     const r = await decideRevision(user.tenantId, projectId, proposalId, Boolean(accept), user.name || user.email, String(reason ?? '').slice(0, 2000) || null);
     paths(projectId);

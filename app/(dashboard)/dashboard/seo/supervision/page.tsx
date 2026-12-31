@@ -24,7 +24,7 @@ const TIPO: Record<Pending['kind'], { t: (n: number) => string; accion: string; 
 };
 
 export default async function SupervisionSeoPage() {
-  const user = await requirePagePermission('admin');
+  const user = await requirePagePermission('seo');
   const [pending, clientsList, load, tasks, demo, alertas, dudas] = await Promise.all([listPending(user.tenantId), listClients(user.tenantId), teamLoad(user.tenantId), listTasks(user.tenantId, { status: ['pendiente', 'esperando'] }), isDemoTenant(user.tenantId), listAlerts(user.tenantId), openQuestions(user.tenantId)]);
   const today = madridToday();
   const cliente = new Map(clientsList.map((c) => [c.projectId, c.name]));

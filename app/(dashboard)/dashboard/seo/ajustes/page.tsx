@@ -10,7 +10,7 @@ import { AjustesCliente } from './ajustes-cliente';
 export const metadata = { title: 'Ajustes · SEO' };
 
 export default async function AjustesSeoPage() {
-  const user = await requirePagePermission('admin');
+  const user = await requirePagePermission('seo');
   const [cl, people, isSuper, demo] = await Promise.all([listClients(user.tenantId), teamPeople(user.tenantId), checkPermission('users').then((r) => r.ok), isDemoTenant(user.tenantId)]);
   const settings = await projectSettings(user.tenantId, cl.map((c) => c.projectId));
   const enlaces = [

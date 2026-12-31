@@ -42,7 +42,7 @@ export async function saveWebSettings(tenantId: string, s: Partial<Omit<WebSetti
 
 // --- Tokens ------------------------------------------------------------------------------------------------------
 
-const seal = (s: string) => JSON.stringify(encrypt(s));
+export const seal = (s: string) => JSON.stringify(encrypt(s));
 const unseal = (s: string | null | undefined): string | null => {
   if (!s) return null;
   try {

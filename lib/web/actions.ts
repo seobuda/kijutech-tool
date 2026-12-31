@@ -20,7 +20,7 @@ const who = (u: { name: string | null; email: string }) => (u.name || u.email).s
 // Tanda 2: en el panel decide la persona con sesión (ya pasó su guard); el ejecutor de webs de cliente lo exige.
 const asPerson = (u: { id: number }): DecidedBy => ({ kind: 'persona', userId: u.id, clickupUserId: null });
 const refresh = () => revalidatePath('/dashboard/webs');
-const CLIENT_ONLY_ADMIN = 'No tienes permiso: en una web de cliente, este paso lo aprueba un administrador.';
+const CLIENT_ONLY_ADMIN = 'No tienes permiso: en una web de cliente, este paso lo aprueba el responsable de SEO o un administrador.';
 const WEB_MODULE_OFF ='El módulo Web está apagado. Enciéndelo en Clientes → Webs gestionadas → Ajustes para crear webs, aplicar cambios, restaurar copias o generar la clave del conector.';
 
 /**
@@ -47,11 +47,11 @@ const cleanBrief = (b: WebSiteFormInput['brief']) => {
   return { tagline: s(b?.tagline, 160), email: s(b?.email, 160), heroTitle: s(b?.heroTitle, 200), heroText: s(b?.heroText, 300) };
 };
 
-/** Después de requirePermission('edit'): en una web de CLIENTE hace falta además admin. Devuelve un error o null. */
+/** Después de requirePermission('edit'): en una web de CLIENTE hace falta además llevar SEO y webs («seo») o ser admin. Devuelve un error o null. */
 async function clientSiteNeedsAdmin(tenantId: string, siteId: string): Promise<string | null> {
   const site = await getSite(tenantId, siteId);
   if (!site) return 'Esa web ya no existe.';
-  if (site.ownership === 'cliente' && !(await checkPermission('admin')).ok) return CLIENT_ONLY_ADMIN;
+  if (site.ownership === 'cliente' && !(await checkPermission('seo')).ok) return CLIENT_ONLY_ADMIN;
   return null;
 }
 
@@ -183,10 +183,10 @@ export async function checkWebSiteAction(id: string): Promise<Ok<{ text: string;
 
 // --- WordPress ------------------------------------------------------------------------------------------------------
 
-/** Clave nueva del conector: el secreto se enseña UNA vez para pegarlo en el plugin. Solo admin. */
+/** Clave nueva del conector: el secreto se enseña UNA vez para pegarlo en el plugin. Responsable de SEO o admin. */
 export async function rotateConnectorAction(id: string): Promise<Ok<{ keyId: string; secret: string }>> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     const off = await moduleOff(user.tenantId);
     if (off) return { ok: false, error: off };
     const k = await rotateConnectorSecret(user.tenantId, String(id));

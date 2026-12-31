@@ -38,7 +38,7 @@ function TrendLine({ t }: { t: Trend }) {
 }
 
 export default async function JefeRendimientoPage() {
-  const user = await requirePagePermission('admin');
+  const user = await requirePagePermission('seo');
   const [m, lines, sectors] = await Promise.all([jefeMetrics(user.tenantId), trendsByLine(user.tenantId), trendsBySector(user.tenantId)]);
   const measured = lines.filter((l) => l.trends.length);
   return (

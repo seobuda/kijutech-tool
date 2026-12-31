@@ -57,8 +57,8 @@ describe('Estrategia SEO: quién decide', () => {
     expect(await setTopicAction(P, X, { title: 'Tema', keyword: 'tema' }, '')).toEqual({ ok: false, error: 'Trabajo no encontrado' });
     expect(await moveTopicAction(P, X, '2027-01-04')).toEqual({ ok: false, error: 'Trabajo no encontrado' });
   });
-  it('un administrador pasa siempre el permiso y se para en el proyecto, que no es suyo', async () => {
-    h.perms = ['view', 'edit', 'admin'];
+  it.each([['un administrador', ['view', 'edit', 'seo', 'admin']], ['el responsable de SEO', ['view', 'edit', 'seo']]])('%s pasa siempre el permiso y se para en el proyecto, que no es suyo', async (_quien, perms) => {
+    h.perms = perms;
     for (const r of await Promise.all(decide())) expect(r).toEqual({ ok: false, error: expect.stringMatching(NOT_FOUND) });
   });
 });

@@ -32,7 +32,7 @@ const h = vi.hoisted(() => ({ role: 'admin' as string, tenant: '', llamadas: [] 
 vi.mock('next/cache', () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh() {} }) }));
 vi.mock('@/lib/auth/permissions', async (orig) => {
-  const LEVEL: Record<string, string[]> = { viewer: ['view'], editor: ['view', 'edit'], admin: ['view', 'edit', 'admin'] };
+  const LEVEL: Record<string, string[]> = { viewer: ['view'], editor: ['view', 'edit'], admin: ['view', 'edit', 'seo', 'admin'] };
   return { ...(await orig<object>()), requirePermission: async (need: string) => {
     if (!LEVEL[h.role]?.includes(need)) throw new Error('Sin permiso');
     return { id: 1, tenantId: h.tenant, name: 'Ana', email: 'ana@kijutech.invalid' };

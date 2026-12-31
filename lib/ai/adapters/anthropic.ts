@@ -56,7 +56,7 @@ export const anthropicAdapter: AIAdapter = {
         system: systemMessages.map((m) => m.content).join('\n\n') || undefined,
         messages: conversationMessages.map((m) => ({
           role: m.role,
-          content: m.content,
+          content: m.images?.length ? [...m.images.map((url) => ({ type: 'image', source: { type: 'url', url } })), { type: 'text', text: m.content }] : m.content,
         })),
       }),
     });

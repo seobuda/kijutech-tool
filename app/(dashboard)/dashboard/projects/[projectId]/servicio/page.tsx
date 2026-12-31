@@ -27,7 +27,7 @@ export default async function ServicioPage({ params, searchParams }: { params: P
     .where(and(eq(projects.id, projectId), eq(projects.tenantId, user.tenantId)))
     .limit(1);
   if (!p) notFound();
-  const isAdmin = (await checkPermission('admin')).ok;
+  const isAdmin = (await checkPermission('seo')).ok;
   const view = await getPlanView(user.tenantId, projectId, isAdmin, v && UUID.test(v) ? v : null);
   // Cambios propuestos y conversación con el Jefe: solo administradores (la página se abre con permiso de lectura).
   const [changes, revision] = await Promise.all([

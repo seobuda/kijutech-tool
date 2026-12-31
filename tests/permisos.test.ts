@@ -6,10 +6,11 @@ import { publicError } from '@/lib/errors';
 // Matriz de permisos: es la fuente de verdad de quién puede hacer qué.
 describe('matriz de permisos por rol', () => {
   const tabla: Record<string, Record<Permission, boolean>> = {
-    super_admin: { view: true, edit: true, admin: true, users: true },
-    admin: { view: true, edit: true, admin: true, users: false },
-    editor: { view: true, edit: true, admin: false, users: false },
-    lector: { view: true, edit: false, admin: false, users: false }
+    super_admin: { view: true, edit: true, seo: true, admin: true, users: true },
+    admin: { view: true, edit: true, seo: true, admin: true, users: false },
+    responsable_seo: { view: true, edit: true, seo: true, admin: false, users: false },
+    editor: { view: true, edit: true, seo: false, admin: false, users: false },
+    lector: { view: true, edit: false, seo: false, admin: false, users: false }
   };
 
   for (const [rol, permisos] of Object.entries(tabla)) {

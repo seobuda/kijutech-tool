@@ -1,0 +1,520 @@
+import 'server-only';
+
+// Módulo Web · motor de ejecuciones (30 dic 2026; docs/web/DISENO-EJECUCIONES.md §6). Una página cada vez: prepara, aplica,
+// mira la página desde fuera y sigue. Si algo se rompe, lo deshace y para. Se puede cortar en cualquier punto: lo que se manda
+// a la web se guarda antes con su clave, y repetir la misma clave no escribe dos veces.
+import { randomUUID } from 'node:crypto';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { clients, webRunItems, webRuns, webSites, type WebRun, type WebRunItem, type WebSite } from '@/lib/db/schema';
+import { AIBudgetError } from '@/lib/ai/budget';
+import { extractPage } from '@/lib/core/crawl-extract';
+import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
+import { emitExecution, EXEC_OPEN, type ExecBy, type ExecOrigin, type ExecState } from '@/lib/core/executions';
+import { enqueueJob, ensureScheduleIfMissing } from '@/lib/core/jobs';
+import type { HttpFn } from '@/lib/web/http';
+import { connection, connectorFor, getSite, getWebSettings, logOperation, WebError } from '@/lib/web/store';
+import { comprobarCambios, ConectorError, deshacer, operar, type Cambio } from '@/lib/web/runs/protocolo';
+import { RECETAS, type Ctx, type Peticion, type Plan, type Publica, type Receta, type Vista } from '@/lib/web/runs/recetas';
+import { contar, EN_MARCHA, FALLOS_SEGUIDOS, hayQueParar, huellaPlan, POR_HACER, puedePasar, rota } from '@/lib/web/runs/rules';
+
+export const RUN_JOB = 'web.run';
+export const RUN_TICK = 'web.runs.tick';
+const TRAMO_MS = 75_000;
+const TURNO_MS = 3 * 60_000;
+export const MAX_PAGINAS = 200;
+/** Topes de IA: por trabajo y por día, además del tope general. */
+export const TOPE_TRABAJO_USD = 2;
+export const TOPE_DIA_USD = 5;
+
+export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
+export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; ya?: boolean };
+type Hecho = Cambio & { deshecho?: boolean };
+const aviso = (que: string) => (e: unknown) => console.error(`[web] ${que}:`, e instanceof Error ? e.message : e);
+
+// --- Pasos del trabajo --------------------------------------------------------------------------------------------------
+
+export async function leerRun(tenantId: string, id: string): Promise<WebRun | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [r] = await db.select().from(webRuns).where(and(eq(webRuns.id, id), eq(webRuns.tenantId, tenantId))).limit(1);
+  return r ?? null;
+}
+export const leerItems = (runId: string): Promise<WebRunItem[]> => db.select().from(webRunItems).where(eq(webRunItems.runId, runId)).orderBy(asc(webRunItems.position));
+
+/** Cambia el estado si sigue en el que se cree. Devuelve null si otro se adelantó. */
+export async function mover(run: WebRun, a: ExecState, patch: Partial<typeof webRuns.$inferInsert> = {}, by: ExecBy | null = null): Promise<WebRun | null> {
+  if (!puedePasar(run.status as ExecState, a)) return null;
+  const [r] = await db.update(webRuns).set({ ...patch, status: a, updatedAt: new Date() }).where(and(eq(webRuns.id, run.id), eq(webRuns.status, run.status))).returning();
+  if (!r) return null;
+  await avisar(r, by);
+  return r;
+}
+async function avisar(r: WebRun, by: ExecBy | null): Promise<void> {
+  const items = await leerItems(r.id);
+  await emitExecution({
+    tenantId: r.tenantId, id: r.id, origin: { kind: r.originKind as ExecOrigin['kind'], ref: r.originRef }, state: r.status as ExecState, counts: contar(items), by, note: r.error,
+    urls: items.filter((i) => ['comprobado', 'aceptado'].includes(i.status) && i.url).map((i) => i.url!),
+    pendientes: items.filter((i) => ['falta', 'manual', 'descartado', 'deshecho'].includes(i.status) && i.url).map((i) => i.url!)
+  });
+}
+export async function encolar(r: Pick<WebRun, 'id' | 'tenantId'>, enMs = 0): Promise<void> {
+  // La clave lleva la hora: el trabajo en curso no impide encolar su continuación. El turno evita que coincidan dos.
+  await enqueueJob({ tenantId: r.tenantId, kind: RUN_JOB, payload: { runId: r.id }, priority: 5, runAt: new Date(Date.now() + enMs), dedupeKey: `${RUN_JOB}:${r.id}:${Math.floor(Date.now() / 1000)}` });
+}
+
+export type Nuevo = { siteId: string; projectId: string | null; clientId: string | null; recipe: string; title: string; origin: ExecOrigin; input: Record<string, unknown>; by: ExecBy; runAt?: Date | null; revertAt?: Date | null };
+/** Crea el trabajo. Quien lo pide ya ha pasado su permiso: el clic es la aprobación, salvo en las recetas que se ven antes. */
+export async function crearRun(tenantId: string, n: Nuevo): Promise<WebRun> {
+  const receta = RECETAS[n.recipe];
+  if (!receta) throw new WebError('Brain todavía no sabe hacer ese trabajo.');
+  const vistos = new Set<string>();
+  const entradas = receta.entradas(n.input).filter((e) => !vistos.has(e.clave) && vistos.add(e.clave));
+  if (!entradas.length) throw new WebError('No hay ninguna página en la que trabajar.');
+  if (entradas.length > MAX_PAGINAS) throw new WebError(`Como mucho ${MAX_PAGINAS} páginas de una vez.`);
+  const programada = Boolean(n.runAt && n.runAt.getTime() > Date.now());
+  const run = await db.transaction(async (tx) => {
+    const [r] = await tx
+      .insert(webRuns)
+      .values({
+        tenantId, siteId: n.siteId, projectId: n.projectId, clientId: n.clientId, recipe: receta.key, recipeVersion: receta.version, originKind: n.origin.kind, originRef: n.origin.ref, title: n.title.slice(0, 300),
+        status: programada ? 'programada' : receta.antes ? 'preparando' : 'aplicando', input: n.input, requestedBy: n.by.name.slice(0, 120), requestedByUserId: n.by.userId, runAt: n.runAt ?? null, revertAt: n.revertAt ?? null,
+        ...(receta.antes ? {} : { approvedBy: n.by.name.slice(0, 120), approvedByUserId: n.by.userId, approvedAt: new Date() })
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!r) throw new WebError('Brain ya está con esto.');
+    await tx.insert(webRunItems).values(entradas.map((e, i) => ({ runId: r.id, tenantId, position: i, targetKey: e.clave.slice(0, 300), url: e.url, label: e.etiqueta.slice(0, 300), input: e.datos })));
+    return r;
+  });
+  await ensureScheduleIfMissing(tenantId, RUN_TICK, '', 5);
+  if (!programada) await encolar(run);
+  await avisar(run, n.by);
+  return run;
+}
+
+// --- La página desde fuera -----------------------------------------------------------------------------------------------
+
+async function mirar(fetcher: Fetcher, url: string, fresca: boolean): Promise<Publica & { palabras: number }> {
+  let u = url;
+  for (let i = 0; i < 5; i++) {
+    const conVer = fresca ? `${u}${u.includes('?') ? '&' : '?'}kiju=${Date.now().toString(36)}` : u;
+    const r = await fetcher(conVer);
+    if (r.location && r.status >= 300 && r.status < 400) {
+      const sig = new URL(r.location, conVer);
+      sig.searchParams.delete('kiju');
+      // La web se queda sin el parámetro: volver a ponerlo sería un bucle.
+      if (sig.toString() === u) fresca = false;
+      u = sig.toString();
+      continue;
+    }
+    return { status: r.status, html: r.body, finalUrl: u, palabras: r.body ? (extractPage(r.body, u).wordCount ?? 0) : 0 };
+  }
+  return { status: 310, html: null, finalUrl: u, palabras: 0 };
+}
+
+// --- Un tramo ----------------------------------------------------------------------------------------------------------
+
+/** Fallos que son de la web entera, no de una página: se para y se dice. */
+const DE_LA_WEB = new Set(['kiju_solo_lectura', 'kiju_sin_configurar', 'rest_no_route', 'kiju_caducada']);
+const deLaWeb = (e: ConectorError) => (e.code !== null && DE_LA_WEB.has(e.code)) || e.status === 401;
+const A_MANO = new Set(['kiju_sin_capacidad', 'kiju_no_editable', 'kiju_no_objeto']);
+
+type Turno = { run: WebRun; receta: Receta; ctx: Ctx; fetcher: Fetcher; usd: number; sigue: () => Promise<boolean> };
+const guarda = (id: string, v: Partial<typeof webRunItems.$inferInsert>) => db.update(webRunItems).set({ ...v, updatedAt: new Date() }).where(eq(webRunItems.id, id));
+
+async function conocidoDe(run: WebRun): Promise<string> {
+  if (!run.clientId) return '';
+  const [c] = await db.select().from(clients).where(and(eq(clients.id, run.clientId), eq(clients.tenantId, run.tenantId))).limit(1);
+  return c ? JSON.stringify([c.name, c.business, c.offerings]) : '';
+}
+
+/** ¿Se puede trabajar en esta web ahora? Se mira al empezar cada tramo: apagarla para también lo que está en marcha. */
+export async function webLista(tenantId: string, site: WebSite | null, recipe: string): Promise<string | null> {
+  const s = await getWebSettings(tenantId);
+  if (!s.enabled) return 'Los trabajos en webs están apagados en Webs → Ajustes.';
+  if (!site) return 'Esa web ya no está en Brain.';
+  if (site.status === 'pausada') return 'La web está en pausa.';
+  if (!site.execEnabled) return 'Los trabajos de Brain están apagados en esta web.';
+  if (site.recipesOff.includes(recipe)) return 'Este tipo de trabajo está apagado en esta web.';
+  if (site.ownership === 'cliente' && !site.clientId) return 'La web no tiene cliente: asígnalo antes de tocarla.';
+  return null;
+}
+
+/** Avanza un trabajo. Devuelve si queda algo por hacer. */
+export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, signal?: AbortSignal): Promise<{ sigue: boolean; estado: string }> {
+  const testigo = randomUUID();
+  const ahora = deps.now?.() ?? new Date();
+  const [run] = await db
+    .update(webRuns)
+    .set({ leaseToken: testigo, leaseUntil: new Date(ahora.getTime() + TURNO_MS) })
+    .where(and(
+      eq(webRuns.id, runId), eq(webRuns.tenantId, tenantId), inArray(webRuns.status, [...EN_MARCHA]), or(isNull(webRuns.leaseUntil), lte(webRuns.leaseUntil, ahora)),
+      // De uno en uno por web: dos trabajos a la vez se pisarían.
+      sql`NOT EXISTS (SELECT 1 FROM web_runs o WHERE o.site_id = ${webRuns.siteId} AND o.id <> ${webRuns.id} AND o.lease_until > ${ahora.toISOString()}::timestamp)`
+    ))
+    .returning();
+  if (!run) return { sigue: false, estado: 'ocupado' };
+  const sigue = async () => {
+    if (signal?.aborted) return false;
+    const r = await db.update(webRuns).set({ leaseUntil: new Date((deps.now?.() ?? new Date()).getTime() + TURNO_MS) }).where(and(eq(webRuns.id, runId), eq(webRuns.leaseToken, testigo), eq(webRuns.status, run.status))).returning({ id: webRuns.id });
+    return r.length > 0;
+  };
+  try {
+    const site = await getSite(tenantId, run.siteId);
+    const receta = RECETAS[run.recipe];
+    // Deshacer se puede siempre, aunque la web o la receta se hayan apagado después.
+    const no = run.status === 'deshaciendo' ? (site ? null : 'Esa web ya no está en Brain.') : await webLista(tenantId, site, run.recipe);
+    const conn = site && connectorFor(site);
+    const c = await connection(tenantId);
+    const http = deps.http ?? (c.mode === 'real' ? c.http : null);
+    const pega = no ?? (!receta ? 'Brain ya no tiene ese tipo de trabajo.' : !conn ? 'La web no está conectada.' : !http ? 'Los trabajos en webs están en modo de prueba.' : run.status !== 'preparando' && !run.approvedByUserId ? 'Falta el visto bueno de una persona.' : null);
+    if (pega || !conn || !http || !site) return parar(run, pega ?? 'No se puede trabajar en esta web.');
+    const origen = deps.origen ?? conn.origin;
+    const t: Turno = {
+      run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
+      ctx: { http, sitio: { ...conn, origin: origen }, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: await conocidoDe(run) }
+    };
+    const fin = Date.now() + (deps.tramoMs ?? TRAMO_MS);
+    if (run.status === 'deshaciendo') return await tramoDeshacer(t, fin);
+    return await tramoHacer(t, fin);
+  } catch (e) {
+    if (e instanceof AIBudgetError) return parar(run, 'Se ha llegado al tope de gasto de IA. Sigue cuando se renueve.');
+    if (e instanceof ConectorError) return parar(run, e.message);
+    aviso(`ejecución ${runId}`)(e);
+    return parar(run, 'Ha fallado algo dentro de Brain. Lo hecho está guardado.');
+  } finally {
+    await db.update(webRuns).set({ leaseToken: null, leaseUntil: null }).where(and(eq(webRuns.id, runId), eq(webRuns.leaseToken, testigo)));
+  }
+}
+async function parar(run: WebRun, motivo: string): Promise<{ sigue: boolean; estado: string }> {
+  await mover(run, 'pausada', { error: motivo.slice(0, 500), failures: 0 });
+  return { sigue: false, estado: 'pausada' };
+}
+
+async function gastado(run: WebRun, usd: number): Promise<string | null> {
+  const total = Number(run.costUsd) + usd;
+  if (total > TOPE_TRABAJO_USD) return 'Este trabajo ha llegado a su tope de gasto de IA.';
+  const dia = new Date(Date.now() - 86_400_000);
+  const [r] = await db.select({ usd: sql<string>`coalesce(sum(${webRuns.costUsd}), 0)` }).from(webRuns).where(and(eq(webRuns.tenantId, run.tenantId), gte(webRuns.updatedAt, dia)));
+  return Number(r?.usd ?? 0) + usd > TOPE_DIA_USD ? 'Los trabajos en webs han llegado a su tope de IA de hoy.' : null;
+}
+
+async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; estado: string }> {
+  const { run, receta } = t;
+  const preparando = run.status === 'preparando';
+  let seguidos = run.failures;
+  for (;;) {
+    const items = await leerItems(run.id);
+    const it = items.find((i) => (preparando ? i.status === 'pendiente' : (POR_HACER as string[]).includes(i.status)));
+    if (!it) break;
+    if (Date.now() > fin) return { sigue: true, estado: run.status };
+    if (!(await t.sigue())) return { sigue: false, estado: 'cortado' };
+    t.usd = 0;
+    t.ctx.nota = it.note;
+    try {
+      if (it.status === 'pendiente') {
+        const [vivo] = await db.select({ usd: webRuns.costUsd }).from(webRuns).where(eq(webRuns.id, run.id)).limit(1);
+        const tope = await gastado({ ...run, costUsd: vivo?.usd ?? run.costUsd }, 0);
+        if (tope) return parar(run, tope);
+        await preparar(t, it);
+      } else await aplicar(t, it);
+      seguidos = 0;
+      if (run.failures) await db.update(webRuns).set({ failures: 0 }).where(eq(webRuns.id, run.id));
+    } catch (e) {
+      if (!(e instanceof ConectorError)) throw e;
+      if (deLaWeb(e)) return parar(run, e.message);
+      if (e.red || e.code === 'kiju_ocupada') {
+        // La página queda como estaba: al volver se repite con la misma clave.
+        await db.update(webRuns).set({ failures: ++seguidos }).where(eq(webRuns.id, run.id));
+        if (seguidos >= FALLOS_SEGUIDOS) return parar(run, `La web no contesta bien. ${e.message}`);
+        return { sigue: true, estado: 'reintento' };
+      }
+      await falloDePagina(it, e, receta.antes);
+    } finally {
+      if (t.usd) await db.update(webRuns).set({ costUsd: sql`${webRuns.costUsd} + ${t.usd.toFixed(6)}::numeric` }).where(eq(webRuns.id, run.id));
+    }
+    if (!preparando) {
+      const rs = resultados(await leerItems(run.id));
+      // Tras un «Seguir» se vuelve a contar desde ahí: lo que ya se miró no vuelve a parar.
+      const para = hayQueParar(rs.slice(Number(run.input.desde ?? 0)).map((i) => (i.status === 'falta' ? 'falta' : 'bien')));
+      if (para) return parar(run, `${para} Míralo antes de seguir.`);
+      const roto = rs.find((i) => i.id === it.id && i.verify?.rota);
+      if (roto) return parar(run, `Una página se rompió y se ha dejado como estaba: ${roto.reason ?? ''}`);
+    }
+  }
+  const items = await leerItems(run.id);
+  if (preparando && items.some((i) => i.status === 'preparado')) await mover(run, 'lista', { planHash: huellaPlan(items), error: null });
+  else await mover(run, 'por_revisar', { error: null, driftAt: new Date(Date.now() + 86_400_000) });
+  return { sigue: false, estado: 'fin' };
+}
+
+const resultados = (items: WebRunItem[]) => items.filter((i) => (i.status === 'comprobado' && i.changes.length) || i.status === 'falta').sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime());
+
+async function falloDePagina(it: WebRunItem, e: ConectorError, vistoAntes: boolean): Promise<void> {
+  if (e.code && A_MANO.has(e.code)) return void (await guarda(it.id, { status: 'manual', reason: e.message, payload: {} }));
+  // Alguien editó mientras tanto: se vuelve a preparar una vez. Si una persona ya dio el visto bueno a un texto, no se cambia por otro.
+  if ((e.code === 'kiju_cambiada' || e.code === 'kiju_no_encontrado') && it.attempts < 2 && !vistoAntes) return void (await guarda(it.id, { status: 'pendiente', attempts: it.attempts + 1, payload: {} }));
+  await guarda(it.id, { status: 'falta', reason: e.code === 'kiju_cambiada' && vistoAntes ? 'Alguien editó la página después de tu visto bueno. No se ha tocado.' : e.message });
+}
+
+async function preparar(t: Turno, it: WebRunItem): Promise<void> {
+  const plan: Plan = await t.receta.planificar(t.ctx, { url: it.url ?? '', clave: it.targetKey, etiqueta: it.label, datos: it.input });
+  if (plan.tipo === 'ya') return void (await guarda(it.id, { status: 'comprobado', reason: plan.motivo, doubtful: false, payload: { ya: true } satisfies Guardado }));
+  if (plan.tipo !== 'cambiar') return void (await guarda(it.id, { status: plan.tipo === 'omitir' ? 'omitido' : 'manual', reason: plan.motivo, payload: {} }));
+  const antes = t.receta.sigueViva && it.url ? await mirar(t.fetcher, it.url, true).catch(() => null) : null;
+  const payload: Guardado = { peticiones: plan.peticiones, vista: plan.vista, espera: plan.espera, palabras: antes && antes.status === 200 ? antes.palabras : null };
+  await guarda(it.id, { status: 'preparado', doubtful: Boolean(plan.dudoso), reason: plan.dudoso ?? null, payload: payload as Record<string, unknown> });
+}
+
+async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
+  const p = it.payload as Guardado;
+  await guarda(it.id, { status: 'aplicando' });
+  const hechos: Hecho[] = [];
+  try {
+    for (const [i, pet] of (p.peticiones ?? []).entries()) {
+      const r = await operar(t.ctx.http, t.ctx.sitio, `${it.id}:${it.attempts}:${i}`, pet.objeto, pet.ops);
+      if (!r.ok) throw new ConectorError(500, null, r.errores?.[0]?.slice(0, 200) || 'WordPress no ha guardado el cambio.');
+      hechos.push(...r.cambios);
+    }
+  } catch (e) {
+    // Todo o nada también entre peticiones: lo primero se deshace, salvo que no se sepa qué ha pasado (se repetirá igual).
+    if (hechos.length && !(e instanceof ConectorError && e.red)) {
+      const quedan = await deshacerCambios(t, it, hechos);
+      await guarda(it.id, { changes: quedan as Record<string, unknown>[] });
+    }
+    throw e;
+  }
+  await guarda(it.id, { changes: hechos as Record<string, unknown>[] });
+  await comprobar(t, { ...it, changes: hechos as Record<string, unknown>[] }, p);
+}
+
+async function comprobar(t: Turno, it: WebRunItem, p: Guardado): Promise<void> {
+  const url = it.url ?? '';
+  let pagina = await mirar(t.fetcher, url, true);
+  let falla = t.receta.comprobar(pagina, p.espera ?? {}, url);
+  if (t.receta.sigueViva) {
+    let mal = pagina.status ? rota(pagina.status, pagina.html, p.palabras ?? null, pagina.palabras) : null;
+    if (mal) {
+      // Una segunda mirada: un corte de un segundo no es una página rota.
+      await new Promise((r) => setTimeout(r, 1500));
+      pagina = await mirar(t.fetcher, url, true);
+      mal = pagina.status ? rota(pagina.status, pagina.html, p.palabras ?? null, pagina.palabras) : null;
+      falla = t.receta.comprobar(pagina, p.espera ?? {}, url);
+    }
+    if (mal) {
+      const quedan = await deshacerCambios(t, it, it.changes as unknown as Hecho[]);
+      return void (await guarda(it.id, { status: 'falta', changes: quedan as Record<string, unknown>[], reason: `${mal} ${quedan.some((c) => !c.deshecho) ? 'No se ha podido deshacer del todo: míralo ya.' : 'Se ha dejado como estaba.'}`, verify: { rota: true, at: new Date().toISOString() } }));
+    }
+  }
+  if (falla) {
+    // Con la caché delante puede tardar en verse: se mira tal cual la ve la gente.
+    const normal = await mirar(t.fetcher, url, false);
+    if (normal.status === 200 || !t.receta.sigueViva) falla = t.receta.comprobar(normal, p.espera ?? {}, url);
+  }
+  const verify = { ok: !falla, status: pagina.status, at: new Date().toISOString() };
+  // Sin respuesta desde fuera no se sabe: queda hecho y arriba en la revisión.
+  if (falla && !pagina.status) return void (await guarda(it.id, { status: 'comprobado', doubtful: true, reason: 'WordPress lo ha guardado, pero Brain no ha podido abrir la página.', verify }));
+  await guarda(it.id, falla ? { status: 'falta', reason: falla, verify } : { status: 'comprobado', verify });
+}
+
+// --- Deshacer ----------------------------------------------------------------------------------------------------------
+
+async function deshacerCambios(t: Pick<Turno, 'ctx'>, it: Pick<WebRunItem, 'id'>, cambios: Hecho[]): Promise<Hecho[]> {
+  const out = cambios.map((c) => ({ ...c }));
+  for (const c of [...out].reverse()) {
+    if (c.deshecho) continue;
+    const r = await deshacer(t.ctx.http, t.ctx.sitio, `${it.id}:deshacer:${c.id}`, c.id).catch((e) => {
+      if (e instanceof ConectorError && !e.red) return { estado: 'divergido' as const };
+      throw e;
+    });
+    c.deshecho = r.estado === 'deshecho' || r.estado === 'ya_deshecho';
+  }
+  return out;
+}
+async function deshacerItem(t: Pick<Turno, 'ctx'>, it: WebRunItem, by: string): Promise<boolean> {
+  const cambios = await deshacerCambios(t, it, it.changes as unknown as Hecho[]);
+  const bien = cambios.every((c) => c.deshecho);
+  await guarda(it.id, { changes: cambios as Record<string, unknown>[], decidedBy: by, decidedAt: new Date(), ...(bien ? { status: 'deshecho', reason: 'Se ha dejado como estaba.' } : { status: 'falta', reason: 'Alguien ha editado esa parte después: deshazlo a mano en WordPress.' }) });
+  return bien;
+}
+const conCambios = (i: WebRunItem) => (i.changes as unknown as Hecho[]).some((c) => !c.deshecho);
+
+async function tramoDeshacer(t: Turno, fin: number): Promise<{ sigue: boolean; estado: string }> {
+  const { run } = t;
+  const quien = run.reviewedBy ?? run.requestedBy;
+  // Lo que se quedó a medias pudo llegar a la web: repetir su clave dice qué cambió, para poder deshacerlo.
+  for (const it of (await leerItems(run.id)).filter((i) => i.status === 'aplicando' && !i.changes.length)) {
+    if (!(await t.sigue())) return { sigue: false, estado: 'cortado' };
+    await aplicar(t, it).catch((e) => {
+      if (!(e instanceof ConectorError) || e.red || deLaWeb(e)) throw e;
+      return falloDePagina(it, e, true);
+    });
+  }
+  const pendientes = (await leerItems(run.id)).filter((i) => conCambios(i) && !i.reason?.startsWith('Alguien ha editado esa parte después')).reverse();
+  for (const it of pendientes) {
+    if (Date.now() > fin) return { sigue: true, estado: 'deshaciendo' };
+    if (!(await t.sigue())) return { sigue: false, estado: 'cortado' };
+    await deshacerItem(t, it, quien);
+  }
+  const quedan = (await leerItems(run.id)).filter(conCambios).length;
+  await db.update(webRunItems).set({ status: 'descartado', updatedAt: new Date() }).where(and(eq(webRunItems.runId, run.id), inArray(webRunItems.status, ['pendiente', 'preparado'])));
+  await mover(run, 'deshecha', { driftAt: null, error: quedan ? `${quedan === 1 ? 'Una página se editó' : `${quedan} páginas se editaron`} después y no se ha podido deshacer.` : null });
+  return { sigue: false, estado: 'deshecha' };
+}
+
+// --- Lo que decide una persona --------------------------------------------------------------------------------------------
+
+export class RunError extends WebError {}
+const NO_ESTA = 'Ese trabajo ya no está en ese estado. Recarga la página.';
+async function exigir(tenantId: string, id: string, estados: ExecState[]): Promise<WebRun> {
+  const r = await leerRun(tenantId, id);
+  if (!r || !estados.includes(r.status as ExecState)) throw new RunError(NO_ESTA);
+  return r;
+}
+async function pasar(run: WebRun, a: ExecState, patch: Partial<typeof webRuns.$inferInsert>, by: ExecBy): Promise<WebRun> {
+  const r = await mover(run, a, patch, by);
+  if (!r) throw new RunError(NO_ESTA);
+  if ((EN_MARCHA as string[]).includes(a)) await encolar(r);
+  return r;
+}
+const firma = (by: ExecBy) => ({ approvedBy: by.name.slice(0, 120), approvedByUserId: by.userId, approvedAt: new Date() });
+
+/** «Publicar»: aprueba justo lo que se ha enseñado. `quitar`: páginas que la persona no quiere. */
+export async function aprobar(tenantId: string, id: string, huella: string, quitar: string[], by: ExecBy): Promise<void> {
+  const run = await exigir(tenantId, id, ['lista']);
+  const items = await leerItems(run.id);
+  if (huellaPlan(items) !== huella) throw new RunError('Lo que ibas a aprobar ha cambiado. Recarga la página y vuelve a mirarlo.');
+  const fuera = items.filter((i) => i.status === 'preparado' && quitar.includes(i.id)).map((i) => i.id);
+  if (fuera.length === items.filter((i) => i.status === 'preparado').length) throw new RunError('Has quitado todas las páginas. Si no quieres nada, cancela el trabajo.');
+  if (fuera.length) await db.update(webRunItems).set({ status: 'descartado', reason: 'Quitada antes de publicar.', decidedBy: by.name.slice(0, 120), decidedAt: new Date(), updatedAt: new Date() }).where(inArray(webRunItems.id, fuera));
+  await pasar(run, 'aplicando', { ...firma(by), planHash: huella, error: null }, by);
+}
+
+/** «Seguir»: tras una pausa. Lo que falló se queda para revisar; se continúa con el resto. */
+export async function seguir(tenantId: string, id: string, by: ExecBy): Promise<void> {
+  const run = await exigir(tenantId, id, ['pausada']);
+  const receta = RECETAS[run.recipe];
+  const items = await leerItems(run.id);
+  if (run.reviewedAt && !items.some((i) => (POR_HACER as string[]).includes(i.status))) return void (await pasar(run, 'deshaciendo', { error: null }, by));
+  const aprobada = !receta?.antes || Boolean(run.approvedByUserId);
+  await pasar(run, aprobada ? 'aplicando' : 'preparando', { error: null, failures: 0, input: { ...run.input, desde: resultados(items).length }, ...(receta?.antes ? {} : firma(by)) }, by);
+}
+export async function pausar(tenantId: string, id: string, by: ExecBy): Promise<void> {
+  const run = await exigir(tenantId, id, ['aplicando', 'preparando']);
+  await pasar(run, 'pausada', { error: `Parado por ${by.name}.` }, by);
+}
+/** Con algo ya puesto no se cancela: se revisa o se deshace. */
+export async function cancelar(tenantId: string, id: string, by: ExecBy): Promise<void> {
+  const run = await exigir(tenantId, id, ['programada', 'lista', 'pausada', 'preparando']);
+  const items = await leerItems(run.id);
+  if (items.some((i) => conCambios(i) || i.status === 'aplicando')) return void (await pasar(run, 'por_revisar', { error: null, driftAt: new Date(Date.now() + 86_400_000) }, by));
+  await pasar(run, 'cancelada', { error: null }, by);
+}
+export async function deshacerTodo(tenantId: string, id: string, by: ExecBy): Promise<void> {
+  const run = await exigir(tenantId, id, ['por_revisar', 'aceptada', 'pausada']);
+  await pasar(run, 'deshaciendo', { reviewedBy: by.name.slice(0, 120), reviewedAt: new Date(), error: null, ...firma(by) }, by);
+}
+
+/** Cuántas de las que han ido bien hay que abrir antes de aceptar el resto. */
+export const MUESTRA = 5;
+export function muestraDe(run: Pick<WebRun, 'id'>, items: Pick<WebRunItem, 'id' | 'status' | 'doubtful' | 'changes'>[]): string[] {
+  const buenas = items.filter((i) => i.status === 'comprobado' && !i.doubtful && i.changes.length).map((i) => i.id);
+  // Al azar, pero siempre las mismas para el mismo trabajo.
+  const peso = (s: string) => [...`${run.id}${s}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+  return buenas.sort((a, b) => peso(a) - peso(b)).slice(0, MUESTRA);
+}
+
+/** «Está bien»: cierra la revisión. Exige haber decidido los dudosos y mirado la muestra. */
+export async function aceptar(tenantId: string, id: string, vistos: string[], by: ExecBy): Promise<void> {
+  const run = await exigir(tenantId, id, ['por_revisar']);
+  const items = await leerItems(run.id);
+  const obligatorios = [...muestraDe(run, items), ...items.filter((i) => i.status === 'comprobado' && i.doubtful).map((i) => i.id)];
+  const faltan = obligatorios.filter((x) => !vistos.includes(x)).length;
+  if (faltan) throw new RunError(faltan === 1 ? 'Queda un cambio por mirar.' : `Quedan ${faltan} cambios por mirar.`);
+  const quien = by.name.slice(0, 120);
+  await db.update(webRunItems).set({ status: 'aceptado', decidedBy: quien, decidedAt: new Date(), updatedAt: new Date() }).where(and(eq(webRunItems.runId, run.id), eq(webRunItems.status, 'comprobado')));
+  await pasar(run, 'aceptada', { reviewedBy: quien, reviewedAt: new Date() }, by);
+}
+
+async function contextoSuelto(run: WebRun, deps: Deps): Promise<Pick<Turno, 'ctx'>> {
+  const site = await getSite(run.tenantId, run.siteId);
+  const conn = site && connectorFor(site);
+  const c = await connection(run.tenantId);
+  const http = deps.http ?? (c.mode === 'real' ? c.http : null);
+  if (!conn || !http) throw new RunError('La web no está conectada.');
+  const origen = deps.origen ?? conn.origin;
+  return { ctx: { http, sitio: { ...conn, origin: origen }, origen, q: { tenantId: run.tenantId, projectId: run.projectId }, gasto: () => undefined, nota: null, conocido: '' } };
+}
+async function unItem(tenantId: string, id: string, itemId: string, estados: ExecState[]): Promise<{ run: WebRun; it: WebRunItem }> {
+  const run = await exigir(tenantId, id, estados);
+  const it = (await leerItems(run.id)).find((i) => i.id === itemId);
+  if (!it) throw new RunError('Ese cambio ya no está.');
+  return { run, it };
+}
+/** Deshacer una sola página. */
+export async function deshacerUno(tenantId: string, id: string, itemId: string, by: ExecBy, deps: Deps = {}): Promise<boolean> {
+  const { run, it } = await unItem(tenantId, id, itemId, ['por_revisar', 'pausada']);
+  if (!conCambios(it)) throw new RunError('En esa página no hay nada que deshacer.');
+  return deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120));
+}
+/** «Repetir con mi indicación»: deja la página como estaba y Brain lo vuelve a intentar. */
+export async function corregir(tenantId: string, id: string, itemId: string, nota: string, by: ExecBy, deps: Deps = {}): Promise<void> {
+  const limpia = nota.replace(/\s+/g, ' ').trim().slice(0, 500);
+  if (limpia.length < 5) throw new RunError('Escribe qué quieres cambiar.');
+  const { run, it } = await unItem(tenantId, id, itemId, ['por_revisar', 'lista']);
+  if (it.attempts >= 5) throw new RunError('Ya se ha repetido cinco veces. Hazlo a mano en WordPress.');
+  if (conCambios(it) && !(await deshacerItem(await contextoSuelto(run, deps), it, by.name))) throw new RunError('Alguien ha editado esa página después: cámbiala a mano en WordPress.');
+  const antes = RECETAS[run.recipe]?.antes;
+  if (run.status === 'lista') {
+    // Se rehace solo esa y se vuelve a enseñar todo.
+    await guarda(it.id, { status: 'pendiente', note: limpia, attempts: it.attempts + 1, payload: {}, reason: null, doubtful: false });
+    const [r] = await db.update(webRuns).set({ status: 'preparando', planHash: null, updatedAt: new Date() }).where(and(eq(webRuns.id, run.id), eq(webRuns.status, 'lista'))).returning();
+    if (r) await encolar(r);
+    return;
+  }
+  await guarda(it.id, { status: 'pendiente', note: limpia, attempts: it.attempts + 1, payload: {}, changes: [], reason: null, doubtful: false, verify: null });
+  await pasar(run, antes ? 'preparando' : 'aplicando', { error: null, input: { ...run.input, desde: resultados(await leerItems(run.id)).length }, ...(antes ? { approvedBy: null, approvedByUserId: null, approvedAt: null } : firma(by)) }, by);
+}
+
+// --- Pasada cada 5 minutos -----------------------------------------------------------------------------------------------
+
+export async function pasada(tenantId: string, deps: Deps = {}): Promise<{ arrancados: number; vigilados: number }> {
+  const ahora = deps.now?.() ?? new Date();
+  const vence = await db.select().from(webRuns).where(and(eq(webRuns.tenantId, tenantId), or(
+    and(eq(webRuns.status, 'programada'), lte(webRuns.runAt, ahora)),
+    and(inArray(webRuns.status, [...EN_MARCHA]), or(isNull(webRuns.leaseUntil), lte(webRuns.leaseUntil, ahora)), lte(webRuns.updatedAt, new Date(ahora.getTime() - 60_000))),
+    and(eq(webRuns.status, 'aceptada'), isNotNull(webRuns.revertAt), lte(webRuns.revertAt, ahora))
+  ))).limit(20);
+  for (const r of vence) {
+    if (r.status === 'programada') {
+      const s = await mover(r, RECETAS[r.recipe]?.antes ? 'preparando' : 'aplicando');
+      if (s) await encolar(s);
+    } else if (r.status === 'aceptada') {
+      const s = await mover(r, 'deshaciendo', { revertAt: null });
+      if (s) await encolar(s);
+    } else await encolar(r);
+  }
+  // A las 24 h y luego cada semana durante un mes: ¿sigue puesto?
+  const mirar = await db.select().from(webRuns).where(and(eq(webRuns.tenantId, tenantId), inArray(webRuns.status, ['por_revisar', 'aceptada']), lte(webRuns.driftAt, ahora))).orderBy(asc(webRuns.driftAt)).limit(5);
+  for (const r of mirar) await vigilar(r, deps, ahora).catch(aviso(`vigilar ${r.id}`));
+  return { arrancados: vence.length, vigilados: mirar.length };
+}
+async function vigilar(run: WebRun, deps: Deps, ahora: Date): Promise<void> {
+  const viejo = ahora.getTime() - run.createdAt.getTime() > 30 * 86_400_000;
+  await db.update(webRuns).set({ driftAt: viejo ? null : new Date(ahora.getTime() + 7 * 86_400_000) }).where(eq(webRuns.id, run.id));
+  const items = (await leerItems(run.id)).filter(conCambios);
+  if (!items.length) return;
+  const { ctx } = await contextoSuelto(run, deps);
+  const de = new Map(items.flatMap((i) => (i.changes as unknown as Hecho[]).filter((c) => !c.deshecho).map((c) => [String(c.id), i] as const)));
+  const ids = [...de.keys()];
+  const perdidos = new Map<string, WebRunItem>();
+  for (let i = 0; i < ids.length; i += 200) for (const r of await comprobarCambios(ctx.http, ctx.sitio, ids.slice(i, i + 200))) if (r.estado !== 'vigente') { const it = de.get(String(r.id)); if (it) perdidos.set(it.id, it); }
+  for (const it of perdidos.values()) if (!it.verify?.deriva) await guarda(it.id, { verify: { ...(it.verify ?? {}), deriva: ahora.toISOString() } });
+  if (perdidos.size) await logOperation(run.tenantId, run.siteId, { kind: 'vigilar', status: 'aviso', summary: `${perdidos.size === 1 ? 'Un cambio de Brain ya no está' : `${perdidos.size} cambios de Brain ya no están`} como se dejaron: «${run.title}».`.slice(0, 500), detail: { runId: run.id, urls: [...perdidos.values()].map((i) => i.url) }, by: 'Brain' });
+}
+
+/** Trabajos abiertos y recientes, para la pantalla. */
+export async function listarRuns(tenantId: string, f: { siteId?: string; projectId?: string; abiertos?: boolean; limite?: number } = {}): Promise<(WebRun & { sitio: string })[]> {
+  const rows = await db.select({ r: webRuns, sitio: webSites.name }).from(webRuns).innerJoin(webSites, eq(webSites.id, webRuns.siteId)).where(and(eq(webRuns.tenantId, tenantId), f.siteId ? eq(webRuns.siteId, f.siteId) : undefined, f.projectId ? eq(webRuns.projectId, f.projectId) : undefined, f.abiertos ? inArray(webRuns.status, [...EXEC_OPEN]) : undefined)).orderBy(desc(webRuns.updatedAt)).limit(f.limite ?? 50);
+  return rows.map((x) => ({ ...x.r, sitio: x.sitio }));
+}

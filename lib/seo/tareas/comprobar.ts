@@ -123,6 +123,18 @@ async function lookLinks(t: SeoTask, to: string, all: Enlace[], read: Lector): P
   return { ...r, destino: to, puestos: r.puestos };
 }
 
+/** Los enlaces de una tarea que siguen haciendo falta, para que los ponga Brain. Nulo: no es de enlaces. */
+export async function enlacesDeTarea(t: SeoTask): Promise<{ to: string; links: Enlace[] } | null> {
+  if (t.origin === 'enlaces') {
+    const l = await looseLinks(t);
+    return l && { to: l.to, links: await vigentes(t, l.links) };
+  }
+  if (t.origin !== 'plan' || !t.originRef) return null;
+  const [item] = await db.select({ urls: seoPlanItems.urls, description: seoPlanItems.description }).from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId))).limit(1);
+  const links = item ? enlacesDelTexto(item.description) : [];
+  return links.length && item.urls[0] ? { to: item.urls[0], links: await vigentes(t, links) } : null;
+}
+
 async function look(t: SeoTask, read: Lector): Promise<Vista> {
   if (t.origin === 'enlaces') {
     const l = await looseLinks(t);

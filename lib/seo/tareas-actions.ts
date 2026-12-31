@@ -8,6 +8,8 @@ import { seoTasks } from '@/lib/db/schema';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { saveProjectSettings, type SettingsInput } from '@/lib/seo/equipo/equipo';
+import { devolverA, pedirADireccion } from '@/lib/seo/tareas/dueno';
+import { pedirABrain } from '@/lib/seo/tareas/ejecucion';
 import { acceptTask, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { answerTask, assignTask, commentTask, logMinutes, markPoint, syncTasks, type Answer } from '@/lib/seo/tareas/tareas';
 
@@ -24,6 +26,7 @@ async function responde(user: Usuario, taskId: string, answer: Answer): Promise<
   if (!UUID.test(taskId) || !Object.hasOwn(DONE, answer?.kind)) return { ok: false, error: 'Tarea no encontrada' };
   if (answer.kind === 'esperar' && !['hoy_no', 'cliente', 'atascado'].includes(answer.reason)) return { ok: false, error: 'Motivo no válido' };
   const r = await answerTask(user.tenantId, taskId, answer, { name: user.name ?? user.email, userId: user.id });
+  if (r.ok && answer.kind === 'responder') await devolverA(user.tenantId, taskId, { name: user.name ?? user.email, userId: user.id }).catch((e) => console.error('[seo] devolver tarea:', e instanceof Error ? e.message : e));
   if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar', ...(r.faltanPuntos ? { faltanPuntos: r.faltanPuntos } : {}) };
   // Si no se puede encolar, lo recoge la pasada de cada media hora.
   if (answer.kind === 'hecha' && !r.closed && r.projectId) await enqueueCheck(user.tenantId, taskId, r.projectId).catch((e) => console.error('[seo] comprobar tarea:', e instanceof Error ? e.message : e));
@@ -94,6 +97,34 @@ export async function commentTaskAction(taskId: string, id: string, text: string
   }
 }
 
+/** «Que lo haga Brain»: el clic es la aprobación de quien lleva la web. Cambia la web del cliente, así que pide ese permiso. */
+export async function pedirABrainAction(taskId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('seo');
+    if (!UUID.test(taskId)) return { ok: false, error: 'Tarea no encontrada' };
+    const r = await pedirABrain(user.tenantId, taskId, { name: user.name ?? user.email, userId: user.id });
+    if (!r.ok) return { ok: false, error: r.error };
+    refresh(r.projectId);
+    return { ok: true, message: 'Brain ya está con ello.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo encargar a Brain') };
+  }
+}
+
+/** «Que lo vea Enric». */
+export async function pedirADireccionAction(taskId: string, nota: string): Promise<Res> {
+  try {
+    const user = await requirePermission('edit');
+    if (!UUID.test(taskId)) return { ok: false, error: 'Tarea no encontrada' };
+    const r = await pedirADireccion(user.tenantId, taskId, String(nota ?? ''), { name: user.name ?? user.email, userId: user.id });
+    if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };
+    refresh(r.projectId);
+    return { ok: true, message: r.aviso ? 'Enviada, con aviso por Telegram.' : 'Está en su lista. El aviso por Telegram no ha salido.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo enviar') };
+  }
+}
+
 /** Volver a mirar una tarea hecha que Brain no pudo leer. */
 export async function recheckTaskAction(taskId: string): Promise<Res> {
   try {
@@ -148,7 +179,7 @@ export async function syncTasksAction(projectId: string): Promise<Res> {
 
 export async function saveSeoSettingsAction(projectId: string, input: SettingsInput): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(projectId)) return { ok: false, error: 'Proyecto no encontrado' };
     const r = await saveProjectSettings(user.tenantId, projectId, input, user.name ?? user.email);
     if (!r.ok) return { ok: false, error: r.error ?? 'No se pudo guardar' };

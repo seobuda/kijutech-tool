@@ -1,7 +1,7 @@
 'use server';
 
 import { z } from 'zod';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db/drizzle';
 import { roles, userRoles, users } from '@/lib/db/schema';
@@ -42,6 +42,30 @@ export const createUserAction = validatedActionWithUser(
 
     revalidatePath('/dashboard/usuarios');
     return { success: `Usuario ${data.email} creado con el rol ${data.role}.` };
+  },
+  'users'
+);
+
+const changeRoleSchema = z.object({
+  userId: z.coerce.number().int().positive(),
+  role: z.enum(ROLE_NAMES as [string, ...string[]], { message: 'Rol no válido' })
+});
+
+/** Cambiar el rol de alguien de la cuenta (30 dic 2026). Solo super_admin, y nunca el suyo: nadie se queda sin quien mande. */
+export const changeRoleAction = validatedActionWithUser(
+  changeRoleSchema,
+  async (data, _formData, admin) => {
+    if (data.userId === admin.id) return { error: 'Tu propio rol lo cambia otro super admin.' };
+    const [u] = await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(and(eq(users.id, data.userId), eq(users.tenantId, admin.tenantId), isNull(users.deletedAt))).limit(1);
+    if (!u) return { error: 'Ese usuario no existe.' };
+    const [role] = await db.select().from(roles).where(eq(roles.name, data.role)).limit(1);
+    if (!role) return { error: 'Rol no válido' };
+    await db.transaction(async (tx) => {
+      await tx.delete(userRoles).where(and(eq(userRoles.userId, u.id), isNull(userRoles.projectId)));
+      await tx.insert(userRoles).values({ userId: u.id, roleId: role.id });
+    });
+    revalidatePath('/dashboard/usuarios');
+    return { success: `Guardado. ${u.name ?? u.email} lo verá al recargar.` };
   },
   'users'
 );

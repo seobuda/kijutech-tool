@@ -13,7 +13,7 @@ const nf = (v: number) => v.toLocaleString('es-ES');
 
 export default async function ClientesSeoPage() {
   const user = await requirePagePermission('view');
-  const [rows, load, canEdit, isAdmin, demo] = await Promise.all([listClients(user.tenantId), teamLoad(user.tenantId), checkPermission('edit').then((r) => r.ok), checkPermission('admin').then((r) => r.ok), isDemoTenant(user.tenantId)]);
+  const [rows, load, canEdit, isAdmin, demo] = await Promise.all([listClients(user.tenantId), teamLoad(user.tenantId), checkPermission('edit').then((r) => r.ok), checkPermission('seo').then((r) => r.ok), isDemoTenant(user.tenantId)]);
   const today = madridToday();
   const max = Math.max(1, ...load.map((l) => l.minutes));
   return (

@@ -4,15 +4,16 @@ import 'server-only';
 // (cada 6 h por defecto): la portada, las 5 con más clics, las fijadas (como mucho 5) y las de encargos en curso o hechos
 // hace menos de 30 días (como mucho 10). Cada pasada: foto estructurada (safeFetcher del núcleo: 2 MB, sin redirecciones),
 // cambios al registro, condiciones graves FRENTE A LA REFERENCIA confirmadas a los 30 min, aviso por Telegram si es crítico.
-import { and, desc, eq, gte, notInArray, or } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, notInArray, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { findings, interventions, projects, seoChangeLog, seoMoneyPages, type MoneySnap, type SeoMoneyPage } from '@/lib/db/schema';
+import { findings, interventions, projects, seoChangeLog, seoMoneyPages, seoPlanItems, seoTasks, type MoneySnap, type SeoMoneyPage } from '@/lib/db/schema';
 import { safeFetcher } from '@/lib/core/crawler';
 import { extractPage, normalizeUrl, sameSite, sha1 } from '@/lib/core/crawl-extract';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { emitProjectAlert, telegramOutbound } from '@/lib/core/capabilities';
 import { syncFindings, type FindingInput } from '@/lib/core/findings';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
+import { claveUrl } from '@/lib/seo/tareas/rules';
 import { QUITAN } from '@/lib/seo/paginas/rules';
 import { sameUrl } from '@/lib/seo/salud/audit-rules';
 import { canAdvanceBaseline, DINERO_KINDS, DINERO_SOURCE, inconclusive, MONEY_LABEL, MONEY_SEVERITY, moneyCondition, snapDiffs, snapOf, type MoneyCondition, type MoneyReason } from '@/lib/seo/cambios/rules';
@@ -96,6 +97,16 @@ export async function refreshMoneyList(tenantId: string, projectId: string, home
   }
 }
 
+/** Las que Brain ha quitado o redirigido con el visto bueno de una persona: no son una avería. */
+async function quitadasAPosta(tenantId: string, projectId: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ urls: seoPlanItems.urls })
+    .from(seoTasks)
+    .innerJoin(seoPlanItems, and(sql`${seoPlanItems.id}::text = ${seoTasks.originRef}`, eq(seoPlanItems.tenantId, seoTasks.tenantId)))
+    .where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), eq(seoTasks.origin, 'plan'), inArray(seoTasks.execState, ['aplicando', 'pausada', 'por_revisar', 'aceptada']), inArray(seoPlanItems.technique, [...QUITAN])));
+  return new Set(rows.flatMap((r) => r.urls.map(claveUrl)));
+}
+
 async function takeSnap(url: string): Promise<MoneySnap> {
   const r = await safeFetcher(url);
   const isHtml = /html/i.test(r.contentType ?? '') && r.status >= 200 && r.status < 300 && Boolean(r.body);
@@ -121,6 +132,7 @@ export async function runDinero(tenantId: string, projectId: string, batch: stri
   );
   const openMoney = await db.select({ dedupeKey: findings.dedupeKey, url: findings.url, severity: findings.severity, evidence: findings.evidence, kind: findings.kind }).from(findings).where(and(eq(findings.projectId, projectId), eq(findings.source, DINERO_SOURCE), eq(findings.status, 'abierto')));
 
+  const aPosta = await quitadasAPosta(tenantId, projectId);
   const out: FindingInput[] = [];
   const newCritical: string[] = [];
   let read = 0;
@@ -150,7 +162,7 @@ export async function runDinero(tenantId: string, projectId: string, batch: stri
     const rawCond = moneyCondition(baseline, snap, isHome, sameUrl, p.url);
     let cond: MoneyCondition | null = rawCond;
     // Estado o noindex con «página que funcionaba y ahora no» ya abierto: no se repite (pero la referencia no avanza).
-    if (cond && (cond === 'estado' || cond === 'noindex' || cond === 'redireccion') && regressed.has(p.url)) cond = null;
+    if (cond && (cond === 'estado' || cond === 'noindex' || cond === 'redireccion') && (regressed.has(p.url) || aPosta.has(claveUrl(p.url)))) cond = null;
     let pendingKind = p.pendingKind;
     let pendingSince = p.pendingSince;
     if (cond) {

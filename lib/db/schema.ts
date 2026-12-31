@@ -8611,6 +8611,12 @@ export const webSites = pgTable(
     provision: jsonb('provision').notNull().default({}),
     notes: text('notes'),
     lastError: text('last_error'),
+    // Ejecuciones (0127): proyecto al que sirve, interruptor propio, recetas apagadas y lo que declaró el plugin.
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    execEnabled: boolean('exec_enabled').notNull().default(true),
+    recipesOff: jsonb('recipes_off').$type<string[]>().notNull().default([]),
+    env: jsonb('env').$type<Record<string, unknown>>().notNull().default({}),
+    checkedAt: timestamp('checked_at'),
     createdBy: varchar('created_by', { length: 120 }),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
@@ -8648,6 +8654,81 @@ export const webOperations = pgTable(
   ]
 );
 export type WebOperation = typeof webOperations.$inferSelect;
+
+// Ejecuciones de Brain en las webs (0127; docs/web/DISENO-EJECUCIONES.md). Una ejecución = un trabajo; un elemento = una página.
+export const webRuns = pgTable(
+  'web_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    siteId: uuid('site_id').notNull().references(() => webSites.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+    clientId: uuid('client_id').references(() => clients.id, { onDelete: 'set null' }),
+    recipe: varchar('recipe', { length: 60 }).notNull(),
+    recipeVersion: integer('recipe_version').notNull().default(1),
+    // Sin CHECK a propósito: mañana llegará de un audio o de un correo.
+    originKind: varchar('origin_kind', { length: 24 }).notNull(),
+    originRef: varchar('origin_ref', { length: 80 }),
+    title: varchar('title', { length: 300 }).notNull(),
+    status: varchar('status', { length: 24 }).notNull().default('preparando'),
+    input: jsonb('input').$type<Record<string, unknown>>().notNull().default({}),
+    requestedBy: varchar('requested_by', { length: 120 }).notNull(),
+    requestedByUserId: integer('requested_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    approvedBy: varchar('approved_by', { length: 120 }),
+    approvedByUserId: integer('approved_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at'),
+    planHash: varchar('plan_hash', { length: 64 }),
+    runAt: timestamp('run_at'),
+    revertAt: timestamp('revert_at'),
+    driftAt: timestamp('drift_at'),
+    leaseToken: varchar('lease_token', { length: 40 }),
+    leaseUntil: timestamp('lease_until'),
+    failures: integer('failures').notNull().default(0),
+    costUsd: decimal('cost_usd', { precision: 10, scale: 6 }).notNull().default('0'),
+    error: text('error'),
+    reviewedBy: varchar('reviewed_by', { length: 120 }),
+    reviewedAt: timestamp('reviewed_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    index('web_runs_site_idx').on(table.siteId, table.status),
+    index('web_runs_tenant_idx').on(table.tenantId, table.status, table.updatedAt),
+    uniqueIndex('web_runs_origin_open_unique').on(table.tenantId, table.originKind, table.originRef).where(sql`${table.originRef} IS NOT NULL AND ${table.status} IN ('programada','preparando','lista','aplicando','pausada','por_revisar','deshaciendo')`)
+  ]
+);
+export type WebRun = typeof webRuns.$inferSelect;
+
+export const webRunItems = pgTable(
+  'web_run_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    runId: uuid('run_id').notNull().references(() => webRuns.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull().default(0),
+    targetKey: varchar('target_key', { length: 300 }).notNull(),
+    url: text('url'),
+    label: varchar('label', { length: 300 }).notNull().default(''),
+    status: varchar('status', { length: 24 }).notNull().default('pendiente'),
+    doubtful: boolean('doubtful').notNull().default(false),
+    reason: text('reason'),
+    input: jsonb('input').$type<Record<string, unknown>>().notNull().default({}),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    changes: jsonb('changes').$type<Record<string, unknown>[]>().notNull().default([]),
+    verify: jsonb('verify').$type<Record<string, unknown>>(),
+    // Versión 2: varias propuestas de diseño y la elegida.
+    variants: jsonb('variants').$type<Record<string, unknown>[]>(),
+    chosenVariant: varchar('chosen_variant', { length: 40 }),
+    attempts: integer('attempts').notNull().default(0),
+    decidedBy: varchar('decided_by', { length: 120 }),
+    decidedAt: timestamp('decided_at'),
+    note: text('note'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [unique('web_run_items_target_unique').on(table.runId, table.targetKey), index('web_run_items_run_idx').on(table.runId, table.status, table.position)]
+);
+export type WebRunItem = typeof webRunItems.$inferSelect;
 
 // Solo prácticas sobre cuentas simuladas. El registro de cambios de Google Ads va por separado.
 export const adsPilotExercises = pgTable('ads_pilot_exercises', {
@@ -8911,6 +8992,9 @@ export const seoTasks = pgTable(
     // Checklist (0126): los puntos los recalcula Brain; lo marcado se guarda aparte, por clave estable.
     points: jsonb('points').$type<SeoTaskPoint[]>().notNull().default([]),
     marks: jsonb('marks').$type<Record<string, SeoTaskMark>>().notNull().default({}),
+    // Ejecución de Brain (0127): la última y cómo va. La tarea se lee entera sin preguntar al módulo Web.
+    execRef: uuid('exec_ref'),
+    execState: varchar('exec_state', { length: 24 }),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },

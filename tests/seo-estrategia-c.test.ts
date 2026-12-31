@@ -88,7 +88,7 @@ async function pinta(el: Promise<ReactElement>): Promise<string> {
 }
 const ver = (q: { ver?: string } = {}) => pinta(EstrategiaPage({ params: Promise.resolve({ projectId: ids[0] }), searchParams: Promise.resolve(q) }));
 const EDITOR = ['view', 'edit'];
-const ADMIN = ['view', 'edit', 'admin'];
+const ADMIN = ['view', 'edit', 'seo', 'admin'];
 
 describe('navegación', () => {
   it('«Estrategia» es la segunda pestaña y sus apartados, los acordados; «Arreglos» está en «Qué hacer»', () => {

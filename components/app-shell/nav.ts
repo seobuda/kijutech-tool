@@ -57,7 +57,7 @@ import {
   type LucideIcon
 } from 'lucide-react';
 
-export type Roles = { isAdmin: boolean; isSuperAdmin: boolean; canAccessAi: boolean; /** editor o más: puede crear y editar. */ canEdit: boolean };
+export type Roles = { isAdmin: boolean; isSuperAdmin: boolean; canAccessAi: boolean; /** editor o más: puede crear y editar. */ canEdit: boolean; /** Responsable de SEO y webs, o admin (30 dic 2026). */ isSeo?: boolean };
 
 export type NavItem = {
   href: string;
@@ -96,6 +96,7 @@ export type TabSection = { key: SectionKey; label: string; description: string; 
 // Pestañas cuya página exige admin (requirePagePermission('admin')): se ocultan al resto para no llevarles
 // a una redirección. Solo visual; el guard real está en cada página.
 const adminOnly = (r: Roles) => r.isAdmin;
+const seoOnly = (r: Roles) => r.isAdmin || r.isSeo === true;
 
 export const OPS_SECTIONS: TabSection[] = [
   {
@@ -229,8 +230,8 @@ export const NAV: NavGroup[] = [
           { href: '/dashboard/seo/clientes', label: 'Clientes', icon: Briefcase, also: ['/dashboard/projects'], keywords: 'seo proyectos seo keywords clusters prioridad' },
           { href: '/dashboard/seo/articulos', label: 'Artículos', icon: FileText, prefix: true, keywords: 'seo blog contenidos redactar calendario imágenes' },
           { href: '/dashboard/seo/novedades', label: 'Novedades', icon: Newspaper, keywords: 'seo google noticias cambios ensayos investigador' },
-          { href: '/dashboard/seo/supervision', label: 'Supervisión', icon: ClipboardCheck, count: { key: 'pendingDecisions', label: 'Decisiones pendientes' }, keywords: 'seo decisiones aprobar carga', show: adminOnly },
-          { href: '/dashboard/seo/ajustes', label: 'Ajustes', icon: Settings, also: ['/dashboard/seo/fuentes', '/dashboard/seo/jefe'], keywords: 'seo responsables imágenes fuentes rss jefe seo rendimiento', show: adminOnly }
+          { href: '/dashboard/seo/supervision', label: 'Supervisión', icon: ClipboardCheck, count: { key: 'pendingDecisions', label: 'Decisiones pendientes' }, keywords: 'seo decisiones aprobar carga', show: seoOnly },
+          { href: '/dashboard/seo/ajustes', label: 'Ajustes', icon: Settings, also: ['/dashboard/seo/fuentes', '/dashboard/seo/jefe'], keywords: 'seo responsables imágenes fuentes rss jefe seo rendimiento', show: seoOnly }
         ]
       },
       // 24 dic 2026: Google Ads es un espacio como los demás. Sus secciones van aquí y en ningún otro menú; los apartados de una

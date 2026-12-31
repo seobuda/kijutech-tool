@@ -7,6 +7,7 @@ import { db } from '@/lib/db/drizzle';
 import { aiJobs, findings, projects, seoCycles, seoJefeProposals, seoMasterPlanItems, seoMasterPlans, seoStrategyProposals, type SeoStrategyProposal, type StrategyBet, type StrategyDoc, type StrategyTopic } from '@/lib/db/schema';
 import { latestProjectCrawl } from '@/lib/seo/salud/audit';
 import { nextCycleStart, quarterAt } from '@/lib/seo/jefe/ciclo-rules';
+import { webPorConectar } from '@/lib/seo/estrategia/web-lista';
 import { StrategyError, type ProposalView } from '@/lib/seo/estrategia/contrato';
 import { contractOf, eligibilityContext } from '@/lib/seo/estrategia/ciclos';
 import { contacts28, searchTraffic, strategyFigures } from '@/lib/seo/estrategia/cifras';
@@ -297,7 +298,7 @@ export async function openProposal(tenantId: string, projectId: string): Promise
     .limit(1);
   if (!r) return null;
   const { clientId, monthlyHours } = await contractOf(tenantId, projectId);
-  return { ...viewOf(r), falta: [...(!r.doc.goal ? (['objetivo'] as const) : []), ...(monthlyHours == null ? (['horas'] as const) : []), ...(!clientId ? (['cliente'] as const) : [])] };
+  return { ...viewOf(r), falta: [...(!r.doc.goal ? (['objetivo'] as const) : []), ...(monthlyHours == null ? (['horas'] as const) : []), ...(!clientId ? (['cliente'] as const) : []), ...((await webPorConectar(tenantId, projectId)) ? (['web'] as const) : [])] };
 }
 
 export async function lastProposals(tenantId: string, projectId: string, n = 5): Promise<ProposalView[]> {

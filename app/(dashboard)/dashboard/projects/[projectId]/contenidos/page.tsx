@@ -43,7 +43,7 @@ export default async function ContenidosPage({ params, searchParams }: { params:
   const [{ projectId }, q] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(projectId)) notFound();
   const vista: Vista = VISTAS.find((v) => v === q.vista) ?? 'mapa';
-  const [mapa, canEdit, isAdmin] = await Promise.all([getContentMap(user.tenantId, projectId), checkPermission('edit').then((r) => r.ok), checkPermission('admin').then((r) => r.ok)]);
+  const [mapa, canEdit, isAdmin] = await Promise.all([getContentMap(user.tenantId, projectId), checkPermission('edit').then((r) => r.ok), checkPermission('seo').then((r) => r.ok)]);
   if (!mapa) notFound();
   const { sources: s, pages } = mapa;
   const conflictos = vista === 'enlaces' && pages.length ? await getAnchorConflicts(user.tenantId, projectId) : [];

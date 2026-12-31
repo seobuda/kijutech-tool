@@ -1,0 +1,74 @@
+'use server';
+
+// Trabajos de Brain en webs: lo que decide una persona. Todo cambia la web de un cliente, así que todo pide el permiso `seo`.
+import { revalidatePath } from 'next/cache';
+import { requirePermission } from '@/lib/auth/permissions';
+import type { ExecBy } from '@/lib/core/executions';
+import { publicError } from '@/lib/errors';
+import { projectWebUrl } from '@/lib/core/project-web';
+import { ajustarWeb, comprobarConexion, prepararConexion } from '@/lib/web/runs/conectar';
+import { aceptar, aprobar, cancelar, corregir, deshacerTodo, deshacerUno, pausar, seguir } from '@/lib/web/runs/motor';
+import { WebError } from '@/lib/web/store';
+
+type Res = { ok: true; message: string } | { ok: false; error: string };
+const UUID = /^[0-9a-f-]{36}$/i;
+const lista = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 300) : []);
+
+async function hacer(ids: string[], fn: (tenantId: string, by: ExecBy) => Promise<string>, fallo: string): Promise<Res> {
+  try {
+    const user = await requirePermission('seo');
+    if (ids.some((x) => !UUID.test(x))) return { ok: false, error: 'No lo encuentro. Recarga la página.' };
+    const message = await fn(user.tenantId, { name: user.name ?? user.email, userId: user.id });
+    revalidatePath('/dashboard/webs', 'layout');
+    revalidatePath('/dashboard/seo', 'layout');
+    revalidatePath('/dashboard/projects', 'layout');
+    return { ok: true, message };
+  } catch (e) {
+    return { ok: false, error: e instanceof WebError ? e.userMessage : publicError(e, fallo) };
+  }
+}
+
+export async function aprobarTrabajoAction(id: string, huella: string, quitar: string[]): Promise<Res> {
+  return hacer([id], async (t, by) => { await aprobar(t, id, String(huella), lista(quitar), by); return 'Aprobado. Brain lo está publicando.'; }, 'No se pudo aprobar');
+}
+export async function aceptarTrabajoAction(id: string, vistos: string[]): Promise<Res> {
+  return hacer([id], async (t, by) => { await aceptar(t, id, lista(vistos), by); return 'Revisado.'; }, 'No se pudo guardar');
+}
+export async function seguirTrabajoAction(id: string): Promise<Res> {
+  return hacer([id], async (t, by) => { await seguir(t, id, by); return 'Brain sigue.'; }, 'No se pudo seguir');
+}
+export async function pausarTrabajoAction(id: string): Promise<Res> {
+  return hacer([id], async (t, by) => { await pausar(t, id, by); return 'Parado.'; }, 'No se pudo parar');
+}
+export async function cancelarTrabajoAction(id: string): Promise<Res> {
+  return hacer([id], async (t, by) => { await cancelar(t, id, by); return 'Hecho.'; }, 'No se pudo cancelar');
+}
+export async function deshacerTrabajoAction(id: string): Promise<Res> {
+  return hacer([id], async (t, by) => { await deshacerTodo(t, id, by); return 'Brain lo está dejando como estaba.'; }, 'No se pudo deshacer');
+}
+export async function deshacerCambioAction(id: string, itemId: string): Promise<Res> {
+  return hacer([id, itemId], async (t, by) => {
+    if (!(await deshacerUno(t, id, itemId, by))) throw new WebError('Alguien ha editado esa parte después: deshazlo a mano en WordPress.');
+    return 'La página está como antes.';
+  }, 'No se pudo deshacer');
+}
+export async function corregirCambioAction(id: string, itemId: string, nota: string): Promise<Res> {
+  return hacer([id, itemId], async (t, by) => { await corregir(t, id, itemId, String(nota ?? ''), by); return 'Brain lo está repitiendo.'; }, 'No se pudo repetir');
+}
+
+/** El código se enseña una vez. */
+export async function prepararConexionAction(projectId: string): Promise<{ ok: true; siteId: string; codigo: string } | { ok: false; error: string }> {
+  try {
+    const user = await requirePermission('seo');
+    if (!UUID.test(projectId)) return { ok: false, error: 'Proyecto no encontrado' };
+    return { ok: true, ...(await prepararConexion(user.tenantId, projectId, await projectWebUrl(user.tenantId, projectId), user.name ?? user.email)) };
+  } catch (e) {
+    return { ok: false, error: e instanceof WebError ? e.userMessage : publicError(e, 'No se pudo generar el código') };
+  }
+}
+export async function comprobarConexionAction(siteId: string): Promise<Res> {
+  return hacer([siteId], async (t, by) => { const e = await comprobarConexion(t, siteId, by.name); return `Conectada con «${e.nombre}».`; }, 'No se pudo comprobar');
+}
+export async function ajustarWebAction(siteId: string, activa: boolean, apagadas: string[]): Promise<Res> {
+  return hacer([siteId], async (t, by) => { await ajustarWeb(t, siteId, { activa: activa === true, apagadas: lista(apagadas) }, by.name); return 'Guardado.'; }, 'No se pudo guardar');
+}

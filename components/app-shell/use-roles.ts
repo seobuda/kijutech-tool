@@ -13,6 +13,7 @@ export function useRoles(): Roles {
   const isSuperAdmin = roles.includes('super_admin');
   const isAdmin = isSuperAdmin || roles.includes('admin');
   const byok = (data?.aiKeyModeAllowed ?? 'platform_only') !== 'platform_only';
-  const canEdit = isAdmin || roles.includes('editor');
-  return { isAdmin, isSuperAdmin, canAccessAi: isSuperAdmin || (roles.includes('admin') && byok), canEdit };
+  const isSeo = isAdmin || roles.includes('responsable_seo');
+  const canEdit = isSeo || roles.includes('editor');
+  return { isAdmin, isSuperAdmin, canAccessAi: isSuperAdmin || (roles.includes('admin') && byok), canEdit, isSeo };
 }

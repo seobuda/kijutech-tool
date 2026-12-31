@@ -5,7 +5,7 @@ import type { SeoClientNeed, SeoStrategyAlert, SeoStrategyNote, StrategyBet, Str
 export type { ChangeDoc, StrategyArea, StrategyBet, StrategyDoc, StrategyFigure, StrategyForecast, StrategyGoal, StrategyNeed, StrategyTopic } from '@/lib/db/schema';
 
 /** Lo que hay que poner antes de poder seguir. La pantalla enlaza a donde se pone. */
-export type Falta = 'objetivo' | 'horas' | 'cliente';
+export type Falta = 'objetivo' | 'horas' | 'cliente' | 'web';
 /** Error con un mensaje que puede leer la persona. */
 export class StrategyError extends Error {
   constructor(

@@ -606,6 +606,18 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     tables: ['seo_tasks', 'seo_task_events', 'seo_project_settings', 'seo_plan_items', 'seo_content_pages']
   },
   {
+    id: 'v2-brain-ejecuta',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Que lo haga Brain',
+    description: 'Cada tipo de tarea dice quién la hace: Brain, o una persona con su motivo. Si la hace Brain, queda pendiente de revisar.',
+    status: 'built',
+    file: 'lib/seo/tareas/ejecucion.ts',
+    when: 'Con el botón de la ficha de la tarea (responsable de SEO). La estrategia no se pone en marcha hasta conectar la web.',
+    ai: 'Nada aquí: la usa el módulo Web al preparar cada página.',
+    code: 'Manda solo lo que nadie ha marcado. Al darlo por bueno marca el checklist, cierra la tarea y la comprueba como cualquier otra. Si se deshace, la reabre. Mientras Brain trabaja no se cierra ni se retira.',
+    tables: ['seo_tasks', 'seo_task_events']
+  },
+  {
     id: 'v2-comprobar',
     lane: 'SEO v2 · el sistema dirige',
     name: 'Comprobar una tarea al marcarla hecha',

@@ -149,6 +149,8 @@ export async function checkDeployment(tenantId: string, siteId: string, by: stri
 async function wpContext(tenantId: string, siteId: string): Promise<{ site: WebSite; conn: NonNullable<ReturnType<typeof connectorFor>>; http: Awaited<ReturnType<typeof connection>>['http']; mode: string }> {
   const site = await getSite(tenantId, siteId);
   if (!site || site.kind !== 'wordpress') throw new WebError('Esa web no existe o no es WordPress.');
+  // En pausa no se toca nada: hasta el 30 dic 2026 los parches entraban igual.
+  if (site.status === 'pausada') throw new WebError('Esa web está en pausa.');
   const conn = connectorFor(site);
   if (!conn) throw new WebError('Esa web aún no tiene la clave del conector (Generar clave del conector).');
   const c = await connection(tenantId);

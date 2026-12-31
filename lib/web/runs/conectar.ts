@@ -1,0 +1,74 @@
+import 'server-only';
+
+// Módulo Web · conectar una web en tres pasos (30 dic 2026): instalar el plugin, pegar un código y comprobar. El código lleva la
+// clave; se enseña una vez y se guarda cifrada.
+import { and, eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { projects, webSites, type WebSite } from '@/lib/db/schema';
+import { normalizeDomain } from '@/lib/web/rules';
+import { connection, connectorFor, createSite, findSiteByDomain, getSite, getWebSettings, logOperation, rotateConnectorSecret, WebError } from '@/lib/web/store';
+import type { HttpFn } from '@/lib/web/http';
+import { ConectorError, leerSitio, type Entorno } from '@/lib/web/runs/protocolo';
+import { RECETAS } from '@/lib/web/runs/recetas';
+import { webDeProyecto } from '@/lib/web/runs/register';
+
+/** Lo que se pega en el plugin: `kiju2_` y, en base64url, la clave y el dominio al que pertenece. */
+export const codigoDe = (k: { keyId: string; secret: string }, origen: string): string => `kiju2_${Buffer.from(JSON.stringify({ k: k.keyId, s: k.secret, o: origen })).toString('base64url')}`;
+const otraW = (d: string) => (d.startsWith('www.') ? d.slice(4) : `www.${d}`);
+
+export async function prepararConexion(tenantId: string, projectId: string, webUrl: string | null, by: string): Promise<{ siteId: string; codigo: string }> {
+  const ajustes = await getWebSettings(tenantId);
+  if (!ajustes.enabled || ajustes.mode !== 'real') throw new WebError('Los trabajos en webs están apagados. Los enciende un administrador en Webs → Ajustes.');
+  const [p] = await db.select({ name: projects.name, clientId: projects.clientId }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
+  if (!p) throw new WebError('Ese proyecto ya no existe.');
+  const dominio = normalizeDomain(webUrl ?? '');
+  if (!dominio) throw new WebError('El proyecto no tiene web: ponla en Editar proyecto.');
+  let site: WebSite | null = await webDeProyecto(tenantId, projectId, webUrl);
+  if (!site) {
+    if ((await findSiteByDomain(tenantId, dominio)) ?? (await findSiteByDomain(tenantId, otraW(dominio)))) throw new WebError('Esa web está registrada como Astro: Brain solo se conecta a WordPress.');
+    site = await createSite(tenantId, { name: p.name, kind: 'wordpress', ownership: p.clientId ? 'cliente' : 'propia', domain: dominio, clientId: p.clientId }, by);
+  }
+  if (site.clientId && p.clientId && site.clientId !== p.clientId) throw new WebError('Esa web está asignada a otro cliente en Webs.');
+  const k = await rotateConnectorSecret(tenantId, site.id);
+  await db.update(webSites).set({ projectId, clientId: site.clientId ?? p.clientId, checkedAt: null, updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
+  await logOperation(tenantId, site.id, { kind: 'conectar', status: 'ok', summary: 'Código de conexión nuevo.', by });
+  return { siteId: site.id, codigo: codigoDe(k, `https://${site.domain}`) };
+}
+
+/** Pregunta al plugin quién es. Si la web vive con (o sin) www, se corrige sola. */
+export async function comprobarConexion(tenantId: string, siteId: string, by: string, deps: { http?: HttpFn; origen?: string } = {}): Promise<Entorno> {
+  const site = await getSite(tenantId, siteId);
+  const conn = site && connectorFor(site);
+  if (!site || !conn) throw new WebError('Falta generar el código de conexión.');
+  const c = await connection(tenantId);
+  const http = deps.http ?? (c.mode === 'real' ? c.http : null);
+  if (!http) throw new WebError('Los trabajos en webs están apagados.');
+  let dominio = site.domain;
+  const pregunta = (origin: string) => leerSitio(http, { ...conn, origin });
+  let e: Entorno;
+  try {
+    e = await pregunta(deps.origen ?? conn.origin).catch(async (x) => {
+      if (deps.origen || !(x instanceof ConectorError) || x.status < 300 || x.status >= 400) throw x;
+      const otra = otraW(site.domain);
+      if (await findSiteByDomain(tenantId, otra)) throw x;
+      const r = await pregunta(`https://${otra}`);
+      dominio = otra;
+      return r;
+    });
+  } catch (x) {
+    if (x instanceof ConectorError) throw new WebError(x.message);
+    throw x;
+  }
+  if (!(Number(e.protocolo) >= 2)) throw new WebError('El plugin de esa web es antiguo: instala el nuevo.');
+  if (!e.capacidades?.length) throw new WebError('El plugin responde, pero tiene todos los permisos apagados en sus ajustes.');
+  await db.update(webSites).set({ domain: dominio, env: { version: e.version, wp: e.wp, php: e.php, nombre: e.nombre, capacidades: e.capacidades, soloLectura: e.solo_lectura, ...e.entorno }, checkedAt: new Date(), lastError: null, status: site.status === 'pausada' ? 'pausada' : 'activa', updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
+  await logOperation(tenantId, site.id, { kind: 'conectar', status: 'ok', summary: `Conectada: plugin ${e.version}, WordPress ${e.wp}.`, by });
+  return e;
+}
+
+export async function ajustarWeb(tenantId: string, siteId: string, v: { activa: boolean; apagadas: string[] }, by: string): Promise<void> {
+  const site = await getSite(tenantId, siteId);
+  if (!site) throw new WebError('Esa web ya no existe.');
+  await db.update(webSites).set({ execEnabled: v.activa, recipesOff: v.apagadas.filter((r) => Object.hasOwn(RECETAS, r)), updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
+  await logOperation(tenantId, site.id, { kind: 'ajustes', status: 'ok', summary: v.activa ? `Brain puede trabajar en esta web${v.apagadas.length ? `, menos: ${v.apagadas.join(', ')}` : ''}.` : 'Trabajos de Brain apagados en esta web.', by });
+}

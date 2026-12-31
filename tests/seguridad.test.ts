@@ -132,7 +132,7 @@ import { applyAdsBulkSetupAction } from '@/lib/ads/alta-actions';
 import { setAdsAccountTypeAction } from '@/lib/ads/alta-cuenta-actions';
 import { updateAdsPendingAction } from '@/lib/ads/revision-actions';
 import { applyPatchAction, checkWebSiteAction, createWebSiteAction, deleteWebSiteAction, deleteWebTokenAction, listBackupsAction, previewPatchAction, provisionWebSiteAction, readPageSchemaAction, restoreBackupAction, rotateConnectorAction, saveWebSettingsAction, saveWebTokenAction, testConnectorAction, testWebTokenAction, updateWebSiteAction } from '@/lib/web/actions';
-import { webSites } from '@/lib/db/schema';
+import { userRoles, webSites } from '@/lib/db/schema';
 import { getWebSettings, saveWebSettings } from '@/lib/web/store';
 import ProjectsPage from '@/app/(dashboard)/dashboard/projects/page';
 import ArchivedProjectsPage from '@/app/(dashboard)/dashboard/projects/archived/page';
@@ -157,7 +157,9 @@ import {
 import { saveKickoffAnswers } from '@/lib/seo/actions';
 import { generateShareToken, deleteKwCluster } from '@/lib/seo/kw-actions';
 import { createProject } from '@/lib/projects/actions';
-import { createUserAction } from '@/app/(dashboard)/dashboard/usuarios/actions';
+import { ajustarWebAction, aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, comprobarConexionAction, corregirCambioAction, deshacerCambioAction, deshacerTrabajoAction, pausarTrabajoAction, prepararConexionAction, seguirTrabajoAction } from '@/lib/web/runs-actions';
+import { pedirABrainAction, pedirADireccionAction } from '@/lib/seo/tareas-actions';
+import { changeRoleAction, createUserAction } from '@/app/(dashboard)/dashboard/usuarios/actions';
 import { toggleAiPrompt } from '@/lib/ai/actions';
 import { startPromptEvalAction } from '@/app/(dashboard)/dashboard/ai/settings/prompts/[key]/eval-actions';
 import { signIn, updateAccount, updatePassword } from '@/app/(login)/actions';
@@ -426,7 +428,20 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
   ['deleteWebTokenAction (Web: quitar token)', () => deleteWebTokenAction('github')],
   ['testWebTokenAction (Web: probar token)', () => testWebTokenAction('github')],
   ['rotateConnectorAction (Web: clave del conector)', () => rotateConnectorAction(ZERO)],
-  ['deleteWebSiteAction (Web: borrar web)', () => deleteWebSiteAction(ZERO)]
+  ['deleteWebSiteAction (Web: borrar web)', () => deleteWebSiteAction(ZERO)],
+  // «Que lo haga Brain» (30 dic 2026): todo cambia la web de un cliente; pide el permiso de responsable de SEO.
+  ['pedirABrainAction (SEO: encargar a Brain)', () => pedirABrainAction(ZERO)],
+  ['aprobarTrabajoAction (Web: publicar lo preparado)', () => aprobarTrabajoAction(ZERO, 'x', [])],
+  ['aceptarTrabajoAction (Web: dar por bueno)', () => aceptarTrabajoAction(ZERO, [])],
+  ['seguirTrabajoAction (Web: seguir)', () => seguirTrabajoAction(ZERO)],
+  ['pausarTrabajoAction (Web: parar)', () => pausarTrabajoAction(ZERO)],
+  ['cancelarTrabajoAction (Web: cancelar)', () => cancelarTrabajoAction(ZERO)],
+  ['deshacerTrabajoAction (Web: deshacer todo)', () => deshacerTrabajoAction(ZERO)],
+  ['deshacerCambioAction (Web: deshacer una página)', () => deshacerCambioAction(ZERO, ZERO)],
+  ['corregirCambioAction (Web: repetir una página)', () => corregirCambioAction(ZERO, ZERO, 'otra cosa')],
+  ['prepararConexionAction (Web: código de conexión)', () => prepararConexionAction(ZERO)],
+  ['comprobarConexionAction (Web: comprobar conexión)', () => comprobarConexionAction(ZERO)],
+  ['ajustarWebAction (Web: qué puede hacer Brain)', () => ajustarWebAction(ZERO, true, [])]
 ];
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   // SEO · contexto y páginas (30 dic 2026). El texto es corto a propósito: si el guard fallara, se rechaza antes de llamar a la IA.
@@ -617,6 +632,7 @@ const ACCIONES_EDITOR: [string, () => unknown][] = [
   ['approveAdsTaskAction (Google Ads: aprobar tarea)', () => approveAdsTaskAction(ZERO)],
   ['discardAdsTaskAction (Google Ads: descartar tarea)', () => discardAdsTaskAction(ZERO)],
   // Módulo Web (11 dic 2026): registrar, leer y simular son de edición; aplicar en web de cliente además pide admin.
+  ['pedirADireccionAction (SEO: que lo vea dirección)', () => pedirADireccionAction(ZERO, 'duda')],
   ['createWebSiteAction (Web: registrar web)', () => createWebSiteAction({ name: '', kind: 'astro', ownership: 'propia', domain: '', clientId: null })],
   ['updateWebSiteAction (Web: editar web)', () => updateWebSiteAction(ZERO, { name: '', kind: 'astro', ownership: 'propia', domain: '', clientId: null })],
   ['provisionWebSiteAction (Web: crear la web)', () => provisionWebSiteAction(ZERO)],
@@ -910,6 +926,26 @@ describe('un editor no puede tocar tokens, automatizaciones ni usuarios', () => 
     expect((r as { success?: string }).success).toBeTruthy();
     const [creado] = await db.select().from(users).where(eq(users.email, emailFor('nuevo-ok')));
     expect(creado.tenantId).toBe(fx.kijutechTenantId);
+  });
+
+  it('cambiar el rol: solo un super_admin, nunca el suyo ni el de otra cuenta (30 dic 2026)', async () => {
+    const cambia = (userId: number, role: string) => changeRoleAction({}, form({ userId: String(userId), role })) as Promise<{ success?: string; error?: string }>;
+    await loginAs(fx.users.admin);
+    expect(await outcome(() => cambia(fx.users.sinRol.id, 'admin'))).toBe('denegado');
+    await loginAs(fx.users.super_admin);
+    expect((await cambia(fx.users.super_admin.id, 'lector')).error).toBeTruthy();
+    expect((await cambia(fx.users.otraCuenta.id, 'lector')).error).toBeTruthy();
+    expect((await cambia(fx.users.sinRol.id, 'root')).error).toBeTruthy();
+    try {
+      // El responsable de SEO manda en SEO y webs, y en nada más.
+      expect((await cambia(fx.users.sinRol.id, 'responsable_seo')).success).toBeTruthy();
+      await loginAs(fx.users.sinRol);
+      expect(await outcome(() => aceptarTrabajoAction(ZERO, []))).not.toBe('denegado');
+      expect(await outcome(() => saveWebSettingsAction({ enabled: true, mode: 'simulado', githubOwner: 'seobuda', templateRepo: 'seobuda/kijutech-web', cloudflareAccountId: null }))).toBe('denegado');
+      expect(await outcome(() => cambia(fx.users.lector.id, 'admin'))).toBe('denegado');
+    } finally {
+      await db.delete(userRoles).where(eq(userRoles.userId, fx.users.sinRol.id));
+    }
   });
 
   it('no puede crear usuarios con una contraseña corta ni con un rol inventado', async () => {

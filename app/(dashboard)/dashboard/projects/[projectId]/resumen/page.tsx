@@ -75,7 +75,7 @@ export default async function ResumenPage({ params }: { params: Promise<{ projec
     safe(db.select({ severity: findings.severity }).from(findings).where(and(eq(findings.projectId, projectId), eq(findings.tenantId, user.tenantId), eq(findings.status, 'abierto'), inArray(findings.severity, ['critico', 'importante']))), [], 'hallazgos'),
     safe(db.select({ outcome: interventions.outcome }).from(interventions).where(and(eq(interventions.projectId, projectId), eq(interventions.tenantId, user.tenantId), eq(interventions.domain, 'seo'), eq(interventions.status, 'hecha'))), [], 'resultados'),
     checkPermission('edit').then((r) => r.ok),
-    checkPermission('admin').then((r) => r.ok),
+    checkPermission('seo').then((r) => r.ok),
     safe(strategyStates(user.tenantId, [projectId]), new Map<string, StrategyState>(), 'estrategia'),
     safe(getActive(user.tenantId, projectId), null, 'estrategia')
   ]);

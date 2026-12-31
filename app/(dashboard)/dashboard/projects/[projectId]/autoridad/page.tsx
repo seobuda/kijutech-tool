@@ -16,7 +16,7 @@ export default async function AutoridadPage({ params }: { params: Promise<{ proj
     getDossierView(user.tenantId, projectId),
     getAutoridadView(user.tenantId, projectId),
     checkPermission('edit').then((r) => r.ok),
-    checkPermission('admin').then((r) => r.ok)
+    checkPermission('seo').then((r) => r.ok)
   ]);
   if (!dossier) notFound();
   return (

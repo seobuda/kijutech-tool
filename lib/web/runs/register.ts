@@ -1,0 +1,82 @@
+import 'server-only';
+
+// Módulo Web · ejecuciones en el núcleo (30 dic 2026): el trabajo de la cola, la pasada y el puerto por el que otros módulos piden.
+import { and, eq, or } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { webSites, type WebSite } from '@/lib/db/schema';
+import { registerExecutionProvider, type ExecAvailability, type ExecState } from '@/lib/core/executions';
+import { registerJobKind, registerProcess } from '@/lib/core/jobs';
+import { normalizeDomain } from '@/lib/web/rules';
+import { getWebSettings, WebError } from '@/lib/web/store';
+import { avanzar, crearRun, encolar, leerItems, leerRun, pasada, RUN_JOB, RUN_TICK, webLista } from '@/lib/web/runs/motor';
+import { sabe } from '@/lib/web/runs/protocolo';
+import { RECETAS } from '@/lib/web/runs/recetas';
+import { contar } from '@/lib/web/runs/rules';
+
+const sinW = (d: string | null) => (d ?? '').replace(/^www\./, '');
+/** La web conectada de un proyecto: la que tenga asignada o la del mismo dominio. */
+export async function webDeProyecto(tenantId: string, projectId: string, webUrl: string | null): Promise<WebSite | null> {
+  const dominio = sinW(normalizeDomain(webUrl ?? ''));
+  const rows = await db.select().from(webSites).where(and(eq(webSites.tenantId, tenantId), eq(webSites.kind, 'wordpress'), or(eq(webSites.projectId, projectId), dominio ? eq(webSites.domain, dominio) : undefined, dominio ? eq(webSites.domain, `www.${dominio}`) : undefined)));
+  // El dominio manda siempre: una web asignada por error a otro proyecto no se toca.
+  const valen = rows.filter((r) => !dominio || sinW(r.domain) === dominio);
+  return valen.find((r) => r.projectId === projectId) ?? valen[0] ?? null;
+}
+export const capacidadesDe = (s: Pick<WebSite, 'env'>): string[] => (Array.isArray(s.env?.capacidades) ? (s.env.capacidades as string[]) : []);
+
+export async function disponible(tenantId: string, q: { projectId: string; clientId: string | null; webUrl: string | null; recipe: string }): Promise<ExecAvailability & { site?: WebSite }> {
+  const receta = RECETAS[q.recipe];
+  if (!receta) return { ok: false, reason: 'no_sabe', message: 'Brain todavía no sabe hacer esto.' };
+  const s = await getWebSettings(tenantId);
+  if (!s.enabled || s.mode !== 'real') return { ok: false, reason: 'apagado', message: 'Los trabajos en webs están apagados.' };
+  const site = await webDeProyecto(tenantId, q.projectId, q.webUrl);
+  if (!site || !site.connectorSecret || !site.checkedAt) return { ok: false, reason: 'sin_conectar', message: 'Conecta la web para que lo haga Brain.', href: `/dashboard/webs/conectar?proyecto=${q.projectId}` };
+  if (site.clientId && q.clientId && site.clientId !== q.clientId) return { ok: false, reason: 'sin_conectar', message: 'Esa web está asignada a otro cliente en Webs.' };
+  const no = await webLista(tenantId, site, q.recipe);
+  if (no) return { ok: false, reason: 'pausada', message: no };
+  if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin de esta web todavía no puede hacer esto.' };
+  return { ok: true, siteId: site.id, site };
+}
+
+let hecho = false;
+export function registerWebRuns(): void {
+  if (hecho) return;
+  hecho = true;
+  // Prioridad peor que la de SEO y uno a la vez: un trabajo largo no retrasa lo demás.
+  registerJobKind({
+    kind: RUN_JOB, timeoutS: 170, maxConcurrent: 1, maxAttempts: 1,
+    run: async (ctx, p) => {
+      const latido = setInterval(() => void ctx.heartbeat().catch(() => undefined), 20_000);
+      try {
+        const r = await avanzar(ctx.tenantId, String(p.runId ?? ''), {}, ctx.signal);
+        if (r.sigue) await encolar({ id: String(p.runId), tenantId: ctx.tenantId }, r.estado === 'reintento' ? 60_000 : 2_000);
+        return { estado: r.estado };
+      } finally {
+        clearInterval(latido);
+      }
+    }
+  });
+  registerJobKind({ kind: RUN_TICK, timeoutS: 120, maxConcurrent: 1, maxAttempts: 1, run: async (ctx) => pasada(ctx.tenantId) });
+  registerProcess({ key: RUN_TICK, scopeType: 'cuenta', label: 'Trabajos de Brain en las webs', defaultEveryMinutes: 5, enqueue: () => ({ kind: RUN_TICK, priority: 6 }) });
+  registerExecutionProvider('web', {
+    availability: async (tenantId, q) => {
+      const { site: _site, ...r } = await disponible(tenantId, q);
+      return r as ExecAvailability;
+    },
+    request: async (tenantId, r) => {
+      const d = await disponible(tenantId, { projectId: r.projectId, clientId: r.clientId, webUrl: r.webUrl, recipe: r.recipe });
+      if (!d.ok) return { ok: false, error: d.message };
+      try {
+        const run = await crearRun(tenantId, { siteId: d.siteId, projectId: r.projectId, clientId: r.clientId, recipe: r.recipe, title: r.title, origin: r.origin, input: r.input, by: r.by, runAt: r.runAt, revertAt: r.revertAt });
+        return { ok: true, id: run.id };
+      } catch (e) {
+        if (e instanceof WebError) return { ok: false, error: e.userMessage };
+        throw e;
+      }
+    },
+    summary: async (tenantId, id) => {
+      const r = await leerRun(tenantId, id);
+      return r && { id: r.id, state: r.status as ExecState, recipe: r.recipe, title: r.title, counts: contar(await leerItems(r.id)), error: r.error, updatedAt: r.updatedAt.toISOString() };
+    }
+  });
+}

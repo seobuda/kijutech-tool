@@ -19,7 +19,7 @@ const fail = (e: unknown, fallback: string): Ok => ({ ok: false, error: e instan
 /** Comprueba una URL sin guardarla: qué tipo es, qué feed se leería y sus 3 últimos títulos. */
 export async function previewSourceAction(url: string): Promise<{ ok: true; kind: string; feedUrl: string; title: string | null; items: number; sample: string[] } | { ok: false; error: string }> {
   try {
-    await requirePermission('admin');
+    await requirePermission('seo');
     const r = await resolveSource(String(url ?? '').slice(0, 500));
     return { ok: true, ...r };
   } catch (e) {
@@ -29,7 +29,7 @@ export async function previewSourceAction(url: string): Promise<{ ok: true; kind
 
 export async function addSourceAction(input: { url: string; label: string; level: SourceLevel }): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     const r = await addSource(user.tenantId, { url: String(input?.url ?? '').slice(0, 500), label: String(input?.label ?? '').slice(0, 160), level: input?.level }, user.name || user.email);
     revalidatePath(PATH);
     return { ok: true, message: `Añadida «${r.label}» (${r.items} publicaciones leídas). Se leerá cada 3 horas.` };
@@ -40,7 +40,7 @@ export async function addSourceAction(input: { url: string; label: string; level
 
 export async function updateSourceAction(id: string, patch: { label?: string; level?: SourceLevel; active?: boolean }): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(id)) return { ok: false, error: 'Fuente no encontrada' };
     await updateSource(user.tenantId, id, { label: patch?.label, level: patch?.level, active: patch?.active });
     revalidatePath(PATH);
@@ -52,7 +52,7 @@ export async function updateSourceAction(id: string, patch: { label?: string; le
 
 export async function deleteSourceAction(id: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(id)) return { ok: false, error: 'Fuente no encontrada' };
     await deleteSource(user.tenantId, id);
     revalidatePath(PATH);
@@ -64,7 +64,7 @@ export async function deleteSourceAction(id: string): Promise<Ok> {
 
 export async function readSourcesNowAction(): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     await ensureSeoWatch(user.tenantId);
     await enqueueJob({ tenantId: user.tenantId, kind: ID_WATCH, priority: 4, dedupeKey: `${ID_WATCH}:manual` });
     return { ok: true, message: 'Leyendo las fuentes (menos de un minuto). Recarga la página para ver el resultado.' };
@@ -76,7 +76,7 @@ export async function readSourcesNowAction(): Promise<Ok> {
 /** Jefe SEO D5: pasar el investigador ahora (solo gasta si hay novedades pertinentes desde la última pasada). */
 export async function investigateNowAction(): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     await ensureSeoWatch(user.tenantId);
     await enqueueJob({ tenantId: user.tenantId, kind: INVESTIGATE_JOB, priority: 4, dedupeKey: `${INVESTIGATE_JOB}:manual` });
     return { ok: true, message: 'El investigador está leyendo (uno o dos minutos). Lo importante te llegará como propuesta en Conocimiento.' };

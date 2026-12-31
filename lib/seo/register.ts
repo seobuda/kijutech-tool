@@ -2,6 +2,7 @@ import 'server-only';
 
 // Módulo SEO: alta en el núcleo al arrancar (Hito 1, 23 nov 2026). Lo llama wireApp() en la web y en el trabajador.
 // Registra los tipos de hallazgo de Salud técnica y los trabajos de la cola: auditoría, expediente y plan de mejora.
+import { registerSeoEjecuciones } from '@/lib/seo/tareas/ejecucion';
 import { registerSaludAudit } from '@/lib/seo/salud/audit';
 import { registerSeoApprovalSource } from '@/lib/seo/approval-source';
 import { registerDossierJobs } from '@/lib/seo/expediente/collect';
@@ -87,6 +88,7 @@ export function registerSeoCapabilities(): void {
   registerInventarioJobs();
   registerPaginasJobs(); // contexto del proyecto y qué hacer con cada artículo (30 dic 2026)
   registerArticleJobs();
+  registerSeoEjecuciones(); // «Que lo haga Brain» (30 dic 2026): se entera de cómo va cada trabajo
   registerTaskChecks(); // comprobar una tarea en cuanto se marca hecha
   registerScheduled('seo: tareas explicadas', seoV2Pass);
   registerDemo(); // solo con SEO_DEMO=1: la cuenta DEMO usa el simulador; las demás, la fuente real

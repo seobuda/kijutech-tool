@@ -1,10 +1,11 @@
 // Aviso de Inicio cuando una página manda aquí por falta de permiso (tanda 2, H-03 b).
 // requirePagePermission (lib/auth/permissions.ts) redirige a `/dashboard?sin_permiso=<nivel>`. Este archivo es puro:
-// solo acepta los cuatro niveles conocidos, así que un valor inventado en la dirección no pinta nada ni se repite tal cual.
+// solo acepta los cinco niveles conocidos, así que un valor inventado en la dirección no pinta nada ni se repite tal cual.
 
 const LEVEL_LABEL: Record<string, string> = {
   view: 'lector',
   edit: 'editor',
+  seo: 'responsable de SEO',
   admin: 'administración',
   users: 'super administrador (gestión de usuarios)'
 };

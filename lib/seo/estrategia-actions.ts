@@ -33,7 +33,7 @@ async function ownProject(tenantId: string, projectId: string): Promise<boolean>
 
 export async function cancelCycleAction(projectId: string, cycleId: string, reason: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(cycleId)) return { ok: false, error: 'Estrategia no encontrada' };
     const why = String(reason ?? '').trim();
     if (why.length < 3) return { ok: false, error: 'Escribe por qué se cancela (queda en el historial).' };
@@ -61,7 +61,7 @@ const oops = (e: unknown): No => ({ ...(fail(e) as No), ...(e instanceof Strateg
 
 export async function proposeStrategyAction(projectId: string): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     // Lo que se contó del proyecto se lee antes; si la IA falla, se propone igual y se dice.
     const { fallo } = await entenderContexto(user.tenantId, projectId);
@@ -75,7 +75,7 @@ export async function proposeStrategyAction(projectId: string): Promise<Res> {
 
 export async function saveGoalAction(projectId: string, input: GoalInput): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     if (!input || typeof input !== 'object' || (input.objectiveId && !UUID.test(String(input.objectiveId)))) return { ok: false, error: 'Objetivo no válido' };
     const g = await saveGoal(user.tenantId, projectId, input, user.name || user.email, user.id);
@@ -102,7 +102,7 @@ async function startWork(tenantId: string, projectId: string, by: string): Promi
 /** Estrategia antigua, sin propuesta: aprueba de una vez los trabajos que esperan (`ActiveStrategy.pendingApproval`). */
 export async function approvePendingAction(projectId: string, cycleId: string): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(cycleId) || !(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Estrategia no encontrada' };
     const by = user.name || user.email;
     const n = await approvePending(user.tenantId, projectId, cycleId, by);
@@ -116,7 +116,7 @@ export async function approvePendingAction(projectId: string, cycleId: string): 
 
 export async function approveStrategyAction(projectId: string, proposalId: string, seen: string): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(proposalId) || !(await ownProject(user.tenantId, projectId))) return badProposal;
     if (typeof seen !== 'string') return stale;
     const by = user.name || user.email;
@@ -140,7 +140,7 @@ export async function approveStrategyAction(projectId: string, proposalId: strin
  */
 export async function requestChangesAction(projectId: string, proposalId: string, input: ChangeRequest, seen: string): Promise<{ ok: true; message: string; aplicado: boolean; proposalId: string } | No> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(proposalId) || !(await ownProject(user.tenantId, projectId))) return badProposal;
     if (typeof seen !== 'string') return stale;
     if (!input || !Array.isArray(input.bets) || !Array.isArray(input.topics)) return { ok: false, error: 'Elige qué quitar o escribe una nota.' };
@@ -154,7 +154,7 @@ export async function requestChangesAction(projectId: string, proposalId: string
 
 export async function rejectStrategyAction(projectId: string, proposalId: string, reason: string): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(proposalId) || !(await ownProject(user.tenantId, projectId))) return badProposal;
     await rejectStrategy(user.tenantId, projectId, proposalId, user.name || user.email, String(reason ?? ''));
     refresh(projectId);
@@ -167,7 +167,7 @@ export async function rejectStrategyAction(projectId: string, proposalId: string
 /** Quitar una apuesta o un tema, o cambiar un tema, antes de aprobar. */
 export async function editProposalAction(projectId: string, proposalId: string, edit: ProposalEdit, seen: string): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(proposalId) || !(await ownProject(user.tenantId, projectId))) return badProposal;
     if (typeof seen !== 'string') return stale;
     if (!edit || !['quitar_apuesta', 'quitar_tema', 'cambiar_tema'].includes(edit.type)) return { ok: false, error: 'Cambio no válido' };

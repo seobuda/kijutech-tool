@@ -1,0 +1,254 @@
+// Módulo Web · reglas puras de las ejecuciones (30 dic 2026; docs/web/DISENO-EJECUCIONES.md). Sin base de datos ni red.
+import { createHash } from 'node:crypto';
+import type { ExecCounts, ExecState } from '@/lib/core/executions';
+import type { Leido, Segmento } from '@/lib/web/runs/protocolo';
+
+// --- Estados ---------------------------------------------------------------------------------------------------------
+
+/** De dónde a dónde puede pasar un trabajo. Lo que no esté aquí no pasa: tests/web-runs.test.ts la fija. */
+export const PASOS: Record<ExecState, readonly ExecState[]> = {
+  programada: ['preparando', 'aplicando', 'cancelada'],
+  preparando: ['lista', 'por_revisar', 'pausada', 'cancelada'],
+  lista: ['aplicando', 'cancelada'],
+  aplicando: ['por_revisar', 'pausada'],
+  pausada: ['preparando', 'aplicando', 'por_revisar', 'deshaciendo', 'cancelada'],
+  por_revisar: ['aceptada', 'deshaciendo', 'preparando', 'aplicando'],
+  deshaciendo: ['deshecha', 'pausada'],
+  aceptada: ['deshaciendo'],
+  deshecha: [],
+  cancelada: [],
+  fallida: []
+};
+export const puedePasar = (de: ExecState, a: ExecState): boolean => PASOS[de]?.includes(a) ?? false;
+/** Trabajando ahora: lo mueve el motor, no una persona. */
+export const EN_MARCHA: readonly ExecState[] = ['preparando', 'aplicando', 'deshaciendo'];
+
+/**
+ * pendiente → preparado → aplicando → comprobado | falta. `omitido`: no hacía falta o no procedía. `manual`: lo tiene que
+ * hacer una persona. `descartado`: una persona lo quitó antes de aplicarlo. Tras revisar: aceptado o deshecho.
+ */
+export type ItemState = 'pendiente' | 'preparado' | 'aplicando' | 'comprobado' | 'falta' | 'omitido' | 'manual' | 'descartado' | 'aceptado' | 'deshecho';
+export const POR_HACER: readonly ItemState[] = ['pendiente', 'preparado', 'aplicando'];
+
+export type ItemMin = { status: string; doubtful: boolean };
+export function contar(items: ItemMin[]): ExecCounts {
+  const c = (f: (i: ItemMin) => boolean) => items.filter(f).length;
+  return {
+    total: items.length,
+    hechos: c((i) => i.status === 'comprobado' || i.status === 'aceptado'),
+    dudosos: c((i) => i.status === 'comprobado' && i.doubtful),
+    omitidos: c((i) => i.status === 'omitido' || i.status === 'descartado'),
+    fallidos: c((i) => i.status === 'falta' || i.status === 'manual')
+  };
+}
+
+export const PRUEBA = 5;
+export const FALLOS_SEGUIDOS = 3;
+/**
+ * ¿Hay que parar? Tres fallos seguidos, o más de uno de cada cinco en la prueba. `resultados`: lo aplicado hasta ahora, en
+ * orden. Lo omitido y lo manual no cuentan: no son fallos.
+ */
+export function hayQueParar(resultados: ('bien' | 'falta')[]): string | null {
+  if (resultados.length >= FALLOS_SEGUIDOS && resultados.slice(-FALLOS_SEGUIDOS).every((r) => r === 'falta')) return 'Tres cambios seguidos no han salido bien.';
+  const prueba = resultados.slice(0, PRUEBA);
+  if (resultados.length === PRUEBA && prueba.filter((r) => r === 'falta').length / PRUEBA > 0.2) return 'En la prueba con las primeras páginas han fallado varias.';
+  return null;
+}
+
+/** Huella de lo que se aprueba: si algo cambia después de enseñarlo, la aprobación ya no vale. */
+export function huellaPlan(items: { id: string; status: string; payload: unknown }[]): string {
+  const base = items.filter((i) => i.status === 'preparado').map((i) => [i.id, i.payload]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  return createHash('sha256').update(canonico(base)).digest('hex').slice(0, 32);
+}
+// Postgres reordena las claves de un jsonb: se ordenan aquí para que la huella no cambie al guardar.
+function canonico(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonico).join(',')}]`;
+  if (v && typeof v === 'object') return `{${Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => `${JSON.stringify(k)}:${canonico(x)}`).join(',')}}`;
+  return JSON.stringify(v ?? null);
+}
+
+// --- Texto -----------------------------------------------------------------------------------------------------------
+
+const ENTIDADES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', aacute: 'á', eacute: 'é', iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', ccedil: 'ç', agrave: 'à', egrave: 'è', ograve: 'ò', uuml: 'ü', iuml: 'ï', Aacute: 'Á', Eacute: 'É', Iacute: 'Í', Oacute: 'Ó', Uacute: 'Ú', Ntilde: 'Ñ', ndash: '–', mdash: '—', hellip: '…', laquo: '«', raquo: '»', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', middot: '·', euro: '€', ordf: 'ª', ordm: 'º', deg: '°', iexcl: '¡', iquest: '¿' };
+export const decodificar = (s: string): string => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+  if (e[0] !== '#') return ENTIDADES[e] ?? m;
+  const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+  return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
+});
+export const escapar = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** Sin tildes ni mayúsculas, conservando la longitud: las posiciones valen en el original. */
+export function plano(s: string): string {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    const b = /\s/.test(c) ? ' ' : c.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    out += b.length === 1 ? b : c;
+  }
+  return out;
+}
+const LETRA = /[\p{L}\p{N}]/u;
+const VACIAS = new Set('a al ante con de del el en entre es la las lo los o para por que se sin su sus un una y tu tus nuestro nuestra mas i amb per els les dels una'.split(' '));
+export const palabrasClave = (s: string): string[] => plano(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !VACIAS.has(w));
+export const contarPalabras = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
+
+/** Tramos de texto del segmento que no están dentro de un enlace, ya decodificados: ahí es donde el plugin cuenta. */
+export function tramosLibres(html: string): string[] {
+  const out: string[] = [];
+  let enlace = 0;
+  for (const t of html.split(/(<[^>]*>)/)) {
+    if (/^<a[\s>]/i.test(t)) enlace++;
+    else if (/^<\/a\s*>/i.test(t)) enlace = Math.max(0, enlace - 1);
+    else if (t && t[0] !== '<' && !enlace) out.push(decodificar(t));
+  }
+  return out;
+}
+
+export type Lugar = { ref: string; hash: string; ancla: string; n: number; contexto: string };
+/** Busca el texto en la página sin fijarse en tildes ni mayúsculas. Devuelve el literal tal como está escrito. */
+export function buscarAncla(segmentos: Segmento[], ancla: string): Lugar | null {
+  const aguja = plano(ancla.trim()).replace(/ +/g, ' ');
+  if (aguja.length < 3) return null;
+  const orden = (s: Segmento) => (s.tipo === 'p' ? 0 : s.tipo === 'li' ? 1 : 2);
+  const libres = segmentos.filter((s) => s.enlazable && s.editable).map((s, i) => ({ s, i })).sort((a, b) => orden(a.s) - orden(b.s) || a.i - b.i);
+  for (const { s } of libres) {
+    const tramos = tramosLibres(s.html);
+    for (let t = 0; t < tramos.length; t++) {
+      const heno = plano(tramos[t]);
+      for (let at = heno.indexOf(aguja); at >= 0; at = heno.indexOf(aguja, at + 1)) {
+        const fin = at + aguja.length;
+        if ((at && LETRA.test(heno[at - 1])) || (fin < heno.length && LETRA.test(heno[fin]))) continue;
+        const literal = tramos[t].slice(at, fin);
+        const n = tramos.slice(0, t).reduce((acc, x) => acc + veces(x, literal), 0) + veces(tramos[t].slice(0, at), literal) + 1;
+        return { ref: s.ref, hash: s.hash, ancla: literal, n, contexto: contexto(tramos.join(' '), literal) };
+      }
+    }
+  }
+  return null;
+}
+const veces = (en: string, que: string): number => en.split(que).length - 1;
+const contexto = (t: string, literal: string): string => {
+  const limpio = t.replace(/\s+/g, ' ').trim();
+  const at = limpio.indexOf(literal);
+  if (limpio.length <= 220 || at < 0) return limpio.slice(0, 220);
+  const de = Math.max(0, at - 90);
+  return `${de ? '…' : ''}${limpio.slice(de, at + literal.length + 90)}…`;
+};
+
+/** Misma página: da igual http o https, «www», la barra final y si la dirección es relativa. */
+export function mismaUrl(a: string, b: string, base?: string): boolean {
+  const norm = (u: string) => {
+    try {
+      const x = new URL(u, base);
+      return `${x.hostname.toLowerCase().replace(/^www\./, '')}${decodeURI(x.pathname).replace(/\/+$/, '')}${x.search}`;
+    } catch {
+      return u;
+    }
+  };
+  return norm(a) === norm(b);
+}
+
+// --- Lo que escribe la IA --------------------------------------------------------------------------------------------
+
+/** Cifras, precios, teléfonos y correos que no están en lo que ya sabemos. Brain nunca publica un dato inventado. */
+export function datosInventados(texto: string, conocido: string): string[] {
+  // Un teléfono es el mismo con espacios o sin ellos.
+  const junto = (s: string) => decodificar(s).replace(/\d(?:[ .\-\u00a0]?\d){8,}/g, (m) => m.replace(/\D/g, ''));
+  const nums = (s: string) => new Set((junto(s).match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/[.,]+$/, '').replace(/\./g, '')));
+  const sabe = nums(conocido);
+  const out = [...nums(texto)].filter((x) => !sabe.has(x));
+  for (const m of texto.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? []) if (!conocido.toLowerCase().includes(m.toLowerCase())) out.push(m);
+  return out;
+}
+
+/** Promesas que no se ponen nunca sin que las diga el cliente. */
+const PROMESAS = /\b(garant[ií]\p{L}*|los? mejore?s|l[ií]der(?:es)?|n[uú]mero uno|gratis|sin compromiso|el m[aá]s barato|certificad[oa]s?|homologad[oa]s?|premiad[oa]s?)\b/giu;
+export function promesasNuevas(texto: string, conocido: string): string[] {
+  const sabe = plano(conocido);
+  return [...new Set((texto.match(PROMESAS) ?? []).filter((p) => !sabe.includes(plano(p))))];
+}
+
+export type Frase = { ref: string; frase: string; ancla: string };
+/** Una frase nueva con el enlace, detrás de un párrafo que ya existe. Null si no se puede publicar tal cual. */
+export function montarFrase(seg: Segmento, f: Frase, url: string, conocido: string): { html: string; frase: string } | null {
+  const frase = f.frase.replace(/\s+/g, ' ').trim();
+  const ancla = f.ancla.replace(/\s+/g, ' ').trim();
+  const at = frase.indexOf(ancla);
+  const p = contarPalabras(frase);
+  if (at < 0 || !ancla || contarPalabras(ancla) > 8 || p < 5 || p > 32 || /[<>]/.test(frase) || !/[.!?]$/.test(frase)) return null;
+  if (/^(aqu[ií]|haz clic|pincha|ver m[aá]s|este enlace)$/i.test(ancla)) return null;
+  if (datosInventados(frase, conocido).length || promesasNuevas(frase, conocido).length) return null;
+  const enlace = `${escapar(frase.slice(0, at))}<a href="${escapar(url)}">${escapar(ancla)}</a>${escapar(frase.slice(at + ancla.length))}`;
+  const fin = seg.html.replace(/(\s|&nbsp;)+$/i, '');
+  return { html: `${fin} ${enlace}`, frase };
+}
+
+export const TITULO_MAX = 60;
+export const DESCRIPCION_MAX = 155;
+export function validarMeta(m: { titulo?: string | null; descripcion?: string | null }, conocido: string): { titulo: string | null; descripcion: string | null; pegas: string[] } {
+  const limpio = (s: unknown) => (typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '');
+  const pegas: string[] = [];
+  const uno = (s: string, min: number, max: number, que: string): string | null => {
+    if (!s) return null;
+    if (s.length > max || s.length < min) return pegas.push(`${que}: ${s.length} caracteres`), null;
+    if (/[<>{}[\]]/.test(s)) return pegas.push(`${que}: caracteres raros`), null;
+    const inv = [...datosInventados(s, conocido), ...promesasNuevas(s, conocido)];
+    if (inv.length) return pegas.push(`${que}: «${inv[0]}» no está en la web`), null;
+    return s;
+  };
+  return { titulo: uno(limpio(m.titulo), 15, TITULO_MAX, 'Título'), descripcion: uno(limpio(m.descripcion), 70, DESCRIPCION_MAX, 'Descripción'), pegas };
+}
+
+export type Edicion = { ref: string; accion: 'sustituir' | 'insertar'; html?: string; bloques?: { tipo: 'p' | 'h2' | 'h3' | 'ul'; texto?: string; items?: string[] }[]; motivo: string };
+/** Cada retoque por separado: el que no se puede publicar se cae y los demás siguen. */
+export function validarEdiciones(crudo: unknown, pagina: Leido, conocido: string, max = 8): { buenas: Edicion[]; pegas: string[] } {
+  const lista = Array.isArray((crudo as { cambios?: unknown })?.cambios) ? (crudo as { cambios: Record<string, unknown>[] }).cambios : [];
+  const porRef = new Map(pagina.segmentos.map((s) => [s.ref, s]));
+  const buenas: Edicion[] = [];
+  const pegas: string[] = [];
+  const usados = new Set<string>();
+  for (const c of lista.slice(0, 20)) {
+    const seg = porRef.get(String(c?.ref ?? ''));
+    const accion = c?.accion === 'insertar' ? 'insertar' : 'sustituir';
+    const motivo = String(c?.motivo ?? '').replace(/\s+/g, ' ').slice(0, 200);
+    if (!seg || !seg.editable || usados.has(seg.ref)) { pegas.push('Apuntaba a un texto que no se puede tocar'); continue; }
+    if (accion === 'sustituir') {
+      const texto = String(c.texto ?? '').replace(/\s+/g, ' ').trim();
+      // Un párrafo con enlaces o formato no se reescribe: se perderían.
+      if (/<(a|img|span|iframe|button)\b/i.test(seg.html)) { pegas.push('El párrafo lleva enlaces o formato propio'); continue; }
+      if (!texto || /[<>]/.test(texto) || contarPalabras(texto) > 160) { pegas.push('Texto no válido'); continue; }
+      const mal = [...datosInventados(texto, conocido), ...promesasNuevas(texto, conocido)];
+      if (mal.length) { pegas.push(`«${mal[0]}» no está en la web`); continue; }
+      buenas.push({ ref: seg.ref, accion, html: escapar(texto), motivo });
+    } else {
+      const bloques = (Array.isArray(c.bloques) ? (c.bloques as Record<string, unknown>[]) : []).flatMap((b): NonNullable<Edicion['bloques']> => {
+        const tipo = b?.tipo;
+        if (tipo === 'ul' && Array.isArray(b.items)) {
+          const items = b.items.map((x) => String(x).replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 12);
+          return items.length ? [{ tipo, items }] : [];
+        }
+        const texto = String(b?.texto ?? '').replace(/\s+/g, ' ').trim();
+        return (tipo === 'p' || tipo === 'h2' || tipo === 'h3') && texto ? [{ tipo, texto }] : [];
+      }).slice(0, 12);
+      const todo = bloques.flatMap((b) => [b.texto ?? '', ...(b.items ?? [])]).join(' ');
+      if (!bloques.length || /[<>]/.test(todo) || contarPalabras(todo) > 500) { pegas.push('Sección no válida'); continue; }
+      const mal = [...datosInventados(todo, conocido), ...promesasNuevas(todo, conocido)];
+      if (mal.length) { pegas.push(`«${mal[0]}» no está en la web`); continue; }
+      buenas.push({ ref: seg.ref, accion, bloques, motivo });
+    }
+    usados.add(seg.ref);
+    if (buenas.length >= max) break;
+  }
+  return { buenas, pegas };
+}
+
+// --- La página, vista desde fuera ----------------------------------------------------------------------------------
+
+/** ¿Se ha roto la página? `antes` y `ahora`: palabras visibles. Lo primero que se mira tras cada cambio. */
+export function rota(status: number, html: string | null, antes: number | null, ahora: number): string | null {
+  if (status >= 500) return `La página da error (${status}).`;
+  if (status >= 400) return `La página ha dejado de abrirse (${status}).`;
+  if (/There has been a critical error|Ha habido un error cr[ií]tico|S'ha produ[iï]t un error cr[ií]tic|Error establishing a database connection|Parse error:|Fatal error:/i.test(html ?? '')) return 'WordPress enseña un error en la página.';
+  if (antes !== null && antes >= 40 && ahora < antes * 0.8) return `Han desaparecido textos: tenía ${antes} palabras y ahora ${ahora}.`;
+  return null;
+}

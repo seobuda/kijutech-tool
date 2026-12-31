@@ -16,7 +16,9 @@ import type { TaskEventView, TaskView } from '@/lib/seo/tareas/tareas';
 import { commentTaskAction, markPointAction } from '@/lib/seo/tareas-actions';
 import { minutos } from './minutos';
 import { Comprobando, TrasComprobar } from './comprobacion';
+import { BrainTarea } from './brain';
 import { Contestar, Responsable, Respuestas } from './respuestas';
+import type { EjecucionTarea } from '@/lib/seo/tareas/ejecucion';
 
 export { minutos };
 export const dia = (ymd: string) => new Date(`${ymd.slice(0, 10)}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -36,7 +38,9 @@ const espera = (t: TaskView) => {
 };
 
 /** Lo que la fila no dice por su grupo. */
+const CON_BRAIN: Record<string, { texto: string; tono: Tono }> = { programada: { texto: 'Brain: programada', tono: 'info' }, preparando: { texto: 'Brain trabajando', tono: 'info' }, aplicando: { texto: 'Brain trabajando', tono: 'info' }, deshaciendo: { texto: 'Brain deshaciendo', tono: 'info' }, lista: { texto: 'Pendiente de aprobar', tono: 'aviso' }, por_revisar: { texto: 'Pendiente de revisar', tono: 'aviso' }, pausada: { texto: 'Brain se ha parado', tono: 'mal' } };
 export function estadoDe(t: TaskView): { texto: string; tono: Tono } | null {
+  if (abierta(t) && t.execState && CON_BRAIN[t.execState]) return CON_BRAIN[t.execState];
   if (t.status === 'esperando') return { texto: espera(t), tono: t.waitReason === 'atascado' ? 'mal' : 'info' };
   if (t.status === 'pendiente') return leFalta(t) ? { texto: 'Falta algo', tono: 'mal' } : t.returns > 0 ? { texto: t.returns > 1 ? `Ha vuelto ${t.returns} veces` : 'Ha vuelto', tono: 'mal' } : null;
   if (t.status === 'verificada') return t.end?.kind === 'dada_por_buena' ? { texto: 'Dada por buena', tono: 'neutro' } : { texto: 'Comprobada', tono: 'bien' };
@@ -128,7 +132,7 @@ const destinoDe = (t: TaskView) => {
   return url ? { url, titulo: null } : null;
 };
 
-export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }: { t: TaskView; eventos: TaskEventView[]; personas: { id: string; name: string }[]; canEdit: boolean; /** Dirección de la siguiente tarea pendiente. */ siguiente: string | null; /** Llega del círculo de la lista con puntos sin marcar. */ terminar?: string }) {
+export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar, brain, puedeEncargar, direccion }: { /** Lo que Brain puede hacer o ha hecho. */ brain: EjecucionTarea | null; puedeEncargar: boolean; direccion: string | null; t: TaskView; eventos: TaskEventView[]; personas: { id: string; name: string }[]; canEdit: boolean; /** Dirección de la siguiente tarea pendiente. */ siguiente: string | null; /** Llega del círculo de la lista con puntos sin marcar. */ terminar?: string }) {
   const puntos: PuntoTarea[] = t.points.map((p) => ({ clave: p.key, texto: p.text, detalle: p.detail ?? null, url: p.url ?? null, hecho: puntoHecho(t, p.key), falta: abierta(t) ? (t.marks[p.key]?.falta ?? null) : null }));
   const tipo = tipoDe(t.origin, t.technique);
   const guia = guiaDe({ origin: t.origin, technique: t.technique ?? null, dedupeKey: t.dedupeKey, title: t.title, why: t.why, gain: t.gain, steps: t.steps, doneWhen: t.doneWhen, evidence: t.evidence, confidence: t.confidence, puntos: t.points.map((p) => ({ url: p.url ?? null })), destino: destinoDe(t), purpose: t.purpose ? { bet: t.purpose.bet, goal: t.purpose.goal } : null });
@@ -154,6 +158,7 @@ export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }:
       ]}
       avisos={
         <div className="space-y-3 empty:hidden">
+          {brain && <BrainTarea key={t.id} taskId={t.id} e={brain} puede={puedeEncargar} abierta={abierta(t)} />}
           <Fin t={t} />
           <Comprobacion t={t} canEdit={canEdit} siguiente={siguiente} />
           {atascada && (
@@ -168,7 +173,7 @@ export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar }:
       pruebas={<Pruebas t={t} que={guia.que} />}
       checklist={puntos.length > 0 ? <Checklist puntos={puntos} avance={avanceDe(t)} puedeMarcar={canEdit && abierta(t)} marcar={markPointAction.bind(null, t.id)} /> : undefined}
       preparado={<Preparado t={t} />}
-      acciones={canEdit ? <Respuestas key={terminar ?? 'normal'} taskId={t.id} status={t.status} conEncargo={Boolean(t.requestRef)} minutes={t.minutes} faltan={abierta(t) ? sinMarcar(t).length : 0} terminar={Boolean(terminar)} /> : <p className="text-sm text-muted-foreground">Solo lectura: responder necesita permiso de edición.</p>}
+      acciones={canEdit ? <Respuestas key={terminar ?? 'normal'} taskId={t.id} status={t.status} conEncargo={Boolean(t.requestRef)} minutes={t.minutes} faltan={abierta(t) ? sinMarcar(t).length : 0} terminar={Boolean(terminar)} direccion={direccion} /> : <p className="text-sm text-muted-foreground">Solo lectura: responder necesita permiso de edición.</p>}
       actividad={<Actividad tareaId={t.id} puedeComentar={canEdit} comentar={commentTaskAction.bind(null, t.id)} entradas={eventos.map((e) => ({ id: e.id, quien: e.byName === 'Brain' ? '' : e.byName, cuando: e.at, comentario: CONVERSACION.has(e.kind) && Boolean(e.note), texto: e.kind === 'comentario' ? (e.note ?? '') : `${EVENT_LABEL[e.kind] ?? e.kind}${e.note ? `: ${e.note.replace(/\n- /g, ' ')}` : ''}` }))} />}
     />
   );

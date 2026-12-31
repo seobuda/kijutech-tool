@@ -23,7 +23,7 @@ export async function addNoteAction(projectId: string, input: { bet: string | nu
 
 export async function answerNoteAction(projectId: string, noteId: string, answer: string): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(projectId) || !UUID.test(noteId)) return { ok: false, error: 'Duda no encontrada' };
     await answerNote(user.tenantId, projectId, noteId, answer, user.name ?? user.email);
     revalidatePath(`/dashboard/projects/${projectId}`, 'layout');

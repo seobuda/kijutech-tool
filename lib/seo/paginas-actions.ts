@@ -50,7 +50,7 @@ export async function corregirPaginaAction(projectId: string, pageId: string, de
 
 export async function encargarPaginasAction(projectId: string, accion: 'retirar' | 'redirigir', pageIds: string[]): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!valid(projectId) || !['retirar', 'redirigir'].includes(accion) || !Array.isArray(pageIds) || pageIds.length > 100 || !valid(...pageIds)) return { ok: false, error: 'Páginas no válidas' };
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const r = await encargarPaginas(user.tenantId, projectId, accion, pageIds, user.name || user.email);

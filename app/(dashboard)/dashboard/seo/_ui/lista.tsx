@@ -8,6 +8,10 @@ import { MarcoTareas } from '@/components/tareas/marco';
 import { TIPO_LABEL, type GrupoTareas, type TipoTarea } from '@/components/tareas/tipos';
 import { HISTORY_PAGE, getTask, historyTasks, taskEvents, type TaskView } from '@/lib/seo/tareas/tareas';
 import { doneTaskAction, logMinutesAction, undoTaskAction } from '@/lib/seo/tareas-actions';
+import { checkPermission } from '@/lib/auth/permissions';
+import { getSafeUser } from '@/lib/db/queries';
+import { quienDirige } from '@/lib/seo/tareas/dueno';
+import { ejecucionDe } from '@/lib/seo/tareas/ejecucion';
 import { FichaSeo, anuncio, filaDe, terminadaEl } from './tarea';
 
 export type Consulta = Record<string, string | undefined>;
@@ -25,7 +29,8 @@ export type Grupo = Omit<GrupoTareas, 'filas'> & { tareas: TaskView[] };
 export async function Tareas({ c, grupos, conQuien, sinCliente, sinAvance, arriba, vacio }: { c: Contexto; grupos: Grupo[]; conQuien?: boolean; sinCliente?: boolean; sinAvance?: boolean; arriba?: ReactNode; vacio?: ReactNode }) {
   const pedida = c.tarea && UUID.test(c.tarea) ? await getTask(c.tenantId, c.tarea) : null;
   const t = pedida && (!c.projectId || pedida.projectId === c.projectId) ? pedida : null;
-  const eventos = t ? await taskEvents(c.tenantId, t.id) : [];
+  const [eventos, brain, puedeEncargar, dirige] = t ? await Promise.all([taskEvents(c.tenantId, t.id), ejecucionDe(c.tenantId, t.id, t.technique ?? null), checkPermission('seo').then((r) => r.ok), quienDirige(c.tenantId).catch(() => null)]) : [[], null, false, null];
+  const yo = t && dirige ? await getSafeUser() : null;
   const href = (id: string) => direccion(c.base, { ...c.q, tarea: id });
   const pendientes = grupos.flatMap((g) => g.tareas).filter((x) => x.status === 'pendiente' && x.id !== t?.id);
   return (
@@ -35,7 +40,7 @@ export async function Tareas({ c, grupos, conQuien, sinCliente, sinAvance, arrib
         cerrar={direccion(c.base, c.q)}
         contexto={t ? `SEO · ${t.projectName}` : 'SEO'}
         titulo={t?.title ?? 'Tarea'}
-        ficha={t ? <FichaSeo t={t} eventos={eventos} personas={c.personas} canEdit={c.canEdit} siguiente={pendientes[0] ? href(pendientes[0].id) : null} terminar={c.terminar} /> : null}
+        ficha={t ? <FichaSeo t={t} eventos={eventos} personas={c.personas} canEdit={c.canEdit} siguiente={pendientes[0] ? href(pendientes[0].id) : null} terminar={c.terminar} brain={brain} puedeEncargar={puedeEncargar} direccion={dirige && dirige.userId !== yo?.id ? dirige.name.split(' ')[0] : null} /> : null}
         lista={
           <div className="space-y-4">
             {arriba}

@@ -3,6 +3,8 @@ import { db } from '@/lib/db/drizzle';
 import { roles, userRoles, users } from '@/lib/db/schema';
 import { requirePagePermission } from '@/lib/auth/permissions';
 import { LegalFooter } from '@/components/legal-footer';
+import { CambiarRol } from './cambiar-rol';
+import { ROLES } from './roles';
 import { CrearUsuarioForm } from './crear-usuario-form';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +45,7 @@ export default async function UsuariosPage() {
                 <tr key={u.id} className="border-t">
                   <td className="px-3 py-2">{u.name ?? '—'}</td>
                   <td className="px-3 py-2">{u.email}</td>
-                  <td className="px-3 py-2">{u.role ?? 'sin rol (sin acceso)'}</td>
+                  <td className="px-3 py-2">{u.id === admin.id ? (ROLES.find((r) => r.value === u.role)?.label.split(' (')[0] ?? u.role) : <CambiarRol key={u.role} userId={u.id} nombre={u.name ?? u.email} rol={u.role} />}</td>
                 </tr>
               ))}
             </tbody>

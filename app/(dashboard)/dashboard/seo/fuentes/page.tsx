@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function FuentesPage() {
   const user = await requirePagePermission('view');
-  const [sources, admin, inv] = await Promise.all([listSeoSources(user.tenantId), checkPermission('admin'), lastInvestigation(user.tenantId)]);
+  const [sources, admin, inv] = await Promise.all([listSeoSources(user.tenantId), checkPermission('seo'), lastInvestigation(user.tenantId)]);
   return (
     <PageContainer>
       <Link href="/dashboard/conocimiento/novedades" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">

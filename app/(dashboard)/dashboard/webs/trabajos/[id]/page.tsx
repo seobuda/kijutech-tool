@@ -1,0 +1,49 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { Chip, Pantalla, Titulo } from '@/components/ui/piezas';
+import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
+import { getSite } from '@/lib/web/store';
+import { leerItems, leerRun, muestraDe, type Guardado } from '@/lib/web/runs/motor';
+import { RECETAS } from '@/lib/web/runs/recetas';
+import { huellaPlan } from '@/lib/web/runs/rules';
+import { cuando, ESTADO } from '../estados';
+import { Trabajo, type Cambio } from './trabajo';
+
+export const metadata = { title: 'Trabajo de Brain' };
+export const dynamic = 'force-dynamic';
+
+const camino = (u: string | null) => {
+  try {
+    return decodeURI(new URL(u ?? '').pathname) || '/';
+  } catch {
+    return u ?? '';
+  }
+};
+
+export default async function TrabajoPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requirePagePermission('view');
+  const run = await leerRun(user.tenantId, (await params).id);
+  if (!run) notFound();
+  const [items, site, puede] = await Promise.all([leerItems(run.id), getSite(user.tenantId, run.siteId), checkPermission('seo').then((r) => r.ok)]);
+  const muestra = new Set(muestraDe(run, items));
+  const cambios: Cambio[] = items.map((i) => {
+    const p = i.payload as Guardado;
+    return {
+      id: i.id, url: i.url && /^https?:\/\//.test(i.url) ? i.url : null, pagina: camino(i.url), etiqueta: i.label, estado: i.status, dudoso: i.doubtful, muestra: muestra.has(i.id), motivo: i.reason, nota: i.note,
+      vista: p.vista ?? [], ya: Boolean(p.ya), tocada: i.changes.some((c) => !c.deshecho), movida: Boolean(i.verify?.deriva)
+    };
+  });
+  const e = ESTADO[run.status];
+  const tarea = run.originKind === 'seo_task' && run.originRef && run.projectId ? `/dashboard/projects/${run.projectId}/tareas?tarea=${run.originRef}` : null;
+  return (
+    <Pantalla>
+      <Titulo
+        contexto={<><Link href="/dashboard/webs/trabajos" className="underline underline-offset-2">Trabajos de Brain</Link> · {site?.name}</>}
+        bajada={<span className="flex flex-wrap items-center gap-2"><Chip tono={e?.t}>{e?.l ?? run.status}</Chip><span className="text-sm text-muted-foreground">Lo pidió {run.requestedBy}, {cuando(run.createdAt)}{run.reviewedBy && ` · Lo revisó ${run.reviewedBy}`}</span></span>}
+      >
+        {run.title}
+      </Titulo>
+      <Trabajo id={run.id} estado={run.status} error={run.error} huella={run.status === 'lista' ? huellaPlan(items) : null} antes={Boolean(RECETAS[run.recipe]?.antes)} cambios={cambios} puede={puede} tarea={tarea} />
+    </Pantalla>
+  );
+}

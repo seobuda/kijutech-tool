@@ -14,6 +14,7 @@ import { publicFetch, resolvesPublic } from '@/lib/core/net';
 import { enqueueJob, ensureScheduleIfMissing, registerJobKind } from '@/lib/core/jobs';
 import { inlinkCounts, startCrawl } from '@/lib/core/crawler';
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
+import { projectWebUrl } from '@/lib/core/project-web';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { auditCrawl, type AuditPage } from '@/lib/seo/salud/audit-rules';
 import { aiCrawlerIssues, genericAnchors, hreflangIssues, langMissing, pageRegressions, redirectLoops, robotsGoogleIssues, type PrevPage, type TecnicoPage } from '@/lib/seo/salud/audit-rules-tecnico';
@@ -32,18 +33,7 @@ export class SaludError extends Error {
   }
 }
 
-/** La web del alcance del proyecto (la marcada como principal o la primera). */
-export async function projectWebUrl(tenantId: string, projectId: string): Promise<string | null> {
-  const rows = await db
-    .select({ kind: clientAssets.kind, value: clientAssets.value, isPrimary: clientAssets.isPrimary })
-    .from(projectAssets)
-    .innerJoin(clientAssets, eq(clientAssets.id, projectAssets.clientAssetId))
-    .where(and(eq(projectAssets.projectId, projectId), eq(clientAssets.tenantId, tenantId), inArray(clientAssets.kind, ['web', 'tienda', 'dominio'])));
-  const sorted = rows.filter((r) => r.value?.trim()).sort((a, b) => Number(b.kind === 'web') - Number(a.kind === 'web') || Number(b.isPrimary) - Number(a.isPrimary));
-  const v = sorted[0]?.value?.trim();
-  if (!v) return null;
-  return /^https?:\/\//i.test(v) ? v : `https://${v}`;
-}
+export { projectWebUrl };
 
 /** Último rastreo propio del proyecto, en cualquier estado (para la pantalla). */
 export async function latestProjectCrawl(projectId: string): Promise<CrawlRun | null> {

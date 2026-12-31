@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from 'driz
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
+import { EXEC_OPEN } from '@/lib/core/executions';
 import { techniquePerPage, techniqueRecipe } from '@/lib/seo/plan/rules';
 import { articleStep } from '@/lib/seo/articulos/rules';
 import { projectSettings, responsibles, teamPeople } from '@/lib/seo/equipo/equipo';
@@ -165,11 +166,14 @@ async function verdictOf(t: SeoTask, alive: boolean): Promise<Verdict> {
 
 const event = (t: { tenantId: string; id: string }, kind: string, byName: string, userId: number | null = null, note: string | null = null) => ({ tenantId: t.tenantId, taskId: t.id, kind, byName: byName.slice(0, 120), userId, note: note?.slice(0, 1000) ?? null });
 
+/** Brain está trabajando en ella o falta revisar lo que hizo. */
+export const conBrain = (t: Pick<SeoTask, 'execState'>): boolean => (EXEC_OPEN as readonly (string | null)[]).includes(t.execState);
+
 /** Las que alguien ya empezó: se terminan aunque su apuesta se retire. */
-async function startedIds(q: Pick<TaskTx, 'select'>, tasks: SeoTask[]): Promise<Set<string>> {
+export async function startedIds(q: Pick<TaskTx, 'select'>, tasks: SeoTask[]): Promise<Set<string>> {
   if (!tasks.length) return new Set();
   const events = await q.select({ id: seoTaskEvents.taskId, kind: seoTaskEvents.kind }).from(seoTaskEvents).where(inArray(seoTaskEvents.taskId, tasks.map((t) => t.id)));
-  return new Set(tasks.filter((t) => isStarted(t, events.filter((e) => e.id === t.id).map((e) => e.kind))).map((t) => t.id));
+  return new Set(tasks.filter((t) => conBrain(t) || isStarted(t, events.filter((e) => e.id === t.id).map((e) => e.kind))).map((t) => t.id));
 }
 
 export type LineTask = { id: string; title: string; status: string; minutes: number; started: boolean };
@@ -260,6 +264,8 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
   const outOfPlan = existing.filter((t) => ['pendiente', 'esperando'].includes(t.status) && retiredBy(t));
   const begun = await startedIds(db, outOfPlan);
   for (const t of existing) {
+    // Lo que Brain tiene a medias lo cierra quien lo revise.
+    if (conBrain(t)) continue;
     // Novedades y ensayos los abre una persona: no tienen un origen que consultar.
     const manual = t.origin === 'novedad' || t.origin === 'ensayo';
     const src = alive.get(t.dedupeKey);
@@ -463,7 +469,8 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
   let note: string | null = null;
   if (a.kind === 'hecha') {
     if (a.minutes != null && !validMinutes(a.minutes)) return { ok: false, error: 'Pon el tiempo en minutos, entre 1 y 1440' };
-    const [t] = await db.select({ origin: seoTasks.origin, originRef: seoTasks.originRef, dedupeKey: seoTasks.dedupeKey, status: seoTasks.status, points: seoTasks.points, marks: seoTasks.marks }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
+    const [t] = await db.select({ origin: seoTasks.origin, originRef: seoTasks.originRef, dedupeKey: seoTasks.dedupeKey, status: seoTasks.status, execState: seoTasks.execState, points: seoTasks.points, marks: seoTasks.marks }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
+    if (t && conBrain(t)) return { ok: false, error: 'Brain está con esta tarea. Revisa lo que ha hecho o cancela su trabajo.' };
     const faltan = t && open.includes(t.status) ? sinMarcar(t) : [];
     if (faltan.length && !a.completar) return { ok: false, faltanPuntos: faltan.length, error: faltan.length === 1 ? 'Falta un punto por marcar.' : `Faltan ${faltan.length} puntos por marcar.` };
     const days = t ? await verifyDays(tenantId, t) : 7;

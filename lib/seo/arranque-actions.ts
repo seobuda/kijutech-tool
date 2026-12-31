@@ -50,7 +50,7 @@ export async function advanceNowAction(projectId: string): Promise<Ok> {
 
 export async function skipSetupItemAction(projectId: string, key: string, reason: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const why = String(reason ?? '').trim();
     if (why.length < 3) return { ok: false, error: 'Escribe por qué se continúa sin esto (queda apuntado).' };
@@ -70,7 +70,7 @@ export async function skipSetupItemAction(projectId: string, key: string, reason
  */
 export async function continueWithoutWebAction(projectId: string): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const by = user.name || user.email;
     for (const key of ['conn:web', 'conn:search_console', 'stage:web', 'stage:datos']) await skipItem(user.tenantId, projectId, key, by, 'Cliente sin web: se prepara una web demo');

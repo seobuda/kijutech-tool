@@ -41,13 +41,15 @@ export const SECURITY_PROCESS_MAP: ProcessStep[] = [
     id: 'roles',
     name: 'Permisos por rol',
     description:
-      'Quién puede hacer qué (lector, editor, admin, super_admin), comprobado en el servidor en cada acción y ruta de API; ocultar un botón no cuenta.',
+      'Quién puede hacer qué (lector, editor, responsable de SEO, admin, super_admin), comprobado en el servidor en cada acción y ruta de API; ocultar un botón no cuenta.',
     status: 'built',
     file: 'lib/auth/permissions.ts',
     technicalDetail: {
       summary:
-        'Cuatro niveles (ver, editar, administrar, usuarios). Cada acción del servidor llama a su guard antes de hacer nada; una auditoría automática falla si alguna función exportada no lo hace. Mi bandeja es solo del dueño y un usuario sin rol no puede ni ver.',
+        'Cinco niveles (ver, editar, SEO y webs, administrar, usuarios). Cada acción del servidor llama a su guard antes de hacer nada; una auditoría automática falla si alguna función exportada no lo hace. Mi bandeja es solo del dueño y un usuario sin rol no puede ni ver.',
       keyDecisions: [
+        'El responsable de SEO decide estrategia, ajustes de SEO y cambios en webs de clientes; no toca usuarios, claves generales ni borra webs (30 dic 2026)',
+        'El rol de otra persona solo lo cambia un super_admin, y nunca el suyo',
         'Las funciones internas de SEO (ensure*, upsert*, assert*) viven en lib/seo/access.ts con server-only: no son endpoints',
         'Mismo mensaje para «no existe» y «es de otra cuenta»: no revela qué ids hay',
         'Una página sin permiso (requirePagePermission) devuelve a Inicio con ?sin_permiso=<nivel> y un aviso que se puede cerrar; solo viaja el nivel que falta (lista cerrada), nunca la pantalla de origen ni sus datos (tanda 2, 10 dic 2026)',

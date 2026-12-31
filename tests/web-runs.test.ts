@@ -1,0 +1,259 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { db } from '@/lib/db/drizzle';
+import { jobs, tenants, users, webRunItems, webRuns, webSettings, webSites, type WebSite } from '@/lib/db/schema';
+import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
+import { seal } from '@/lib/web/store';
+import { aceptar, aprobar, avanzar, corregir, crearRun, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, type Deps } from '@/lib/web/runs/motor';
+import { buscarAncla, datosInventados, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { codigoDe, comprobarConexion } from '@/lib/web/runs/conectar';
+import { WebFalsa } from './web-runs-sim';
+
+const ia = vi.hoisted(() => ({ elegir: vi.fn(), meta: vi.fn(), mejoras: vi.fn() }));
+vi.mock('@/lib/web/runs/ia', () => ({ elegirSitio: ia.elegir, escribirMeta: ia.meta, proponerMejoras: ia.mejoras, describirImagenes: vi.fn() }));
+
+const SLUG = 'webruns-test';
+const O = 'https://ejemplo.test';
+let tenantId: string;
+let site: WebSite;
+let by: { userId: number; name: string };
+let web: WebFalsa;
+const eventos: ExecEvent[] = [];
+const deps = (): Deps => ({ http: web.http, fetcher: web.fetcher, origen: O });
+const limpiar = async () => { await db.delete(users).where(eq(users.email, `${SLUG}@kijutech.test`)); await db.delete(tenants).where(eq(tenants.slug, SLUG)); };
+
+beforeAll(async () => {
+  await limpiar();
+  const [t] = await db.insert(tenants).values({ name: 'Trabajos en webs (prueba)', slug: SLUG }).returning();
+  tenantId = t.id;
+  const [u] = await db.insert(users).values({ email: `${SLUG}@kijutech.test`, name: 'Prueba', passwordHash: 'x', tenantId }).returning();
+  by = { userId: u.id, name: 'Prueba' };
+  await db.insert(webSettings).values({ tenantId, enabled: true, mode: 'real' });
+  [site] = await db.insert(webSites).values({ tenantId, name: 'Ejemplo', kind: 'wordpress', ownership: 'propia', domain: 'ejemplo.test', status: 'activa', connectorKeyId: 'kid', connectorSecret: seal('s'.repeat(43)) }).returning();
+  onExecution('panel', async (e) => void eventos.push(e));
+});
+afterAll(limpiar);
+beforeEach(async () => {
+  await db.delete(webRuns).where(eq(webRuns.tenantId, tenantId));
+  await db.delete(jobs).where(eq(jobs.tenantId, tenantId));
+  await db.update(webSites).set({ execEnabled: true, recipesOff: [], status: 'activa' }).where(eq(webSites.id, site.id));
+  web = new WebFalsa();
+  eventos.length = 0;
+  Object.values(ia).forEach((f) => f.mockReset());
+});
+
+const relleno = 'Trabajamos en toda la comarca con equipo propio y materiales de primera. Contamos con muchos años en el oficio y cuidamos cada detalle de la obra de principio a fin para que quede bien rematada y dure muchos años sin dar ningún problema a nadie de la casa.';
+const conAncla = (n: number) => { for (let i = 1; i <= n; i++) web.pagina(`/p${i}/`, [`Hacemos reformas de baños en tu casa número ${i}.`, relleno]); web.pagina('/banos/', [relleno]); };
+const enlaces = (n: number, anchor = 'reformas de banos') => ({ to: `${O}/banos/`, links: Array.from({ length: n }, (_, i) => ({ url: `${O}/p${i + 1}/`, anchor })) });
+const nuevo = (recipe: string, input: Record<string, unknown>) => crearRun(tenantId, { siteId: site.id, projectId: null, clientId: null, recipe, title: 'Prueba', origin: { kind: 'panel', ref: null }, input, by });
+const hasta = async (id: string, max = 30) => { let r = { sigue: true, estado: '' }; for (let i = 0; i < max && r.sigue; i++) r = await avanzar(tenantId, id, deps()); return (await leerRun(tenantId, id))!; };
+const estados = async (id: string) => (await leerItems(id)).map((i) => i.status);
+
+describe('reglas de los trabajos', () => {
+  it('ningún paso lleva a un estado desconocido y los terminados no vuelven solos', () => {
+    for (const [de, a] of Object.entries(PASOS)) for (const x of a) expect(PASOS, `${de}→${x}`).toHaveProperty(x);
+    expect(PASOS.cancelada).toEqual([]);
+    for (const s of EXEC_OPEN) expect(PASOS[s].length, s).toBeGreaterThan(0);
+  });
+  it('encuentra el texto sin fijarse en tildes ni mayúsculas y devuelve el que está escrito', () => {
+    const s = (html: string, extra = {}) => ({ ref: 'c:0', tipo: 'p', html, texto: '', hash: 'h', enlazable: true, editable: true, ...extra });
+    expect(buscarAncla([s('Hacemos Reformas de baños.')], 'reformas de banos')).toMatchObject({ ancla: 'Reformas de baños', n: 1 });
+    expect(buscarAncla([s('<a href="/x">reformas</a> y reformas')], 'reformas')).toMatchObject({ n: 1 });
+    expect(buscarAncla([s('Más &amp; más piscinas')], 'más & más')).toMatchObject({ ancla: 'Más & más' });
+    expect(buscarAncla([s('Las reformasteis')], 'reformas')).toBeNull();
+    expect(buscarAncla([s('reformas', { enlazable: false })], 'reformas')).toBeNull();
+  });
+  it('para con tres fallos seguidos o dos de las cinco primeras', () => {
+    expect(hayQueParar(['bien', 'falta', 'bien', 'bien'])).toBeNull();
+    expect(hayQueParar(['falta', 'bien', 'falta', 'bien', 'bien'])).toBeTruthy();
+    expect(hayQueParar(['bien', 'bien', 'bien', 'bien', 'bien', 'falta', 'falta', 'falta'])).toBeTruthy();
+  });
+  it('nota una página rota, aunque conteste 200', () => {
+    expect(rota(500, null, 100, 0)).toBeTruthy();
+    expect(rota(200, 'Ha habido un error crítico en esta web', 100, 9)).toBeTruthy();
+    expect(rota(200, 'x', 100, 60)).toContain('desaparecido');
+    expect(rota(200, 'x', 100, 95)).toBeNull();
+  });
+  it('no deja pasar datos que no están en la web', () => {
+    expect(datosInventados('Más de 25 años y 300 €', 'Llevamos 25 años')).toHaveLength(1);
+    expect(datosInventados('Llama al 666 777 888', 'Tel. 666777888')).toEqual([]);
+    expect(datosInventados('Te garantizamos 3 años', 'nada')).toHaveLength(1);
+    expect(validarMeta({ titulo: 'x'.repeat(80) }, '').titulo).toBeNull();
+    const pagina = { segmentos: [{ ref: 'a', html: 'Texto <a href="/x">con enlace</a>', editable: true }, { ref: 'b', html: 'Texto', editable: true }] } as never;
+    const v = validarEdiciones({ cambios: [{ ref: 'a', accion: 'sustituir', texto: 'Otro' }, { ref: 'b', accion: 'sustituir', texto: 'Mejor <script>' }, { ref: 'zz', texto: 'x' }] }, pagina, '');
+    expect(v.buenas).toEqual([]);
+  });
+  it('misma dirección con o sin www, barra o http', () => {
+    expect(mismaUrl('http://www.a.com/x', 'https://a.com/x/')).toBe(true);
+    expect(mismaUrl('https://a.com/x', 'https://a.com/y')).toBe(false);
+  });
+});
+
+describe('un trabajo de principio a fin', () => {
+  it('pone los enlaces, los comprueba, exige mirar la muestra y se acepta', async () => {
+    conAncla(8);
+    const run = await nuevo('enlaces', enlaces(8));
+    expect(run.status).toBe('aplicando');
+    const fin = await hasta(run.id);
+    expect(fin.status).toBe('por_revisar');
+    expect(web.html('/p1/')).toContain('<a href="https://ejemplo.test/banos/">reformas de baños</a>');
+    const items = await leerItems(run.id);
+    expect(items.every((i) => i.status === 'comprobado' && i.verify?.ok)).toBe(true);
+    const muestra = muestraDe(run, items);
+    expect(muestra).toHaveLength(5);
+    await expect(aceptar(tenantId, run.id, muestra.slice(1), by)).rejects.toThrow();
+    await aceptar(tenantId, run.id, muestra, by);
+    expect((await leerRun(tenantId, run.id))!.status).toBe('aceptada');
+    expect(eventos.at(-1)).toMatchObject({ state: 'aceptada', pendientes: [], by });
+    expect(eventos.at(-1)!.urls).toHaveLength(8);
+  });
+  it('lo que ya estaba no se toca y lo que no encaja queda para una persona', async () => {
+    web.pagina('/p1/', [`Mira <a href="${O}/banos/">baños</a>.`, relleno]);
+    web.pagina('/p2/', ['Nada que ver.', relleno]);
+    web.pagina('/banos/', [relleno]);
+    ia.elegir.mockResolvedValue({ valor: null, usd: 0.001 });
+    const run = await nuevo('enlaces', { to: `${O}/banos/`, links: [...enlaces(2).links, { url: `${O}/no-existe/`, anchor: 'x x x' }] });
+    const fin = await hasta(run.id);
+    expect(await estados(run.id)).toEqual(['comprobado', 'manual', 'manual']);
+    expect(web.escrituras).toBe(0);
+    expect(Number(fin.costUsd)).toBeCloseTo(0.001);
+    await aceptar(tenantId, run.id, [], by);
+    expect(eventos.at(-1)!.pendientes).toHaveLength(2);
+  });
+  it('si se corta justo después de escribir, repetir no escribe dos veces', async () => {
+    conAncla(1);
+    let una = true;
+    web.cortaTras = (r) => r === '/operar' && una && !(una = false);
+    const run = await nuevo('enlaces', enlaces(1));
+    expect((await avanzar(tenantId, run.id, deps())).estado).toBe('reintento');
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    expect(web.escrituras).toBe(1);
+    expect(web.html('/p1/').match(/<a /g)).toHaveLength(1);
+  });
+  it('si la página se rompe, la deja como estaba y se para', async () => {
+    conAncla(4);
+    const antes = web.html('/p1/');
+    web.pinta = (p, html) => (p === '/p1/' && html.includes('<a ') ? { status: 500, html: '' } : { status: 200, html });
+    const run = await nuevo('enlaces', enlaces(4));
+    const fin = await hasta(run.id);
+    expect(fin.status).toBe('pausada');
+    expect(fin.error).toContain('se rompió');
+    expect(web.html('/p1/')).toBe(antes);
+    expect(await estados(run.id)).toEqual(['falta', 'pendiente', 'pendiente', 'pendiente']);
+    await seguir(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+  });
+  it('si la web no contesta tres veces, se para y no pierde nada', async () => {
+    conAncla(2);
+    web.averia = () => ({ status: 403, body: '<html>Cloudflare</html>' });
+    const run = await nuevo('enlaces', enlaces(2));
+    const fin = await hasta(run.id);
+    expect(fin.status).toBe('pausada');
+    expect(fin.error).toContain('cortafuegos');
+    web.averia = null;
+    await seguir(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+  });
+  it('deshacer deja todas las páginas igual que antes; lo que otro editó se dice', async () => {
+    conAncla(3);
+    const antes = ['/p1/', '/p2/'].map((p) => web.html(p));
+    const run = await nuevo('enlaces', enlaces(3));
+    await hasta(run.id);
+    web.paginas.get('/p3/')!.trozos[0].html += ' Editado por otra persona.';
+    await deshacerTodo(tenantId, run.id, by);
+    const fin = await hasta(run.id);
+    expect(fin.status).toBe('deshecha');
+    expect(fin.error).toContain('no se ha podido deshacer');
+    expect(['/p1/', '/p2/'].map((p) => web.html(p))).toEqual(antes);
+    expect(web.html('/p3/')).toContain('Editado por otra persona');
+  });
+  it('se puede deshacer o repetir una sola página con una indicación', async () => {
+    conAncla(2);
+    const run = await nuevo('enlaces', enlaces(2));
+    await hasta(run.id);
+    const [a, b] = await leerItems(run.id);
+    expect(await deshacerUno(tenantId, run.id, a.id, by, deps())).toBe(true);
+    expect(web.html('/p1/')).not.toContain('<a ');
+    ia.elegir.mockImplementation(async (_q, p) => ({ valor: { ref: p.segmentos[0].ref, ancla: 'baños en tu casa' }, usd: 0 }));
+    await corregir(tenantId, run.id, b.id, 'usa otras palabras', by, deps());
+    await hasta(run.id);
+    expect(web.html('/p2/')).toContain('>baños en tu casa</a>');
+  });
+});
+
+describe('lo que se aprueba antes', () => {
+  it('no publica hasta el visto bueno y publica justo lo que se enseñó', async () => {
+    web.pagina('/vieja/', [relleno]);
+    web.pagina('/otra/', [relleno]);
+    web.pagina('/nueva/', [relleno]);
+    const run = await nuevo('redirigir', { pairs: [{ from: `${O}/vieja/`, to: `${O}/nueva/` }, { from: `${O}/otra/`, to: `${O}/nueva/` }] });
+    expect(run.status).toBe('preparando');
+    expect((await hasta(run.id)).status).toBe('lista');
+    expect(web.escrituras).toBe(0);
+    const items = await leerItems(run.id);
+    await expect(aprobar(tenantId, run.id, 'otra-huella', [], by)).rejects.toThrow();
+    await aprobar(tenantId, run.id, huellaPlan(items), [items[1].id], by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    expect(web.redir.get('/vieja/')).toBe(`${O}/nueva/`);
+    expect(web.paginas.get('/vieja/')!.estado).toBe('draft');
+    expect(web.paginas.get('/otra/')!.estado).toBe('publish');
+    await deshacerTodo(tenantId, run.id, by);
+    await hasta(run.id);
+    expect(web.redir.size).toBe(0);
+    expect(web.paginas.get('/vieja/')!.estado).toBe('publish');
+  });
+  it('si alguien edita la página tras el visto bueno, no la pisa', async () => {
+    web.pagina('/p1/', ['Hacemos piscinas.', relleno]);
+    ia.mejoras.mockResolvedValue({ valor: { cambios: [{ ref: 'c:0', accion: 'sustituir', texto: 'Construimos piscinas de obra.', motivo: 'Más claro' }] }, usd: 0 });
+    const run = await nuevo('mejorar', { pages: [{ url: `${O}/p1/`, encargo: 'mejorar' }] });
+    await hasta(run.id);
+    web.paginas.get('/p1/')!.trozos[0].html = 'Hacemos piscinas y spas.';
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    await hasta(run.id);
+    expect((await leerItems(run.id))[0]).toMatchObject({ status: 'falta' });
+    expect(web.html('/p1/')).toContain('Hacemos piscinas y spas.');
+  });
+});
+
+describe('frenos', () => {
+  it('con la web apagada no trabaja, aunque ya estuviera pedido', async () => {
+    conAncla(2);
+    const run = await nuevo('enlaces', enlaces(2));
+    await db.update(webSites).set({ execEnabled: false }).where(eq(webSites.id, site.id));
+    expect((await hasta(run.id)).status).toBe('pausada');
+    expect(web.escrituras).toBe(0);
+  });
+  it('dos a la vez en la misma web: el segundo espera', async () => {
+    conAncla(1);
+    const uno = await nuevo('enlaces', enlaces(1));
+    const dos = await nuevo('retirar', { pages: [{ url: `${O}/p1/` }] });
+    await db.update(webRuns).set({ leaseToken: 'x', leaseUntil: new Date(Date.now() + 60_000) }).where(eq(webRuns.id, uno.id));
+    expect((await avanzar(tenantId, dos.id, deps())).estado).toBe('ocupado');
+  });
+  it('un trabajo atascado se retoma en la pasada y nadie ve los de otra cuenta', async () => {
+    conAncla(1);
+    const run = await nuevo('enlaces', enlaces(1));
+    await db.delete(jobs).where(eq(jobs.tenantId, tenantId));
+    await db.update(webRuns).set({ updatedAt: new Date(Date.now() - 600_000) }).where(eq(webRuns.id, run.id));
+    expect((await pasada(tenantId, deps())).arrancados).toBe(1);
+    expect(await db.select().from(jobs).where(eq(jobs.tenantId, tenantId))).not.toHaveLength(0);
+    expect(await leerRun('00000000-0000-4000-8000-000000000000', run.id)).toBeNull();
+  });
+  it('no acepta más de lo razonable ni páginas repetidas', async () => {
+    await expect(nuevo('enlaces', enlaces(201))).rejects.toThrow();
+    const run = await nuevo('retirar', { pages: [{ url: `${O}/a/` }, { url: `${O}/a/` }] });
+    expect(await db.select().from(webRunItems).where(eq(webRunItems.runId, run.id))).toHaveLength(1);
+  });
+});
+
+describe('conectar', () => {
+  it('guarda lo que sabe hacer el plugin; uno antiguo no vale', async () => {
+    expect(JSON.parse(Buffer.from(codigoDe({ keyId: 'a', secret: 'b' }, O).slice(6), 'base64url').toString())).toEqual({ k: 'a', s: 'b', o: O });
+    await comprobarConexion(tenantId, site.id, 'Prueba', { http: web.http, origen: O });
+    const [s] = await db.select().from(webSites).where(eq(webSites.id, site.id));
+    expect(s.checkedAt).not.toBeNull();
+    expect(s.env.capacidades).toContain('meta');
+    web.averia = () => ({ status: 404, body: '{"code":"rest_no_route"}' });
+    await expect(comprobarConexion(tenantId, site.id, 'Prueba', { http: web.http, origen: O })).rejects.toThrow();
+  });
+});

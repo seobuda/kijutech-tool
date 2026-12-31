@@ -89,7 +89,7 @@ export async function runAiPanelNowAction(projectId: string): Promise<Ok> {
 
 export async function setAutoridadAction(projectId: string, on: boolean): Promise<Ok> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     await setAutoridad(user.tenantId, projectId, Boolean(on));
     revalidatePath(`/dashboard/projects/${projectId}/autoridad`);
@@ -113,7 +113,7 @@ export async function runAutoridadNowAction(projectId: string): Promise<Ok> {
 /** Prueba de cobertura: compara los dominios que pega Enric (Search Console → Enlaces) con los de DataForSEO. */
 export async function coverageTestAction(projectId: string, gscText: string): Promise<{ ok: true; share: number | null; found: number; total: number; dfsTotal: number | null; missing: string[] } | { ok: false; error: string }> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const gsc = String(gscText ?? '').split(/[\s,;]+/).map((s) => s.trim()).filter((s) => /\.[a-z]{2,}/i.test(s)).slice(0, 2000);
     if (gsc.length < 3) return { ok: false, error: 'Pega al menos 3 dominios de Search Console → Enlaces → «Sitios que más enlazan».' };

@@ -21,7 +21,7 @@ const refresh = (projectId: string) => {
 /** «Aceptar» o «Seguir igual» (con motivo) ante un cambio de apuesta. */
 export async function decideChangeAction(projectId: string, proposalId: string, accept: boolean, reason: string): Promise<Res> {
   try {
-    const user = await requirePermission('admin');
+    const user = await requirePermission('seo');
     if (!UUID.test(projectId) || !UUID.test(proposalId)) return { ok: false, error: 'Propuesta no encontrada' };
     const r = await decideChange(user.tenantId, projectId, proposalId, accept === true, user.name || user.email, String(reason ?? ''));
     refresh(projectId);

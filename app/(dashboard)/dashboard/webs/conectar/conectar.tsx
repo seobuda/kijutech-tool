@@ -1,0 +1,100 @@
+'use client';
+
+// Conectar una web: descargar el plugin, pegar un código y comprobar. Ya conectada, qué puede hacer Brain en ella.
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState, useTransition } from 'react';
+import { AvisoAccion, useAccionTarea } from '@/components/tareas/accion';
+import { boton, Caja, Chip } from '@/components/ui/piezas';
+import { ajustarWebAction, comprobarConexionAction, prepararConexionAction } from '@/lib/web/runs-actions';
+
+type Web = { id: string; preparada: boolean; conectada: boolean; activa: boolean; apagadas: string[]; version: string; editores: string; soloLectura: boolean };
+type RecetaFila = { key: string; accion: string; /** El plugin de esa web lo permite. */ sabe: boolean };
+
+function Pasos({ projectId, admin, siteId, preparada }: { projectId: string; admin: string; siteId: string | null; preparada: boolean }) {
+  const a = useAccionTarea();
+  const [codigo, setCodigo] = useState<string | null>(null);
+  const [web, setWeb] = useState(siteId);
+  const [copiado, setCopiado] = useState(false);
+  const [pide, empezar] = useTransition();
+  const generar = () => empezar(async () => {
+    const r = await prepararConexionAction(projectId).catch(() => null);
+    if (r?.ok) { setCodigo(r.codigo); setWeb(r.siteId); setCopiado(false); a.setAviso(null); } else a.setAviso({ ok: false, texto: r?.error ?? 'No se pudo generar el código.' });
+  });
+  const paso = 'flex flex-col gap-3 border-t pt-4 first:border-0 first:pt-0';
+  return (
+    <Caja className="space-y-4">
+      <ol className="space-y-4">
+        <li className={paso}>
+          <h2 className="text-lg font-semibold">1. Instala el plugin</h2>
+          <p className="max-w-prose text-sm">En WordPress: Plugins → Añadir → Subir plugin. Actívalo.</p>
+          <div className="flex flex-wrap gap-2">
+            <a href="/api/conector/wordpress" download className={boton('secundario')}>Descargar el plugin</a>
+            <a href={`${admin}plugin-install.php?tab=upload`} target="_blank" rel="noreferrer" className={boton()}>Abrir WordPress</a>
+          </div>
+        </li>
+        <li className={paso}>
+          <h2 className="text-lg font-semibold">2. Pega el código</h2>
+          <p className="max-w-prose text-sm">En WordPress: Ajustes → Kijutech.</p>
+          {codigo ? (
+            <div className="space-y-2">
+              <input readOnly aria-label="Código de conexión" value={codigo} onFocus={(e) => e.currentTarget.select()} className="w-full rounded-lg border bg-background px-3 py-2 font-mono text-sm" />
+              <button type="button" onClick={() => void navigator.clipboard.writeText(codigo).then(() => setCopiado(true)).catch(() => undefined)} className={boton('secundario')}>{copiado ? 'Copiado' : 'Copiar el código'}</button>
+              <p className="text-sm text-muted-foreground">Solo se enseña ahora. No lo mandes por chat ni correo.</p>
+            </div>
+          ) : <button type="button" disabled={pide} onClick={generar} className={`${boton('secundario')} self-start`}>{pide ? 'Un momento…' : preparada ? 'Generar otro código' : 'Generar el código'}</button>}
+        </li>
+        <li className={paso}>
+          <h2 className="text-lg font-semibold">3. Comprueba</h2>
+          <button type="button" disabled={a.pendiente || !web} onClick={() => a.enviar(() => comprobarConexionAction(web!))} className={`${boton('principal')} self-start`}>{a.pendiente ? 'Comprobando…' : 'Comprobar la conexión'}</button>
+        </li>
+      </ol>
+      <AvisoAccion aviso={a.aviso} lento={a.lento} />
+    </Caja>
+  );
+}
+
+function Conectada({ projectId, site, recetas, cambiar }: { projectId: string; site: Web; recetas: RecetaFila[]; cambiar: () => void }) {
+  const a = useAccionTarea();
+  const router = useRouter();
+  const [activa, setActiva] = useState(site.activa);
+  const [apagadas, setApagadas] = useState(site.apagadas);
+  const guardar = (v: boolean, off: string[]) => {
+    const [antes, antesOff] = [activa, apagadas];
+    setActiva(v);
+    setApagadas(off);
+    a.enviar(() => ajustarWebAction(site.id, v, off), () => router.refresh(), () => { setActiva(antes); setApagadas(antesOff); });
+  };
+  const fila = 'flex min-h-11 items-center gap-3 text-sm';
+  return (
+    <Caja className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="text-lg font-semibold">Conectada</h2>
+        <Chip tono={site.soloLectura ? 'aviso' : 'bien'}>{site.soloLectura ? 'Solo lectura' : 'Lista'}</Chip>
+        <span className="text-sm text-muted-foreground">Plugin {site.version}{site.editores && ` · ${site.editores}`}</span>
+      </div>
+      <label className={`${fila} font-semibold`}><input type="checkbox" checked={activa} disabled={a.pendiente} onChange={() => guardar(!activa, apagadas)} className="size-5 accent-brand" />Brain puede trabajar en esta web</label>
+      <fieldset disabled={!activa || a.pendiente} className="space-y-1 border-t pt-3 disabled:opacity-60">
+        <legend className="sr-only">Qué puede hacer</legend>
+        {recetas.map((r) => (
+          <label key={r.key} className={fila}>
+            <input type="checkbox" checked={r.sabe && !apagadas.includes(r.key)} disabled={!r.sabe} onChange={() => guardar(activa, apagadas.includes(r.key) ? apagadas.filter((x) => x !== r.key) : [...apagadas, r.key])} className="size-5 accent-brand" />
+            {r.accion}{!r.sabe && <span className="text-muted-foreground">El plugin no lo permite aquí</span>}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap gap-2 border-t pt-4">
+        <Link href={`/dashboard/projects/${projectId}/tareas`} className={boton('principal')}>Ver sus tareas</Link>
+        <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => comprobarConexionAction(site.id))} className={boton()}>Comprobar otra vez</button>
+        <button type="button" onClick={cambiar} className={boton('borde')}>Volver a conectar</button>
+      </div>
+      <AvisoAccion aviso={a.aviso} lento={a.lento} />
+    </Caja>
+  );
+}
+
+export function Conectar({ projectId, admin, site, recetas }: { projectId: string; admin: string; site: Web | null; recetas: RecetaFila[] }) {
+  const [otra, setOtra] = useState(false);
+  if (site?.conectada && !otra) return <Conectada projectId={projectId} site={site} recetas={recetas} cambiar={() => setOtra(true)} />;
+  return <Pasos projectId={projectId} admin={admin} siteId={site?.id ?? null} preparada={Boolean(site?.preparada)} />;
+}

@@ -5,6 +5,7 @@ import 'server-only';
 import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { projects, seoCycleLines, seoCycles, seoCycleSlots, seoMasterPlanItems, seoPlanItems, seoStrategyProposals, type SeoStrategyProposal, type StrategyBet, type StrategyDoc } from '@/lib/db/schema';
+import { webPorConectar } from '@/lib/seo/estrategia/web-lista';
 import { handoverOf, withHandover } from '@/lib/seo/estrategia/cambio-rules';
 import { StrategyError } from '@/lib/seo/estrategia/contrato';
 import { contractOf, searchTaken } from '@/lib/seo/estrategia/ciclos';
@@ -116,6 +117,7 @@ function sixMonthsFrom(day: string): string {
 /** Aprobar. Devuelve la estrategia creada, o nulo si empezará cuando acabe la que está en marcha. */
 export async function approveStrategy(tenantId: string, projectId: string, proposalId: string, by: string, now = new Date(), seen?: string): Promise<{ cycleId: string | null }> {
   const { monthlyHours } = await contractOf(tenantId, projectId);
+  if (await webPorConectar(tenantId, projectId)) throw new StrategyError('La estrategia está lista. Se pone en marcha cuando la web esté conectada.', 'web');
   const done = await db.transaction(async (tx) => {
     await lockProject(tx, projectId);
     const p = await openOne(tx, tenantId, projectId, proposalId, seen, true);

@@ -1,4 +1,6 @@
+import Link from 'next/link';
 import { Globe } from 'lucide-react';
+import { boton } from '@/components/ui/piezas';
 import { PageContainer, PageHeader } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { listCoreClients } from '@/lib/core/clients';
@@ -48,8 +50,12 @@ export default async function WebsPage() {
       <PageHeader
         icon={Globe}
         title="Webs gestionadas"
-        description="Webs nuevas con la plantilla Astro + Keystatic + Cloudflare y cambios de textos en webs WordPress con el conector propio. En webs de clientes, cada cambio lo aprueba un administrador."
+        description="Webs nuevas con la plantilla Astro + Keystatic + Cloudflare y cambios de textos en webs WordPress con el conector propio. En webs de clientes, cada cambio lo aprueba el responsable de SEO."
       />
+      <div className="flex flex-wrap gap-2">
+        <Link href="/dashboard/webs/trabajos" className={boton('principal')}>Trabajos de Brain</Link>
+        <Link href="/dashboard/webs/conectar" className={boton()}>Conectar una web</Link>
+      </div>
       <WebsView
         isAdmin={isAdmin}
         settings={{ enabled: settings.enabled, mode: settings.mode, githubOwner: settings.githubOwner, templateRepo: settings.templateRepo, cloudflareAccountId: settings.cloudflareAccountId ?? '' }}

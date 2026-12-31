@@ -16,6 +16,7 @@ import 'server-only';
 // `external` (M7): tras usarlas, ningún cambio del turno se ejecuta solo.
 import { isIdentifiedPerson, proposeChange, registerChangeExecutor, registerTools, type AgentTool, type DecidedBy, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { findCoreClient } from '@/lib/core/clients';
+import { registerWebRuns } from '@/lib/web/runs/register';
 import { compactSchema, markupLost, type PatchOp } from '@/lib/web/page-schema';
 import { isHumanExecutor, mustAskHuman, normalizeDomain, type Ownership } from '@/lib/web/rules';
 import { applyPatchVerified, checkDeployment, listBackups, previewDomain, previewPatch, readPageSchema, restoreBackup, runProvision } from '@/lib/web/service';
@@ -312,6 +313,7 @@ export function registerWebCapabilities(): void {
   if (registered) return;
   registered = true;
   registerTools([listar, crear, estado, esquema, proponer, copias, restaurar]);
+  registerWebRuns(); // «Que lo haga Brain» (30 dic 2026)
   registerChangeExecutor('web_crear_sitio', execCreate);
   registerChangeExecutor('web_wp_proponer_parche', execPatch);
   registerChangeExecutor('web_wp_restaurar', execRestore);

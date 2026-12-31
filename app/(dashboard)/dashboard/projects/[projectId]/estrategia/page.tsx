@@ -46,7 +46,7 @@ export default async function EstrategiaPage({ params, searchParams }: { params:
   const safe = <T,>(x: Promise<T>, si: T, que: string) => x.catch((e) => { console.error(`[seo] estrategia ${que}:`, e instanceof Error ? e.message : e); fallos.add(que); return si; });
   const [canEdit, isAdmin, activaRaw, propuestaRaw, cambioRaw, goal, notas, avisos, tareas, contexto] = await Promise.all([
     checkPermission('edit').then((r) => r.ok),
-    checkPermission('admin').then((r) => r.ok),
+    checkPermission('seo').then((r) => r.ok),
     safe(getActive(t, projectId), null, 'la estrategia'),
     safe(openProposal(t, projectId), null, 'la estrategia'),
     safe(openChange(t, projectId), null, 'el cambio propuesto'),

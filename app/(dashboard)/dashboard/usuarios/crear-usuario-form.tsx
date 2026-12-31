@@ -7,13 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Loader2 } from 'lucide-react';
 import type { ActionState } from '@/lib/auth/middleware';
 import { createUserAction } from './actions';
+import { ROLES } from './roles';
 
-const ROLES = [
-  { value: 'lector', label: 'Lector (solo ver)' },
-  { value: 'editor', label: 'Editor (Bloc, encargos, fichas, SEO)' },
-  { value: 'admin', label: 'Admin (además: tokens, automatizaciones, borrar)' },
-  { value: 'super_admin', label: 'Super admin (además: usuarios)' }
-];
 
 export function CrearUsuarioForm() {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(createUserAction, {});

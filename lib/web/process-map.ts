@@ -110,5 +110,41 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     ai: 'Nada.',
     code: 'checkChange() compara el texto visible; stylesheetUrls() saca las hojas de estilo del HTML. Restaurar una copia: web_wp_restaurar (con la misma regla de aprobación) o «Copias» en el panel.',
     tables: ['web_operations']
-  }
+  },
+  {
+    id: 'web-conectar',
+    lane: 'Brain ejecuta',
+    name: 'Conectar la web',
+    description: 'Instalar el plugin, pegar un código y comprobar. Después se elige qué puede hacer Brain en esa web.',
+    status: 'built',
+    file: 'lib/web/runs/conectar.ts',
+    when: 'Webs → Conectar una web, o desde una tarea de SEO cuya web no esté conectada. Lo hace el responsable de SEO.',
+    ai: 'Nada.',
+    code: 'El código lleva la clave, se enseña una vez y se guarda cifrada. El plugin declara qué sabe hacer en esa web; solo se ofrece eso. Corrige solo si la web va con o sin www.',
+    tables: ['web_sites', 'web_operations']
+  },
+  {
+    id: 'web-trabajo',
+    lane: 'Brain ejecuta',
+    name: 'Hacer el trabajo, página a página',
+    description: 'Prepara cada página, la cambia, la abre desde fuera y sigue. Si algo se rompe, lo deja como estaba y se para.',
+    status: 'built',
+    file: 'lib/web/runs/motor.ts',
+    when: 'Al pulsar «Que lo haga Brain» en una tarea. Cada 5 minutos se retoma lo que se haya cortado.',
+    ai: 'Elige dónde encaja un enlace si el texto propuesto no está, y escribe títulos, descripciones, textos de imágenes y mejoras. Un dato que no esté en la web o en la ficha se rechaza por código.',
+    code: 'Un trabajo a la vez por web. Repetir una petición no escribe dos veces. Se para con 3 fallos seguidos, con 2 de las 5 primeras o con una página rota. Tope de IA: 2 $ por trabajo y 5 $ al día.',
+    tables: ['web_runs', 'web_run_items', 'web_sites']
+  },
+  {
+    id: 'web-revisar',
+    lane: 'Brain ejecuta',
+    name: 'Revisar lo que ha hecho Brain',
+    description: 'Enlaces, títulos, imágenes y encabezados se revisan después. Redirigir, retirar y mejorar textos se aprueban antes de publicar.',
+    status: 'built',
+    file: 'lib/web/runs/recetas.ts',
+    when: 'Al terminar el trabajo. La tarea queda «Pendiente de revisar».',
+    ai: 'Nada.',
+    code: 'Enseña lo dudoso y cinco páginas al azar. Cada página o el trabajo entero se puede deshacer o repetir con una indicación. A las 24 horas, y cada semana durante un mes, mira si sigue puesto.',
+    tables: ['web_runs', 'web_run_items']
+  },
 ];

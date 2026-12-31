@@ -116,7 +116,8 @@ export const SEGURIDAD: Record<StrategyBet['expect']['mode'], string> = { clics:
 export const FALTA: Record<Falta, { text: string; donde: string; href: (projectId: string) => string }> = {
   objetivo: { text: 'el objetivo del cliente', donde: 'Poner el objetivo', href: () => '#objetivo' },
   horas: { text: 'las horas al mes', donde: 'Editar proyecto', href: (p) => `/dashboard/projects/${p}/edit` },
-  cliente: { text: 'el cliente', donde: 'Editar proyecto', href: (p) => `/dashboard/projects/${p}/edit` }
+  cliente: { text: 'el cliente', donde: 'Editar proyecto', href: (p) => `/dashboard/projects/${p}/edit` },
+  web: { text: 'conectar la web', donde: 'Conectar la web', href: (p) => `/dashboard/webs/conectar?proyecto=${p}` }
 };
 
 type Etiqueta = { l: string; t: Tono };

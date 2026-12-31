@@ -13,20 +13,23 @@ import { getUser } from '@/lib/db/queries';
  * Niveles (cada uno incluye los de abajo):
  *   view  → ver (lector, editor, admin, super_admin)
  *   edit  → editor o superior: Bloc, encargos, fichas (editar), SEO (modificar)
+ *   seo   → responsable de SEO y webs, o admin: todo el departamento (estrategia, ajustes de SEO, aplicar cambios en webs de
+ *           clientes, conectar una web). Sin usuarios, claves generales ni ajustes de otros departamentos (30 dic 2026)
  *   admin → admin o superior: tokens de ClickUp/Telegram, Automatizaciones, Niveles y
  *           servicios, borrar fichas o clientes
  *   users → solo super_admin: gestionar usuarios
  *
  * «Mi bandeja» no es un nivel: es solo del dueño (ver lib/operaciones/inbox-owner.ts).
  */
-export type RoleName = 'super_admin' | 'admin' | 'editor' | 'lector';
-export type Permission = 'view' | 'edit' | 'admin' | 'users';
+export type RoleName = 'super_admin' | 'admin' | 'responsable_seo' | 'editor' | 'lector';
+export type Permission = 'view' | 'edit' | 'seo' | 'admin' | 'users';
 
-export const ROLE_NAMES: RoleName[] = ['super_admin', 'admin', 'editor', 'lector'];
+export const ROLE_NAMES: RoleName[] = ['super_admin', 'admin', 'responsable_seo', 'editor', 'lector'];
 
 const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
-  super_admin: ['view', 'edit', 'admin', 'users'],
-  admin: ['view', 'edit', 'admin'],
+  super_admin: ['view', 'edit', 'seo', 'admin', 'users'],
+  admin: ['view', 'edit', 'seo', 'admin'],
+  responsable_seo: ['view', 'edit', 'seo'],
   editor: ['view', 'edit'],
   lector: ['view']
 };
