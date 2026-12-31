@@ -88,6 +88,11 @@ describe('hreflang', () => {
     expect(await b.deshace(r.id)).toBe('deshecha');
     expect(html()).toEqual(antes);
   });
+  it('si en una no se ve, lo dice y señala cuál', async () => {
+    const r = await b.prepara('hreflang', PIDE);
+    b.web.pinta = (p, h) => (p === '/en/bathrooms/' ? { status: 200, html: h.replace(/<link rel="alternate"[^>]*>/g, '') } : { status: 200, html: h });
+    expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'falta', reason: expect.stringContaining('/en/bathrooms/') });
+  });
   it('si una ha cambiado, no queda ninguna a medias', async () => {
     const r = await b.prepara('hreflang', PIDE);
     b.web.paginas.get('/en/bathrooms/')!.idiomas = [{ codigo: 'en', url: `${O}/en/bathrooms/` }];

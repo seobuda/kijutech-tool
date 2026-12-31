@@ -52,7 +52,7 @@ export const hreflang: Receta = {
       if (!igual(suyos.idiomas ?? [], idiomas)) peticiones.push({ objeto: p.objeto, ops: [{ op: 'hreflang', hash: suyos.hash, idiomas }] });
     }
     if (!peticiones.length) return { tipo: 'ya', motivo: 'Las versiones ya estaban unidas.' };
-    return { tipo: 'cambiar', peticiones, vista: [{ etiqueta: 'La misma página en cada idioma', antes: null, despues: idiomas.map((v) => `${v.codigo}: ${ruta(v.url)}`).join('\n') }], espera: { idiomas } };
+    return { tipo: 'cambiar', peticiones, vista: [{ etiqueta: 'La misma página en cada idioma', antes: null, despues: idiomas.map((v) => `${v.codigo}: ${ruta(v.url)}`).join('\n') }], espera: { idiomas, tambien: paginas.slice(1) } };
   },
   comprobar: (p, espera, url) => (igual(puestas(p.html ?? '', url), espera.idiomas as Version[]) ? null : 'La página no señala todas sus versiones.')
 };

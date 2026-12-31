@@ -435,6 +435,11 @@ async function comprobar(t: Turno, it: WebRunItem, p: Guardado): Promise<void> {
     const normal = await mirar(t.fetcher, url, false);
     if (normal.status === 200 || !t.receta.sigueViva) falla = t.receta.comprobar(normal, p.espera ?? {}, url);
   }
+  // Lo que se cambia en varias páginas a la vez se mira en todas.
+  for (const otra of falla || !Array.isArray(p.espera?.tambien) ? [] : (p.espera.tambien as string[])) {
+    const mal = t.receta.comprobar(await mirar(t.fetcher, otra, true), p.espera, otra) && t.receta.comprobar(await mirar(t.fetcher, otra, false), p.espera, otra);
+    if (mal) { falla = `En ${new URL(otra).pathname}: ${mal}`; break; }
+  }
   const verify = { ok: !falla, status: pagina.status, at: new Date().toISOString() };
   // Sin respuesta desde fuera no se sabe: queda hecho y arriba en la revisión.
   if (falla && !pagina.status) return void (await guarda(it.id, { status: 'comprobado', doubtful: true, reason: 'WordPress lo ha guardado, pero Brain no ha podido abrir la página.', verify }));

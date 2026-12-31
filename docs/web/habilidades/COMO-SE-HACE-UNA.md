@@ -23,7 +23,7 @@ Aplicar, parar, reintentar, deshacer, avisar, topes y turnos son del motor (`lib
   `runs/protocolo.ts`), `conocido` (datos ciertos del cliente), `q` (se pasa a la IA; ya lleva negocio, estrategia y búsquedas), `gasto(usd)`,
   `nota` (lo que ha pedido quien revisa: manda sobre lo demás).
 - `vista`: lo que ve Jesús, antes y después. Tiene que bastar para decidir sin abrir WordPress.
-- `espera`: lo que `comprobar` buscará en la página pública. `comprobar` devuelve null si está bien o qué falta.
+- `espera`: lo que `comprobar` buscará en la página pública. `comprobar` devuelve null si está bien o qué falta. Si la fila cambia varias páginas, `espera.tambien` lleva las demás: el motor las mira todas.
 - `antes: true` si una persona tiene que verlo antes (textos largos, páginas nuevas, borrar o mover, algo que se ve en toda la web).
 - `fase: 'en_prueba'` y `estreno: true` en toda habilidad nueva. Pasa a `probada` solo con su prueba real aprobada.
 
