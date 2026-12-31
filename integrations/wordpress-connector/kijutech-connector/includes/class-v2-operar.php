@@ -81,7 +81,9 @@ class Kiju2_Operar {
 			$d = $f->datos;
 			if ( 'vigente' !== $f->estado && array_key_exists( 'crear', $d ) ) {
 				// Lo creado a medias va a la papelera; se vuelve a crear entero.
-				self::retirar_a_medias( $clave );
+				if ( ! self::retirar_a_medias( $clave ) ) {
+					throw new Kiju2_Error( 'kiju_a_medias', 'Un intento anterior dejó un borrador que no se puede retirar: bórralo a mano.' );
+				}
 				continue;
 			}
 			if ( isset( $d['redireccion'] ) && ! $d['redireccion']['id'] ) {
@@ -526,7 +528,7 @@ class Kiju2_Operar {
 			self::purgar( $obj );
 			if ( $mal ) {
 				self::apuntar( 'operar', $obj, 'error', array( 'fallo' => substr( $e->getMessage(), 0, 300 ) ) );
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al guardar y puede haber quedado algo a medias: revisa la página.' );
+				throw new Kiju2_Error( 'kiju_a_medias', 'Otro plugin ha fallado al guardar y puede haber quedado algo a medias: revisa la página.' );
 			}
 			if ( $e instanceof Kiju2_Error ) {
 				throw $e;
@@ -590,6 +592,7 @@ class Kiju2_Operar {
 	private static function redirigir( $clave, $ops ) {
 		$candado = $clave ? Kiju2_Almacen::bloquear( 'redireccion', 0 ) : null;
 		$hechas  = array();
+		$quedan  = array();
 		try {
 			$planes  = array();
 			$nuevas  = array();
@@ -620,6 +623,8 @@ class Kiju2_Operar {
 						$p['id'] = 'conector' === $p['almacen'] ? 0 : Kiju2_Redirecciones::buscar( $p );
 						if ( $p['id'] ) {
 							$hechas[] = $p;
+						} elseif ( ! $e instanceof Kiju2_Error && null !== Kiju2_Redirecciones::destino( $p['camino'] ) ) {
+							$quedan[] = $p['desde']; // Está puesta, pero guardada de otra forma: no se borra a ciegas.
 						}
 						throw $e;
 					}
@@ -641,15 +646,19 @@ class Kiju2_Operar {
 			}
 			return array( 'ok' => true, 'simulado' => ! $clave, 'repetido' => false, 'cambios' => $cambios, 'errores' => array(), 'url' => Kiju2_Objeto::absoluta( $planes[0]['desde'] ), 'purgado' => array() );
 		} catch ( \Throwable $e ) {
-			$quedan = array();
 			foreach ( $hechas as $p ) {
-				if ( ! self::quitar_redireccion( $p ) ) {
+				try {
+					$fuera = self::quitar_redireccion( $p );
+				} catch ( Kiju2_Error $e2 ) {
+					$fuera = false;
+				}
+				if ( ! $fuera ) {
 					$quedan[] = $p['desde'];
 				}
 			}
 			if ( $quedan ) {
 				self::apuntar( 'redirigir', null, 'error', array( 'quedan' => $quedan ) );
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado y no se ha podido quitar la redirección de ' . implode( ', ', $quedan ) . ': quítala a mano.' );
+				throw new Kiju2_Error( 'kiju_a_medias', 'Otro plugin ha fallado y no se ha podido quitar la redirección de ' . implode( ', ', $quedan ) . ': quítala a mano.' );
 			}
 			if ( $e instanceof Kiju2_Error ) {
 				throw $e;
@@ -667,10 +676,10 @@ class Kiju2_Operar {
 	private static function quitar_redireccion( $p ) {
 		try {
 			Kiju2_Redirecciones::quitar( $p );
+		} catch ( Kiju2_Error $e ) {
+			throw $e; // El plugin de redirecciones ya no está activo: ese es el motivo que hay que contar.
 		} catch ( \Throwable $e ) {
-			if ( $e instanceof Kiju2_Error ) {
-				return false;
-			}
+			unset( $e ); // Se mira abajo si de verdad se ha quitado.
 		}
 		return 'no_existe' === Kiju2_Redirecciones::estado( $p );
 	}
@@ -786,7 +795,10 @@ class Kiju2_Operar {
 		} catch ( \Throwable $e ) {
 			// WordPress pone las categorías antes que la marca: si falla justo ahí, se reconoce por ser nuevo e idéntico.
 			$nuevos = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID > %d AND post_type = %s AND post_status = 'draft' AND post_title = %s AND post_content = %s", $ultimo, $tipo, $datos['post_title'], $datos['post_content'] ) );
-			throw self::no_creado( self::retirar_a_medias( $clave, $nuevos ), $e );
+			$retirado = self::retirar_a_medias( $clave, $nuevos );
+			// Si otro plugin cambió el texto al guardar, no se reconoce: no se borra a ciegas, se avisa.
+			$otro = $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID > %d AND post_type = %s AND post_status = 'draft' LIMIT 1", $ultimo, $tipo ) );
+			throw self::no_creado( $retirado && ! $otro, $e );
 		}
 		if ( is_wp_error( $id ) || ! $id ) {
 			throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress no ha creado el contenido.' );
@@ -827,7 +839,7 @@ class Kiju2_Operar {
 	private static function no_creado( $retirado, $e ) {
 		self::apuntar( 'operar', null, 'error', array( 'crear' => substr( $e->getMessage(), 0, 300 ) ) );
 		if ( ! $retirado ) {
-			return new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado y ha quedado un borrador suelto: bórralo a mano.' );
+			return new Kiju2_Error( 'kiju_a_medias', 'Otro plugin ha fallado y puede haber quedado un borrador suelto: bórralo a mano.' );
 		}
 		return $e instanceof Kiju2_Error ? $e : new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin ha fallado al crear el contenido: no se ha creado.' );
 	}
@@ -924,7 +936,7 @@ class Kiju2_Operar {
 				return self::divergido( 'editada' );
 			}
 			if ( 'vigente' === $e && ! self::quitar_redireccion( $d['redireccion'] ) ) {
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin no ha dejado quitar la redirección: sigue puesta.' );
+				throw new Kiju2_Error( 'kiju_a_medias', 'Otro plugin no ha dejado quitar la redirección: sigue puesta.' );
 			}
 			return self::hecho( $f, 'vigente' === $e ? 'deshecho' : 'ya_deshecho' );
 		}
@@ -942,7 +954,7 @@ class Kiju2_Operar {
 				return self::divergido( 'editado_o_publicado' );
 			}
 			if ( ! self::a_la_papelera( $x->ID ) ) {
-				throw new Kiju2_Error( 'kiju_guardado_distinto', 'Otro plugin no ha dejado retirar el borrador: sigue en la web.' );
+				throw new Kiju2_Error( 'kiju_a_medias', 'Otro plugin no ha dejado retirar el borrador: sigue en la web.' );
 			}
 			return self::hecho( $f );
 		}

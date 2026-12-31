@@ -44,6 +44,7 @@ const TEXTOS: Record<string, string> = {
   kiju_no_encontrado: 'El texto ya no está en la página.',
   kiju_bucle: 'Esa redirección haría un bucle.',
   kiju_guardado_distinto: 'WordPress guardó algo distinto y se ha dejado como estaba.',
+  kiju_a_medias: 'Otro plugin falló y puede haber quedado algo a medias: revísalo en WordPress.',
   kiju_sin_configurar: 'Falta pegar el código de conexión en el plugin.',
   kiju_caducada: 'El reloj del servidor de esa web va mal: la firma caduca.'
 };

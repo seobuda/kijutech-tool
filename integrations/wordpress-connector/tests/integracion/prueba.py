@@ -502,6 +502,11 @@ def g_redirecciones(almacen='conector'):
         ok(y.get('code') == cod, nc(f'rechaza {d} a {h}'), (e, y))
     e, y = operar(0, [r(f'/b-{s}/', f'/c-{s}/'), r(f'/c-{s}/', f'/b-{s}/')])
     ok(e == 422, nc('bucle dentro de la misma petición'), y)
+    if almacen == 'redirection':  # Con el plugin de redirecciones apagado, el motivo es ese.
+        wp('plugin', 'deactivate', 'redirection')
+        e, y = deshacer(ids[0])
+        wp('plugin', 'activate', 'redirection')
+        ok(e == 501 and y['code'] == 'kiju_sin_capacidad', nc('deshacer sin el plugin: dice por qué'), (e, y))
     # Página publicada: redirigir y luego retirar (orden de Brain).
     e, y = operar(0, [r('/reformas-clasicas-mas/', '/reformas-de-cocinas/')])
     ok(e == 200, nc('desde una página publicada'), y)

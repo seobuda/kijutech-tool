@@ -20,6 +20,7 @@ class Kiju2_Error extends Exception {
 		'kiju_no_encontrado'     => 422,
 		'kiju_bucle'             => 422,
 		'kiju_guardado_distinto' => 500,
+		'kiju_a_medias'          => 500,
 	);
 
 	public $codigo;

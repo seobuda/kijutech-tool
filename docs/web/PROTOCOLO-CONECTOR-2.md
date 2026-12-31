@@ -82,4 +82,4 @@ Una por operación, y por editor cuando depende de él: `texto.enlace@clasico`, 
 ## Códigos de error
 `kiju_no_objeto` 404 · `kiju_no_editable` 409 · `kiju_cambiada` 409 · `kiju_ocupada` 409 · `kiju_solo_lectura` 423 ·
 `kiju_sin_capacidad` 501 · `kiju_valor` 422 · `kiju_no_encontrado` 422 (el ancla no está) · `kiju_bucle` 422 ·
-`kiju_guardado_distinto` 500 (ya repuesto).
+`kiju_guardado_distinto` 500 (ya repuesto) · `kiju_a_medias` 500 (no se pudo reponer: hay que mirarlo a mano).
