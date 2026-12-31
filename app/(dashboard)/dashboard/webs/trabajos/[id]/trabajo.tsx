@@ -184,7 +184,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
       {decide && (
         <Caja tono="foco" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            {estado === 'lista' && <button type="button" disabled={a.pendiente || !publica || !huella} onClick={() => a.enviar(() => aprobarTrabajoAction(id, huella!, fuera))} className={boton('principal')}>{borrador ? (publica === 1 ? 'Crear el borrador' : `Crear ${publica} borradores`) : publica === 1 ? 'Publicar la página' : `Publicar ${publica} páginas`}</button>}
+            {estado === 'lista' && <button type="button" disabled={a.pendiente || !publica || !huella} onClick={() => a.enviar(() => aprobarTrabajoAction(id, huella!, fuera))} className={boton('principal')}>{borrador ? (publica === 1 ? 'Crear el borrador' : `Crear ${publica} borradores`) : publica === 1 ? 'Publicar el cambio' : `Publicar ${publica} cambios`}</button>}
             {revisa && <button type="button" disabled={a.pendiente || faltan > 0} aria-describedby="faltan" onClick={() => a.enviar(() => aceptarTrabajoAction(id, vistos))} className={boton(cambios.some((c) => c.elige) ? 'borde' : 'principal')}>{bien.length ? 'Dar por bueno' : 'Entendido'}</button>}
             {estado === 'pausada' && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => seguirTrabajoAction(id))} className={boton('principal')}>Seguir</button>}
             {(revisa || estado === 'pausada') && tocadas && <button type="button" disabled={a.pendiente} aria-expanded={deshacer} onClick={() => setDeshacer(!deshacer)} className={boton('borde')}>Deshacer todo</button>}

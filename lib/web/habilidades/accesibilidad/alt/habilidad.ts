@@ -5,6 +5,11 @@ import type { Receta } from '@/lib/web/habilidades/tipos';
 import { describirImagenes } from '@/lib/web/runs/ia';
 import { datosInventados, promesasNuevas } from '@/lib/web/runs/rules';
 
+/** El nombre del archivo sin tamaño ni extensión: la web puede servir otra medida u otro formato. */
+const nombre = (src: string) => decodeURIComponent(src.split(/[?#]/)[0].split('/').pop() ?? '').replace(/\.\w+$/, '').replace(/-(\d+x\d+|scaled)$/, '');
+/** ¿Sale esa imagen en la página que ve la gente? */
+export const seEnsena = (html: string, src: string): boolean => { const n = nombre(src); return n.length > 0 && [n, encodeURIComponent(n)].some((x) => html.includes(`/${x}.`) || html.includes(`/${x}-`)); };
+
 export const alt: Receta = {
   key: 'alt',
   area: 'accesibilidad',
@@ -20,7 +25,10 @@ export const alt: Receta = {
     const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;
-    const sin = p.imagenes.filter((x) => !x.alt.trim());
+    const todas = p.imagenes.filter((x) => !x.alt.trim());
+    // Las que están en el editor y no se enseñan no las ve nadie: ni se describen ni se paga por mirarlas.
+    const sin = a.html === null ? todas : todas.filter((x) => seEnsena(a.html!, x.src));
+    if (todas.length && !sin.length) return { tipo: 'omitir', motivo: 'Las imágenes sin texto no se enseñan en la página.' };
     // La IA solo mira imágenes públicas de la propia web, en un formato que entiende.
     const ver = sin.flatMap((x) => {
       try {
@@ -50,6 +58,6 @@ export const alt: Receta = {
   comprobar: (p, espera) => {
     const html = norm(p.html);
     const faltan = (espera.alts as string[]).filter((x) => !html.includes(norm(x)));
-    return faltan.length ? `${faltan.length} de los textos no se ven en la página.` : null;
+    return faltan.length ? (faltan.length === 1 ? 'Un texto no se ve en la página.' : `${faltan.length} textos no se ven en la página.`) : null;
   }
 };
