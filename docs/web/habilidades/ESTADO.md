@@ -12,6 +12,13 @@ probado sin su prueba.
 | 5 | Diagnóstico semanal de las webs conectadas: 22 fallos que nadie miraba, sin IA | Construido. Los 16 primeros, probados leyendo tres webs reales; los de menú, migas, contactos y tienda, solo con webs simuladas |
 | 6 | Teléfono, llamada a la acción, imágenes, nombres de botones, pie, contacto y actualizaciones | Construidas, con pruebas simuladas. Sin probar en una web real |
 | 7 | Menú, migas, medir contactos, idiomas, categorías y fichas de producto | Construidas, con pruebas simuladas y examen de IA donde piensan. Sin probar en una web real |
+| 8 | Sección nueva con dos o tres versiones, reseñas en la web, equipo y trabajos hechos, y recuperar títulos perdidos | Construidas, con pruebas simuladas y examen de IA donde piensan. Sin probar en una web real |
+
+## Lo que nadie encarga todavía
+- **Reseñas en la web**: Brain no guarda reseñas y las condiciones de Google Places no dejan guardarlas. Hay que dárselas a mano. Enseñar solo las de 4 y 5 estrellas puede exigir explicar cómo se eligen: consultarlo antes de usarlo con un cliente.
+- **Página de campaña**: falta que Google Ads mande qué se anuncia.
+- **Sección nueva, equipo y trabajos hechos, respuesta directa y datos de producto o servicio**: funcionan si se piden; ningún fallo del diagnóstico las propone.
+- **Idiomas**: hay que decir qué página corresponde a cuál.
 
 ## Examen con IA real (Opus 5.6)
 Primera pasada, 31 dic 2026. Cada uno con el esfuerzo que tiene puesto.
@@ -31,10 +38,14 @@ Primera pasada, 31 dic 2026. Cada uno con el esfuerzo que tiene puesto.
 | Menú | 6 de 6 | 0,030 $ | 0,006 $ |
 | Categoría de tienda | 6 de 6 | 0,126 $ | 0,025 $ |
 | Ficha de producto | 6 de 6 | 0,105 $ | 0,021 $ |
+| Sección nueva | 6 de 6 | 0,162 $ | 0,032 $ |
+| Equipo y trabajos hechos | 3 de 5, y 5 de 5 tras el arreglo (**) | 0,048 $ | 0,012 $ |
 
 (*) En la primera pasada, «unir» sacó 4 de 5 y «zona» 3 de 4. Lo decidió el revisor, que es otro modelo (Sonnet 5.6), no quien
 construye. En «unir», el caso pedía ver una dirección que solo sale en la columna «antes». En «zona», el corrector leía como
 publicado el dato que se enseña a la persona. Se cambió ese caso y el corrector, y se repitió el examen.
+
+(**) Los nombres iban como rótulo y no como texto que se publica: quien revisa podía no fijarse. Se cambió la habilidad, no el caso.
 
 El fallo de enlaces era del código: no veía que «baño» y «baños» son lo mismo. El caso y el listón no se tocaron.
 Son pocos casos: sirven para ver fallos, no para dar un porcentaje de acierto.

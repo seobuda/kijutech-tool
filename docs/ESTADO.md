@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **31 dic 2026 · [Brain: habilidades nuevas y diagnóstico semanal](sessions/2026-12-31-20-brain-habilidades-tanda-2.md).** Sin migración; el registro de Brain indica si está desplegada. Treinta trabajos nuevos, solo para webs de prueba hasta que cada uno pase su prueba real. Detalle en §6.139.
+>
 > **31 dic 2026 · [Brain por habilidades: la base](sessions/2026-12-31-23-brain-por-habilidades-base.md).** Rama `feature/habilidades-base`, con la migración aditiva `0128_habilidades.sql`; el registro de Brain indica si está desplegada. Cada trabajo de Brain en una web es una habilidad con su carpeta y su versión. Usa solo Opus 5.6, con una segunda pasada que revisa. Detalle en §6.139 y avance en [ESTADO de habilidades](web/habilidades/ESTADO.md).
 
 > **31 dic 2026 · [Brain hace la tarea, la comprueba y la persona revisa](sessions/2026-12-31-12-brain-ejecuta-y-comprueba.md).** **Desplegada** el 31 dic (`0c342e6b`), con la migración aditiva `0127_ejecuciones.sql` (126 aplicadas en producción). Botón «Que lo haga Brain» en las tareas de SEO, plugin de WordPress 2.0, revisión con deshacer, «Que lo vea Enric», rol de responsable de SEO y webs. Después, [plugin 2.0.1](sessions/2026-12-31-16-plugin-2-0-1.md) (`03126151`) y [estreno en dos webs reales de la agencia](sessions/2026-12-31-18-estreno-en-webs-reales.md), con sus arreglos y el plugin 2.0.2 (`6303081e`). En rama, [dos trabajos más y pruebas en paralelo](sessions/2026-12-31-19-brain-mas-trabajos.md). Detalle en §6.138.
