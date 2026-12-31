@@ -163,12 +163,12 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     id: 'web-diagnostico',
     lane: 'Brain ejecuta',
     name: 'Qué le falta a cada web',
-    description: 'Mira cada semana la portada y las páginas que venden de las webs conectadas: teléfonos sin enlace, páginas sin contacto, botones sin nombre, textos legales, medición, imagen principal, formularios que no salen, mapa del sitio, idiomas, preguntas sin responder, datos para Google, versiones, copias y correo.',
+    description: 'Mira cada semana la portada y las páginas que venden de las webs conectadas: teléfonos sin enlace, páginas sin contacto, botones sin nombre, textos legales, medición, imagen principal, formularios que no salen, mapa del sitio, idiomas, preguntas sin responder, datos para Google, productos agotados, versiones, copias y correo.',
     status: 'built',
     file: 'lib/web/diagnostico/motor.ts',
     when: 'Cada día, solo las webs que llevan una semana sin mirarse.',
     ai: 'Nada.',
-    code: 'Reglas fijas sobre el código de unas 12 páginas, los mapas del sitio (hasta 8), las preguntas de Search Console, el último rastreo y lo que cuenta el plugin. Si contestan menos del 70 % de las páginas, no da nada por arreglado. Lo que encuentra entra como fallo y de ahí salen las tareas de SEO de siempre.',
-    tables: ['web_sites']
+    code: 'Reglas fijas sobre el código de unas 12 páginas, los mapas del sitio (hasta 8), las preguntas de Search Console, el último rastreo y lo que cuenta el plugin. Aparte, abre hasta 20 productos con aviso de agotado y 16 agotados que salen en Google. Si contestan menos del 70 % de las páginas, no da nada por arreglado. Lo que encuentra entra como fallo y de ahí salen las tareas de SEO de siempre.',
+    tables: ['web_sites', 'web_runs', 'web_run_items']
   }
 ];

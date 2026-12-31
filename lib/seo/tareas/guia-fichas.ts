@@ -34,6 +34,7 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   contactos_medidos: 'otro',
   categoria_presentada: 'contenido',
   producto_descrito: 'contenido',
+  producto_agotado: 'contenido',
   mantenimiento_web: 'estructura',
   quitar_nofollow_interno: 'enlaces',
   enlaces_externos: 'enlaces',
@@ -254,7 +255,7 @@ export const FICHAS: Record<string, Ficha> = {
   idiomas_unidos: {
     para: 'Para que cada persona llegue a la web en su idioma.',
     que: 'La web está en varios idiomas y no dice a Google qué página es la versión de cuál.',
-    gana: 'Que Google enseñe el idioma correcto. No tienen por qué llegar más visitas en total.',
+    gana: 'Ayuda a que Google enseñe el idioma correcto.',
     concepto: ['¿Qué es hreflang?', 'Una etiqueta que no se ve y une las versiones de una página, por ejemplo la española (es) y la catalana (ca).'],
     pasos: [
       'Abre el plugin de idiomas de WordPress, que suele ser WPML o Polylang.',
@@ -263,7 +264,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Abre una página, pulsa Ctrl + U y busca «hreflang».',
       'Haz lo mismo en su traducción: cada una nombra a las dos.'
     ],
-    bien: 'Cada versión nombra a las demás y a sí misma.',
+    bien: 'Cada página nombra a su traducción, y la traducción a ella.',
     error: 'Unir una página con la portada del otro idioma porque falta su traducción.'
   },
   paginas_traducidas: {
@@ -360,8 +361,8 @@ export const FICHAS: Record<string, Ficha> = {
       'Abre cada versión, pulsa Ctrl + U y busca «hreflang» y «lang=».',
       'Comprueba que cada versión nombra a las demás y a sí misma.'
     ],
-    bien: 'Cada versión enlaza a las demás y a sí misma, con su código correcto.',
-    error: 'Unir una página con la portada del otro idioma porque falta su traducción.'
+    bien: 'Los códigos son correctos y todas las versiones de la lista se abren.',
+    error: 'Dejar un código mal escrito, como «cat» en vez de «ca».'
   },
   telefono_pulsable: {
     para: 'Para que se pueda llamar con un toque desde el móvil.',
@@ -547,6 +548,22 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'La categoría empieza con un texto corto y útil.',
     error: 'Repetir la misma frase cambiando el nombre de la categoría.'
+  },
+  producto_agotado: {
+    para: 'Para que quien llega a un producto agotado encuentre otro que sí puede comprar.',
+    que: 'Estos productos están agotados y no proponen otro, o llevan un aviso de agotado que ya sobra.',
+    queUna: 'El producto está agotado y no propone otro, o lleva un aviso de agotado que ya sobra.',
+    gana: 'Menos gente que se va sin comprar. No cambia el puesto en Google.',
+    concepto: ['¿Por qué no borrar la página?', 'Si el producto va a volver, la página conserva su sitio en Google y los enlaces que recibe.'],
+    pasos: [
+      'Mira en la tienda si hay existencias.',
+      'Si las hay, quita el aviso de agotado de la descripción corta.',
+      'Si no, busca en su categoría dos o tres parecidos que se puedan comprar.',
+      'Enlázalos en la descripción corta.',
+      'Abre la página y prueba cada enlace.'
+    ],
+    bien: 'Quien entra ve si se puede comprar y, si no, qué otro le sirve.',
+    error: 'Enlazar otro producto agotado, o dejar el aviso cuando vuelve a haber existencias.'
   },
   producto_descrito: {
     para: 'Para que quien duda encuentre la respuesta en la ficha.',

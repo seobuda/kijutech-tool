@@ -3,6 +3,8 @@
 import { parse } from 'parse5';
 import type { Severity } from '@/lib/core/findings';
 import type { FindingInput } from '@/lib/core/findings-rules';
+import { extractPage } from '@/lib/core/crawl-extract';
+import { existencias, llevaAviso } from '@/lib/web/habilidades/tienda/agotados/estado';
 import { idiomasSueltos, paresDeIdioma, sinTraducir, yaResponde, type Busqueda, type EnlaceIdioma, type FilaIdioma, type Mapa } from './sitio';
 
 type Nodo = { nodeName: string; tagName?: string; value?: string; attrs?: { name: string; value: string }[]; childNodes?: Nodo[]; parentNode?: Nodo };
@@ -35,7 +37,7 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.boton_sin_nombre', area: 'accesibilidad', severity: 'info', title: 'Botones sin nombre', explain: 'Hay botones o enlaces que son solo un icono. Quien usa un lector de pantalla no sabe qué hacen.' },
   { kind: 'web.zoom_bloqueado', area: 'accesibilidad', severity: 'info', title: 'No deja ampliar en el móvil', explain: 'La página impide ampliar con los dedos. A quien ve mal le cuesta leerla.' },
   { kind: 'web.sin_textos_legales', area: 'accesibilidad', severity: 'aviso', title: 'Faltan enlaces legales', explain: 'La portada no enlaza la política de privacidad, y una web que recoge datos la necesita.' },
-  { kind: 'web.medir_sin_permiso', area: 'medicion', severity: 'aviso', title: 'Mide sin pedir permiso', explain: 'Carga Google Analytics o Google Ads y no vemos ningún aviso de cookies. Puede que esté en otro sitio: míralo.' },
+  { kind: 'web.medir_sin_permiso', area: 'medicion', severity: 'aviso', title: 'Mide sin pedir permiso', explain: 'Carga Google Analytics o Google Ads y no se ve ningún aviso de cookies. Puede cargarse desde Tag Manager: míralo.' },
   { kind: 'web.sin_medicion', area: 'medicion', severity: 'aviso', title: 'No se mide nada', explain: 'No se ve Google Analytics ni Tag Manager en la web. Sin medir, no se sabe cuántos contactos trae.' },
   { kind: 'web.imagen_principal_tarde', area: 'rendimiento', severity: 'aviso', title: 'La imagen principal carga tarde', explain: 'La primera imagen de la página espera a que se cargue lo demás. La página parece lenta al entrar.' },
   { kind: 'web.texto_de_relleno', area: 'contenido', severity: 'importante', title: 'Texto de relleno publicado', explain: 'Se ve texto de plantilla («Lorem ipsum», «Hello world»). Da mala imagen y Google lo lee.' },
@@ -48,11 +50,13 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.producto_sin_texto', area: 'tienda', severity: 'aviso', title: 'Producto casi sin descripción', explain: 'La ficha del producto no explica lo que se vende. Quien duda se va, y Google no sabe de qué va.' },
   { kind: 'web.contacto_vacio', area: 'conversion', severity: 'importante', title: 'Página de contacto sin forma de contactar', explain: 'En la página de contacto no se ve formulario, correo ni teléfono. Quien quiere escribir no puede.' },
   { kind: 'web.formulario_roto', area: 'conversion', severity: 'importante', title: 'Formulario que no se ve', explain: 'En lugar del formulario se lee su código. Suele pasar al apagar o borrar el plugin.' },
-  { kind: 'web.mapa_roto', area: 'tecnico', severity: 'aviso', title: 'Parte del mapa del sitio no se abre', explain: 'La web da a Google una lista de páginas que no existe. Lo que solo esté ahí tarda más en encontrarse.' },
+  { kind: 'web.mapa_roto', area: 'tecnico', severity: 'aviso', title: 'Parte del sitemap no se abre', explain: 'La web da a Google un sitemap con una parte que no existe. Lo que solo esté ahí tarda más en encontrarse.' },
   { kind: 'web.idiomas_sin_unir', area: 'idiomas', severity: 'aviso', title: 'Idiomas sin unir', explain: 'La web está en varios idiomas y no dice a Google qué página es la versión de cuál.' },
   { kind: 'web.sin_traducir', area: 'idiomas', severity: 'info', title: 'Páginas sin traducir', explain: 'Casi todas las páginas que venden están en todos los idiomas. A esta le falta alguno.' },
   { kind: 'web.pregunta_sin_respuesta', area: 'geo', severity: 'info', title: 'Pregunta sin respuesta clara', explain: 'La página sale en Google para una pregunta y no la responde al principio ni en un apartado.' },
   { kind: 'web.servicio_sin_datos', area: 'datos_estructurados', severity: 'info', title: 'Servicio sin datos para Google', explain: 'La página del servicio no lleva el código que dice a Google qué se ofrece y quién lo da.' },
+  { kind: 'web.aviso_agotado_de_mas', area: 'tienda', severity: 'aviso', title: 'Dice agotado y ya se puede comprar', explain: 'Brain puso un aviso de agotado y vuelve a haber existencias. Quien entra puede irse sin comprar.' },
+  { kind: 'web.agotado_en_google', area: 'tienda', severity: 'info', title: 'Producto agotado que sigue en Google', explain: 'La gente llega desde Google a un producto que no se puede comprar, y la página no propone otro.' },
   { kind: 'web.producto_sin_datos', area: 'datos_estructurados', severity: 'aviso', title: 'Producto sin datos para Google', explain: 'La ficha enseña un precio y no lleva el código que se lo dice a Google.' },
   { kind: 'web.wordpress_antiguo', area: 'mantenimiento', severity: 'aviso', title: 'WordPress sin actualizar', explain: 'Hay una versión nueva de WordPress. Las antiguas tienen fallos de seguridad conocidos.' },
   { kind: 'web.plugins_antiguos', area: 'mantenimiento', severity: 'aviso', title: 'Plugins sin actualizar', explain: 'Hay plugins con versión nueva. Es por donde entran casi todos los ataques a WordPress.' },
@@ -142,7 +146,7 @@ function posicion(body: Nodo, hasta: Nodo): number {
 
 const h = (kind: string, url: string | null, evidence: Record<string, unknown> = {}, value: number | null = null): FindingInput => ({ kind, dedupeKey: `${kind}:${url ?? ''}`.slice(0, 500), url, value, evidence });
 /** Lo que hace falta saber además de las páginas. `contactos`: si Tag Manager los cuenta; null, no se sabe. */
-export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null };
+export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe si se piden en algún sitio. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null };
 /** Se saben sin abrir esa dirección: salen del último repaso o de los mapas. */
 export const SIN_ABRIR = ['web.sin_traducir', 'web.mapa_roto'];
 /** De qué no se puede decir nada, aunque no salga. */
@@ -169,13 +173,22 @@ function delMenu(casa: string, v: Vista, m: Ademas): FindingInput[] {
   return out;
 }
 
+/** Cómo está un producto que se agotó. `no_se`: la página no lo deja claro, y no se abre ni se cierra nada. */
+export function productoAgotado({ url, html }: PaginaWeb): 'aviso_de_mas' | 'sin_alternativa' | 'bien' | 'no_se' {
+  const [estado, aviso] = [existencias(html, url), llevaAviso(html)];
+  if (!estado) return 'no_se';
+  if (estado === 'hay') return aviso ? 'aviso_de_mas' : 'bien';
+  // Un listado también enseña productos agotados. Y si ya no sale en Google, no hace falta.
+  return aviso || mirarPagina(html).producto === null || /noindex/i.test(extractPage(html, url).robotsMeta ?? '') ? 'bien' : 'sin_alternativa';
+}
+
 /** El mapa y los idiomas: de toda la web. */
 function delSitio(casa: string, m: Ademas): FindingInput[] {
   const out: FindingInput[] = [];
   // Si no se abre ninguno, ya lo dice el repaso de SEO.
   if (m.mapa?.vale) for (const u of m.mapa.caidos) out.push(h('web.mapa_roto', u));
   const filas = m.filas ?? [];
-  for (const f of sinTraducir(filas, casa, m.venden ?? [])) out.push(h('web.sin_traducir', f.url, { faltan: f.faltan }));
+  for (const f of sinTraducir(filas, casa, m.venden ?? [])?.abren ?? []) out.push(h('web.sin_traducir', f.url, { faltan: f.faltan }));
   const sueltos = m.mapa?.hreflang === false ? idiomasSueltos(filas, casa) : [];
   if (sueltos.length) out.push(h('web.idiomas_sin_unir', null, { idiomas: sueltos, grupos: paresDeIdioma(filas, m.enlaces ?? [], sueltos) }, sueltos.length));
   return out;

@@ -151,9 +151,12 @@ describe('Diagnóstico de la web', () => {
       const dos = ['es', 'ca'];
       const filas = [fila('/', 'es-ES', dos), ...['/a/', '/b/', '/c/'].map((r) => fila(r, 'es-ES', [...dos, 'x-default'])), fila('/d/', 'es-ES'), fila('/ca/a/', 'ca', dos)];
       const venden = filas.slice(1, 5).map((f) => f.url);
-      expect(sinTraducir(filas, 'https://a.es/', venden)).toEqual([{ url: 'https://a.es/d/', faltan: ['ca'] }]);
-      expect(sinTraducir([filas[0], filas[1], ...['/b/', '/c/', '/d/'].map((r) => fila(r, 'es'))], 'https://a.es/', venden)).toEqual([]);
-      expect(sinTraducir(filas.map((f) => ({ ...f, hreflang: f.hreflang.length ? [{ lang: 'es-es' }, { lang: 'es-mx' }] : [] })), 'https://a.es/', venden)).toEqual([]);
+      expect(sinTraducir(filas, 'https://a.es/', venden)).toEqual({ abren: [{ url: 'https://a.es/d/', faltan: ['ca'] }], quedan: ['https://a.es/d/'] });
+      expect(sinTraducir([filas[0], filas[1], ...['/b/', '/c/', '/d/'].map((r) => fila(r, 'es'))], 'https://a.es/', venden)).toEqual({ abren: [], quedan: ['/b/', '/c/', '/d/'].map((r) => `https://a.es${r}`) });
+      // Un corte no dice nada de esa página, y sin etiquetas pero con páginas en catalán no se sabe.
+      expect(sinTraducir(filas.map((f) => (f.url.endsWith('/d/') ? { ...f, statusCode: 503 } : f)), 'https://a.es/', venden)).toEqual({ abren: [], quedan: ['https://a.es/d/'] });
+      expect(sinTraducir(filas.map((f) => ({ ...f, hreflang: [] })), 'https://a.es/', venden)).toBeNull();
+      expect(sinTraducir(filas.map((f) => ({ ...f, hreflang: f.hreflang.length ? [{ lang: 'es-es' }, { lang: 'es-mx' }] : [] })).filter((f) => f.lang !== 'ca'), 'https://a.es/', venden)).toEqual({ abren: [], quedan: [] });
     });
     it('idiomas sin unir: carpeta e idioma, y los pares solo con ida y vuelta', () => {
       const rs = ['/', '/a/', '/b/'];

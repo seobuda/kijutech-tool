@@ -14,6 +14,11 @@ describe('del diagnóstico al encargo', () => {
     expect(encargoDeWeb('medir_contactos', [h('web.sin_medicion', null)])).toBeNull();
     expect(encargoDeWeb('ficha_producto', [h('web.producto_sin_texto', 'https://a.es/p/')])).toMatchObject({ paginas: 1 });
   });
+  it('agotados: los dos avisos van a la misma habilidad, y cada producto una vez', () => {
+    const [x, y] = ['https://a.es/p/', 'https://a.es/q/'];
+    expect(encargoDeWeb('agotados', [h('web.aviso_agotado_de_mas', x), h('web.agotado_en_google', y), h('web.agotado_en_google', x)])).toEqual({ input: { pages: [{ url: x }, { url: y }] }, paginas: 2 });
+    expect(encargoDeWeb('agotados', [h('web.producto_sin_texto', x)])).toBeNull();
+  });
   it('idiomas: los pares seguros; sin ellos, a mano', () => {
     const g = { idiomas: [{ codigo: 'es', url: 'https://a.es/' }, { codigo: 'ca', url: 'https://a.es/ca/' }] };
     expect(encargoDeWeb('hreflang', [h('web.idiomas_sin_unir', null, { grupos: [g] })])).toEqual({ input: { grupos: [g] }, paginas: 2 });

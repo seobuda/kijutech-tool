@@ -17,8 +17,9 @@ import { connection, connectorFor, getWebSettings } from '@/lib/web/store';
 import { llamar } from '@/lib/web/runs/protocolo';
 import { mismaUrl } from '@/lib/web/runs/rules';
 import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, mirados, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
+import { DE_MAS, EN_GOOGLE, mirarAgotados } from './agotados';
 import { elegirPaginas } from './paginas';
-import { estadoMapa, idiomasSueltos, NOMBRE_IDIOMA, preguntasDe, type Busqueda, type EnlaceIdioma, type Mapa } from './sitio';
+import { estadoMapa, idiomasSueltos, NOMBRE_IDIOMA, preguntasDe, sinTraducir, type Busqueda, type EnlaceIdioma, type Mapa } from './sitio';
 
 export const DIAGNOSTICO = 'web.diagnostico';
 const CADA_MS = 6.5 * 86_400_000;
@@ -129,7 +130,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { co
   const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta, xRobots: crawlPages.xRobots, canonical: crawlPages.canonical, lang: crawlPages.lang, hreflang: crawlPages.hreflang }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
   const elegidas = elegirPaginas(`https://${site.domain}/`, filas);
   // Donde ya había un fallo se vuelve siempre: si no, nadie sabría que se ha arreglado.
-  const con = await db.selectDistinct({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url), notInArray(findings.kind, SIN_ABRIR))).limit(12);
+  const con = await db.selectDistinct({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url), notInArray(findings.kind, [...SIN_ABRIR, DE_MAS, EN_GOOGLE]))).limit(12);
   const todas = elegirPaginas(`https://${site.domain}/`, filas, 500);
   const vende = new Map(todas.map((p) => [p.url, p.vende]));
   const suyas = await buscadas(tenantId, site.projectId);
@@ -154,9 +155,16 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { co
   if (dep.signal?.aborted) return null;
   const enlaces = run && mapa?.hreflang === false && idiomasSueltos(filas, casa).length ? await enlacesDeIdioma(run.id) : [];
   const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), mapa, enlaces, preguntas, ...(fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : {}) };
+  // El conector dice si hay un plugin de cookies. Si esta vez no ha contestado, no se sabe.
+  if (conn && cuentaSalud(site.env?.version) && !salud && mas.permiso !== true) mas.permiso = null;
+  const traducir = sinTraducir(filas, casa, mas.venden ?? []);
+  const sinTraducirAun = (url: string | null) => !traducir || traducir.quedan.some((u) => url !== null && mismaUrl(u, url));
   const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date(), mas);
+  const agotados = fiables ? await mirarAgotados({ tenantId, projectId: site.projectId, siteId: site.id, casa, runId: run?.id ?? null, hoy: dep.hoy ?? new Date(), bajar: (urls) => bajar(urls, fetcher, pausa, dep.signal) }) : null;
+  if (dep.signal?.aborted) return null;
+  fallos.push(...(agotados?.fallos ?? []));
   const ciegos = new Set(aCiegas(mas));
-  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => !ciegos.has(f.kind) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url)));
+  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => ([DE_MAS, EN_GOOGLE].includes(f.kind) ? Boolean(agotados?.resuelto(f.kind, f.url)) : !ciegos.has(f.kind) && !(f.kind === 'web.sin_traducir' && sinTraducirAun(f.url)) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url))));
   return { paginas: paginas.length, salud: Boolean(salud), fallos: fallos.length };
 }
 

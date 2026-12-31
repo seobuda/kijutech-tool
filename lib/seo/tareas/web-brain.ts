@@ -1,6 +1,6 @@
 // SEO · de lo que encuentra el diagnóstico de la web (lib/web/diagnostico) a lo que necesita cada habilidad de Brain. PURO.
 export type HalladoWeb = { kind: string; url: string | null; evidence: unknown };
-export const DE_WEB = new Set(['telefono', 'llamada', 'imagen_principal', 'nombres', 'pie', 'actualizar', 'imagenes', 'contacto', 'menu', 'migas', 'medir_contactos', 'categoria', 'ficha_producto', 'hreflang']);
+export const DE_WEB = new Set(['telefono', 'llamada', 'imagen_principal', 'nombres', 'pie', 'actualizar', 'imagenes', 'contacto', 'menu', 'migas', 'medir_contactos', 'categoria', 'ficha_producto', 'agotados', 'hreflang']);
 const MAX = 200;
 
 /** `vivas`: las páginas del último rastreo que contestan bien. */
@@ -27,6 +27,8 @@ export function encargoDeWeb(receta: string, hs: HalladoWeb[], vivas: string[] =
   }
   if (receta === 'categoria') return sale(conUrl(de('web.categoria_sin_texto')));
   if (receta === 'ficha_producto') return sale(conUrl(de('web.producto_sin_texto')));
+  // Las dos cosas las resuelve la misma: mira si hay existencias y pone el aviso o lo quita.
+  if (receta === 'agotados') return sale([...new Set([...de('web.aviso_agotado_de_mas'), ...de('web.agotado_en_google')].flatMap((x) => x.url ?? []))].slice(0, MAX).map((url) => ({ url })));
   if (receta === 'menu') {
     const fuera = de('web.fuera_del_menu').flatMap((x) => lista(x.e.paginas)).map((url) => ({ url }));
     return fuera.length || de('web.menu_roto').length ? { input: { paginas: fuera }, paginas: 1 } : null;

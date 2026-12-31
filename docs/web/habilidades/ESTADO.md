@@ -9,16 +9,28 @@ probado sin su prueba.
 | 2 | Plugin 2.1: menús, plantillas, secciones, estilos, imágenes, medición, copias, actualizaciones | En curso |
 | 3 | Habilidades técnicas y de enlaces: cadenas, canonical, indexación, soft 404, enlaces rotos a otras webs, textos de enlace y reforzar páginas | Construidas, con pruebas simuladas. Sin probar en una web real |
 | 4 | Páginas nuevas (servicio, zona, campaña, respuesta), unir dos páginas y datos para Google | Construidas, con pruebas simuladas y examen de IA. Sin probar en una web real |
-| 5 | Diagnóstico semanal de las webs conectadas: 22 fallos que nadie miraba, sin IA | Construido. Los 16 primeros, probados leyendo tres webs reales; los de menú, migas, contactos y tienda, solo con webs simuladas |
+| 5 | Diagnóstico semanal de las webs conectadas: 32 avisos que nadie miraba, sin IA | Construido. Los 16 primeros, probados leyendo tres webs reales; los demás, solo con webs simuladas |
 | 6 | Teléfono, llamada a la acción, imágenes, nombres de botones, pie, contacto y actualizaciones | Construidas, con pruebas simuladas. Sin probar en una web real |
 | 7 | Menú, migas, medir contactos, idiomas, categorías y fichas de producto | Construidas, con pruebas simuladas y examen de IA donde piensan. Sin probar en una web real |
+| 7 bis | Traducir una página y productos agotados | Traducir: construida, con examen de IA. Agotados: en prueba. Ninguna de las dos, en una web real |
 | 8 | Sección nueva con dos o tres versiones, reseñas en la web, equipo y trabajos hechos, y recuperar títulos perdidos | Construidas, con pruebas simuladas y examen de IA donde piensan. Sin probar en una web real |
 
 ## Lo que nadie encarga todavía
 - **Reseñas en la web**: Brain no guarda reseñas y las condiciones de Google Places no dejan guardarlas. Hay que dárselas a mano. Enseñar solo las de 4 y 5 estrellas puede exigir explicar cómo se eligen: consultarlo antes de usarlo con un cliente.
 - **Página de campaña**: falta que Google Ads mande qué se anuncia.
-- **Sección nueva, equipo y trabajos hechos, respuesta directa y datos de producto o servicio**: funcionan si se piden; ningún fallo del diagnóstico las propone.
-- **Idiomas**: hay que decir qué página corresponde a cuál.
+- **Sección nueva, equipo y trabajos hechos**: funcionan si se piden; ningún aviso del diagnóstico las propone.
+
+## Quién propone lo demás
+Cada aviso del diagnóstico semanal abre una tarea, y la tarea prepara el trabajo.
+
+| Trabajo | Aviso que lo propone | Cuándo sale |
+|---|---|---|
+| Respuesta directa | `web.pregunta_sin_respuesta` | La gente busca esa pregunta en Google y la página no la responde. Hace falta Search Console |
+| Datos de servicio | `web.servicio_sin_datos` | Página de servicio sin sus datos para Google |
+| Datos de producto | `web.producto_sin_datos` | Ficha de producto sin sus datos para Google |
+| Unir idiomas (hreflang) | `web.idiomas_sin_unir` | La web tiene varios idiomas y no los une. Solo une las parejas que el selector de idioma confirma de ida y de vuelta; las demás, a mano |
+| Productos agotados | `web.agotado_en_google` y `web.aviso_agotado_de_mas` | Sale en Google, está agotado y no propone otro; o lleva el aviso de Brain y ya se puede comprar. El primero necesita Search Console |
+| Traducir | `web.sin_traducir` | A una página que vende le falta un idioma que las demás sí tienen. Deja un borrador: publicarlo y unirlo es de una persona |
 
 ## Examen con IA real (Opus 5.6)
 Primera pasada, 31 dic 2026. Cada uno con el esfuerzo que tiene puesto.
@@ -39,6 +51,7 @@ Primera pasada, 31 dic 2026. Cada uno con el esfuerzo que tiene puesto.
 | Categoría de tienda | 6 de 6 | 0,126 $ | 0,025 $ |
 | Ficha de producto | 6 de 6 | 0,105 $ | 0,021 $ |
 | Sección nueva | 6 de 6 | 0,162 $ | 0,032 $ |
+| Traducir | 6 de 6 | 0,094 $ | sin calcular |
 | Equipo y trabajos hechos | 3 de 5, y 5 de 5 tras el arreglo (**) | 0,048 $ | 0,012 $ |
 
 (*) En la primera pasada, «unir» sacó 4 de 5 y «zona» 3 de 4. Lo decidió el revisor, que es otro modelo (Sonnet 5.6), no quien

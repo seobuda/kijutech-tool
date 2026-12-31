@@ -70,6 +70,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   contactos_medidos: brain('medir_contactos'),
   categoria_presentada: brain('categoria'),
   producto_descrito: brain('ficha_producto'),
+  producto_agotado: brain('agotados'),
   formulario_arreglado: luego('Hay que mirar el plugin de formularios y enviar una prueba.'),
   robots_corregido: persona('Se cambia en el robots.txt, desde el plugin de SEO o el alojamiento.'),
   legal_web: persona('Los textos legales los da el cliente o quien le lleva lo legal.'),

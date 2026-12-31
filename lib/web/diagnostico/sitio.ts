@@ -35,16 +35,21 @@ function principalDe(filas: FilaIdioma[], casa: string): string {
   for (const f of filas) n.set(lengua(f.lang), (n.get(lengua(f.lang)) ?? 0) + 1);
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
 }
-/** Páginas que venden y no están en todos los idiomas, cuando lo normal en esa web es que lo estén. */
-export function sinTraducir(filas: FilaIdioma[], casa: string, venden: string[]): { url: string; faltan: string[] }[] {
+/**
+ * Páginas que venden y no están en todos los idiomas. `abren`: las que se avisan, solo si lo normal en esa web es que estén.
+ * `quedan`: las que no se pueden dar por arregladas. Null: no se ve cómo une sus idiomas y no se sabe.
+ */
+export function sinTraducir(filas: FilaIdioma[], casa: string, venden: string[]): { abren: { url: string; faltan: string[] }[]; quedan: string[] } | null {
   const todas = buenas(filas);
   const unidas = todas.map(declara).filter((s) => s.size > 1);
   const sitio = [...new Set(unidas.flatMap((s) => [...s]))].filter((l) => unidas.filter((s) => s.has(l)).length * 2 >= unidas.length);
-  if (sitio.length < 2) return [];
   const principal = principalDe(todas, casa);
+  const noLeidas = filas.filter((f) => !f.statusCode || f.statusCode >= 500 || [401, 403, 429].includes(f.statusCode)).map((f) => f.url);
+  if (sitio.length < 2) return todas.length && todas.every((f) => lengua(f.lang) === principal) ? { abren: [], quedan: noLeidas } : null;
   const suyas = todas.filter((f) => lengua(f.lang) === principal && venden.some((u) => mismaUrl(u, f.url))).map((f) => ({ url: f.url, faltan: sitio.filter((l) => l !== principal && !declara(f).has(l)) }));
   const faltan = suyas.filter((f) => f.faltan.length);
-  return suyas.length - faltan.length >= 3 && faltan.length <= suyas.length * 0.4 ? faltan.slice(0, 20) : [];
+  const normal = suyas.length - faltan.length >= 3 && faltan.length <= suyas.length * 0.4;
+  return { abren: normal ? faltan.slice(0, 20) : [], quedan: [...faltan.map((f) => f.url), ...noLeidas] };
 }
 /** Los idiomas de una web que no los une en ninguna página. Vacío: no hay varios, o alguna ya lo hace. */
 export function idiomasSueltos(filas: FilaIdioma[], casa: string): string[] {

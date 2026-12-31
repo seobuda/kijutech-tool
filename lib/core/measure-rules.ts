@@ -16,7 +16,7 @@ export const NOT_MEASURABLE = new Set([
   // Quitar una página: menos clics en ella es lo buscado.
   'retirar_pagina', 'redirigir_pagina',
   // Conversión, accesibilidad y mantenimiento: no se ven en Search Console.
-  'telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'formulario_arreglado',
+  'telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'formulario_arreglado', 'producto_agotado',
   // De toda la web, o páginas que antes no existían.
   'robots_corregido', 'idiomas_unidos', 'paginas_traducidas'
 ]);
