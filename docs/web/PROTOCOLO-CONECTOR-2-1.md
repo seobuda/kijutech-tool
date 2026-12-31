@@ -78,10 +78,11 @@ Una operación solo se declara en `/sitio` si esa web la admite de verdad. `simu
 | `medicion.contactos` | `hash, activo` | Apunta en `dataLayer` los toques en teléfono, correo y WhatsApp y los envíos de formulario: `{event:"kiju_contacto", tipo}`. Sin datos personales. Con Gravity Forms usa la cookie `kiju_contacto=1` (dos minutos, sin identificar a nadie) |
 | `producto.campos` | `hash, descripcion?, descripcion_corta?` | Solo textos: nunca precio, impuestos ni existencias |
 | `copia.crear` | `motivo` | Copia comprimida de las tablas de contenido y ajustes (sin usuarios, comentarios, pedidos, envíos de formularios, revisiones, sesiones ni claves del conector; hasta 200 MB). De los contenidos solo salen los tipos públicos y los de estructura (menús, plantillas, bloques, campos, formularios); un tipo de un plugin apagado o desconocido se queda fuera. No salen los ajustes que por su nombre guardan contraseñas o claves (correo, pasarelas, licencias). **Límite:** una clave metida entre las opciones de un tema o de un plugin con otro nombre sí sale. Se guarda en una carpeta no accesible desde fuera. Conserva las 5 últimas. Devuelve `{nombre, kb, tablas}` |
-| `plugin.actualizar` | `archivo, version_actual` | Uno cada vez, desde wordpress.org o su propio canal oficial ya configurado. Copia la carpeta antes; tras actualizar abre la portada y el panel, y si algo falla repone la anterior y devuelve error. Deshacer repone los archivos de la versión anterior, no lo que el plugin haya cambiado en la base de datos. Si la web no puede abrirse a sí misma o ya da errores, no se toca (`kiju_no_editable`) |
+| `plugin.actualizar` | `archivo, version_actual` | Uno cada vez, desde wordpress.org o su propio canal oficial ya configurado. Copia la carpeta antes; tras actualizar abre la portada y el panel, y si algo falla repone la anterior y devuelve error. Deshacer repone los archivos de la versión anterior, no lo que el plugin haya cambiado en la base de datos; también mira la web después y, si con la anterior deja de funcionar, deja la que había (`kiju_guardado_distinto`). Si la web ya fallaba antes de deshacer y sigue fallando, la anterior se queda puesta y responde `kiju_a_medias`. Si la web no puede abrirse a sí misma o ya da errores, no se toca (`kiju_no_editable`) |
 
 `imagen.optimizar`, `imagen.subir`, `copia.crear` y `plugin.actualizar` van solas en su petición. Si una falla y no se puede reponer del todo, responde
-`kiju_a_medias`: la copia de los originales se conserva y se reintenta sola cada hora (o al repetir la clave). `hash` sale de: `/medios` o
+`kiju_a_medias`: la copia de los originales se conserva y se reintenta sola cada hora (o al repetir la clave). En un plugin,
+si entretanto alguien lo ha borrado o ha instalado otra versión (o la misma, a mano), no se repone nada: manda lo suyo. `hash` sale de: `/medios` o
 `extras.archivo.hash` (`imagen.optimizar`), `imagenes[]` (`imagen.carga`), `hash_campos` (`termino.campos`),
 `extras.terminos[<taxonomia>].hash` (`contenido.terminos`), `extras.producto.hash` (`producto.campos`), `extras.precarga`,
 `extras.hreflang` y `/ajustes` los suyos. Lo puesto con `imagen.carga` se lee en `extras.carga`.
@@ -91,7 +92,7 @@ En `/leer`, los valores propios de una entrada salen en `extras:{estilo:{css,has
 
 ## Seguridad que se añade
 - Los permisos nuevos (`edit_theme_options`, `upload_files`, `update_plugins`) se conceden al usuario del conector solo durante esa operación.
-- Grupos que se pueden apagar en Ajustes → Kijutech: «Menús y plantillas», «Secciones y estilos», «Imágenes» (recomprimir, subir y carga; el texto alternativo sigue en su grupo), «Medición», «Copias», «Actualizaciones».
+- Grupos que se pueden apagar en Ajustes → Kijutech: «Categorías y productos» (`contenido.terminos`, `termino.campos`, `producto.campos`), «Idiomas» (`hreflang`), «Menús y plantillas», «Secciones y estilos», «Imágenes» (recomprimir, subir y carga; el texto alternativo sigue en su grupo), «Medición», «Copias», «Actualizaciones».
   En una instalación nueva nacen encendidos menos «Actualizaciones»; en una web que ya tenía el plugin, **todos apagados** hasta que un administrador los marque.
 - El plugin nunca descarga de una dirección que mande Brain, ni ejecuta código recibido.
 - Las copias se guardan con nombre aleatorio, cabecera que impide abrirlas y sin listado de carpeta. Al desinstalar el plugin se borran.

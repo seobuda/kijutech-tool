@@ -17,9 +17,11 @@ class Kiju2_Alta {
 		'textos'         => array( 'Textos y encabezados', array( 'texto.sustituir', 'texto.insertar', 'texto.borrar', 'texto.nivel' ) ),
 		'enlaces'        => array( 'Enlaces', array( 'texto.enlace', 'enlace.editar' ) ),
 		'imagenes'       => array( 'Textos alternativos de imágenes', array( 'imagen.alt' ) ),
-		'seo'            => array( 'Título, descripción y datos para Google', array( 'meta', 'datos_estructurados', 'hreflang' ) ),
+		'seo'            => array( 'Título, descripción y datos para Google', array( 'meta', 'datos_estructurados' ) ),
 		'redirecciones'  => array( 'Redirecciones', array( 'redireccion.crear' ) ),
-		'contenidos'     => array( 'Contenidos, categorías y productos: crear borradores, publicar y cambiar sus textos', array( 'contenido.crear', 'contenido.estado', 'contenido.campos', 'contenido.terminos', 'termino.campos', 'producto.campos' ) ),
+		'contenidos'     => array( 'Crear borradores, publicar y despublicar', array( 'contenido.crear', 'contenido.estado', 'contenido.campos' ) ),
+		'fichas'         => array( 'Categorías y productos: cambiar sus textos y clasificar los contenidos', array( 'contenido.terminos', 'termino.campos', 'producto.campos' ) ),
+		'idiomas'        => array( 'Idiomas: decir a Google qué página es la traducción de otra', array( 'hreflang' ) ),
 		'estructura'     => array( 'Menús y plantillas', array( 'menu.anadir', 'menu.editar', 'menu.quitar', 'menu.mover' ) ),
 		'secciones'      => array( 'Secciones y estilos', array( 'seccion.insertar', 'seccion.borrar', 'estilo', 'migas.poner', 'boton_fijo' ) ),
 		'archivos'       => array( 'Imágenes: recomprimir, subir y ajustar su carga', array( 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga' ) ),
@@ -31,7 +33,7 @@ class Kiju2_Alta {
 	 * Grupos de la 2.1: solo valen si están en «encendidos». Una instalación nueva los enciende (menos las actualizaciones); una
 	 * web que ya tenía el plugin no ha dado permiso para ellos, y al ponerse al día siguen apagados hasta que alguien los marque.
 	 */
-	const NACEN_APAGADOS = array( 'estructura', 'secciones', 'archivos', 'medicion', 'copias', 'actualizaciones' );
+	const NACEN_APAGADOS = array( 'fichas', 'idiomas', 'estructura', 'secciones', 'archivos', 'medicion', 'copias', 'actualizaciones' );
 	/** Permisos del protocolo 1, dentro de su petición firmada. */
 	const PERMISOS_1 = array( 'read', 'edit_posts', 'edit_others_posts', 'edit_published_posts', 'edit_pages', 'edit_others_pages', 'edit_published_pages' );
 

@@ -129,7 +129,7 @@ try:
     ok(version() == '2.0.0', 'pasa a la 2 con el zip')
     e, s = v2('sitio')
     ok(e == 200 and s['protocolo'] == 2 and s['php'].startswith('7.4'), 'la 2 contesta con la clave antigua, en PHP 7.4', s)
-    ok(not [q for q in s['capacidades'] if q.split('@')[0].split('.')[0] in ('menu', 'seccion', 'estilo', 'migas', 'boton_fijo', 'medicion', 'copia', 'plugin')] and 'imagen.optimizar' not in s['capacidades'] and 'imagen.alt' in s['capacidades'],
+    ok(not [q for q in s['capacidades'] if q.split('@')[0].split('.')[0] in ('menu', 'seccion', 'estilo', 'migas', 'boton_fijo', 'medicion', 'copia', 'plugin', 'termino', 'producto', 'hreflang')] and not {'imagen.optimizar', 'contenido.terminos'} & set(s['capacidades']) and {'meta', 'contenido.campos'} <= set(s['capacidades']) and 'imagen.alt' in s['capacidades'],
        'lo nuevo de la 2.1 no se enciende solo al actualizar', s)
     x = protocolo1()
     ok(x == antes, 'las seis rutas del protocolo 1 contestan igual que antes', (x, antes))

@@ -190,7 +190,7 @@ class Kiju2_Menus {
 		$filas = self::filas( $menu->term_id );
 		self::pedir_hash( $op, self::hash( $filas ) );
 		$ids = array_keys( $filas );
-		$d   = array( 'clase' => __CLASS__, 'accion' => substr( $op['op'], 5 ) );
+		$d   = array( 'clase' => __CLASS__, 'accion' => substr( $op['op'], 5 ), 'ordenes' => array_column( $filas, 'orden', 'id' ) );
 		if ( 'menu.anadir' === $op['op'] ) {
 			list( $padre, $tras ) = self::lugar( $filas, $op );
 			$texto                = self::texto( $op );
@@ -292,12 +292,26 @@ class Kiju2_Menus {
 		return array_slice( $d['despues'], 0, 2 ) === $v ? 'vigente' : ( array_slice( $d['antes'], 0, 2 ) === $v ? 'original' : 'otro' );
 	}
 
-	/** El elemento nuevo lleva nuestra marca; quitar y mover tocan varios a la vez y «original» no basta para saber si acabó. */
+	/** ¿Tiene cada elemento el orden de antes o el que se le estaba poniendo? Si no, alguien ha reordenado el menú después. */
+	private static function mismo_orden( $filas, $d ) {
+		$puesto = array_column( $d['orden'], 2, 0 );
+		foreach ( $filas as $id => $f ) {
+			if ( ! isset( $d['ordenes'][ $id ] ) || ( $f['orden'] !== $d['ordenes'][ $id ] && ( ! isset( $puesto[ $id ] ) || $f['orden'] !== $puesto[ $id ] ) ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** El elemento nuevo lleva nuestra marca, y al quitar «original» no basta para saber si acabó. */
 	public static function a_medias( $obj, $d ) {
+		$filas = self::filas( $obj['id'] );
+		if ( 'mover' === $d['accion'] ) {
+			return isset( $filas[ $d['id'] ] ) && in_array( $filas[ $d['id'] ]['padre'], array( $d['antes'][0], $d['despues'][0] ), true ) && self::mismo_orden( $filas, $d );
+		}
 		if ( 'editar' !== $d['accion'] ) {
 			return true;
 		}
-		$filas = self::filas( $obj['id'] );
 		foreach ( isset( $filas[ $d['id'] ] ) ? array_intersect_key( $filas[ $d['id'] ], $d['despues'] ) : array() as $k => $v ) {
 			if ( $v != $d['antes'][ $k ] && $v != $d['despues'][ $k ] ) { // phpcs:ignore -- Números y textos, como en estado().
 				return false;
@@ -339,15 +353,28 @@ class Kiju2_Menus {
 	}
 
 	/** Pone los números de orden. Al deshacer, solo si nadie los ha cambiado; si no, la lista ya está bien ordenada como está. */
-	private static function ordenar( $menu, $orden, $ida, $forzar ) {
+	private static function ordenar( $menu, $orden, $ida ) {
 		$filas = self::filas( $menu );
 		$bien  = true;
-		foreach ( $ida || $forzar ? array() : $orden as $o ) {
+		foreach ( $ida ? array() : $orden as $o ) {
 			$bien = $bien && isset( $filas[ $o[0] ] ) && $filas[ $o[0] ]['orden'] === $o[2];
 		}
-		foreach ( $bien ? $orden : array() as $o ) {
+		// Al poner, del último al primero: si se corta en medio, no quedan dos con el mismo número ni parece ya hecho.
+		foreach ( $bien ? ( $ida ? array_reverse( $orden ) : $orden ) : array() as $o ) {
 			if ( isset( $filas[ $o[0] ] ) ) {
 				self::columna( $o[0], array( 'menu_order' => $ida ? $o[2] : $o[1] ) );
+			}
+		}
+		return $bien;
+	}
+
+	/** Tras un corte puede haber solo una parte de los números puestos: se vuelve a los de antes si nadie ha reordenado. */
+	private static function reordenar( $menu, $d ) {
+		$filas = self::filas( $menu );
+		$bien  = self::mismo_orden( $filas, $d );
+		foreach ( $bien ? $filas : array() as $id => $f ) {
+			if ( $f['orden'] !== $d['ordenes'][ $id ] ) {
+				self::columna( $id, array( 'menu_order' => $d['ordenes'][ $id ] ) );
 			}
 		}
 		return $bien;
@@ -371,7 +398,7 @@ class Kiju2_Menus {
 				}
 				unset( $e );
 			}
-			self::ordenar( $menu, $d['orden'], false, 'reponer' === $sentido );
+			'reponer' === $sentido ? self::reordenar( $menu, $d ) : self::ordenar( $menu, $d['orden'], false );
 			return;
 		}
 		if ( self::por_marca( $d['marca'] ) ) {
@@ -392,7 +419,7 @@ class Kiju2_Menus {
 			update_post_meta( $id, self::DESTINO['objeto_id'], (string) $id );
 		}
 		wp_set_object_terms( $id, array( $menu ), 'nav_menu' );
-		self::ordenar( $menu, $d['orden'], true, false );
+		self::ordenar( $menu, $d['orden'], true );
 		self::columna( $id, array( 'post_status' => 'publish', 'post_name' => (string) $id ) );
 	}
 
@@ -409,7 +436,10 @@ class Kiju2_Menus {
 	}
 
 	private static function mover( $menu, $d, $ida, $sentido ) {
-		$bien = self::ordenar( $menu, $d['orden'], $ida, 'reponer' === $sentido );
+		$bien = 'reponer' === $sentido ? self::reordenar( $menu, $d ) : self::ordenar( $menu, $d['orden'], $ida );
+		if ( ! $bien && 'reponer' === $sentido ) {
+			return;
+		}
 		self::meta( $d['id'], self::PADRE, $ida ? $d['despues'][0] : $d['antes'][0], 'reponer' === $sentido );
 		if ( ! $bien ) {
 			self::recolocar( $menu, $d['id'], $d['antes'][2] );
@@ -421,7 +451,7 @@ class Kiju2_Menus {
 		$filas = self::filas( $menu );
 		$rama  = self::rama( $filas, $id );
 		$lista = self::meter( array_values( array_diff( array_keys( $filas ), $rama ) ), $tras, $rama );
-		self::ordenar( $menu, self::numerar( $lista, $filas ), true, false );
+		self::ordenar( $menu, self::numerar( $lista, $filas ), true );
 	}
 
 	private static function copia( $id ) {
@@ -475,7 +505,7 @@ class Kiju2_Menus {
 	/** Igual que recolocar(), pero sin arrastrar a sus hijos: nunca se movieron de su sitio. */
 	private static function recolocar_solo( $menu, $id, $tras ) {
 		$filas = self::filas( $menu );
-		self::ordenar( $menu, self::numerar( self::meter( array_values( array_diff( array_keys( $filas ), array( $id ) ) ), $tras, array( $id ) ), $filas ), true, false );
+		self::ordenar( $menu, self::numerar( self::meter( array_values( array_diff( array_keys( $filas ), array( $id ) ) ), $tras, array( $id ) ), $filas ), true );
 	}
 
 	// --- Menú de bloques -------------------------------------------------------------------------------------------------------------

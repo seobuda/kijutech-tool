@@ -9,7 +9,7 @@ comun.ORIGEN = ORIGEN = 'http://127.0.0.1:8098'
 C = 'kiju_wp_test_b'
 ENV = {**os.environ, 'MSYS_NO_PATHCONV': '1'}
 D = {}
-TODOS = ['estructura', 'secciones', 'archivos', 'medicion', 'copias', 'actualizaciones']
+TODOS = ['fichas', 'idiomas', 'estructura', 'secciones', 'archivos', 'medicion', 'copias', 'actualizaciones']
 bien, mal = 0, []
 
 
@@ -106,6 +106,10 @@ def carpeta():
     return '/var/www/html/wp-content/' + php("$r = get_option('kiju_connector_carpeta');")
 
 
+def carpeta_o_nada():
+    return '/var/www/html/wp-content/' + (php("$r = get_option('kiju_connector_carpeta');") or 'no-hay')
+
+
 def cajas(prefijo):
     return sh('sh', '-c', f'ls {carpeta()} | grep "^{prefijo}-" || true').decode().split()
 
@@ -185,7 +189,7 @@ def g_sitio():
 
 def g_alta():
     """Qué nace encendido: en una instalación nueva, todo menos actualizar; en una web que ya tenía el plugin, nada de lo nuevo."""
-    nuevas = {'menu.anadir', 'estilo', 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga', 'medicion.contactos', 'copia.crear', 'plugin.actualizar'}
+    nuevas = {'hreflang', 'contenido.terminos', 'termino.campos', 'producto.campos', 'menu.anadir', 'estilo', 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga', 'medicion.contactos', 'copia.crear', 'plugin.actualizar'}
     caps = lambda: set(v2('sitio')[1]['capacidades'])
     apagados = lambda: sorted(php("$r = Kiju2_Alta::apagados();"))
     php("delete_option('kiju_connector_encendidos'); update_option('kiju_connector_esquema', 1); Kiju2_Alta::al_dia();")
@@ -217,8 +221,8 @@ def g_retomar():
         k = f'muere:{uuid.uuid4()}'
         opcion('kiju_b_muere', donde)
         try:
-            operar(o, op, clave=k)
-            ok(False, f'retomar: el corte en {donde} no ha cortado')
+            r = operar(o, op, clave=k)
+            ok(False, f'retomar: el corte en {donde} no ha cortado', r)
         except Exception:
             pass
         caducar(k)
@@ -248,6 +252,34 @@ def g_retomar():
         s, r = operar({'tipo': 'menu', 'id': m}, op, clave=k)
         ok(s == 200 and sueltos() == n + 1 and [q['texto'] for q in menu()['elementos']] == ['Uno', 'Nuevo', 'Dos', 'Tres'], f'retomar menú ({donde}): uno solo y en su sitio', (r, menu()['elementos']))
         ok(s == 200 and deshacer(r['cambios'][0]['id'])[1]['estado'] == 'deshecho' and menu() == y and sueltos() == n, f'retomar menú ({donde}): deshacer')
+    # Se corta con una parte de los números puestos: se repone; si entretanto alguien ha reordenado, manda su orden.
+    ids = [q['id'] for q in y['elementos']]
+    orden = lambda: {str(q['id']): q['orden'] for q in php(f"$m = new ReflectionMethod('Kiju2_Menus', 'filas'); $m->setAccessible(true); $r = array_values($m->invoke(null, {m}));")}
+    def poner(*filas):
+        php('global $wpdb;' + ''.join(f"$wpdb->update($wpdb->posts, array('menu_order'=>{o}), array('ID'=>{i})); clean_post_cache({i});" for i, o in filas))
+    poner((ids[0], 1), (ids[1], 2), (ids[2], 3))
+    mueve = {'op': 'menu.mover', 'hash': y['hash'], 'elemento': ids[0], 'despues_de': ids[1]}
+    pone = {'op': 'menu.anadir', 'hash': y['hash'], 'texto': 'Nuevo', 'url': 'https://ejemplo.com/n', 'despues_de': ids[0]}
+    x = orden()
+    corta = "query~UPDATE.*menu_order. = .?3"
+    for nombre, op in (('mover', mueve), ('añadir', pone)):
+        k = corte({'tipo': 'menu', 'id': m}, op, corta)
+        s, r = operar({'tipo': 'menu', 'id': m}, op, clave=k)
+        ok(s == 200 and deshacer(r['cambios'][0]['id'])[1]['estado'] == 'deshecho' and orden() == x, f'retomar menú: {nombre} a medias, repone y termina', (r, orden(), x))
+        k = corte({'tipo': 'menu', 'id': m}, op, corta)
+        poner((ids[0], 3), (ids[1], 1), (ids[2], 2))
+        s, r = operar({'tipo': 'menu', 'id': m}, op, clave=k)
+        ok(s == 409 and orden() == {str(ids[1]): 1, str(ids[2]): 2, str(ids[0]): 3} and sueltos() == n, f'retomar menú: {nombre} a medias, el orden de otra persona se queda', (r, orden()))
+        poner((ids[0], 1), (ids[1], 2), (ids[2], 3))
+    # Los números coinciden con los nuestros, pero hay un elemento que ha puesto otra persona.
+    k = corte({'tipo': 'menu', 'id': m}, mueve, corta)
+    otro = php(f"$r = wp_update_nav_menu_item({m}, 0, array('menu-item-title'=>'Otro','menu-item-url'=>'https://ejemplo.com/o','menu-item-status'=>'publish','menu-item-type'=>'custom','menu-item-position'=>1));")
+    poner((ids[0], 1), (ids[1], 2), (otro, 3), (ids[2], 4))
+    a = orden()
+    s, r = operar({'tipo': 'menu', 'id': m}, mueve, clave=k)
+    ok(s == 409 and orden() == a and len(a) == 4, 'retomar menú: con un elemento nuevo de otra persona, tampoco se toca', (r, orden(), a))
+    php(f'wp_delete_post({otro}, true);')
+    poner((ids[0], 1), (ids[1], 2), (ids[2], 3))
 
 
 def g_medios():
@@ -754,7 +786,7 @@ def g_plugins():
     a = f'{n}/{n}.php'
     d = f'/var/www/html/wp-content/plugins/{n}'
     arbol = lambda: sh('sh', '-c', f'cd {d} 2>/dev/null || exit 0; find . -printf "%P %y %m\\n" | sort && find . -type f | sort | xargs -d "\\n" sha256sum').decode() + json.dumps(php("$r = get_option('active_plugins');"))
-    sh('sh', '-c', 'rm -rf /var/www/html/wp-content/uploads/kiju-canal; rm -f ' + carpeta() + '/antes-*')
+    sh('sh', '-c', 'rm -rf /var/www/html/wp-content/uploads/kiju-canal; rm -f ' + carpeta_o_nada() + '/antes-*')
     instalar(n)
     antes = arbol()
     op = {'op': 'plugin.actualizar', 'archivo': a, 'version_actual': '1.0.0'}
@@ -853,6 +885,91 @@ def g_plugins():
     sh('rm', '-rf', f'{d}/nuevo')
     e, r = deshacer(c)
     ok(r.get('estado') == 'deshecho' and arbol() == antes, 'plugin: una vuelta atrás cortada se termina', r)
+    # Deshacer que no se puede hacer: se queda la nueva entera, sin marca, y luego se deshace bien.
+    marca = lambda c: php(f"$f = Kiju2_Almacen::cambio({c}); $r = array($f->estado, !empty($f->datos['suelta']['deshaciendo']));")
+    e, r = operar(None, op)
+    c = r['cambios'][0]['id']
+    x = arbol()
+    opcion('auto_updater.lock', int(time.time()))
+    e, r = deshacer(c)
+    ok(e == 409 and r['code'] == 'kiju_ocupada' and marca(c) == ['vigente', False] and arbol() == x, 'plugin: deshacer mientras WordPress actualiza no deja marca', (r, marca(c)))
+    opcion('auto_updater.lock', None)
+    sh('chmod', '555', d)
+    e, r = deshacer(c)
+    sh('chmod', '755', d)
+    ok(e == 500 and r['code'] == 'kiju_guardado_distinto' and marca(c) == ['vigente', False] and arbol() == x and not cajas('antes-0'), 'plugin: si no se puede volver atrás, se queda la nueva y sin marca', (r, marca(c), cajas('antes')))
+    ok(deshacer(c)[1].get('estado') == 'deshecho' and arbol() == antes, 'plugin: y después sí se deshace')
+    # La versión anterior ya no funciona con lo que hay ahora: se deja lo que había, entero o a medias.
+    sh('sh', '-c', f"echo \"if (get_option('kiju_b_rompe')) {{ no_existe(); }}\" >> {d}/{n}.php")
+    antes = arbol()
+    e, r = operar(None, op)
+    c = r['cambios'][0]['id']
+    opcion('kiju_b_rompe', 1)
+    x = arbol()
+    e, r = deshacer(c)
+    ok(e == 500 and r['code'] == 'kiju_guardado_distinto' and 'portada' in r['message'] and arbol() == x and marca(c) == ['vigente', False], 'plugin: si con la anterior falla la web, se deja la nueva', (r, marca(c)))
+    php(f"$f = Kiju2_Almacen::cambio({c}); $x = $f->datos; $x['suelta']['deshaciendo'] = true; Kiju2_Almacen::actualizar({c}, array('datos'=>$x));")
+    sh('rm', '-rf', f'{d}/nuevo')
+    x = arbol()
+    e, r = deshacer(c)
+    ok(e == 500 and r['code'] == 'kiju_guardado_distinto' and arbol() == x and marca(c) == ['vigente', True], 'plugin: también si la carpeta estaba a medias, y se puede repetir', (r, marca(c)))
+    # La web ya fallaba con la nueva por otra cosa: se vuelve a la anterior y se dice que sigue fallando.
+    opcion('kiju_b_rompe', None)
+    php("$f = WP_PLUGIN_DIR.'/kiju-malo'; @mkdir($f); file_put_contents($f.'/kiju-malo.php', \"<?php\\n/* Plugin Name: Malo */\\nadd_action('template_redirect', function () { no_existe(); });\"); update_option('active_plugins', array_merge(get_option('active_plugins'), array('kiju-malo/kiju-malo.php')));")
+    e, r = deshacer(c)
+    ok(e == 500 and r['code'] == 'kiju_a_medias' and 'sigue fallando' in r['message'], 'plugin: deshacer con la web ya rota lo dice', r)
+    php("update_option('active_plugins', array_values(array_diff(get_option('active_plugins'), array('kiju-malo/kiju-malo.php')))); unlink(WP_PLUGIN_DIR.'/kiju-malo/kiju-malo.php'); rmdir(WP_PLUGIN_DIR.'/kiju-malo');")
+    ok(arbol() == antes and deshacer(c)[1].get('estado') == 'ya_deshecho', 'plugin: y queda la anterior entera')
+    # Falla escribir un archivo al reponer (no una carpeta): también es «a medias», y la limpieza lo termina.
+    sh('rm', '-rf', f'{d}/incluye')
+    antes = arbol()
+    opcion('kiju_b_cierra', [plugins_dir, d])
+    opcion('kiju_b_falla', 'upgrader_process_complete')
+    k = f'falla:{uuid.uuid4()}'
+    e, r = operar(None, op, clave=k)
+    ok(e == 500 and r['code'] == 'kiju_a_medias' and filas_a_medias() == 1, 'plugin: si no se puede escribir un archivo al reponer, a medias', r)
+    opcion('kiju_b_cierra', None)
+    caducar(k)
+    e, r = operar(None, op, clave=k)
+    ok(e == 500 and r['code'] == 'kiju_a_medias' and filas_a_medias() == 1, 'plugin: y al repetir sin poder escribir, también', r)
+    sh('chmod', '755', plugins_dir, d)
+    # Se corta mientras reponía: lo que falta es nuestro, aunque la nueva se llegó a poner.
+    sh('rm', '-rf', d)
+    caducar(k)
+    php('Kiju2_Sueltas::recoger();')
+    ok(arbol() == antes and not filas_a_medias() and not cajas('antes'), 'plugin: una reposición cortada se termina', arbol())
+    # Con la fila pendiente, una persona pone a mano la versión ofrecida o borra el plugin: manda lo suyo.
+    def cortado(h):
+        k = f'muere:{uuid.uuid4()}'
+        opcion('kiju_b_muere', h)
+        try:
+            operar(None, op, clave=k)
+            ok(False, f'plugin: el corte en {h} no ha cortado')
+        except Exception:
+            pass
+        sh('rm', '-f', '/var/www/html/.maintenance')
+        caducar(k)
+    a_mano = lambda: (time.sleep(1.1), sh('sh', '-c', f'rm -rf {d}; cd /tmp && rm -rf kiju-mano && mkdir kiju-mano && php -r \'$z = new ZipArchive; $z->open("/var/www/html/wp-content/uploads/kiju-canal/{n}.zip"); $z->extractTo("/tmp/kiju-mano");\' && cp -r kiju-mano/{n} {d}'))
+    borra = lambda: php(f"require_once ABSPATH.'wp-admin/includes/plugin.php'; require_once ABSPATH.'wp-admin/includes/file.php'; deactivate_plugins('{a}'); $r = delete_plugins(array('{a}'));")
+    for h in ('upgrader_process_complete', 'upgrader_clear_destination'):
+        for que, hacer in (('pone la ofrecida', a_mano), ('lo borra desde WordPress', borra)):
+            cortado(h)
+            if que != 'pone la ofrecida' and h == 'upgrader_clear_destination':
+                sh('mkdir', '-p', d)
+                sh('sh', '-c', f'cat > {d}/{n}.php', entrada=CAB.format(n=n, v='1.0.0').encode())  # A medio vaciar.
+            hacer()
+            x = arbol()
+            php('Kiju2_Sueltas::recoger();')
+            ok(arbol() == x != antes and not filas_a_medias() and not cajas('antes'), f'plugin: corte en {h} y alguien {que}: no se repone', (filas_a_medias(), arbol()))
+            instalar(n)
+            sh('rm', '-rf', f'{d}/incluye')
+            antes = arbol()
+    cortado('upgrader_process_complete')
+    sh('rm', '-rf', d)
+    php('Kiju2_Sueltas::recoger();')
+    ok(sh('sh', '-c', f'test -d {d} && echo si || echo no').decode().strip() == 'no' and not filas_a_medias(), 'plugin: ya puesta la nueva y borrada por FTP: no se repone')
+    instalar(n)
+    antes = arbol()
     # La web ya fallaba: no se toca.
     opcion('kiju_b_falla', None)
     php("$f = WP_PLUGIN_DIR.'/kiju-malo'; @mkdir($f); file_put_contents($f.'/kiju-malo.php', \"<?php\\n/* Plugin Name: Malo */\\nadd_action('template_redirect', function () { no_existe(); });\"); update_option('active_plugins', array_merge(get_option('active_plugins'), array('kiju-malo/kiju-malo.php')));")

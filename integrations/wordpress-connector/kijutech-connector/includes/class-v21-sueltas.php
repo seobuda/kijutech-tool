@@ -2,8 +2,8 @@
 /**
  * Operaciones que van solas en su petición porque tocan archivos y tardan: imágenes, copias y plugins. Mismo orden que Kiju2_Operar: reservar la clave → candado → planificar → apuntar cómo se deshace → hacer → releer.
  *
- * Cada clase sabe: planificar( objeto, op, simular ), aplicar( plan, guardar ), estado( datos ), revertir( datos ) y
- * recuperar( datos, clave ), que deja la web como estaba si un intento anterior se cortó a medias.
+ * Cada clase sabe: planificar( objeto, op, simular ), aplicar( plan, guardar ), estado( datos ),
+ * revertir( datos, guardar ) y recuperar( datos, clave, guardar ), que deja la web como estaba si un intento anterior se cortó a medias.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -78,9 +78,7 @@ class Kiju2_Sueltas {
 			$p       = $h::planificar( $objeto, $op, false );
 			$ver     = array( $p['antes'], $p['despues'] );
 			$id      = Kiju2_Almacen::preparar( $clave, 0, $p['tipo'], $p['id'], $op['op'], $p['ref'], array( 'ver' => $ver, 'suelta' => $p['datos'] ) );
-			$guardar = function ( $datos ) use ( $id, $ver ) {
-				Kiju2_Almacen::actualizar( $id, array( 'datos' => array( 'ver' => $ver, 'suelta' => $datos ) ) );
-			};
+			$guardar = self::guardar( $id, $ver );
 			$p       = $h::aplicar( $p, $id, $guardar ) + $p;
 			Kiju2_Almacen::actualizar( $id, array( 'estado' => 'vigente', 'objeto_id' => $p['id'], 'datos' => array( 'ver' => array( $p['antes'], $p['despues'] ), 'suelta' => $p['datos'] ) ) );
 			Kiju2_Operar::apuntar( 'operar', array( 'tipo' => $p['tipo'], 'id' => $p['id'] ), 'ok', array( 'clave' => $clave, 'ops' => array( $op['op'] ), 'cambios' => array( $id ) ) );
@@ -88,16 +86,27 @@ class Kiju2_Sueltas {
 			$r['purgado'] = isset( $p['purgado'] ) ? $p['purgado'] : array();
 			return $r;
 		} catch ( Kiju2_Error $e ) {
-			throw $e;
+			throw 'kiju_a_medias' !== $e->codigo && self::pendiente( $clave ) ? self::a_medias() : $e;
 		} catch ( \Throwable $e ) {
 			Kiju2_Operar::apuntar( 'operar', null, 'error', array( 'op' => $op['op'], 'fallo' => substr( $e->getMessage(), 0, 300 ) ) );
 			if ( self::pendiente( $clave ) ) {
-				throw new Kiju2_Error( 'kiju_a_medias', 'Algo ha fallado en la web y no se ha podido reponer del todo: se reintentará solo cada hora.' );
+				throw self::a_medias();
 			}
 			throw new Kiju2_Error( 'kiju_guardado_distinto', 'Algo ha fallado en la web al hacer el cambio: se ha dejado como estaba.' );
 		} finally {
 			Kiju2_Almacen::liberar( $candado );
 		}
+	}
+
+	private static function a_medias() {
+		return new Kiju2_Error( 'kiju_a_medias', 'Algo ha fallado en la web y no se ha podido reponer del todo: se reintentará solo cada hora.' );
+	}
+
+	/** Con qué apunta cada clase en su fila por dónde va. */
+	private static function guardar( $id, $ver ) {
+		return function ( $datos ) use ( $id, $ver ) {
+			Kiju2_Almacen::actualizar( $id, array( 'datos' => array( 'ver' => $ver, 'suelta' => $datos ) ) );
+		};
 	}
 
 	/** ¿Queda algo por reponer de esa petición? Mientras exista la copia de los originales, o lo subido, sí. */
@@ -117,7 +126,11 @@ class Kiju2_Sueltas {
 		$candado = Kiju2_Almacen::bloquear( $f->tipo, $f->objeto_id );
 		try {
 			if ( 'vigente' !== $f->estado && 'vigente' !== $h::estado( $f->datos['suelta'] ) ) {
-				$h::recuperar( $f->datos['suelta'], $clave );
+				try {
+					$h::recuperar( $f->datos['suelta'], $clave, self::guardar( $f->id, $f->datos['ver'] ) );
+				} catch ( Kiju2_Error $e ) {
+					throw in_array( $e->codigo, array( 'kiju_a_medias', 'kiju_ocupada' ), true ) ? $e : self::a_medias();
+				}
 				global $wpdb;
 				$wpdb->delete( Kiju2_Almacen::t( 'cambios' ), array( 'id' => $f->id ) );
 				return null;
@@ -167,10 +180,7 @@ class Kiju2_Sueltas {
 		if ( ! in_array( $e, array( 'vigente', 'a_medias' ), true ) ) {
 			return array( 'divergido', 'editado_despues' );
 		}
-		$d                         = $f->datos;
-		$d['suelta']['deshaciendo'] = true;
-		Kiju2_Almacen::actualizar( $f->id, array( 'datos' => $d ) );
-		$motivo = $h::revertir( $d['suelta'] );
+		$motivo = $h::revertir( $f->datos['suelta'], self::guardar( $f->id, $f->datos['ver'] ) );
 		return $motivo ? array( 'divergido', $motivo ) : array( 'deshecho', null );
 	}
 }

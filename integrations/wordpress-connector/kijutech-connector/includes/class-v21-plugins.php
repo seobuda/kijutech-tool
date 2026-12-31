@@ -201,16 +201,16 @@ class Kiju2_Plugins {
 			$guardar( $d );
 			// Si PHP se queda sin tiempo o sin memoria a mitad, se repone al salir.
 			register_shutdown_function(
-				function () use ( &$acabado, $d ) {
+				function () use ( &$acabado, &$d, $guardar ) {
 					if ( ! $acabado ) {
-						self::recuperar( $d, '' );
+						self::recuperar( $d, '', $guardar );
 						WP_Upgrader::release_lock( 'auto_updater' );
 						Kiju2_Almacen::rendirse();
 					}
 				}
 			);
 			try {
-				$dicho = self::subir_version( $a );
+				$dicho = self::subir_version( $d, $guardar );
 				$v     = self::version( $a );
 				if ( $v !== $d['versiones'][1] ) {
 					throw new Kiju2_Error( 'kiju_guardado_distinto', 'WordPress no ha podido instalar la versión nueva' . ( $dicho ? " ({$dicho})" : '' ) . ': se ha dejado la anterior.' );
@@ -225,7 +225,7 @@ class Kiju2_Plugins {
 				$d['despues'] = self::huella( $dir );
 			} catch ( \Throwable $e ) {
 				$acabado = true;
-				self::recuperar( $d, '' );
+				self::recuperar( $d, '', $guardar );
 				$despues = self::roto( $base, self::mirar_web() );
 				if ( $despues ) {
 					throw new Kiju2_Error( 'kiju_a_medias', "Se ha repuesto la versión anterior, pero la web sigue fallando ({$despues}): hay que mirarla ya." );
@@ -244,9 +244,31 @@ class Kiju2_Plugins {
 		return array( 'datos' => $d );
 	}
 
-	/** Devuelve el motivo si WordPress dice que no ha podido. */
-	private static function subir_version( $a ) {
+	/** Cambia en cuanto alguien vuelve a poner el archivo principal, aunque sea el mismo. */
+	private static function sello( $archivo ) {
+		clearstatcache();
+		return is_file( WP_PLUGIN_DIR . '/' . $archivo ) ? filectime( WP_PLUGIN_DIR . '/' . $archivo ) : 0;
+	}
+
+	/**
+	 * Devuelve el motivo si WordPress dice que no ha podido. Apunta por dónde va («nueva»: lo que se va a copiar; «puesta»: ya
+	 * copiado), para saber después de un corte si lo que hay lo dejó esto o lo ha puesto una persona.
+	 */
+	private static function subir_version( &$d, $guardar ) {
+		$a     = $d['archivo'];
 		$yo    = get_current_user_id();
+		$antes = function ( $origen ) use ( &$d, $guardar ) {
+			if ( is_string( $origen ) ) {
+				$d['nueva'] = self::huella( untrailingslashit( $origen ) );
+				$guardar( $d );
+			}
+			return $origen;
+		};
+		$luego = function ( $x ) use ( &$d, $guardar ) {
+			$d['puesta'] = self::sello( $d['archivo'] );
+			$guardar( $d );
+			return $x;
+		};
 		$dar   = function ( $todas, $pide, $args, $user ) use ( $yo ) {
 			return intval( $user->ID ) === $yo ? array_merge( $todas, array( 'update_plugins' => true ) ) : $todas;
 		};
@@ -264,6 +286,8 @@ class Kiju2_Plugins {
 		add_filter( 'upgrader_post_install', $late, 1000 );
 		add_filter( 'upgrader_pre_install', $late, 1000 );
 		add_filter( 'pre_unzip_file', $late, 1000 );
+		add_filter( 'upgrader_source_selection', $antes, PHP_INT_MAX );
+		add_filter( 'upgrader_post_install', $luego, PHP_INT_MIN );
 		// Las traducciones son otra actualización, y nadie la ha pedido.
 		$idiomas = remove_action( 'upgrader_process_complete', array( 'Language_Pack_Upgrader', 'async_upgrade' ), 20 );
 		$piel    = new Automatic_Upgrader_Skin();
@@ -278,6 +302,8 @@ class Kiju2_Plugins {
 			remove_filter( 'upgrader_post_install', $late, 1000 );
 			remove_filter( 'upgrader_pre_install', $late, 1000 );
 			remove_filter( 'pre_unzip_file', $late, 1000 );
+			remove_filter( 'upgrader_source_selection', $antes, PHP_INT_MAX );
+			remove_filter( 'upgrader_post_install', $luego, PHP_INT_MIN );
 			if ( $idiomas ) {
 				add_action( 'upgrader_process_complete', array( 'Language_Pack_Upgrader', 'async_upgrade' ), 20 );
 			}
@@ -379,11 +405,37 @@ class Kiju2_Plugins {
 	}
 
 	/**
+	 * Tras un corte: ¿lo que hay ahora lo ha dejado una persona? Otra versión, el plugin borrado, o la ofrecida puesta a mano.
+	 * Si se cortó a mitad de copiar, una carpeta entera ya no es la nuestra; si se cortó después, el archivo principal es otro.
+	 */
+	private static function de_persona( $d ) {
+		$v = self::version( $d['archivo'] );
+		if ( ! empty( $d['borrado'] ) || ! self::nuestra( $d ) ) {
+			return true;
+		}
+		if ( ! empty( $d['puesta'] ) ) {
+			return $v === $d['versiones'][1] ? self::sello( $d['archivo'] ) !== $d['puesta'] : empty( $d['reponiendo'] );
+		}
+		return $v === $d['versiones'][1] && isset( $d['nueva'] ) && self::huella( self::dir( $d['archivo'] ) ) === $d['nueva'];
+	}
+
+	/** Alguien ha borrado un plugin desde WordPress: si tenía una actualización cortada, ya no hay nada que reponer. */
+	public static function borrado( $archivo, $hecho ) {
+		global $wpdb;
+		$t = Kiju2_Almacen::t( 'cambios' );
+		foreach ( $hecho ? $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$t} WHERE op = 'plugin.actualizar' AND ref = %s AND estado = 'preparado'", $archivo ) ) : array() as $id ) {
+			$d                      = Kiju2_Almacen::cambio( intval( $id ) )->datos;
+			$d['suelta']['borrado'] = true;
+			Kiju2_Almacen::actualizar( intval( $id ), array( 'datos' => $d ) );
+		}
+	}
+
+	/**
 	 * Con $clave vacía, en la misma petición que ha fallado: se deja todo como estaba. Con clave es otra petición, más tarde: si
-	 * alguien ha instalado entretanto otra versión, manda la suya, y de los activos solo se repone este plugin.
+	 * alguien ha tocado entretanto el plugin, manda lo suyo, y de los activos solo se repone este plugin.
 	 * La caja se borra al terminar: si no está, ya se repuso.
 	 */
-	public static function recuperar( $d, $clave ) {
+	public static function recuperar( $d, $clave, $guardar ) {
 		self::cargar();
 		if ( ! $d['caja'] || ! Kiju2_Caja::existe( $d['caja'] ) ) {
 			return;
@@ -396,11 +448,12 @@ class Kiju2_Plugins {
 			}
 		}
 		try {
-			if ( ! $tarde || self::nuestra( $d ) ) {
+			if ( ! $tarde || ! self::de_persona( $d ) ) {
 				if ( is_file( ABSPATH . '.maintenance' ) ) {
 					unlink( ABSPATH . '.maintenance' );
 				}
 				if ( self::huella( self::dir( $d['archivo'] ) ) !== $d['antes'] ) {
+					$guardar( array( 'reponiendo' => true ) + $d );
 					self::reponer_carpeta( $d );
 				}
 				$hay    = self::activos();
@@ -429,7 +482,7 @@ class Kiju2_Plugins {
 		return ! empty( $d['deshaciendo'] ) && self::nuestra( $d ) ? 'a_medias' : 'divergido';
 	}
 
-	public static function revertir( $d ) {
+	public static function revertir( $d, $guardar ) {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		if ( ! self::posible() ) {
 			throw new Kiju2_Error( 'kiju_sin_capacidad', 'Esta web ya no deja cambiar archivos.' );
@@ -443,15 +496,27 @@ class Kiju2_Plugins {
 		try {
 			$dir    = self::dir( $d['archivo'] );
 			$base   = self::mirar_web();
-			$entera = self::huella( $dir ) === $d['despues'];
-			$actual = array( 'archivo' => $d['archivo'], 'antes' => $d['despues'], 'caja' => $entera ? Kiju2_Caja::guardar( 'antes-0', self::arbol( $dir ) ) : '' );
+			$actual = array( 'archivo' => $d['archivo'], 'antes' => self::huella( $dir ), 'caja' => Kiju2_Caja::guardar( 'antes-0', is_dir( $dir ) ? self::arbol( $dir ) : array() ) );
+			$roto   = null;
 			try {
+				// Si se corta desde aquí, la marca dice que esa carpeta a medias es nuestra y se puede terminar.
+				$guardar( array( 'deshaciendo' => true ) + $d );
 				self::reponer_carpeta( $d );
-				$roto = $entera && self::sana( $base ) ? self::roto( $base, self::mirar_web() ) : null;
+				$ahora = self::mirar_web();
+				$roto  = self::sana( $base ) ? self::roto( $base, $ahora ) : null;
 				if ( $roto ) {
-					self::reponer_carpeta( $actual );
-					throw new Kiju2_Error( 'kiju_guardado_distinto', "Con la versión anterior falla la web ({$roto}): se ha dejado la nueva." );
+					throw new Kiju2_Error( 'kiju_guardado_distinto', "Con la versión anterior falla la web ({$roto}): se ha dejado la que había." );
 				}
+			} catch ( \Throwable $e ) {
+				try {
+					if ( self::huella( $dir ) !== $actual['antes'] ) {
+						self::reponer_carpeta( $actual );
+					}
+				} catch ( \Throwable $e2 ) {
+					throw new Kiju2_Error( 'kiju_a_medias', 'La vuelta atrás del plugin se ha quedado a medias: hay que repetirla.' );
+				}
+				$guardar( $d );
+				throw $roto ? $e : new Kiju2_Error( 'kiju_guardado_distinto', 'No se ha podido poner la versión anterior del plugin: se ha dejado la que había.' );
 			} finally {
 				Kiju2_Caja::borrar( $actual['caja'] );
 			}
@@ -459,6 +524,10 @@ class Kiju2_Plugins {
 			WP_Upgrader::release_lock( 'auto_updater' );
 		}
 		Kiju2_Caja::borrar( $d['caja'] );
+		if ( ! self::sana( $base ) && ! self::sana( $ahora ) ) {
+			// Ya fallaba antes de volver atrás: no hay otra versión mejor que dejar.
+			throw new Kiju2_Error( 'kiju_a_medias', 'Se ha repuesto la versión anterior del plugin, pero la web sigue fallando o no se puede abrir a sí misma: hay que mirarla.' );
+		}
 		return null;
 	}
 }
