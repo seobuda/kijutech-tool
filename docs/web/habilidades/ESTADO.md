@@ -6,7 +6,7 @@ probado sin su prueba.
 | Tanda | Qué lleva | Estado |
 |---|---|---|
 | 1 | Base: Opus 5.6 con esfuerzo por habilidad, segunda pasada, contexto completo, topes, notas de las personas, webs de prueba, copia previa y los 9 trabajos en su carpeta | `761e8dea`: batería 5.811 bien y 0 fallos, revisión de código y de diseño aprobadas. **En producción** (127 migraciones). MuyNoni y DecoranWo marcadas como webs de prueba; tope duro encendido en 150 $ al mes y 12 $ al día |
-| 2 | Plugin 2.1: menús, plantillas, secciones, estilos, imágenes, medición, copias, actualizaciones | Construido y probado en WordPress local (6.4 y actual, PHP 7.4 y 8.3). La 2.1.0, instalada en las dos webs de prueba; la 2.1.1, firmada |
+| 2 | Plugin 2.1: menús, plantillas, secciones, estilos, imágenes, medición, copias, actualizaciones | Construido y probado en WordPress local (6.4 y actual, PHP 7.4 y 8.3). La 2.1.1, instalada en las dos webs de prueba; la 2.1.2, firmada |
 | 3 | Habilidades técnicas y de enlaces: cadenas, canonical, indexación, soft 404, enlaces rotos a otras webs, textos de enlace y reforzar páginas | Construidas, con pruebas simuladas. En real, ver la tabla de abajo |
 | 4 | Páginas nuevas (servicio, zona, campaña, respuesta), unir dos páginas y datos para Google | Páginas, respuesta y unir: probadas en real. Los datos para Google, sin probar en una web real |
 | 5 | Diagnóstico semanal de las webs conectadas: 32 avisos que nadie miraba, sin IA | Construido. Los 16 primeros, probados leyendo tres webs reales; los demás, solo con webs simuladas |
@@ -43,15 +43,17 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Unir dos páginas | DecoranWo | Preguntó cuál se queda; después, bien, con su redirección | sí |
 | Página de zona y página de campaña | DecoranWo | Bien, en borrador, y dicen qué datos faltan | sí |
 | Recuperar el título de antes | MuyNoni | Bien | sí |
-| Sección nueva | las dos | Bien en Divi. **En Elementor el plugin rechazó su propio guardado** y dejó la página igual | sí |
+| Sección nueva | las dos | Bien en Divi. **En Elementor, dos rechazos con la página intacta.** Causa: Elementor rehace los iconos propios al guardar. Corregido en la 2.1.2, sin repetir en real | sí |
 | Categoría | las dos | Escrita, pero ninguna de las dos plantillas la enseña. Ahora se quita sola | sí |
-| Traducir | DecoranWo | La segunda revisión no la dio por buena. Ahora lo intenta tres veces y dice qué texto se atasca | no tocó nada |
-| Canonical | MuyNoni | Dejaba a una persona un caso que tiene arreglo. Corregido, sin repetir en real | no tocó nada |
+| Traducir | DecoranWo | Dos intentos, sin éxito: tomaba por nombre propio un lema con todo en mayúsculas. Corregido, sin repetir en real | no tocó nada |
+| Canonical | MuyNoni | La primera vez lo dejaba a una persona. Corregido y repetido: bien | sí |
+| Enlaces con saltos | MuyNoni | Bien. El caso se montó con dos trabajos de Brain, porque no había ninguno | sí |
+| Textos de enlace | MuyNoni | No encontró un texto que encajara y lo dejó a una persona | no tocó nada |
 | Imagen principal, llamada, pie, teléfono, soft 404, indexación, enlaces a otras webs | varias | No hacía falta, y lo dijo | no tocó nada |
 | Equipo y reseñas | una cada una | Solo preparadas: eran datos inventados para la prueba | no se publicó |
 
 **Sin probar en una web real**, porque ninguna de las dos lo tiene: cambiar el teléfono, tienda (fichas y agotados), varios idiomas,
-datos del negocio y de servicio (falta la ficha del cliente), cadenas y textos de enlace.
+datos del negocio y de servicio (falta la ficha del cliente) y enlaces con «nofollow».
 
 ## Coste real por página
 Lo que gastó la IA en los ensayos de las dos webs. Lo que no sale aquí va sin IA.

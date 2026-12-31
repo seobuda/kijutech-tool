@@ -15,7 +15,7 @@ export const canonical: Receta = {
   key: 'canonical',
   area: 'tecnico',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Corregir qué página es la buena',

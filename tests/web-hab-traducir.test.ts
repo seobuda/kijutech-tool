@@ -208,7 +208,9 @@ it('las marcas van y vuelven, y las reglas sueltas', () => {
   const m = marcar(html);
   expect(m.texto).toBe('A & B ⟦1⟧⟦2⟧ya⟦3⟧⟦4⟧');
   expect(desmarcar(m.texto, m.etiquetas)).toBe(html);
-  expect(nombresDe(['Vamos a Reus con Marta.'], 'es')).toEqual(['Reus', 'Marta']);
+  expect(nombresDe(['Vamos juntos a Reus con Marta.'], 'es')).toEqual(['Reus', 'Marta']);
+  // Visto en una web real: un lema con todo en mayúsculas no son nombres.
+  expect(nombresDe(['Sin Contratiempos, Ni Sobrecostes.', 'Reformas Integrales de Oficinas'], 'es')).toEqual([]);
   expect(nombresDe(['Wir bauen Küchen.'], 'de')).toEqual([]);
   expect(nombresDe(['Precio con IVA incluido en Reus.'], 'es')).toEqual(['Reus']);
   expect(negocioDe('no es json')).toBeNull();

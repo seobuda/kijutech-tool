@@ -23,7 +23,7 @@ export const cadenas: Receta = {
   key: 'cadenas',
   area: 'tecnico',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Quitar los rodeos de los enlaces',

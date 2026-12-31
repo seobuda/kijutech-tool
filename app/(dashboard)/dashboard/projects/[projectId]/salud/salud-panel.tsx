@@ -155,11 +155,11 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
           description={
             total ? (
               <>
-                Ordenados por gravedad. <strong>Lo que hay que arreglar no se toca aquí:</strong> pasa solo a{' '}
+                Ordenados por gravedad. Lo que hay que arreglar pasa solo a{' '}
                 <Link href={`/dashboard/projects/${view.project.id}/plan`} className="text-brand underline underline-offset-2">
                   Arreglos
                 </Link>
-                , agrupado en propuestas; al aprobar una se crea el encargo para el equipo. Los botones de cada caso son solo para quitar lo que no se va a hacer: «Dejar así» (lo sabemos y es a propósito) o «No es un problema» (falso aviso). Lo quitado no vuelve a salir.
+                . Aquí solo se quita lo que no se va a hacer, y no vuelve a salir.
               </>
             ) : undefined
           }

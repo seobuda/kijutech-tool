@@ -34,8 +34,10 @@ const NOMBRE = /(?<=[\p{Ll}\p{N},;)] )\p{Lu}[\p{L}\p{N}]+/gu;
 const lleva = (texto: string, nombre: string) => new RegExp(`(?<![\\p{L}\\p{N}])${nombre.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(texto);
 /** Las siglas cambian con el idioma: IVA es VAT; IA es AI. */
 const SIGLA = /^\p{Lu}{2,4}$/u;
+/** «Sin Contratiempos, Ni Sobrecostes»: en un lema así la mayúscula no dice nada. Hace falta alguna palabra larga en minúscula. */
+const esFrase = (t: string) => /(?<![\p{L}\p{N}])\p{Ll}{4,}/u.test(t);
 /** Nombres propios: los que van con mayúscula a mitad de frase, menos las siglas. En alemán la lleva cualquier sustantivo y no sirve. */
-export const nombresDe = (textos: string[], idioma: string): string[] => (idioma === 'de' ? [] : [...new Set(textos.flatMap((t) => (sinMarcas(t).match(NOMBRE) ?? []).filter((n) => !SIGLA.test(n))))]);
+export const nombresDe = (textos: string[], idioma: string): string[] => (idioma === 'de' ? [] : [...new Set(textos.map(sinMarcas).filter(esFrase).flatMap((t) => (t.match(NOMBRE) ?? []).filter((n) => !SIGLA.test(n))))]);
 /** Cómo se llama el negocio, según su ficha. */
 export function negocioDe(conocido: string): string | null {
   try {

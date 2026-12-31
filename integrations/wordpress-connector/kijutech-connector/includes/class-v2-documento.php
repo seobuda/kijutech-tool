@@ -252,7 +252,7 @@ class Kiju2_Documento {
 
 	/**
 	 * Compara dos árboles de Elementor. Al guardar, Elementor solo puede completar «isInner» o cambiar un ajuste vacío entre
-	 * {} y []; cualquier otra diferencia (un widget perdido, un texto filtrado) cuenta como distinta.
+	 * {} y [], y rehacer los iconos propios; cualquier otra diferencia (un widget perdido, un texto filtrado) cuenta como distinta.
 	 */
 	public static function iguales( $a, $b ) {
 		return self::normal( $a ) === self::normal( $b );
@@ -284,6 +284,23 @@ class Kiju2_Documento {
 		return self::iguales( array( $el ), array( $puesto ) );
 	}
 
+	/**
+	 * Los datos con nombre no tienen orden; las listas sí. Al guardar, Elementor rehace cada icono propio como { id, url } con el
+	 * número en entero (normalize_svg_icon), aunque al elegirlo lo guardó de otra forma: es el mismo icono.
+	 */
+	private static function sin_orden( $v ) {
+		if ( ! is_array( $v ) ) {
+			return $v;
+		}
+		if ( isset( $v['library'], $v['value']['id'], $v['value']['url'] ) && 'svg' === $v['library'] ) {
+			$v['value'] = array( 'id' => intval( $v['value']['id'] ), 'url' => $v['value']['url'] );
+		}
+		if ( array_filter( array_keys( $v ), 'is_string' ) ) {
+			ksort( $v, SORT_STRING );
+		}
+		return array_map( array( __CLASS__, 'sin_orden' ), $v );
+	}
+
 	private static function normal( $els ) {
 		$out = array();
 		foreach ( (array) $els as $el ) {
@@ -292,7 +309,7 @@ class Kiju2_Documento {
 				$el['settings'] = isset( $el['settings'] ) ? (array) $el['settings'] : array();
 				$el['elements'] = self::normal( isset( $el['elements'] ) ? $el['elements'] : array() );
 				ksort( $el );
-				ksort( $el['settings'] );
+				$el['settings'] = self::sin_orden( $el['settings'] );
 			}
 			$out[] = $el;
 		}

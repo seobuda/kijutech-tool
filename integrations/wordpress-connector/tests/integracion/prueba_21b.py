@@ -508,15 +508,18 @@ def g_elementor():
 
 def g_guardar():
     """WordPress corrige la fila entera al guardar: lo que nadie ha pedido se queda como estaba. Y si algo difiere, se dice qué."""
+    # Un icono propio tal como lo deja el editor al elegirlo: «url, id» y el número en texto.
+    svg = php("$d = wp_upload_dir(); file_put_contents($d['path'].'/kiju-i.svg', '<svg xmlns=\"http://www.w3.org/2000/svg\"/>'); $i = wp_insert_attachment(array('post_mime_type'=>'image/svg+xml','post_title'=>'i','post_status'=>'inherit'), $d['path'].'/kiju-i.svg'); $r = array('url'=>wp_get_attachment_url($i),'id'=>(string)$i);")
     datos = json.dumps([{'id': 'ca00001', 'elType': 'container', 'settings': {}, 'isInner': False, 'elements': [
         {'id': 'ca00002', 'elType': 'widget', 'widgetType': 'heading', 'settings': {'title': 'Oficinas & más'}, 'elements': []},
+        {'id': 'ca00004', 'elType': 'widget', 'widgetType': 'icon-list', 'settings': {'icon_list': [{'_id': 'f00001', 'text': 'Uno', 'selected_icon': {'value': svg, 'library': 'svg'}}, {'_id': 'f00002', 'text': 'Dos'}]}, 'elements': []},
         {'id': 'ca00003', 'elType': 'widget', 'widgetType': 'text-editor', 'settings': {'editor': '<p>Final de la página.</p>'}, 'elements': []}]}])
     crea = lambda ed, col: php(f"global $wpdb; $r = wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Oficinas','post_content'=>'<p>Final de la página.</p>'));"
                                + (f"update_post_meta($r,'_elementor_edit_mode','builder'); update_post_meta($r,'_elementor_template_type','wp-page'); update_post_meta($r,'_elementor_version',ELEMENTOR_VERSION); update_post_meta($r,'_elementor_page_settings',array('hide_title'=>'yes')); update_post_meta($r,'_elementor_data',wp_slash(getenv('DATOS')));" if ed else '')
                                + f"$c = json_decode(getenv('COL'), true); if (isset($c['plantilla'])) {{ update_post_meta($r,'_wp_page_template',$c['plantilla']); unset($c['plantilla']); }} if ($c) {{ $wpdb->update($wpdb->posts,$c,array('ID'=>$r)); }} clean_post_cache($r);", DATOS=datos, COL=json.dumps(col))
     fila = lambda id: php(f"global $wpdb; $r = $wpdb->get_row('SELECT * FROM '.$wpdb->posts.' WHERE ID={id}', ARRAY_A); unset($r['post_modified'],$r['post_modified_gmt'],$r['post_content']); $r['plantilla'] = get_post_meta({id},'_wp_page_template',true); $r['ajustes'] = get_post_meta({id},'_elementor_page_settings',true);")
     seccion = {'tipo': 'pasos', 'titulo': 'Cómo trabajamos', 'texto': 'Entrada.', 'elementos': [{'titulo': f'Paso {i}', 'texto': f'Texto {i}.'} for i in range(4)]}
-    hechas = []
+    hechas = [int(svg['id'])]
     for n, col in {'normal': {}, 'un borrador con su dirección': {'post_name': 'kiju-repe'}, 'título con espacio': {'post_title': 'Oficinas '}, 'comentarios sin valor': {'comment_status': '', 'ping_status': ''},
                    'avisos pendientes': {'to_ping': 'x', 'pinged': 'y'}, 'plantilla perdida': {'plantilla': 'no-existe.php'}, 'fecha futura': {'post_date': '2035-01-01 10:00:00', 'post_date_gmt': '2035-01-01 10:00:00'}}.items():
         if 'dirección' in n:
@@ -531,11 +534,11 @@ def g_guardar():
             ok(e == 200 and fila(id) == f and 'Paso 3' in json.dumps(leer(id), ensure_ascii=False), m, (r, fila(id), f))
             if e == 200:
                 ok(deshacer(r['cambios'][0]['id'])[1]['estado'] == 'deshecho' and fila(id) == f and leer(id)['segmentos'] == c0['segmentos'], f'{m}: deshacer', (fila(id), f))
-    id = hechas[0]
+    id = hechas[1]
     q = leer(id)['segmentos'][-1]
     op = {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': seccion}
     a = foto(id)
-    for que, detalle in (('arbol', '_elementor_data: elements.0.elements.0.settings.title'), ('ajustes', '_elementor_page_settings'), ('fila', 'wp_posts.menu_order')):
+    for que, detalle in (('arbol', '_elementor_data: elements.0.elements.0.settings.title'), ('lista', '_elementor_data: elements.0.elements.1.settings.icon_list.0._id'), ('ajustes', '_elementor_page_settings'), ('fila', 'wp_posts.menu_order')):
         opcion('kiju_b_tuerce', que)
         e, r = operar(obj(id), op)
         opcion('kiju_b_tuerce', None)

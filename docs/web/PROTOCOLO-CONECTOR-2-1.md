@@ -102,6 +102,9 @@ Al guardar, WordPress reescribe la fila entera de la entrada. Desde la 2.1.1 las
 comentarios, estado…) se escriben como estaban, en vez de rechazar el guardado porque WordPress las corrija. No vale para publicar o pasar a borrador
 (`contenido.estado`): ahí WordPress sí puede corregirlas y el rechazo sale con su `detalle`.
 
+Desde la 2.1.2, un icono propio de Elementor cuenta como igual aunque cambie el orden de sus datos o el número pase de texto a entero:
+Elementor lo rehace en cada guardado. Si cambia la dirección del icono, o lo vacía porque el archivo ya no existe, se rechaza.
+
 ## Seguridad que se añade
 - Los permisos nuevos (`edit_theme_options`, `upload_files`, `update_plugins`) se conceden al usuario del conector solo durante esa operación.
 - Grupos que se pueden apagar en Ajustes → Kijutech: «Categorías y productos» (`contenido.terminos`, `termino.campos`, `producto.campos`), «Idiomas» (`hreflang`), «Menús y plantillas», «Secciones y estilos», «Imágenes» (recomprimir, subir y carga; el texto alternativo sigue en su grupo), «Medición», «Copias», «Actualizaciones».
