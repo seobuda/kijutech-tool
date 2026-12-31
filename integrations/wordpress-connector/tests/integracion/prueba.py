@@ -413,7 +413,22 @@ def g_gancho():
     aux('opcion', 0, {'kiju_prueba_falla': 'save_post'})
     ok(operar(0, n)[0] >= 400, 'crear con fallo: avisa')
     aux('opcion', 0, {'kiju_prueba_falla': None})
-    ok(not [c for c in v2('contenidos', {'subtipo': 'post', 'por_pagina': 100})[1]['contenidos'] if c['titulo'] == 'Huérfano no'], 'crear con fallo: no deja un borrador suelto')
+    suelto = lambda: [c for c in v2('contenidos', {'subtipo': 'post', 'por_pagina': 100})[1]['contenidos'] if c['titulo'] == 'Huérfano no']
+    ok(not suelto(), 'crear con fallo: no deja un borrador suelto')
+    # Antes de poner la marca (categorías), al quitarla y al ir a la papelera.
+    aux('opcion', 0, {'kiju_prueba_falla': 'set_object_terms'})
+    ok(operar(0, n)[0] >= 400, 'crear con fallo en categorías: avisa')
+    aux('opcion', 0, {'kiju_prueba_falla': None})
+    ok(not suelto(), 'crear con fallo en categorías: no deja un borrador suelto')
+    aux('opcion', 0, {'kiju_prueba_falla': 'deleted_post_meta'})
+    e, x = operar(0, n)
+    aux('opcion', 0, {'kiju_prueba_falla': None})
+    ok(e == 200, 'crear con fallo al quitar la marca: queda creado', x)
+    if e == 200:
+        aux('opcion', 0, {'kiju_prueba_falla': 'trashed_post'})
+        e, y = deshacer(x['cambios'][0]['id'])
+        aux('opcion', 0, {'kiju_prueba_falla': None})
+        ok(e == 200 and y['estado'] == 'deshecho' and not suelto(), 'deshacer una creación aunque falle otro plugin', y)
 
 
 def g_meta(nombre='conector'):
@@ -493,6 +508,21 @@ def g_redirecciones(almacen='conector'):
     if e == 200:
         ok(http(D['urls']['clasico'])[0] == 301, nc('redirige aunque siga publicada'))
         ok(deshacer(y['cambios'][0]['id'])[1]['estado'] == 'deshecho' and http(D['urls']['clasico'])[0] == 200, nc('deshacer esa'))
+    # Otro plugin falla con la redirección ya guardada: no queda ninguna, ni la que estaba a medias.
+    if almacen == 'redirection':
+        k2, dos = f'redir:{uuid.uuid4()}', [r(f'/g1-{s}/', '/reformas-de-cocinas/'), r(f'/g2-{s}/', '/reformas-de-cocinas/')]
+        aux('opcion', 0, {'kiju_prueba_falla': 'redirection_redirect_updated'})
+        e, y = operar(0, dos, clave=k2)
+        aux('opcion', 0, {'kiju_prueba_falla': None})
+        ok(e >= 400 and y['code'] == 'kiju_guardado_distinto', nc('fallo de otro plugin: avisa'), (e, y))
+        ok([http(f'{ORIGEN}/g{n}-{s}/')[0] for n in (1, 2)] == [404, 404], nc('fallo de otro plugin: no queda ninguna'))
+        e, y = operar(0, dos, clave=k2)
+        ok(e == 200, nc('fallo de otro plugin: se puede repetir'), y)
+        if e == 200:
+            aux('opcion', 0, {'kiju_prueba_falla': 'redirection_redirect_deleted'})
+            z = [deshacer(c['id'])[1].get('estado') for c in y['cambios']]
+            aux('opcion', 0, {'kiju_prueba_falla': None})
+            ok(z == ['deshecho'] * 2 and http(f'{ORIGEN}/g1-{s}/')[0] == 404, nc('deshacer aunque falle otro plugin'), z)
     for c in ids:
         ok(deshacer(c)[1]['estado'] == 'deshecho', nc('deshacer'))
     ok(http(f'{ORIGEN}/vieja-{s}/')[0] == 404 and estado(ids[0]) == ['deshecho'], nc('ya no redirige'))
