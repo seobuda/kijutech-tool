@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from 'driz
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
+import { teamDirectory } from '@/lib/core/capabilities';
 import { EXEC_OPEN, executionState } from '@/lib/core/executions';
 import { techniquePerPage, techniqueRecipe } from '@/lib/seo/plan/rules';
 import { articleStep } from '@/lib/seo/articulos/rules';
@@ -576,6 +577,18 @@ export async function assignTask(tenantId: string, taskId: string, personId: str
   if (!row) return { ok: false, error: 'Tarea no encontrada' };
   await db.insert(seoTaskEvents).values(event(row, 'asignada', by.name, by.userId, person?.name ?? 'Sin asignar'));
   return { ok: true, projectId: row.projectId };
+}
+
+/** Recién aprobada una propuesta: crea su tarea y la deja a nombre de quien se eligió (id de ClickUp). */
+export async function tareaDePropuesta(tenantId: string, projectId: string, itemId: string, clickupId: string | null, by: { name: string; userId: number }): Promise<void> {
+  await syncTasks(tenantId, projectId);
+  if (!clickupId) return;
+  const [people, [t]] = await Promise.all([
+    teamDirectory()?.people(tenantId) ?? [],
+    db.select({ id: seoTasks.id, assigneeId: seoTasks.assigneeId }).from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), eq(seoTasks.origin, 'plan'), eq(seoTasks.originRef, itemId))).limit(1)
+  ]);
+  const p = people.find((x) => x.clickupUserId === clickupId);
+  if (t && p && t.assigneeId !== p.profileId) await assignTask(tenantId, t.id, p.profileId, by);
 }
 
 /** Tarea que abre una persona desde una novedad o un ensayo. Repetirla devuelve la misma. */

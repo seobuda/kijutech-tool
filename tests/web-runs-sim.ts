@@ -114,6 +114,12 @@ export class WebFalsa {
       }
       const t = p.trozos[Number(String(o.ref).split(':')[1])];
       if (!t || h(t.html) !== o.hash) return { status: 409, code: 'kiju_cambiada' };
+      if (o.op === 'texto.nivel') {
+        const tipo = t.tipo;
+        t.tipo = `h${o.nivel}`;
+        apunta(o.op, tipo, t.tipo, () => { t.tipo = tipo; return true; });
+        continue;
+      }
       const antes = t.html;
       if (o.op === 'texto.enlace') {
         const partes = t.html.split(o.ancla);

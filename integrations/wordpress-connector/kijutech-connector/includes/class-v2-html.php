@@ -196,6 +196,10 @@ class Kiju2_Html {
 	private function comentario( $tok, $ini, $fin ) {
 		if ( preg_match( '~^<!--\s+(/)?wp:([a-z][a-z0-9_-]*(?:/[a-z][a-z0-9_-]*)?)\s*(.*?)(/)?-->$~s', $tok, $m ) ) {
 			$this->cortar();
+			// Solo envuelve los shortcodes de Divi 4: no es un sitio donde poner ni quitar nada.
+			if ( 'divi/placeholder' === $m[2] ) {
+				return;
+			}
 			$n = false === strpos( $m[2], '/' ) ? 'core/' . $m[2] : $m[2];
 			if ( '' !== $m[1] ) {
 				for ( $i = count( $this->pila_bloques ) - 1; $i >= 0; $i-- ) {

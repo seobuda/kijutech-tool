@@ -5,6 +5,7 @@
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
+import { syncTasks, tareaDePropuesta } from '@/lib/seo/tareas/tareas';
 import { approvePlanItem, approveThisMonth, DISCARD_REASONS, discardPlanItem, PlanError, regeneratePlan, reopenPlanItem, type ApproveOptions, type DiscardReason } from '@/lib/seo/plan/plan';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -43,7 +44,10 @@ export async function approvePlanItemAction(projectId: string, itemId: string, o
             dueDate: typeof opts.dueDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(opts.dueDate) ? opts.dueDate : null
           };
     const r = await approvePlanItem(user.tenantId, projectId, itemId, user.name || user.email, o);
+    // La tarea aparece ya en «Qué hacer», a nombre de quien se eligió. Si falla, la crea el repaso de cada noche.
+    if (r.ok) await tareaDePropuesta(user.tenantId, projectId, itemId, o.assigneeId ?? null, { name: user.name || user.email, userId: user.id }).catch((e) => console.error('[seo] tarea de la propuesta:', e instanceof Error ? e.message : e));
     revalidatePath(PATH(projectId));
+    revalidatePath(`/dashboard/projects/${projectId}/tareas`);
     return r.ok ? { ok: true, message: r.message, url: r.url } : { ok: false, error: r.message };
   } catch (e) {
     return { ok: false, error: err(e, 'No se pudo aprobar') };
@@ -69,6 +73,7 @@ export async function approveThisMonthAction(projectId: string): Promise<Ok<{ me
     const user = await requirePermission('edit');
     if (!UUID.test(projectId)) return { ok: false, error: 'Proyecto no encontrado' };
     const r = await approveThisMonth(user.tenantId, projectId, user.name || user.email);
+    if (r.approved) await syncTasks(user.tenantId, projectId).catch((e) => console.error('[seo] tareas del mes:', e instanceof Error ? e.message : e));
     revalidatePath(PATH(projectId));
     if (!r.approved && r.failed.length) return { ok: false, error: r.failed[0] };
     return { ok: true, message: `${r.approved} encargo(s) creados${r.failed.length ? `; ${r.failed.length} no se pudieron crear (${r.failed[0]})` : ''}.` };

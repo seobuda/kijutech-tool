@@ -113,6 +113,12 @@ async function mirar(fetcher: Fetcher, url: string, fresca: boolean): Promise<Pu
   return { status: 310, html: null, finalUrl: u, palabras: 0 };
 }
 
+/** El código de la página para las recetas. Null: no se ha podido abrir. */
+const comoLaVen = (fetcher: Fetcher) => async (url: string): Promise<string | null> => {
+  const r = await mirar(fetcher, url, true).catch(() => null);
+  return r?.status === 200 ? r.html : null;
+};
+
 // --- Un tramo ----------------------------------------------------------------------------------------------------------
 
 /** Fallos que son de la web entera, no de una página: se para y se dice. */
@@ -173,7 +179,7 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     const origen = deps.origen ?? conn.origin;
     const t: Turno = {
       run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
-      ctx: { http, sitio: { ...conn, origin: origen }, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: await conocidoDe(run) }
+      ctx: { publica: comoLaVen(deps.fetcher ?? safeFetcher), http, sitio: { ...conn, origin: origen }, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: await conocidoDe(run) }
     };
     const fin = Date.now() + (deps.tramoMs ?? TRAMO_MS);
     if (run.status === 'deshaciendo') return await tramoDeshacer(t, fin);
@@ -481,7 +487,7 @@ async function contextoSuelto(run: WebRun, deps: Deps): Promise<Pick<Turno, 'ctx
   const http = deps.http ?? (c.mode === 'real' ? c.http : null);
   if (!conn || !http) throw new RunError('La web no está conectada.');
   const origen = deps.origen ?? conn.origin;
-  return { ctx: { http, sitio: { ...conn, origin: origen }, origen, q: { tenantId: run.tenantId, projectId: run.projectId }, gasto: () => undefined, nota: null, conocido: '' } };
+  return { ctx: { publica: comoLaVen(deps.fetcher ?? safeFetcher), http, sitio: { ...conn, origin: origen }, origen, q: { tenantId: run.tenantId, projectId: run.projectId }, gasto: () => undefined, nota: null, conocido: '' } };
 }
 async function unItem(tenantId: string, id: string, itemId: string, estados: ExecState[]): Promise<{ run: WebRun; it: WebRunItem }> {
   const run = await exigir(tenantId, id, estados);

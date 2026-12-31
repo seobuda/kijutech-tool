@@ -121,7 +121,7 @@ def g_resolver():
 
 
 def g_texto():
-    for ed in ('clasico', 'gutenberg', 'divi4', 'elementor'):
+    for ed in ('clasico', 'gutenberg', 'divi4', 'divi4_bloques', 'elementor'):
         id, url = D['ids'][ed], D['urls'][ed]
         p0 = publico(url)[1]  # La primera visita a Elementor genera sus estilos: antes de la foto.
         t0 = crudo(id)

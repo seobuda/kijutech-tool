@@ -95,11 +95,15 @@ export async function ProjectSeoNav({ projectId, active }: { projectId: string; 
   const current = list.find((p) => p.id === projectId) ?? (user ? await projectOf(user.tenantId, projectId).catch(() => undefined) : undefined);
   const siblings = (Object.keys(SECTIONS) as SeoSection[]).filter((k) => SECTIONS[k].group === group && !seccion(k).oculta);
 
+  // Un cliente con varias webs: sin el nombre del proyecto no se sabe en cuál se está trabajando.
+  const varios = current?.clientName ? list.filter((p) => p.clientName === current.clientName).length > 1 : false;
+  const nombre = current ? (varios ? current.name : (current.clientName ?? current.name)) : null;
+
   return (
     <div className="flex flex-col gap-2">
-      {current && <CrumbLabel label={SECTIONS[active].label} account={current.clientName ?? current.name} />}
+      {current && nombre && <CrumbLabel label={SECTIONS[active].label} account={nombre} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ProjectSwitcher current={current ? { id: current.id, name: current.clientName ?? current.name } : null} projects={list.map((p) => ({ id: p.id, name: p.clientName ?? p.name, detail: p.clientName ? p.name : null }))} section={sectionPath(active)} />
+        <ProjectSwitcher current={current ? { id: current.id, name: nombre ?? current.name } : null} projects={list.map((p) => ({ id: p.id, name: p.clientName ?? p.name, detail: p.clientName ? p.name : null }))} section={sectionPath(active)} />
         {demo && <span className="mr-auto"><EtiquetaDemo /></span>}
         {canEdit && (
         <Link href={`${base}/edit`} className="inline-flex items-center min-h-11 gap-1.5 rounded-md border px-2.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground">

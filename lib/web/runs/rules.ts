@@ -252,3 +252,13 @@ export function rota(status: number, html: string | null, antes: number | null, 
   if (antes !== null && antes >= 40 && ahora < antes * 0.8) return `Han desaparecido textos: tenía ${antes} palabras y ahora ${ahora}.`;
   return null;
 }
+
+/** Quita los textos que la página pública no enseña (módulos ocultos en Divi o Elementor). Si casi nada coincide, el dudoso es el método: se dejan todos. */
+export function soloVisibles<T extends { texto: string }>(segmentos: T[], html: string | null): T[] {
+  if (!html) return segmentos;
+  const letras = (x: string) => plano(decodificar(x)).replace(/[^\p{L}\p{N}]+/gu, '');
+  const pagina = letras(html.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' '));
+  // Basta con el principio o el final: por medio puede haber un código que la web cambia por otra cosa.
+  const visto = segmentos.map((s) => { const t = letras(s.texto); return !t || pagina.includes(t.slice(0, 18)) || pagina.includes(t.slice(-18)); });
+  return visto.filter(Boolean).length * 2 < segmentos.length ? segmentos : segmentos.filter((_, i) => visto[i]);
+}

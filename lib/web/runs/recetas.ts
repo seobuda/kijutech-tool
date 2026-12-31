@@ -7,7 +7,7 @@ import { extractPage } from '@/lib/core/crawl-extract';
 import type { HttpFn } from '@/lib/web/http';
 import type { ConnectorSite } from '@/lib/web/connector';
 import { leer, resolver, type Leido, type Objeto, type Op } from '@/lib/web/runs/protocolo';
-import { buscarAncla, datosInventados, decodificar, mismaUrl, montarFrase, palabrasClave, plano, promesasNuevas, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { soloVisibles, buscarAncla, datosInventados, decodificar, mismaUrl, montarFrase, palabrasClave, plano, promesasNuevas, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { describirImagenes, elegirSitio, escribirMeta, proponerMejoras, type QuienPide } from '@/lib/web/runs/ia';
 
 export type Peticion = { objeto: Objeto | null; ops: Op[] };
@@ -18,7 +18,7 @@ export type Plan =
   | { tipo: 'ya'; motivo: string }
   | { tipo: 'omitir' | 'manual'; motivo: string };
 export type Entrada = { url: string; clave: string; etiqueta: string; datos: Record<string, unknown> };
-export type Ctx = { http: HttpFn; sitio: ConnectorSite; origen: string; q: QuienPide; gasto: (usd: number) => void; nota: string | null; conocido: string };
+export type Ctx = { /** La página como la ve cualquiera, sin caché. Null: no se ha podido abrir. */ publica: (url: string) => Promise<string | null>; http: HttpFn; sitio: ConnectorSite; origen: string; q: QuienPide; gasto: (usd: number) => void; nota: string | null; conocido: string };
 /** La página como la ve cualquiera, ya leída por el motor. */
 export type Publica = { status: number; html: string | null; finalUrl: string };
 
@@ -57,6 +57,21 @@ async function abrir(ctx: Ctx, url: string): Promise<{ pagina: Leido } | { plan:
   if (r.estado && r.estado !== 'publish') return { plan: { tipo: 'omitir', motivo: 'La página ya no está publicada.' } };
   return { pagina: await leer(ctx.http, ctx.sitio, r.objeto) };
 }
+const NO_SE_TOCA: Record<string, string> = {
+  editor_sin_soporte: 'Brain todavía no sabe cambiar los textos de esta página: está hecha con otro editor.',
+  elementor_inactivo: 'La página es de Elementor y el plugin está apagado en la web.',
+  pagina_de_entradas: 'Es la página del blog: su contenido son los artículos.',
+  termino_solo_meta: 'Es una categoría: Brain solo cambia su título y su descripción.'
+};
+/** La página, si además se pueden tocar sus textos. Si no, se dice por qué sin gastar IA. */
+async function abrirTextos(ctx: Ctx, url: string): Promise<{ pagina: Leido; html: string | null } | { plan: Plan }> {
+  const a = await abrir(ctx, url);
+  if ('plan' in a) return a;
+  if (a.pagina.editable === false) return { plan: { tipo: 'manual', motivo: NO_SE_TOCA[a.pagina.motivo ?? ''] ?? 'Esta página no se puede cambiar desde fuera.' } };
+  // Lo que está oculto en el maquetador no lo ve nadie: ni se mejora ni se le ponen enlaces.
+  const html = await ctx.publica(url);
+  return { pagina: { ...a.pagina, segmentos: soloVisibles(a.pagina.segmentos, html) }, html };
+}
 const textoDe = (p: Leido) => [p.titulo, p.h1, p.meta.titulo, p.meta.descripcion, ...p.segmentos.map((s) => s.texto)].filter(Boolean).join(' ');
 /** Mismo dominio y https: el plugin no admite otra cosa. */
 const comoEnlace = (ctx: Ctx, url: string) => {
@@ -85,7 +100,7 @@ const enlaces: Receta = {
     const to = txt(e.datos.to);
     const anchor = txt(e.datos.anchor);
     if (mismaUrl(e.url, to)) return { tipo: 'omitir', motivo: 'La página se enlazaría a sí misma.' };
-    const a = await abrir(ctx, e.url);
+    const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;
     if (p.enlaces.some((l) => mismaUrl(l.url, to, p.url) && !/\bnofollow\b/i.test(l.rel ?? ''))) return { tipo: 'ya', motivo: 'El enlace ya estaba puesto.' };
@@ -181,16 +196,30 @@ const encabezados: Receta = {
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Un solo H1', datos: {} })),
   planificar: async (ctx, e) => {
-    const a = await abrir(ctx, e.url);
+    const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
-    const h1 = a.pagina.segmentos.filter((s) => s.tipo === 'h1');
-    const delTema = Boolean(a.pagina.h1) && !h1.some((s) => norm(s.texto) === norm(a.pagina.h1));
-    // Si el tema ya pinta el título como H1, sobran todos los del contenido.
-    const sobran = (delTema ? h1 : h1.slice(1)).filter((s) => s.editable);
-    if (!sobran.length) return { tipo: 'manual', motivo: h1.length || delTema ? 'El H1 que sobra lo pone el tema, no la página.' : 'La página no tiene H1 y Brain no puede decidir dónde va.' };
+    const p = a.pagina;
+    const h1 = p.segmentos.filter((s) => s.tipo === 'h1');
+    // Lo que manda es la página pública: el tema puede pintar el título como H1 y WordPress no lo dice.
+    const html = a.html;
+    const vistos = html === null ? null : extractPage(html, e.url).h1.map((x) => x.trim()).filter(Boolean);
+    const quedan = h1.map((s) => norm(s.texto));
+    const ajenos = (vistos ?? (p.h1 ? [p.h1] : [])).filter((x) => {
+      const i = quedan.indexOf(norm(x));
+      if (i >= 0) quedan.splice(i, 1);
+      return i < 0;
+    });
+    if (vistos?.length === 1) return { tipo: 'ya', motivo: 'La página ya tiene un solo H1.' };
+    if (!h1.length && !ajenos.length) return { tipo: 'manual', motivo: 'La página no tiene H1 y Brain no puede decidir dónde va.' };
+    // Solo se bajan todos los del contenido si el de fuera es de verdad el título de la página, no un «0 comentarios».
+    const titulo = ajenos.find((x) => [p.titulo, p.h1].some((t) => t && norm(t) === norm(x)));
+    const extra = ajenos.find((x) => x !== titulo);
+    if (extra) return { tipo: 'manual', motivo: `El H1 «${extra.slice(0, 60)}» lo pone el tema: se arregla una vez en su plantilla.` };
+    const sobran = (titulo ? h1 : h1.slice(1)).filter((s) => s.editable);
+    if (!sobran.length) return { tipo: 'manual', motivo: 'Brain no puede cambiar el H1 que sobra desde fuera.' };
     return {
       tipo: 'cambiar',
-      peticiones: [{ objeto: a.pagina.objeto, ops: sobran.map((s) => ({ op: 'texto.nivel', ref: s.ref, hash: s.hash, nivel: 2 })) }],
+      peticiones: [{ objeto: p.objeto, ops: sobran.map((s) => ({ op: 'texto.nivel', ref: s.ref, hash: s.hash, nivel: 2 })) }],
       vista: sobran.map((s) => ({ etiqueta: 'De H1 a H2', antes: null, despues: s.texto.slice(0, 200) })),
       espera: {}
     };
@@ -210,7 +239,7 @@ const alt: Receta = {
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Texto de las imágenes', datos: {} })),
   planificar: async (ctx, e) => {
-    const a = await abrir(ctx, e.url);
+    const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;
     const sin = p.imagenes.filter((x) => !x.alt.trim());
@@ -300,9 +329,10 @@ const mejorar: Receta = {
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Textos de la página', datos: { encargo: txt(p.encargo, 4000), busqueda: txt(p.busqueda, 200) || null } })),
   planificar: async (ctx, e) => {
-    const a = await abrir(ctx, e.url);
+    const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;
+    if (!p.segmentos.some((s) => s.editable)) return { tipo: 'manual', motivo: 'Brain no encuentra textos que pueda cambiar en esta página.' };
     const ia = await proponerMejoras(ctx.q, p, txt(e.datos.encargo, 4000) || 'Mejorar la página para la búsqueda principal.', e.datos.busqueda as string | null, ctx.nota);
     ctx.gasto(ia.usd);
     // Lo que diga la persona que revisa también es un dato bueno.
@@ -324,7 +354,12 @@ const mejorar: Receta = {
     return faltan.length ? `${faltan.length === 1 ? 'Un texto nuevo no se ve' : `${faltan.length} textos nuevos no se ven`} en la página.` : null;
   }
 };
-const filasTexto = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => txt(x, 80)).filter(Boolean).slice(0, 4) : []);
+/** Un dato que falta, para leer de un vistazo: sin aclaraciones, sin punto final y sin cortar palabras. */
+const corto = (s: string) => {
+  const x = s.replace(/\s*[(:;].*$/s, '').replace(/[.\s]+$/, '');
+  return x.length <= 70 ? x : `${x.slice(0, 70).replace(/\s+\S*$/, '')}…`;
+};
+const filasTexto = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => corto(txt(x, 400))).filter(Boolean).slice(0, 4) : []);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export const RECETAS: Record<string, Receta> = Object.fromEntries([enlaces, meta, encabezados, alt, redirigir, retirar, mejorar].map((r) => [r.key, r]));

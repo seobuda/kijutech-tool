@@ -132,6 +132,12 @@ describe('Plan: aprobar con vista previa, este mes y descartar con motivo (base 
     expect(s.usedThisMonth).toBe(1);
   });
 
+  it('si se quitan páginas y nadie toca el título, el título dice cuántas quedan', async () => {
+    const [i] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: PROJECT, planKey: 'encabezados#99', technique: 'encabezados', origin: 'reglas', title: 'Ordenar el H1 de 3 páginas', description: 'x', urls: ['https://w.es/a', 'https://w.es/b', 'https://w.es/c'], findingIds: [], estHours: '1.0' }).returning();
+    await approvePlanItem(T, PROJECT, i.id, 'Prueba', { title: 'Ordenar el H1 de 3 páginas', urls: ['https://w.es/a'], listId: 'L1' });
+    expect(calls.at(-1)!.title).toBe('Ordenar el H1 de 1 página');
+  });
+
   it('descartar porque el cliente no lo quiere lo guarda en su memoria', async () => {
     const faq = (await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, PROJECT), eq(seoPlanItems.technique, 'schema_limpieza'))))[0];
     expect(await discardPlanItem(T, PROJECT, faq.id, 'Prueba', 'quiere las FAQ', 'cliente_no')).toBe(true);

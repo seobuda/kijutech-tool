@@ -84,7 +84,8 @@ class Kiju2_Objeto {
 				return $otro;
 			}
 		}
-		if ( false !== strpos( $c, '<!-- wp:divi/' ) ) {
+		// «wp:divi/placeholder» es Divi 4 abierto con el editor de bloques: dentro siguen sus shortcodes.
+		if ( preg_match( '~<!--\s+wp:divi/(?!placeholder[\s/])~', $c ) ) {
 			return 'divi5';
 		}
 		if ( false !== strpos( $c, '[et_pb_section' ) ) {

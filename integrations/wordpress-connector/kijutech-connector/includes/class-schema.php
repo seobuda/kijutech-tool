@@ -39,7 +39,7 @@ class Kiju_Connector_Schema {
 		if ( 'builder' === $edit_mode && is_string( $elementor_data ) && 0 === strpos( ltrim( $elementor_data ), '[' ) ) {
 			return 'elementor';
 		}
-		if ( false !== strpos( $content, '<!-- wp:divi/' ) ) {
+		if ( preg_match( '~<!--\s+wp:divi/(?!placeholder[\s/])~', $content ) ) {
 			return 'divi5';
 		}
 		if ( false !== strpos( $content, '[et_pb_section' ) ) {

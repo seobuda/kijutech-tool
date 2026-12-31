@@ -160,8 +160,8 @@ try:
         s = wpa('plugin', 'update', 'kijutech-connector', check=False)
         return version(), s
 
-    buena = paquete('2.0.1', 'buena')
-    otra = paquete('2.0.1', 'otra')
+    buena = paquete('2.0.2', 'buena')
+    otra = paquete('2.0.2', 'otra')
     vieja = paquete('1.9.9', 'buena')
     # El mismo zip con código añadido: válido como zip, pero con otro sha256.
     trucado = os.path.join(tmp, 'trucado')
@@ -176,14 +176,14 @@ try:
     # Se ofrece una buena y, entre el aviso y la instalación, alguien cambia el zip.
     servir(buena)
     wpa('transient', 'delete', 'update_plugins', '--network', check=False)
-    ok('2.0.1' in wpa('plugin', 'list', '--name=kijutech-connector', '--fields=name,update_version'), 'la buena se ofrece')
+    ok('2.0.2' in wpa('plugin', 'list', '--name=kijutech-connector', '--fields=name,update_version'), 'la buena se ofrece')
     shutil.copy(os.path.join(trucado, 'kijutech-connector.zip'), os.path.join(tmp, 'z.zip'))
     poner(os.path.join(tmp, 'z.zip'), f'{act}/kijutech-connector.zip')
     s = wpa('plugin', 'update', 'kijutech-connector', check=False)
     ok(version() == '2.0.0' and 'firmada' in s, 'rechazada: zip cambiado tras ofrecerla', s)
     servir(buena)
     v, s = intenta()
-    ok(v == '2.0.1' and v2('sitio')[1].get('version') == '2.0.1', 'aceptada: bien firmada y mayor; sigue conectada', (v, s))
+    ok(v == '2.0.2' and v2('sitio')[1].get('version') == '2.0.2', 'aceptada: bien firmada y mayor; sigue conectada', (v, s))
     a, b = (open(os.path.join(paquete('2.0.0', 'buena', x), 'kijutech-connector.zip'), 'rb').read() for x in ('-a', '-b'))
     ok(a == b, 'zip reproducible')
     r = sh('docker', 'exec', C, 'sh', '-c', 'grep -i "kiju" /var/www/html/wp-content/debug.log 2>/dev/null | head -5', check=False)

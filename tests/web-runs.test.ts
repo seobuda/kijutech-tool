@@ -5,7 +5,7 @@ import { clients, jobs, projects, tenants, users, webRunItems, webRuns, webSetti
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
 import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, type Deps } from '@/lib/web/runs/motor';
-import { buscarAncla, datosInventados, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { buscarAncla, datosInventados, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
 import { disponible } from '@/lib/web/runs/register';
@@ -76,6 +76,14 @@ describe('reglas de los trabajos', () => {
     expect(rota(200, 'Ha habido un error crítico en esta web', 100, 9)).toBeTruthy();
     expect(rota(200, 'x', 100, 60)).toContain('desaparecido');
     expect(rota(200, 'x', 100, 95)).toBeNull();
+  });
+  it('deja fuera lo que la página no enseña, salvo que casi nada coincida', () => {
+    const s = (texto: string) => ({ texto });
+    const html = '<style>oculto de verdad</style><p>Reformas de ba&ntilde;os &#8220;a medida&#8221; en Sabadell</p><p>Llama al 600 000 000 para pedir cita en la tienda</p>';
+    const [a, b, c] = [s('Reformas de baños "a medida" en Sabadell'), s('Llama al [telefono] para pedir cita en la tienda'), s('Oculto de verdad')];
+    expect(soloVisibles([a, b, c], html)).toEqual([a, b]);
+    expect(soloVisibles([c, s('Otro que no está')], html)).toHaveLength(2);
+    expect(soloVisibles([c], null)).toEqual([c]);
   });
   it('no deja pasar datos que no están en la web', () => {
     expect(datosInventados('Más de 25 años y 300 €', 'Llevamos 25 años')).toHaveLength(1);
@@ -182,6 +190,50 @@ describe('un trabajo de principio a fin', () => {
     await hasta(run.id);
     expect(web.html('/p2/')).toContain('>baños en tu casa</a>');
   });
+});
+
+describe('un solo H1', () => {
+  const h1 = (t: string) => ({ tipo: 'h1', html: t });
+  const conTema = (texto: string) => { web.pinta = (_p, html) => ({ status: 200, html: html.replace('<main>', `<h1>${texto}</h1><main>`) }); };
+  const una = async () => { const run = await nuevo('encabezados', { pages: [{ url: `${O}/a/` }] }); await hasta(run.id); return (await leerItems(run.id))[0]; };
+  it('si el tema ya pinta el título, baja el que hay dentro de la página y se puede deshacer', async () => {
+    web.pagina('/a/', [h1('Fuertes y seguros'), relleno], { titulo: 'Centros' });
+    conTema('Centros');
+    const it = await una();
+    expect(it.status).toBe('comprobado');
+    expect(web.html('/a/')).toContain('<h2>Fuertes y seguros</h2>');
+  });
+  it('sin H1 del tema se queda el primero', async () => {
+    web.pagina('/a/', [h1('Uno'), relleno, h1('Dos')]);
+    expect((await una()).status).toBe('comprobado');
+    expect(web.html('/a/')).toContain('<h1>Uno</h1>');
+    expect(web.html('/a/')).toContain('<h2>Dos</h2>');
+  });
+  it('un H1 ajeno que no es el título nunca hace bajar el bueno', async () => {
+    web.pagina('/a/', [h1('Piel seca'), relleno], { titulo: 'Piel seca' });
+    conTema('0 comentarios');
+    const it = await una();
+    expect(it.status).toBe('manual');
+    expect(it.reason).toContain('0 comentarios');
+    expect(web.escrituras).toBe(0);
+  });
+  it('si ya hay uno solo, no toca nada', async () => {
+    web.pagina('/a/', [h1('Piel seca'), relleno]);
+    expect((await una()).status).toBe('comprobado');
+    expect(web.escrituras).toBe(0);
+  });
+});
+
+it('una página de otro editor se deja a una persona sin gastar IA', async () => {
+  conAncla(1);
+  const http = web.http;
+  web.http = async (r) => { const x = await http(r); return r.url.includes('leer') ? { ...x, body: JSON.stringify({ ...JSON.parse(x.body), editable: false, motivo: 'editor_sin_soporte' }) } : x; };
+  const run = await nuevo('enlaces', enlaces(1, 'un texto que no está'));
+  await hasta(run.id);
+  const [i] = await leerItems(run.id);
+  expect(i.status).toBe('manual');
+  expect(i.reason).toContain('otro editor');
+  expect(ia.elegir).not.toHaveBeenCalled();
 });
 
 describe('cuando algo se corta a medias', () => {

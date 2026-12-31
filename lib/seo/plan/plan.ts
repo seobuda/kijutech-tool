@@ -181,10 +181,12 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
     .returning();
   if (!item) throw new PlanError('Otra persona la acaba de decidir o ya no está pendiente.');
   // Lo que cambió la persona: título, horas y páginas (las quitadas, y sus hallazgos, quedan para la siguiente tanda).
-  const title = o.title?.trim() ? o.title.trim().slice(0, 300) : item.title;
   const estHours = o.estHours && o.estHours > 0 && o.estHours <= 200 ? Math.round(o.estHours * 10) / 10 : Number(item.estHours);
   const keepUrls = o.urls ? item.urls.filter((u) => o.urls!.includes(u)) : item.urls;
   const dropped = item.urls.filter((u) => !keepUrls.includes(u));
+  const escrito = o.title?.trim() ? o.title.trim().slice(0, 300) : item.title;
+  // «de 40 páginas» con 3 elegidas confunde a quien la hace: si nadie tocó el título, lleva el número de verdad.
+  const title = dropped.length && escrito === item.title ? escrito.replace(new RegExp(`\\b${item.urls.length} páginas(?![\\p{L}])`, 'u'), `${keepUrls.length} ${keepUrls.length === 1 ? 'página' : 'páginas'}`) : escrito;
   let findingIds = item.findingIds;
   let description = item.description;
   if (dropped.length) {

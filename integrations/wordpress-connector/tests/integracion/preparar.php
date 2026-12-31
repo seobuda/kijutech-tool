@@ -90,6 +90,9 @@ $divi = '[et_pb_section fb_built="1" _builder_version="4.27.4" background_color=
 	. '[/et_pb_column][/et_pb_row][/et_pb_section]';
 $ids['divi4'] = $nuevo( 'page', 'Reformas en Divi', $divi );
 update_post_meta( $ids['divi4'], '_et_pb_use_builder', 'on' );
+// La misma, guardada desde el editor de bloques (visto en una web real el 31 dic).
+$ids['divi4_bloques'] = $nuevo( 'page', 'Reformas en Divi con bloques', "<!-- wp:divi/placeholder -->\n" . preg_replace( '~<p>Último párrafo con pintura\.</p>~u', "<!-- divi:paragraph -->\n$0\n<!-- /divi:paragraph -->", $divi ) . "\n<!-- /wp:divi/placeholder -->" );
+update_post_meta( $ids['divi4_bloques'], '_et_pb_use_builder', 'on' );
 
 $w  = function ( $id, $tipo, $s ) {
 	return array( 'id' => $id, 'elType' => 'widget', 'settings' => $s, 'elements' => array(), 'widgetType' => $tipo );
@@ -145,7 +148,7 @@ foreach ( array( '_kiju_titulo', '_kiju_descripcion', '_kiju_canonical', '_kiju_
 }
 wp_set_object_terms( $ids['clasico'], array( $ids['termino'] ), 'category' );
 $urls = array();
-foreach ( array( 'clasico', 'gutenberg', 'divi4', 'elementor', 'elementor_roto', 'larga', 'destino', 'divi5' ) as $k ) {
+foreach ( array( 'clasico', 'gutenberg', 'divi4', 'divi4_bloques', 'elementor', 'elementor_roto', 'larga', 'destino', 'divi5' ) as $k ) {
 	$urls[ $k ] = get_permalink( $ids[ $k ] );
 }
 $urls['termino'] = get_term_link( $ids['termino'] );

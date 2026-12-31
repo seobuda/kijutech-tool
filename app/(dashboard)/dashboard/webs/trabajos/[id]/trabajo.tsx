@@ -141,7 +141,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
       )}
       {mano.length > 0 && (
         <section className="space-y-3">
-          <TituloSeccion>{revisa || ACABADO.includes(estado) ? 'Falta hacerlo a mano' : 'Brain no ha podido'}</TituloSeccion>
+          <TituloSeccion>{mano.every((c) => c.estado === 'deshecho' && !c.tocada) ? 'Han vuelto a como estaban' : revisa || ACABADO.includes(estado) ? 'Falta hacerlo a mano' : 'Brain no ha podido'}</TituloSeccion>
           <Lista>{mano.map((c) => <Tarjeta key={c.id} runId={id} c={{ ...c, vista: [] }} acciones={{ corregir: puede && revisa && c.estado !== 'manual', deshacer: puede && c.tocada && (revisa || estado === 'pausada') }} />)}</Lista>
         </section>
       )}
@@ -162,7 +162,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
       )}
       {puede && ['preparando', 'aplicando'].includes(estado) && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => pausarTrabajoAction(id))} className={boton('borde')}>Parar</button>}
       {puede && estado === 'programada' && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => cancelarTrabajoAction(id))} className={boton('borde')}>Cancelar</button>}
-      <AvisoAccion aviso={a.aviso} lento={a.lento} />
+      {(vivo || a.pendiente || a.aviso?.ok === false) && <AvisoAccion aviso={a.aviso} lento={a.lento} />}
       {!puede && !vivo && !ACABADO.includes(estado) && <p className="text-sm text-muted-foreground">Lo decide el responsable de SEO.</p>}
 
       {resto.length > 0 && (

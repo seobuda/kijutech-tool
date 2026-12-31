@@ -13,6 +13,9 @@ export type Leido = {
   slug: string;
   estado: string;
   editor: string;
+  /** Si es false, sus textos no se tocan: `motivo` dice por qué. */
+  editable?: boolean;
+  motivo?: string | null;
   huella: string;
   segmentos: Segmento[];
   imagenes: { ref: string; src: string; alt: string; medio_id: number | null; hash: string }[];
