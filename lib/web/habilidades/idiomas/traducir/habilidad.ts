@@ -94,10 +94,11 @@ export const traducir: Receta = {
     const cambiados: Cambiado[] = [];
     const listas = new Map<string, string>();
     let sinRepasar = false;
-    let pega = '';
-    let motivo = '';
-    for (let intento = 0; intento < 2 && listas.size < piezas.length; intento++) {
+    // Qué le pasó a cada texto la última vez: quien lo repite tiene que saberlo de todos, no solo del primero.
+    const pegas = new Map<string, { pega: string; motivo: string }>();
+    for (let intento = 0; intento < 3 && listas.size < piezas.length; intento++) {
       const quedan = piezas.filter((x) => !listas.has(x.id));
+      const pega = quedan.flatMap((x) => (pegas.has(x.id) ? [`${x.id}, ${pegas.get(x.id)!.pega}`] : [])).slice(0, 12).join('; ');
       const ia = await traducirTextos(ctx.q, { titulo: p.titulo, ruta: ruta(url), de, a, textos: quedan.map((x) => ({ id: x.id, que: x.que, texto: x.viejo })), hechos: [...listas.values()].map(sinMarcas) }, [ctx.nota, pega && `La versión anterior no valía: ${pega}`].filter(Boolean).join('. ') || null);
       ctx.gasto(ia.usd);
       const v = (ia.valor ?? {}) as Record<string, unknown>;
@@ -107,7 +108,7 @@ export const traducir: Receta = {
       const buenas = quedan.flatMap((x) => {
         const t = dicho.get(x.id) ?? '';
         const f = mal(x, t);
-        if (f) [pega, motivo] = [f, enLlano(f)];
+        if (f) pegas.set(x.id, { pega: f, motivo: enLlano(f) });
         return f ? [] : [{ x, id: x.id, que: `${x.que}, traducido al ${a}`, antes: x.viejo, texto: t }];
       });
       if (!buenas.length) continue;
@@ -115,11 +116,12 @@ export const traducir: Receta = {
       ctx.gasto(rep.usd);
       const t = trasRepaso(rep.valor, buenas, (b, s) => !mal(b.x, s));
       sinRepasar ||= t.sinRepasar;
-      if (t.fuera.length) [pega, motivo] = [t.fuera[0], 'la segunda revisión no la ha dado por buena'];
+      buenas.filter((b) => !t.quedan.some((q) => q.id === b.id)).forEach((b, i) => pegas.set(b.id, { pega: t.fuera[i] ?? '', motivo: 'la segunda revisión no la ha dado por buena' }));
       for (const b of t.quedan) listas.set(b.id, b.texto);
     }
     // Una página a medio traducir es peor que ninguna: o van todas o no va.
-    if (listas.size < piezas.length) return manual(`Brain no ha dado con una traducción que valga${porque([motivo])}: tradúcela en WordPress.`);
+    const falta = piezas.find((x) => !listas.has(x.id));
+    if (falta) return manual(`Brain no ha dado con una traducción que valga para «${sinMarcas(falta.viejo).slice(0, 60)}»${porque([pegas.get(falta.id)?.motivo ?? ''])}: tradúcela en WordPress.`);
 
     const de_ = (id: string) => listas.get(id) ?? null;
     const titulo = de_('titulo') ?? p.titulo;

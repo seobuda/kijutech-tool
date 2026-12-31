@@ -100,9 +100,9 @@ describe('traducir', () => {
     dice({ [UNO]: malo });
     const p = await plan();
     expect(p.tipo, visto(p)).toBe('manual');
-    // Los textos citados y las marcas son para la IA, no para quien lee.
-    expect(visto(p)).toMatch(/^Brain no ha dado con una traducción que valga \([^«»⟦⟧]+\): tradúcela en WordPress\.$/);
-    expect(ia.traducir).toHaveBeenCalledTimes(2);
+    // Se dice qué texto se ha atascado; las marcas y las razones para la IA, no.
+    expect(visto(p)).toMatch(/^Brain no ha dado con una traducción que valga para «[^«»⟦⟧]{1,60}» \([^«»⟦⟧]+\): tradúcela en WordPress\.$/);
+    expect(ia.traducir).toHaveBeenCalledTimes(3);
   });
   it('ni un enlace perdido o cruzado', async () => {
     const con = 'Mira también ⟦1⟧las reformas de baños⟦2⟧ con ⟦3⟧Marta Soler⟦4⟧.';
