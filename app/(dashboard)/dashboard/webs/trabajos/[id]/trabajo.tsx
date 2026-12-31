@@ -56,7 +56,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
   const [nota, setNota] = useState('');
   // Al elegir otro título, la descripción ya escrita y las demás opciones se quedan.
   const descripcion = c.vista.find((v) => v.etiqueta === 'Descripción')?.despues;
-  const elegir = (v: Vista, o: string) => [`Título exacto: ${o}`, descripcion && `Descripción exacta: ${descripcion}`, `Otros: ${[v.despues, ...(v.otras ?? [])].filter((x) => x !== o).join(' | ')}`].filter(Boolean).join(' || ');
+  const elegir = (v: Vista, o: string) => [`Título exacto: ${o}`, descripcion && `Descripción exacta: ${descripcion}`, `Otros: ${JSON.stringify([v.despues, ...(v.otras ?? [])].filter((x) => x !== o))}`].filter(Boolean).join(' || ');
   const otros = (v: Vista) => (
     <>
       <p className="font-medium text-muted-foreground">Otros títulos</p>

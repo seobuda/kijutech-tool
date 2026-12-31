@@ -33,6 +33,8 @@ export type Receta = {
   necesita: string[];
   /** Una persona lo aprueba viéndolo antes. Si no, lo revisa después. */
   antes: boolean;
+  /** Lo que cambia se ve en toda la web (menú, pie, estilos, plugins): sin copia previa no se toca. */
+  alcance?: 'web';
   /** Se comprueba que la página sigue abriéndose (retirar y redirigir la quitan a propósito). */
   sigueViva: boolean;
   entradas: (input: Record<string, unknown>) => Entrada[];

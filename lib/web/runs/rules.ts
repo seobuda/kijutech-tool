@@ -283,6 +283,24 @@ export function validarEdiciones(crudo: unknown, pagina: Leido, conocido: string
 
 // --- La página, vista desde fuera ----------------------------------------------------------------------------------
 
+export type Forma = { estilos: number; imagenes: number; formularios: number; pie: boolean; menu: boolean };
+/** El armazón de la página, sin mirar los textos. */
+export function forma(html: string | null): Forma | null {
+  if (!html) return null;
+  const n = (re: RegExp) => (html.match(re) ?? []).length;
+  return { estilos: n(/<link\b[^>]*rel=["']?stylesheet|<style\b/gi), imagenes: n(/<img\b/gi), formularios: n(/<form\b/gi), pie: /<footer\b|role=["']contentinfo|elementor-location-footer|et-l--footer|id=["'](footer|main-footer)["']/i.test(html), menu: /<nav\b|role=["']navigation/i.test(html) };
+}
+/** ¿Ha perdido una parte que tenía? Ningún trabajo que deja la página viva quita estas cosas a propósito. */
+export function deformada(antes: Forma | null | undefined, ahora: Forma | null): string | null {
+  if (!antes || !ahora) return null;
+  if (antes.estilos >= 2 && ahora.estilos < antes.estilos / 2) return 'La página ha perdido su diseño.';
+  if (antes.menu && !ahora.menu) return 'Ha desaparecido el menú.';
+  if (antes.pie && !ahora.pie) return 'Ha desaparecido el pie de página.';
+  if (ahora.formularios < antes.formularios) return 'Ha desaparecido un formulario.';
+  if (antes.imagenes >= 4 && ahora.imagenes < antes.imagenes / 2) return 'Han desaparecido imágenes.';
+  return null;
+}
+
 /** ¿Se ha roto la página? `antes` y `ahora`: palabras visibles. Lo primero que se mira tras cada cambio. */
 export function rota(status: number, html: string | null, antes: number | null, ahora: number): string | null {
   if (status >= 500) return `La página da error (${status}).`;

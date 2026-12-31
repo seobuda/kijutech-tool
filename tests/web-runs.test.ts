@@ -5,7 +5,7 @@ import { aiJobs, clients, jobs, projects, tenants, users, webRunItems, webRuns, 
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
 import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
-import { buscarAncla, datosInventados, elegirDestino, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { buscarAncla, datosInventados, deformada, elegirDestino, forma, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
 import { disponible } from '@/lib/web/runs/register';
@@ -79,6 +79,12 @@ describe('reglas de los trabajos', () => {
     expect(rota(200, 'Ha habido un error crítico en esta web', 100, 9)).toBeTruthy();
     expect(rota(200, 'x', 100, 60)).toContain('desaparecido');
     expect(rota(200, 'x', 100, 95)).toBeNull();
+    const buena = forma('<link rel="stylesheet" href="a"><link rel="stylesheet" href="b"><nav></nav><form></form><footer></footer>');
+    expect(deformada(buena, buena)).toBeNull();
+    expect(deformada(buena, forma('<nav></nav><form></form><footer></footer>'))).toContain('diseño');
+    expect(deformada(buena, forma('<style></style><nav></nav><footer></footer>'))).toContain('formulario');
+    expect(deformada(buena, forma('<style></style><form></form><footer></footer>'))).toContain('menú');
+    expect(deformada(null, buena)).toBeNull();
   });
   it('deja fuera lo que la página no enseña, salvo que casi nada coincida', () => {
     const s = (texto: string) => ({ texto });
@@ -531,9 +537,11 @@ describe('habilidades', () => {
     ia.meta.mockResolvedValue({ usd: 0.001, valor: { titulo: 'Reformas de baños en la comarca', otros: ['Baños reformados en tu casa, comarca'], descripcion } });
     const r = await hasta((await nuevo('meta', { pages: [{ url: `${O}/p1/`, titulo: true, descripcion: true }] })).id);
     const [i] = await leerItems(r.id);
-    await corregir(tenantId, r.id, i.id, `Título exacto: Baños reformados en tu casa, comarca || Descripción exacta: ${descripcion}`, by, deps());
+    await corregir(tenantId, r.id, i.id, `Título exacto: Baños reformados en tu casa, comarca || Descripción exacta: ${descripcion} || Otros: ${JSON.stringify(['Reformas de baños en la comarca | Reformas Pérez'])}`, by, deps());
     await hasta(r.id);
     expect(web.paginas.get('/p1/')).toMatchObject({ titulo: 'Baños reformados en tu casa, comarca', descripcion });
+    // Las demás siguen ahí, enteras: la barra que separa la marca no parte un título en dos.
+    expect((await leerItems(r.id))[0].payload.vista).toEqual([expect.objectContaining({ etiqueta: 'Título', otras: ['Reformas de baños en la comarca | Reformas Pérez'] }), expect.objectContaining({ etiqueta: 'Descripción' })]);
   });
   it('sabe del negocio, de la página y de lo que ya le han corregido en esa web, y de ninguna otra', async () => {
     const [c] = await db.insert(clients).values({ tenantId, name: 'Baños Pérez', business: 'Reformas', brandTone: 'Cercano', monthlyFee: '777' }).returning();
@@ -620,6 +628,29 @@ describe('habilidades', () => {
     const libre = r[0].estado === 'ocupado' ? a.id : b.id;
     const cola = await db.select().from(jobs).where(eq(jobs.tenantId, tenantId));
     expect(cola.filter((j) => (j.payload as { runId?: string }).runId === libre).length).toBeGreaterThan(0);
+  });
+});
+
+describe('copia antes de escribir', () => {
+  const con = (caps: string[]) => db.update(webSites).set({ env: { ...site.env, capacidades: caps } }).where(eq(webSites.id, site.id));
+  it('con cinco páginas o más se hace una sola copia, y antes del primer cambio', async () => {
+    conAncla(6);
+    await con([...web.capacidades, 'copia.crear']);
+    const r = await hasta((await nuevo('enlaces', enlaces(6))).id);
+    expect(r.status).toBe('por_revisar');
+    expect(web.copias).toEqual([0]);
+    expect(r.input.copia).toMatchObject({ at: expect.any(String) });
+    await hasta((await nuevo('enlaces', enlaces(2))).id);
+    expect(web.copias).toHaveLength(1);
+  });
+  it('lo que se ve en toda la web no se toca sin copia', async () => {
+    conAncla(1);
+    RECETAS.enlaces.alcance = 'web';
+    try {
+      await con(web.capacidades);
+      expect(await hasta((await nuevo('enlaces', enlaces(1))).id)).toMatchObject({ status: 'pausada', error: expect.stringContaining('Actualiza el plugin') });
+      expect(web.escrituras).toBe(0);
+    } finally { delete RECETAS.enlaces.alcance; }
   });
 });
 

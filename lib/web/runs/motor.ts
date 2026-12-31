@@ -17,9 +17,9 @@ import { ErrorConGasto } from '@/lib/web/habilidades/ia';
 import { INSTRUCCIONES } from '@/lib/web/habilidades/instrucciones';
 import type { HttpFn } from '@/lib/web/http';
 import { connection, connectorFor, getSite, getWebSettings, logOperation, WebError } from '@/lib/web/store';
-import { comprobarCambios, ConectorError, contenidos, deshacer, operar, type Cambio } from '@/lib/web/runs/protocolo';
+import { comprobarCambios, ConectorError, contenidos, deshacer, operar, sabe, type Cambio } from '@/lib/web/runs/protocolo';
 import { RECETAS, type Ctx, type Peticion, type Plan, type Publica, type Receta, type Vista } from '@/lib/web/runs/recetas';
-import { contar, EN_MARCHA, FALLOS_SEGUIDOS, hayQueParar, huellaPlan, POR_HACER, puedePasar, rota } from '@/lib/web/runs/rules';
+import { contar, deformada, EN_MARCHA, FALLOS_SEGUIDOS, forma, hayQueParar, huellaPlan, POR_HACER, puedePasar, rota, type Forma } from '@/lib/web/runs/rules';
 
 export const RUN_JOB = 'web.run';
 export const RUN_TICK = 'web.runs.tick';
@@ -36,7 +36,7 @@ export const TOPE_MES_USD = 90;
 export const ESTRENO = 3;
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
-export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean };
+export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean };
 type Hecho = Cambio & { deshecho?: boolean; /** Alguien lo editó después: ya no se intenta. */ divergido?: boolean; /** Por qué no se pudo deshacer. */ fallo?: string };
 const aviso = (que: string) => (e: unknown) => console.error(`[web] ${que}:`, e instanceof Error ? e.message : e);
 
@@ -152,7 +152,7 @@ const DE_LA_WEB = new Set(['kiju_solo_lectura', 'kiju_sin_configurar', 'rest_no_
 const deLaWeb = (e: ConectorError) => (e.code !== null && DE_LA_WEB.has(e.code)) || e.status === 401;
 const A_MANO = new Set(['kiju_sin_capacidad', 'kiju_no_editable', 'kiju_no_objeto']);
 
-type Turno = { negocio: string; run: WebRun; receta: Receta; ctx: Ctx; fetcher: Fetcher; usd: number; sigue: () => Promise<boolean> };
+type Turno = { negocio: string; /** Lo que declara el plugin de esa web. */ capacidades: string[]; run: WebRun; receta: Receta; ctx: Ctx; fetcher: Fetcher; usd: number; sigue: () => Promise<boolean> };
 const guarda = (id: string, v: Partial<typeof webRunItems.$inferInsert>) => db.update(webRunItems).set({ ...v, updatedAt: new Date() }).where(eq(webRunItems.id, id));
 
 /** ¿Se puede trabajar en esta web ahora? Se mira al empezar cada tramo: apagarla para también lo que está en marcha. */
@@ -207,7 +207,7 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     const sitio = { ...conn, origin: origen };
     const saber = await contextoNegocio(run);
     const t: Turno = {
-      negocio: saber.negocio, run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
+      negocio: saber.negocio, capacidades: Array.isArray(site.env?.capacidades) ? (site.env.capacidades as string[]) : [], run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
       ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), http, sitio, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: saber.conocido }
     };
     const fin = Date.now() + (deps.tramoMs ?? TRAMO_MS);
@@ -270,7 +270,11 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
           if (tope) return parar(run, tope);
         }
         await preparar(t, it);
-      } else await aplicar(t, it);
+      } else {
+        const sin = await copiaPrevia(t, items);
+        if (sin) return parar(run, sin);
+        await aplicar(t, it);
+      }
       seguidos = 0;
       if (run.failures) await db.update(webRuns).set({ failures: 0 }).where(eq(webRuns.id, run.id));
     } catch (e) {
@@ -328,7 +332,7 @@ async function preparar(t: Turno, it: WebRunItem): Promise<void> {
   if (plan.tipo === 'ya') return void (await guarda(it.id, { status: 'comprobado', reason: plan.motivo, doubtful: false, payload: { ya: true } satisfies Guardado }));
   if (plan.tipo !== 'cambiar') return void (await guarda(it.id, { status: plan.tipo === 'omitir' ? 'omitido' : 'manual', reason: plan.motivo, payload: plan.elige ? { elige: true } : {} }));
   const antes = t.receta.sigueViva && it.url ? await mirar(t.fetcher, it.url, true).catch(() => null) : null;
-  const payload: Guardado = { peticiones: plan.peticiones, vista: plan.vista, espera: plan.espera, palabras: antes && antes.status === 200 ? antes.palabras : null };
+  const payload: Guardado = { peticiones: plan.peticiones, vista: plan.vista, espera: plan.espera, palabras: antes && antes.status === 200 ? antes.palabras : null, forma: antes && antes.status === 200 ? forma(antes.html) : null };
   await guarda(it.id, { status: 'preparado', doubtful: Boolean(plan.dudoso), reason: plan.dudoso ?? null, payload: payload as Record<string, unknown> });
 }
 
@@ -338,6 +342,31 @@ async function dejarAMedias(it: Pick<WebRunItem, 'id'>, motivo: string): Promise
   if (!vivo) return;
   const escribia = vivo.status === 'aplicando';
   await guarda(it.id, { status: 'falta', reason: escribia ? `${motivo} El cambio pudo llegar a la web: míralo.` : motivo, ...(escribia ? { payload: { ...vivo.payload, aMedias: true } } : {}) });
+}
+
+/** Con tantas páginas, además del deshacer de cada una se guarda una copia de todo. */
+const COPIA_DESDE = 5;
+/** Una copia de la web antes de escribir por primera vez. Devuelve por qué no se puede seguir sin ella. */
+async function copiaPrevia(t: Turno, items: WebRunItem[]): Promise<string | null> {
+  const { run, receta } = t;
+  const obligada = receta.alcance === 'web';
+  if (run.input.copia || (!obligada && items.length < COPIA_DESDE)) return null;
+  if (!sabe(t.capacidades, ['copia.crear'])) return obligada ? 'Este cambio se ve en toda la web y su plugin no sabe hacer una copia antes. Actualiza el plugin.' : null;
+  let copia: Record<string, unknown>;
+  try {
+    const r = await operar(t.ctx.http, t.ctx.sitio, `${run.id}:copia`, null, [{ op: 'copia.crear', motivo: run.title.slice(0, 200) }]);
+    if (!r.ok) throw new ConectorError(500, null, r.errores?.[0] ?? '');
+    copia = { at: new Date().toISOString(), cambio: r.cambios[0]?.id ?? null };
+  } catch (e) {
+    // Si la web no contesta, tampoco se podría escribir: que lo trate quien lleva los reintentos.
+    if (!(e instanceof ConectorError) || e.red || e.code === 'kiju_ocupada' || deLaWeb(e)) throw e;
+    if (obligada) return 'No se ha podido hacer una copia de la web antes de empezar. No se ha tocado nada.';
+    aviso(`copia previa ${run.id}`)(e);
+    copia = { at: new Date().toISOString(), fallo: true };
+  }
+  run.input = { ...run.input, copia };
+  await db.update(webRuns).set({ input: sql`${webRuns.input} || ${JSON.stringify({ copia })}::jsonb` }).where(eq(webRuns.id, run.id));
+  return null;
 }
 
 async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
@@ -371,12 +400,13 @@ async function comprobar(t: Turno, it: WebRunItem, p: Guardado): Promise<void> {
   let pagina = await mirar(t.fetcher, url, true);
   let falla = t.receta.comprobar(pagina, p.espera ?? {}, url);
   if (t.receta.sigueViva) {
-    let mal = pagina.status ? rota(pagina.status, pagina.html, p.palabras ?? null, pagina.palabras) : null;
+    const mala = () => (pagina.status ? rota(pagina.status, pagina.html, p.palabras ?? null, pagina.palabras) ?? deformada(p.forma, forma(pagina.html)) : null);
+    let mal = mala();
     if (mal) {
       // Una segunda mirada: un corte de un segundo no es una página rota.
       await new Promise((r) => setTimeout(r, 1500));
       pagina = await mirar(t.fetcher, url, true);
-      mal = pagina.status ? rota(pagina.status, pagina.html, p.palabras ?? null, pagina.palabras) : null;
+      mal = mala();
       falla = t.receta.comprobar(pagina, p.espera ?? {}, url);
     }
     if (mal) {

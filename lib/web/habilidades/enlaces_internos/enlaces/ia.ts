@@ -10,7 +10,7 @@ export async function elegirSitio(q: QuienPide, pagina: Leido, destino: { titulo
     habilidad: 'enlaces',
     esfuerzo: 'medium',
     tarea: instruccion('enlaces'),
-    datos: `Página: ${pagina.titulo} (${pagina.url})\nDestino: ${destino.titulo} (${destino.url})\nTexto que se pensó para el enlace: ${propuesto}${indicacion(nota)}\n\n${deLaWeb(paginaEntera(pagina))}`
+    datos: `${deLaWeb(`Página: ${pagina.titulo} (${pagina.url})\nDestino: ${destino.titulo} (${destino.url})\nTexto que se pensó para el enlace: ${propuesto}\n\n${paginaEntera(pagina)}`)}${indicacion(nota)}`
   });
   const v = r.valor as { ref?: unknown; ancla?: unknown; frase?: unknown } | null;
   const ok = v && typeof v.ref === 'string' && typeof v.ancla === 'string';

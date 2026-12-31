@@ -7,6 +7,16 @@ import { escribirMeta, repasar } from '@/lib/web/runs/ia';
 import type { Op } from '@/lib/web/runs/protocolo';
 import { validarMeta } from '@/lib/web/runs/rules';
 
+/** Las propuestas que no se eligieron. Van en JSON: un título puede llevar «|» para separar la marca. */
+function otrosDe(resto: string | undefined): string[] {
+  try {
+    const v: unknown = JSON.parse(resto ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export const meta: Receta = {
   key: 'meta',
   area: 'contenido',
@@ -29,7 +39,8 @@ export const meta: Receta = {
     if (elegido && pide.titulo) {
       const v = validarMeta({ titulo: elegido, descripcion: pide.descripcion ? suDescripcion : null }, conocido);
       if (!v.titulo) return { tipo: 'manual', motivo: `Ese título no vale (${v.pegas[0] ?? 'revisa el largo'}).` };
-      const otras = (resto ?? '').split(' | ').filter((x) => x && x !== v.titulo && validarMeta({ titulo: x }, conocido).titulo).slice(0, 3);
+      if (pide.descripcion && suDescripcion && !v.descripcion) return { tipo: 'manual', motivo: 'La página ha cambiado y la descripción que había ya no vale.' };
+      const otras = otrosDe(resto).filter((x) => x !== v.titulo && validarMeta({ titulo: x }, conocido).titulo).slice(0, 3);
       return {
         tipo: 'cambiar',
         peticiones: [{ objeto: p.objeto, ops: [{ op: 'meta', hash: p.meta.hash, titulo: v.titulo, ...(v.descripcion ? { descripcion: v.descripcion } : {}) }] }],

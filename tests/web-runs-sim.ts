@@ -14,6 +14,8 @@ export class WebFalsa {
   cambios: Guardado[] = [];
   claves = new Map<string, unknown>();
   escrituras = 0;
+  /** Cuántos cambios había al hacer cada copia. */
+  copias: number[] = [];
   capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado'];
   /** Averías que se quieran probar: se llama antes de cada petición al plugin. */
   averia: ((ruta: string, body: Record<string, unknown>) => { status: number; body: string } | null) | null = null;
@@ -96,6 +98,11 @@ export class WebFalsa {
     const hechos: Guardado[] = [];
     const apunta = (op: string, antes: unknown, despues: unknown, repone: () => boolean) => { const c = { id: this.cambios.length + 1, op, antes, despues, deshecho: false, repone }; this.cambios.push(c); hechos.push(c); };
     for (const o of b.ops as Record<string, string & number>[]) {
+      if (o.op === 'copia.crear') {
+        this.copias.push(this.cambios.length);
+        apunta(o.op, null, null, () => true);
+        continue;
+      }
       if (o.op === 'redireccion.crear') {
         this.redir.set(o.desde, o.hasta);
         apunta(o.op, null, o.hasta, () => this.redir.delete(o.desde));

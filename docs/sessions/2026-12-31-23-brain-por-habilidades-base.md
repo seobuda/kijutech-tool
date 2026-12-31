@@ -48,6 +48,7 @@ CREATE INDEX IF NOT EXISTS "web_skill_notes_site_idx" ON "web_skill_notes" USING
 - **Topes:** 5 $ por trabajo, 10 $ al día y 90 $ al mes en webs; 12 $ al día para todo Brain. Al llegar, se para la IA y lo demás sigue.
 
 - **Hallazgos de las revisiones, corregidos:** elegir otro título ya no pierde la descripción; los topes de día y mes se cuentan por la fecha de cada llamada; un título elegido no se guarda como error; lo que viene de Google y del rastreo va marcado como dato de fuera; un bucle de redirecciones no se da por arreglado; una llamada cortada por tiempo cuenta lo máximo que pudo gastar.
+- **Red de seguridad:** copia previa con cinco páginas o más, u obligada si el cambio se ve en toda la web. Tras cada cambio se comparan diseño, menú, pie, formularios e imágenes con lo que había; si falta algo, se deshace solo.
 - **Examen común** (`tests/web-habilidades-examen.test.ts`): pasa por la habilidad entera con la IA real sobre webs inventadas. No corre en la batería ni al desplegar.
 
 ## Qué verificar manualmente

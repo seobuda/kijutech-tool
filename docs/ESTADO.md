@@ -3856,6 +3856,7 @@ Plan: [PLAN](web/habilidades/PLAN.md). Cómo se hace una: [guía](web/habilidade
 - **Topes**: 5 $ por trabajo (se pausa sin perder lo hecho), 10 $ al día y 90 $ al mes en webs. Para todo Brain, 12 $ al día por defecto.
 - **En prueba**: una habilidad nueva solo trabaja en webs marcadas «Es una web de pruebas» (solo administrador). Al estrenarse, sus tres primeros trabajos se aprueban antes.
 - **Notas**: `web_skill_notes` guarda lo aprobado, corregido y deshecho por habilidad y versión. Ninguna habilidad cambia sola.
+- **Red de seguridad**: con cinco páginas o más, o si el cambio se ve en toda la web, se hace una copia antes (plugin 2.1). Tras cada cambio se comprueba que siguen el diseño, el menú, el pie y los formularios; si falta algo, se deshace.
 - **Contexto**: SEO manda en el encargo la estrategia, las búsquedas reales y las páginas vecinas (`lib/seo/tareas/contexto-brain.ts`).
 
 ## 7. Panel de Automatizaciones: todos los valores

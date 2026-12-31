@@ -84,6 +84,8 @@ function Conectada({ projectId, site, recetas, administra, cambiar }: { projectI
   const router = useRouter();
   const [activa, setActiva] = useState(site.activa);
   const [apagadas, setApagadas] = useState(site.apagadas);
+  // Se decide al entrar: si dependiera de las casillas, el área se cerraría al marcar la última.
+  const [abiertas] = useState(() => [...new Set(recetas.filter((r) => !r.sabe || site.apagadas.includes(r.key)).map((r) => r.area))]);
   const guardar = (v: boolean, off: string[]) => {
     const [antes, antesOff] = [activa, apagadas];
     setActiva(v);
@@ -106,12 +108,12 @@ function Conectada({ projectId, site, recetas, administra, cambiar }: { projectI
           const suyas = recetas.filter((r) => r.area === area);
           const van = suyas.filter((r) => r.sabe && !apagadas.includes(r.key)).length;
           return (
-            <details key={area} className="group/d" open={van < suyas.length}>
+            <details key={area} className="group/d" open={abiertas.includes(area)}>
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open/d:rotate-90" aria-hidden />{area}{' '}<span className="tabular-nums text-muted-foreground">{van} de {suyas.length}<span className="sr-only"> encendidos</span></span></summary>
               {suyas.map((r) => (
                 <label key={r.key} className={`${fila} pl-6`}>
                   <input type="checkbox" checked={r.sabe && !apagadas.includes(r.key)} disabled={!r.sabe} onChange={() => guardar(activa, apagadas.includes(r.key) ? apagadas.filter((x) => x !== r.key) : [...apagadas, r.key])} className="size-5 accent-brand" />
-                  {r.accion}{' '}{r.prueba && <Chip>En prueba</Chip>}{!r.sabe && <span className="text-muted-foreground">El plugin no lo permite aquí</span>}
+                  {r.accion}{' '}{r.prueba && <Chip>En prueba</Chip>}{' '}{!r.sabe && <span className="text-muted-foreground">El plugin no lo permite aquí</span>}
                 </label>
               ))}
             </details>
