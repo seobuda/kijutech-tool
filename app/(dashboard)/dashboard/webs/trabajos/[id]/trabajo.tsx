@@ -54,20 +54,20 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
   const [abierto, setAbierto] = useState(false);
   const [nota, setNota] = useState('');
   // La dirección rota no enseña nada: lo que hay que mirar es a dónde lleva.
-  const url = c.lleva ?? (c.elige ? null : enlaceA(c));
+  const url = c.tocada ? enlaceA(c) : c.lleva ?? (c.elige ? null : enlaceA(c));
   return (
     <li className="space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 id={`p-${c.id}`} className="min-w-0 flex-1 basis-60 text-sm font-semibold [overflow-wrap:anywhere]">{c.pagina}</h3>
         {c.movida && <Chip tono="aviso">Cambió después</Chip>}
-        {url && <a href={url} target="_blank" rel="noreferrer" aria-describedby={`p-${c.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline underline-offset-2">{c.lleva ? 'Abrir el destino' : 'Abrir la página'}<ExternalLink className="size-4" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a>}
+        {url && <a href={url} target="_blank" rel="noreferrer" aria-describedby={`p-${c.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline underline-offset-2">{!c.lleva ? 'Abrir la página' : c.tocada ? 'Probar la redirección' : 'Abrir el destino'}<ExternalLink className="size-4" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a>}
       </div>
       {c.motivo && <p className="text-sm font-medium">{c.motivo}</p>}
       {c.vista.length > 0 && <Vistas vista={c.vista} />}
       {(casilla || acciones.corregir || acciones.deshacer) && (
         <div className="flex flex-wrap items-center gap-2">
           {casilla}
-          {acciones.corregir && <button type="button" disabled={a.pendiente} aria-expanded={abierto} aria-describedby={`p-${c.id}`} onClick={() => { setAbierto(!abierto); setQuita(false); }} className={c.elige ? boton('principal') : SUAVE}>{acciones.destino ? 'Elegir la página' : 'Pedir otra cosa'}</button>}
+          {acciones.corregir && <button type="button" disabled={a.pendiente} aria-expanded={abierto} aria-describedby={`p-${c.id}`} onClick={() => { setAbierto(!abierto); setQuita(false); }} className={c.elige ? boton('secundario') : SUAVE}>{acciones.destino ? 'Elegir la página' : 'Pedir otra cosa'}</button>}
           {acciones.deshacer && <button type="button" disabled={a.pendiente} aria-expanded={quita} aria-describedby={`p-${c.id}`} onClick={() => { setQuita(!quita); setAbierto(false); }} className={SUAVE}>Dejarla como estaba</button>}
         </div>
       )}

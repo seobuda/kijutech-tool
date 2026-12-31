@@ -434,7 +434,7 @@ export const EVENT_LABEL: Record<string, string> = {
   reabierta: 'Reabierta',
   asignada: 'Cambió de responsable',
   brain_encargada: 'Pidió a Brain que lo haga',
-  brain_por_revisar: 'Brain ha terminado: falta revisarlo',
+  brain_por_revisar: 'Brain ha terminado: falta mirarlo',
   brain_parada: 'Brain se ha parado',
   brain_aceptada: 'Revisó lo que hizo Brain',
   brain_deshecha: 'Se deshizo lo que hizo Brain',

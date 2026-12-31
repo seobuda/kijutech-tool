@@ -481,7 +481,7 @@ describe('direcciones rotas', () => {
     web.pagina('/servicios/reformas-banos/', [relleno]);
     await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
     await hasta(run.id);
-    expect((await leerItems(run.id))[0]).toMatchObject({ status: 'falta', reason: expect.stringContaining('ya no da un error 404') });
+    expect((await leerItems(run.id))[0]).toMatchObject({ status: 'comprobado', reason: expect.stringContaining('no hacía falta'), payload: { ya: true } });
     expect(web.redir.has('/servicios/reformas-banos/')).toBe(false);
   });
   it('SEO y Web dicen lo mismo sobre qué se enseña antes', () => {

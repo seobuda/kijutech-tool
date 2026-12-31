@@ -34,8 +34,8 @@ export type Receta = {
   sigueViva: boolean;
   entradas: (input: Record<string, unknown>) => Entrada[];
   planificar: (ctx: Ctx, e: Entrada) => Promise<Plan>;
-  /** Justo antes de publicar: entre que se enseña y se aprueba pueden pasar días. Texto: por qué ya no toca. */
-  sigueTocando?: (ctx: Ctx, url: string) => Promise<string | null>;
+  /** Justo antes de publicar: entre que se enseña y se aprueba pueden pasar días. Null: sigue tocando. */
+  sigueTocando?: (ctx: Ctx, url: string) => Promise<{ hecho: boolean; motivo: string } | null>;
   /** Null: se ve. Texto: qué falta. */
   comprobar: (p: Publica, espera: Record<string, unknown>, url: string) => string | null;
 };
@@ -385,7 +385,12 @@ const rotas: Receta = {
       espera: { to: d.url }
     };
   },
-  sigueTocando: async (ctx, url) => ((await ctx.estado(url)).status === 404 ? null : 'La dirección ya no da un error 404: no se ha tocado.'),
+  sigueTocando: async (ctx, url) => {
+    const { status } = await ctx.estado(url);
+    if (status === 404) return null;
+    if (status >= 200 && status < 400) return { hecho: true, motivo: 'Ya no da error: no hacía falta redirigirla.' };
+    return { hecho: false, motivo: 'Brain no ha podido comprobar la dirección: la web no responde bien.' };
+  },
   comprobar: redirigir.comprobar
 };
 

@@ -56,8 +56,8 @@ async function paginasConNofollow(item: SeoPlanItem): Promise<{ url: string; to:
 }
 /** Por qué no se ofrece Brain en un trabajo que otras veces sí hace. */
 const NADA: Record<string, string> = {
-  rotas: 'No consta ninguna dirección con error 404 que redirigir: esto se arregla a mano.',
-  nofollow: 'Esos enlaces no parecen estar en los textos: suelen estar en el menú, el pie o el tema.'
+  rotas: 'No queda ninguna dirección con error 404 que redirigir: lo demás se arregla a mano.',
+  nofollow: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.'
 };
 
 /** Lo que Brain haría: solo lo que nadie ha marcado ya como hecho. */

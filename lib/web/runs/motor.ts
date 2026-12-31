@@ -305,7 +305,7 @@ async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
   const { aMedias, ...p } = it.payload as Guardado;
   // Solo la primera vez: si se retoma algo a medias, el cambio puede estar ya puesto.
   const no = it.status === 'preparado' && !aMedias && it.url ? await t.receta.sigueTocando?.(t.ctx, it.url) : null;
-  if (no) return void (await guarda(it.id, { status: 'falta', reason: no }));
+  if (no) return void (await guarda(it.id, no.hecho ? { status: 'comprobado', doubtful: false, reason: no.motivo, payload: { ya: true } satisfies Guardado } : { status: 'falta', reason: no.motivo }));
   await guarda(it.id, { status: 'aplicando', payload: p as Record<string, unknown> });
   const hechos: Hecho[] = [];
   try {
