@@ -5,6 +5,8 @@ import { db } from '@/lib/db/drizzle';
 import { webRunItems, webRuns } from '@/lib/db/schema';
 import { datosPagina, nuevasEsteMes, repetido, slugDe, type ParaEscribir } from '@/lib/web/habilidades/comun/pagina-nueva';
 import { localEn } from '@/lib/web/habilidades/contenido/pagina_zona/habilidad';
+import { enWordPress } from '@/lib/web/runs/borrador';
+import { leerItems, type Hecho } from '@/lib/web/runs/motor';
 import { banco, O, relleno, todoVale } from './web-hab-banco';
 import { crea, ctxDe, planDe, visto } from './web-hab-plan';
 
@@ -54,8 +56,12 @@ describe('página de servicio', () => {
     expect(b.web.escrituras).toBe(0);
     expect(await b.aprueba(r.id)).toMatchObject({ estado: 'por_revisar', items: [{ status: 'comprobado' }] });
     expect(b.web.paginas.get('/reformas-cocinas-reus/')).toMatchObject({ estado: 'draft' });
+    // Se mira en el editor: en la web todavía no existe. Al quitarla, tampoco hay enlace.
+    const enlace = async () => enWordPress('ejemplo.test', (await leerItems(r.id))[0].changes as unknown as Hecho[]);
+    expect(await enlace()).toMatch(/^https:\/\/ejemplo\.test\/wp-admin\/post\.php\?post=\d+&action=edit$/);
     expect(await b.deshace(r.id)).toBe('deshecha');
     expect(b.web.paginas.has('/reformas-cocinas-reus/')).toBe(false);
+    expect(await enlace()).toBeNull();
   });
   it('si se corta al guardar lo de Google, al repetir no se pierde la página', async () => {
     ia.servicio.mockResolvedValue(pagina());

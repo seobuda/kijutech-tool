@@ -16,6 +16,11 @@ export async function sobreNuevo(http: HttpFn, sitio: ConnectorSite, pet: Petici
   const p = await leer(http, sitio, objeto);
   return { objeto, ops: pet.ops.map((o) => (o.op === 'meta' ? { ...o, hash: p.meta.hash } : o)) };
 }
+/** Dónde se mira y se publica el borrador. Null si no se creó o ya se quitó. */
+export function enWordPress(domain: string, hechos: (Cambio & { deshecho?: unknown })[]): string | null {
+  const id = creado(hechos.filter((c) => !c.deshecho))?.id;
+  return id ? `https://${domain}/wp-admin/post.php?post=${id}&action=edit` : null;
+}
 /** Null: el borrador está como se pidió. */
 export async function mirarBorrador(http: HttpFn, sitio: ConnectorSite, receta: Pick<Receta, 'borrador'>, hechos: Cambio[], espera: Record<string, unknown>): Promise<string | null> {
   const objeto = creado(hechos);
