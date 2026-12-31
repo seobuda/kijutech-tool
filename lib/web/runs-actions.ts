@@ -14,9 +14,9 @@ type Res = { ok: true; message: string } | { ok: false; error: string };
 const UUID = /^[0-9a-f-]{36}$/i;
 const lista = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 300) : []);
 
-async function hacer(ids: string[], fn: (tenantId: string, by: ExecBy) => Promise<string>, fallo: string): Promise<Res> {
+async function hacer(permiso: ReturnType<typeof requirePermission>, ids: string[], fn: (tenantId: string, by: ExecBy) => Promise<string>, fallo: string): Promise<Res> {
   try {
-    const user = await requirePermission('seo');
+    const user = await permiso;
     if (ids.some((x) => !UUID.test(x))) return { ok: false, error: 'No lo encuentro. Recarga la página.' };
     const message = await fn(user.tenantId, { name: user.name ?? user.email, userId: user.id });
     revalidatePath('/dashboard/webs', 'layout');
@@ -29,35 +29,35 @@ async function hacer(ids: string[], fn: (tenantId: string, by: ExecBy) => Promis
 }
 
 export async function aprobarTrabajoAction(id: string, huella: string, quitar: string[]): Promise<Res> {
-  return hacer([id], async (t, by) => { await aprobar(t, id, String(huella), lista(quitar), by); return 'Aprobado. Brain lo está publicando.'; }, 'No se pudo aprobar');
+  return hacer(requirePermission('seo'), [id], async (t, by) => { await aprobar(t, id, String(huella), lista(quitar), by); return 'Aprobado. Brain lo está publicando.'; }, 'No se pudo aprobar');
 }
 export async function aceptarTrabajoAction(id: string, vistos: string[]): Promise<Res> {
-  return hacer([id], async (t, by) => { await aceptar(t, id, lista(vistos), by); return 'Revisado.'; }, 'No se pudo guardar');
+  return hacer(requirePermission('seo'), [id], async (t, by) => { await aceptar(t, id, lista(vistos), by); return 'Revisado.'; }, 'No se pudo guardar');
 }
 export async function seguirTrabajoAction(id: string): Promise<Res> {
-  return hacer([id], async (t, by) => { await seguir(t, id, by); return 'Brain sigue.'; }, 'No se pudo seguir');
+  return hacer(requirePermission('seo'), [id], async (t, by) => { await seguir(t, id, by); return 'Brain sigue.'; }, 'No se pudo seguir');
 }
 export async function pausarTrabajoAction(id: string): Promise<Res> {
-  return hacer([id], async (t, by) => { await pausar(t, id, by); return 'Parado.'; }, 'No se pudo parar');
+  return hacer(requirePermission('seo'), [id], async (t, by) => { await pausar(t, id, by); return 'Parado.'; }, 'No se pudo parar');
 }
 export async function cancelarTrabajoAction(id: string): Promise<Res> {
-  return hacer([id], async (t, by) => { await cancelar(t, id, by); return 'Hecho.'; }, 'No se pudo cancelar');
+  return hacer(requirePermission('seo'), [id], async (t, by) => { await cancelar(t, id, by); return 'Hecho.'; }, 'No se pudo cancelar');
 }
 export async function deshacerTrabajoAction(id: string): Promise<Res> {
-  return hacer([id], async (t, by) => { await deshacerTodo(t, id, by); return 'Brain lo está dejando como estaba.'; }, 'No se pudo deshacer');
+  return hacer(requirePermission('seo'), [id], async (t, by) => { await deshacerTodo(t, id, by); return 'Brain lo está dejando como estaba.'; }, 'No se pudo deshacer');
 }
 export async function deshacerCambioAction(id: string, itemId: string): Promise<Res> {
-  return hacer([id, itemId], async (t, by) => {
+  return hacer(requirePermission('seo'), [id, itemId], async (t, by) => {
     if (!(await deshacerUno(t, id, itemId, by))) throw new WebError('No se ha podido dejar como estaba. El motivo está en la página.');
     return 'La página está como antes.';
   }, 'No se pudo deshacer');
 }
 export async function corregirCambioAction(id: string, itemId: string, nota: string): Promise<Res> {
-  return hacer([id, itemId], async (t, by) => { await corregir(t, id, itemId, String(nota ?? ''), by); return 'Brain lo está repitiendo.'; }, 'No se pudo repetir');
+  return hacer(requirePermission('seo'), [id, itemId], async (t, by) => { await corregir(t, id, itemId, String(nota ?? ''), by); return 'Brain lo está repitiendo.'; }, 'No se pudo repetir');
 }
 
 export async function noEsWordPressAction(projectId: string): Promise<Res> {
-  return hacer([projectId], async (t, by) => { await marcarSinWordPress(t, projectId, await projectWebUrl(t, projectId), by.name); return 'Apuntado. Sus tareas se hacen a mano.'; }, 'No se pudo guardar');
+  return hacer(requirePermission('seo'), [projectId], async (t, by) => { await marcarSinWordPress(t, projectId, await projectWebUrl(t, projectId), by.name); return 'Apuntado. Sus tareas se hacen a mano.'; }, 'No se pudo guardar');
 }
 
 /** El código se enseña una vez. */
@@ -71,8 +71,8 @@ export async function prepararConexionAction(projectId: string): Promise<{ ok: t
   }
 }
 export async function comprobarConexionAction(siteId: string): Promise<Res> {
-  return hacer([siteId], async (t, by) => { const e = await comprobarConexion(t, siteId, by.name); return `Conectada con «${e.nombre}».`; }, 'No se pudo comprobar');
+  return hacer(requirePermission('seo'), [siteId], async (t, by) => { const e = await comprobarConexion(t, siteId, by.name); return `Conectada con «${e.nombre}».`; }, 'No se pudo comprobar');
 }
 export async function ajustarWebAction(siteId: string, activa: boolean, apagadas: string[]): Promise<Res> {
-  return hacer([siteId], async (t, by) => { await ajustarWeb(t, siteId, { activa: activa === true, apagadas: lista(apagadas) }, by.name); return 'Guardado.'; }, 'No se pudo guardar');
+  return hacer(requirePermission('seo'), [siteId], async (t, by) => { await ajustarWeb(t, siteId, { activa: activa === true, apagadas: lista(apagadas) }, by.name); return 'Guardado.'; }, 'No se pudo guardar');
 }
