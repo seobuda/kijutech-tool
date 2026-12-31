@@ -31,6 +31,8 @@ probado sin su prueba.
 
 Las demás piden el plugin 2.1.
 
+Lo que aún no sabe hacer, por orden de impacto: [QUE-FALTA.md](QUE-FALTA.md).
+
 ## Lo que nadie encarga todavía
 - **Reseñas en la web**: Brain no guarda reseñas y las condiciones de Google Places no dejan guardarlas. Hay que dárselas a mano. Enseñar solo las de 4 y 5 estrellas puede exigir explicar cómo se eligen: consultarlo antes de usarlo con un cliente.
 - **Página de campaña**: falta que Google Ads mande qué se anuncia.
