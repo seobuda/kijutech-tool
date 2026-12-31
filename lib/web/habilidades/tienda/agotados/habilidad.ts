@@ -4,18 +4,12 @@ import { extractPage } from '@/lib/core/crawl-extract';
 import { abrir, comoEnlace, esc, filas, norm, pedidaEn, ruta, txt, web } from '@/lib/web/habilidades/comun';
 import { conMas, seVen, sinHtml } from '@/lib/web/habilidades/comun/tienda';
 import { enlacesVistos, seLee } from '@/lib/web/habilidades/comun/vista';
-import { categorias, existencias } from '@/lib/web/habilidades/tienda/agotados/estado';
+import { AVISOS, categorias, existencias, llevaAviso } from '@/lib/web/habilidades/tienda/agotados/estado';
 import type { Ctx, Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { resolver } from '@/lib/web/runs/protocolo';
 import { decodificar, mismaUrl, palabrasClave, raiz } from '@/lib/web/runs/rules';
 
 type Destino = { url: string; titulo: string };
-/** `frase` abre el aviso: por ella se reconoce después para quitarlo. */
-const AVISOS: Record<string, { frase: string; mira: string; todo: string; y: string }> = {
-  es: { frase: 'Este producto está agotado.', mira: 'Puedes mirar', todo: 'todo lo que hay en', y: 'y' },
-  ca: { frase: 'Aquest producte està esgotat.', mira: 'Pots mirar', todo: 'tot el que hi ha a', y: 'i' },
-  en: { frase: 'This product is sold out.', mira: 'You can look at', todo: 'everything in', y: 'and' }
-};
 const PUESTO = new RegExp(`\\s*<p>(?:${Object.values(AVISOS).map((a) => a.frase.replace('.', '\\.')).join('|')})[\\s\\S]*?</p>`, 'g');
 const MAX = 3;
 /** Cada una se abre para ver si se puede comprar. */
@@ -71,7 +65,7 @@ export const agotados: Receta = {
     const x = p.extras?.producto;
     if (!x) return { tipo: 'omitir', motivo: 'No es un producto de la tienda.' };
     const html = await ctx.publica(e.url);
-    if (!html) return manual('Brain no ha podido abrir el producto.');
+    if (!html) return manual('Brain no ha podido abrir el producto: mira si funciona y encárgalo otra vez.');
     const estado = existencias(html, e.url);
     if (!estado) return manual('En la página no se ve claro si hay existencias: míralo en WordPress.');
     const vieja = x.descripcion_corta;
@@ -87,9 +81,9 @@ export const agotados: Receta = {
     if (estado === 'hay') return pon(base.trim(), { quita: true, enlaces: [] });
 
     const idioma = /<html[^>]*\slang=["']?([a-z]{2})/i.exec(html)?.[1].toLowerCase() ?? 'es';
-    if (!Object.hasOwn(AVISOS, idioma)) return manual('Brain solo escribe este aviso en castellano, catalán o inglés.');
+    if (!Object.hasOwn(AVISOS, idioma)) return manual('Brain solo escribe este aviso en castellano, catalán o inglés: escríbelo en WordPress.');
     const t = AVISOS[idioma];
-    if (sinHtml(vieja) && seVen(html, [sinHtml(vieja)], 'no')) return manual('La plantilla de la web no enseña la descripción corta: el aviso no se vería.');
+    if (sinHtml(vieja) && seVen(html, [sinHtml(vieja)], 'no')) return manual('El tema no enseña la descripción corta: el aviso no se vería.');
     let productos: Destino[] = [];
     let categoria: Destino | null = null;
     const pedida = ctx.nota ? pedidaEn(ctx.nota, ctx.origen) : null;
@@ -115,7 +109,7 @@ export const agotados: Receta = {
     const aviso = `<p>${t.frase} ${t.mira} ${partes.length > 1 ? `${partes.slice(0, -1).join(', ')} ${t.y} ${partes.at(-1)}` : partes[0]}.</p>`;
     const nueva = [base.trim(), aviso].filter(Boolean).join('\n');
     if (nueva === vieja.trim()) return { tipo: 'ya', motivo: 'El aviso ya estaba puesto.' };
-    const plan = pon(nueva, { enlaces, productos: productos.map((d) => d.url), frase: t.frase }, 'Cuando vuelva a haber, pásala otra vez y Brain quitará el aviso.');
+    const plan = pon(nueva, { enlaces, productos: productos.map((d) => d.url), frase: t.frase }, 'Cuando vuelva a haber existencias, encárgalo otra vez y Brain quitará el aviso.');
     if (plan.tipo === 'cambiar') plan.vista.push({ etiqueta: 'Adónde llevan los enlaces', antes: null, despues: enlaces.map((d) => `${d.titulo}: ${ruta(d.url)}`).join('\n') });
     return plan;
   },
@@ -130,8 +124,8 @@ export const agotados: Receta = {
   },
   comprobar: (p, espera, url) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
-    if (espera.quita) return Object.values(AVISOS).some((a) => seLee(p.html!, a.frase)) ? 'El aviso de agotado todavía se ve.' : null;
+    if (espera.quita) return llevaAviso(p.html) ? 'El aviso de agotado todavía se ve.' : null;
     const vistos = enlacesVistos(p.html, url);
-    return seLee(p.html, espera.frase as string) && (espera.enlaces as Destino[]).every((d) => vistos.some((v) => mismaUrl(v.clave, d.url) && norm(v.texto) === norm(d.titulo))) ? null : 'El aviso no se ve entero: puede que la plantilla no enseñe la descripción corta.';
+    return seLee(p.html, espera.frase as string) && (espera.enlaces as Destino[]).every((d) => vistos.some((v) => mismaUrl(v.clave, d.url) && norm(v.texto) === norm(d.titulo))) ? null : 'El aviso no se ve entero: puede que el tema no enseñe la descripción corta.';
   }
 };

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { webSites } from '@/lib/db/schema';
-import { categorias, existencias } from '@/lib/web/habilidades/tienda/agotados/estado';
+import { categorias, existencias, llevaAviso } from '@/lib/web/habilidades/tienda/agotados/estado';
 import { banco, O } from './web-hab-banco';
 import { planDe, visto } from './web-hab-plan';
 
@@ -109,7 +109,7 @@ describe('agotados', () => {
     b.web.paginas.get(NORA)!.producto!.corta = CORTA;
     const pinta = b.web.pinta!;
     b.web.pinta = (path, html) => pinta(path, html.replace(CORTA, ''));
-    expect(await plan()).toMatchObject({ tipo: 'manual', motivo: expect.stringContaining('plantilla') });
+    expect(await plan()).toMatchObject({ tipo: 'manual', motivo: expect.stringContaining('El tema no enseña') });
   });
   it('una página que no es un producto se salta', async () => {
     b.web.pagina('/contacto/', ['Hola']);
@@ -119,6 +119,8 @@ describe('agotados', () => {
 
 it('lee las existencias de los datos y no mira los relacionados ni las categorías cajón', () => {
   const ld = (x: string) => `<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"M","offers":{"@type":"Offer","availability":"https://schema.org/${x}"}}</script>`;
+  expect(llevaAviso(`<div>${AVISO}</div>`)).toBe(true);
+  expect(llevaAviso('<p>Este producto está agotado.</p>')).toBe(false);
   expect(existencias(ld('OutOfStock'), O)).toBe('agotado');
   expect(existencias(ld('InStock'), O)).toBe('hay');
   expect(existencias(ld('InStock') + NO, O)).toBeNull();

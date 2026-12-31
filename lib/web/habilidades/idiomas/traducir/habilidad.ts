@@ -3,7 +3,8 @@ import 'server-only';
 import { extractPage } from '@/lib/core/crawl-extract';
 import { abrirTextos, filas, norm, ruta, SIN_REPASAR, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
 import { borradorBien, MAX_NUEVAS_MES, nuevasEsteMes, SIN_PAGINA, slugDe, todoLoQueHay, TOPE_MES } from '@/lib/web/habilidades/comun/pagina-nueva';
-import { desmarcar, fallo, marcar, negocioDe, nombresDe, sinMarcas, type Cambiado } from '@/lib/web/habilidades/idiomas/traducir/comparar';
+import { porque } from '@/lib/web/habilidades/comun/propuestas';
+import { desmarcar, enLlano, fallo, marcar, negocioDe, nombresDe, sinMarcas, type Cambiado } from '@/lib/web/habilidades/idiomas/traducir/comparar';
 import type { Ctx, Peticion, Plan, Receta, Vista } from '@/lib/web/habilidades/tipos';
 import { repasar, traducirTextos } from '@/lib/web/runs/ia';
 import { ConectorError, leerSitio, llamar, type Op, type Segmento } from '@/lib/web/runs/protocolo';
@@ -14,7 +15,6 @@ const LEGAL = /(^|[/-])(aviso-legal|avis-legal|legal-notice|privacidad|privacita
 const SOLOS = /\b(translatepress|trp-language|weglot|gtranslate|gt_switcher)/i;
 const MAX_LETRAS = 20_000;
 const POR_PETICION = 50;
-/** El plugin rechaza un cambio que deja el texto igual. */
 type Pieza = { id: string; que: string; viejo: string; etiquetas: string[]; max?: number; seg?: Segmento };
 
 /** Los plugins encendidos. Null: el plugin de esa web es antiguo y no lo dice. */
@@ -45,18 +45,18 @@ export const traducir: Receta = {
     const manual = (motivo: string, elige = false): Plan => ({ tipo: 'manual', motivo, ...(elige ? { elige } : {}) });
     const [url, cod] = [txt(e.datos.url), txt(e.datos.idioma)];
     const a = Object.hasOwn(IDIOMAS, cod) ? IDIOMAS[cod] : null;
-    if (!a) return manual(`Brain no traduce a «${cod}».`);
+    if (!a) return manual(`Brain no traduce a «${cod}»: tradúcela en WordPress.`);
     if (LEGAL.test(ruta(url).toLowerCase())) return manual('Es un texto legal: la traducción la tiene que dar un profesional.');
     const abierta = await abrirTextos(ctx, url);
     if ('plan' in abierta) return abierta.plan;
     const { pagina: p, html } = abierta;
-    if (html === null) return manual('Brain no ha podido abrir la página.');
-    if (p.objeto.subtipo === 'product') return manual('Es un producto: duplicarlo crearía otro con su precio y sus existencias.');
-    if (p.objeto.subtipo && !['page', 'post'].includes(p.objeto.subtipo)) return manual('Brain solo traduce páginas y artículos.');
+    if (html === null) return manual('Brain no ha podido abrir la página: mira si funciona y encárgalo otra vez.');
+    if (p.objeto.subtipo === 'product') return manual('Es un producto y duplicarlo crearía otro a la venta: tradúcelo en WordPress.');
+    if (p.objeto.subtipo && !['page', 'post'].includes(p.objeto.subtipo)) return manual('Brain solo traduce páginas y artículos: tradúcela en WordPress.');
     if (p.meta.noindex) return { tipo: 'omitir', motivo: 'La página original está oculta a Google.' };
     const deCod = codigo(/<html[^>]*\slang=["']?([\w-]+)/i.exec(html)?.[1] ?? p.objeto.idioma ?? 'es');
     const de = Object.hasOwn(IDIOMAS, deCod) ? IDIOMAS[deCod] : null;
-    if (!de) return manual(`Brain no traduce desde «${deCod}».`);
+    if (!de) return manual(`Brain no traduce desde «${deCod}»: tradúcela en WordPress.`);
     if (deCod === cod) return { tipo: 'omitir', motivo: `La página ya está en ${a}.` };
     // Una portada en ese idioma no es la traducción de esta página: muchos plugins la señalan cuando falta.
     const unidas = extractPage(html, url).hreflang.filter((x) => codigo(x.lang) === cod);
@@ -80,12 +80,12 @@ export const traducir: Receta = {
     const conLetras = (t: string) => /\p{L}{2,}/u.test(sinMarcas(t));
     const deTexto = (id: string, que: string, t: string, max?: number): Pieza[] => (conLetras(t) ? [{ id, que, viejo: t.replace(/\s+/g, ' ').trim(), etiquetas: [], ...(max ? { max: Math.max(max, t.length) } : {}) }] : []);
     const cuerpo = p.segmentos.filter((s) => s.editable).flatMap((seg, i): Pieza[] => { const m = marcar(seg.html); return conLetras(m.texto) ? [{ id: `t${i + 1}`, que: /^h\d$/.test(seg.tipo) ? 'título' : 'texto', viejo: m.texto, etiquetas: m.etiquetas, seg }] : []; });
-    if (!cuerpo.length) return manual('Brain no encuentra textos que traducir en esta página.');
+    if (!cuerpo.length) return manual('Brain no encuentra textos que traducir en esta página: tradúcela en WordPress.');
     // Sin nada guardado en la página, el plugin de SEO monta el título él solo con el de la copia.
     const g = p.meta.guardado ?? p.meta;
     const piezas = [...deTexto('titulo', 'Título de la página', p.titulo), ...(g.titulo ? deTexto('gt', 'Título para Google', p.meta.titulo ?? '', 60) : []), ...(g.descripcion ? deTexto('gd', 'Descripción para Google', p.meta.descripcion ?? '', 155) : []), ...cuerpo];
     const letras = (xs: { texto: string }[]) => xs.reduce((n, x) => n + x.texto.length, 0);
-    if (piezas.reduce((n, x) => n + x.viejo.length, 0) > MAX_LETRAS) return manual('Es demasiado larga para traducirla de una vez.');
+    if (piezas.reduce((n, x) => n + x.viejo.length, 0) > MAX_LETRAS) return manual('Es demasiado larga para Brain: tradúcela en WordPress.');
     const cerrados = p.segmentos.filter((s) => !s.editable && conLetras(s.texto));
     if (letras(cerrados) > letras(p.segmentos.filter((s) => s.editable))) return manual('Brain no puede cambiar la mayoría de los textos de esta página: tradúcela en WordPress.');
 
@@ -95,6 +95,7 @@ export const traducir: Receta = {
     const listas = new Map<string, string>();
     let sinRepasar = false;
     let pega = '';
+    let motivo = '';
     for (let intento = 0; intento < 2 && listas.size < piezas.length; intento++) {
       const quedan = piezas.filter((x) => !listas.has(x.id));
       const ia = await traducirTextos(ctx.q, { titulo: p.titulo, ruta: ruta(url), de, a, textos: quedan.map((x) => ({ id: x.id, que: x.que, texto: x.viejo })), hechos: [...listas.values()].map(sinMarcas) }, [ctx.nota, pega && `La versión anterior no valía: ${pega}`].filter(Boolean).join('. ') || null);
@@ -106,7 +107,7 @@ export const traducir: Receta = {
       const buenas = quedan.flatMap((x) => {
         const t = dicho.get(x.id) ?? '';
         const f = mal(x, t);
-        if (f) pega = f;
+        if (f) [pega, motivo] = [f, enLlano(f)];
         return f ? [] : [{ x, id: x.id, que: `${x.que}, traducido al ${a}`, antes: x.viejo, texto: t }];
       });
       if (!buenas.length) continue;
@@ -114,11 +115,11 @@ export const traducir: Receta = {
       ctx.gasto(rep.usd);
       const t = trasRepaso(rep.valor, buenas, (b, s) => !mal(b.x, s));
       sinRepasar ||= t.sinRepasar;
-      if (t.fuera.length) pega = t.fuera[0];
+      if (t.fuera.length) [pega, motivo] = [t.fuera[0], 'la segunda revisión no la ha dado por buena'];
       for (const b of t.quedan) listas.set(b.id, b.texto);
     }
     // Una página a medio traducir es peor que ninguna: o van todas o no va.
-    if (listas.size < piezas.length) return manual(`Brain no ha dado con una traducción que valga (${pega.replace(/[.\s]+$/, '')}).`);
+    if (listas.size < piezas.length) return manual(`Brain no ha dado con una traducción que valga${porque([motivo])}: tradúcela en WordPress.`);
 
     const de_ = (id: string) => listas.get(id) ?? null;
     const titulo = de_('titulo') ?? p.titulo;
@@ -143,16 +144,18 @@ export const traducir: Receta = {
       partes.at(-1)!.despues.push(sinMarcas(de_(x.id)!));
     }
     const usados = cambiados.filter((c) => c.de !== c.a && cuerpo.some((x) => x.viejo.includes(c.de) && de_(x.id)!.includes(c.a)));
+    // Delante, solo la más importante: lo demás se lee al mirar el cambio.
+    const [duda, ...otras] = [sinRepasar && SIN_REPASAR, cerrados.length && `${cerrados.length === 1 ? 'Queda un texto' : `Quedan ${cerrados.length} textos`} en ${de} que Brain no puede cambiar: «${cerrados[0].texto.trim().slice(0, 60)}».`, usados.length && `Nombres que cambian: ${usados.slice(0, 6).map((c) => `${c.de} → ${c.a}`).join(', ')}.`].filter((x): x is string => Boolean(x));
     const vista: Vista[] = [
       { etiqueta: 'Se crea en borrador', antes: null, despues: `Copia de ${ruta(url)} en ${a}, con el mismo diseño. Nadie la ve hasta que la publiques.\n${conPlugin ? `Antes, elige su idioma en WordPress y di de qué página es traducción.` : 'Después, pide a Brain que una las dos versiones.'}\nSus enlaces siguen llevando a las páginas en ${de}.` },
+      ...(otras.length ? [{ etiqueta: 'Mira también', antes: null, despues: otras.join('\n') }] : []),
       { etiqueta: 'Título', antes: p.titulo, despues: titulo },
       { etiqueta: 'Dirección', antes: ruta(url), despues: `${padre ? ruta(padre.url).replace(/\/*$/, '/') : '/'}${slug}/` },
       ...partes.map((x) => ({ etiqueta: x.etiqueta, antes: x.antes.join('\n\n'), despues: x.despues.join('\n\n') })),
       ...(google.titulo ? [{ etiqueta: 'Título en Google', antes: p.meta.titulo, despues: google.titulo }] : []),
       ...(google.descripcion ? [{ etiqueta: 'Descripción en Google', antes: p.meta.descripcion, despues: google.descripcion }] : [])
     ];
-    const dudas = [sinRepasar && SIN_REPASAR, cerrados.length && `${cerrados.length === 1 ? 'Queda un texto' : `Quedan ${cerrados.length} textos`} en ${de} que Brain no puede cambiar: «${cerrados[0].texto.trim().slice(0, 60)}».`, usados.length && `Nombres que cambian: ${usados.slice(0, 6).map((c) => `${c.de} → ${c.a}`).join(', ')}.`].filter(Boolean);
-    return { tipo: 'cambiar', peticiones, vista, dudoso: dudas.join(' ') || null, espera: { titulo, textos: cuerpo.map((x) => sinMarcas(de_(x.id)!).slice(0, 80)), google } };
+    return { tipo: 'cambiar', peticiones, vista, dudoso: duda ?? null, espera: { titulo, textos: cuerpo.map((x) => sinMarcas(de_(x.id)!).slice(0, 80)), google } };
   },
   comprobar: SIN_PAGINA,
   borrador: borradorBien

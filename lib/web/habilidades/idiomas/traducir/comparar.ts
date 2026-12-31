@@ -46,6 +46,15 @@ export function negocioDe(conocido: string): string | null {
   }
 }
 
+/** Lo mismo que `fallo`, dicho para la persona: sin citar textos ni marcas, que son para que la IA corrija. */
+export const enLlano = (f: string): string =>
+  /^no eran las mismas cifras|un teléfono/.test(f) ? 'cambiaba una cifra o un contacto'
+    : /^cambiaba el nombre/.test(f) ? 'cambiaba un nombre'
+      : /^se perdía/.test(f) ? 'se perdía un enlace o una negrita'
+        : /^(faltaba|quedaba)/.test(f) ? 'quedaban textos sin traducir'
+          : /letras y caben/.test(f) ? 'un texto no cabía'
+            : 'algún texto no decía lo mismo';
+
 export type Cambiado = { de: string; a: string };
 export type Regla = { /** No cambia nunca. */ negocio: string | null; nombres: string[]; /** Nombres que la IA dice que tienen otra forma. */ cambiados: Cambiado[]; /** Letras como mucho. */ max?: number };
 /** Null: vale. Si no, qué falla, para pedirla otra vez. */
