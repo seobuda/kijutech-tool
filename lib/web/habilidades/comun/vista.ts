@@ -54,4 +54,18 @@ const letras = (s: string) => plano(decodificar(s)).replace(/[^\p{L}\p{N}]+/gu, 
 export const seLee = (html: string, t: string): boolean => letras(todos(arbol(html), (x) => FUERA.has(x.nodeName)).map((x) => (x.nodeName === '#text' ? x.value : '')).join('')).includes(letras(t));
 
 /** La página sin su cabecera ni su pie: lo que queda es suyo y no de toda la web. */
-export const soloCuerpo = (html: string): string => html.replace(/<(header|footer)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+export function soloCuerpo(html: string): string {
+  // Dentro de un artículo o del contenido, una cabecera es de la página («entry-header»).
+  let dentro = 0;
+  let fuera = '';
+  let out = '';
+  for (const t of html.split(/(<\/?(?:header|footer|main|article)\b[^>]*>)/i)) {
+    const m = /^<(\/?)(header|footer|main|article)\b/i.exec(t);
+    const que = m?.[2].toLowerCase() ?? '';
+    if (m && !fuera && /main|article/.test(que)) dentro = Math.max(0, dentro + (m[1] ? -1 : 1));
+    else if (m && !fuera && !dentro && !m[1]) { fuera = que; continue; }
+    else if (m && fuera === que && m[1]) { fuera = ''; continue; }
+    if (!fuera) out += t;
+  }
+  return out;
+}
