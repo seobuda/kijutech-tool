@@ -16,6 +16,7 @@ export const FIELDS_BY_TECHNIQUE: Record<string, string[]> = {
   encabezados: ['h1'],
   contenido_ampliado: ['content', 'title', 'h1'],
   contenido_actualizado: ['content', 'title', 'h1'],
+  respuesta_directa: ['content'],
   contenido_duplicado: ['content', 'canonical', 'status', 'url_gone'],
   reforzar_pagina_tema: ['content', 'title', 'h1'],
   optimizar_al_alcance: ['content', 'title', 'h1', 'meta_description'],

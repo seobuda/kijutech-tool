@@ -62,6 +62,10 @@ export const TECHNIQUES: Technique[] = [
   { key: 'redirigir_pagina', domain: 'seo', label: 'Redirigir una página a su equivalente', metric: 'impresiones', windowDays: 56 },
   // Datos estructurados
   { key: 'schema_negocio', domain: 'seo', label: 'Datos estructurados del negocio', metric: 'impresiones', windowDays: 56 },
+  // Todavía sin hallazgo que las proponga: salen de la estrategia o de una persona (31 dic 2026).
+  { key: 'schema_servicio', domain: 'seo', label: 'Datos estructurados de los servicios', metric: 'impresiones', windowDays: 56 },
+  { key: 'schema_producto', domain: 'seo', label: 'Datos estructurados de los productos', metric: 'ctr', windowDays: 56 },
+  { key: 'respuesta_directa', domain: 'seo', label: 'Responder arriba de la página a lo que se busca', metric: 'impresiones', windowDays: 56 },
   { key: 'schema_limpieza', domain: 'seo', label: 'Quitar datos estructurados que no aportan', metric: 'impresiones', windowDays: 56 },
   // Local
   { key: 'ficha_google', domain: 'seo', label: 'Optimizar la ficha de Google', metric: 'impresiones', windowDays: 42 },
@@ -72,6 +76,16 @@ export const TECHNIQUES: Technique[] = [
   { key: 'enlaces_externos', domain: 'seo', label: 'Conseguir enlaces externos', metric: 'posicion', windowDays: 90 },
   { key: 'digital_pr', domain: 'seo', label: 'Apariciones en medios', metric: 'impresiones', windowDays: 90 },
   // Otros
+  // Diagnóstico de las webs conectadas (31 dic 2026)
+  { key: 'telefono_pulsable', domain: 'seo', label: 'Hacer que el teléfono se pueda pulsar', metric: 'clics', windowDays: 56 },
+  { key: 'llamada_accion', domain: 'seo', label: 'Añadir una llamada a la acción', metric: 'clics', windowDays: 56 },
+  { key: 'accesibilidad_web', domain: 'seo', label: 'Quitar barreras de accesibilidad', metric: 'clics', windowDays: 56 },
+  { key: 'legal_web', domain: 'seo', label: 'Completar los textos legales', metric: 'clics', windowDays: 56 },
+  { key: 'medicion_web', domain: 'seo', label: 'Medir la web con permiso', metric: 'clics', windowDays: 56 },
+  { key: 'imagen_principal', domain: 'seo', label: 'Cargar antes la imagen principal', metric: 'clics', windowDays: 56 },
+  { key: 'pie_corregido', domain: 'seo', label: 'Poner al día el pie de la web', metric: 'clics', windowDays: 56 },
+  { key: 'actualizar_web', domain: 'seo', label: 'Actualizar WordPress y sus plugins', metric: 'clics', windowDays: 56 },
+  { key: 'mantenimiento_web', domain: 'seo', label: 'Revisar el mantenimiento de la web', metric: 'clics', windowDays: 56 },
   { key: 'web_cambio', domain: 'web', label: 'Cambio en la web (diseño o funcionalidad)', metric: 'clics', windowDays: 56 },
   { key: 'otra', domain: 'otro', label: 'Otra técnica', metric: 'clics', windowDays: 56 }
 ];

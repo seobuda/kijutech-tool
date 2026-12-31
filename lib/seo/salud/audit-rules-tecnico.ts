@@ -1,5 +1,6 @@
 // SEO · Salud técnica, parte 1 (técnico completo, 26 nov 2026; docs/DISENO-SEO-PARTE1.md). Reglas PURAS que se suman
 // a audit-rules.ts: bucles de redirección, anchors del enlazado interno, hreflang y lang. Sin base de datos ni red.
+import { isGenericAnchor } from '@/lib/core/anclas';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { isAllowed, parseRobots } from '@/lib/core/robots';
 import type { FindingInput } from '@/lib/core/findings-rules';
@@ -47,20 +48,7 @@ export function redirectLoops(pages: TecnicoPage[]): FindingInput[] {
   return out;
 }
 
-/** Textos de enlace que no dicen nada de la página de destino (español, catalán e inglés). */
-const GENERIC = new Set(
-  [
-    'aquí', 'aqui', 'clic aquí', 'click aquí', 'haz clic aquí', 'pincha aquí', 'pulsa aquí', 'leer más', 'leer mas', 'ver más', 'ver mas', 'más información',
-    'mas informacion', 'más info', '+ info', '+info', 'info', 'saber más', 'saber mas', 'ver', 'enlace', 'link', 'más', 'mas', 'continuar', 'continuar leyendo',
-    'descubre más', 'descubrir', 'ver detalles', 'detalles', 'acceder', 'entrar', 'ir', 'siguiente', 'anterior',
-    'més informació', 'mes informacio', 'llegir més', 'llegir mes', 'veure més', 'veure mes', 'aquí mateix', 'clica aquí', 'saber-ne més',
-    'read more', 'click here', 'here', 'more', 'learn more', 'more info', 'see more', 'details'
-  ].map((x) => x.normalize('NFC'))
-);
-export const isGenericAnchor = (a: string | null): boolean => {
-  const t = (a ?? '').normalize('NFC').toLowerCase().replace(/[»›→>.…:!¡]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return t === '' || GENERIC.has(t);
-};
+export { isGenericAnchor };
 
 /**
  * Páginas importantes (indexables, con 3 o más enlaces internos) a las que casi siempre se enlaza con un texto genérico

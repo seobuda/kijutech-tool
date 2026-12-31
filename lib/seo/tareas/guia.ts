@@ -99,13 +99,20 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   contenido_duplicado: (p) => `Quitar el contenido duplicado de ${p}`,
   imagenes_alt: (p) => `Poner el texto alternativo a las imágenes de ${p}`,
   enlazado_interno: (p) => `Enlazar ${p} desde otras páginas`,
+  schema_servicio: (p) => `Poner los datos del servicio en ${p}`,
+  schema_producto: (p) => `Poner los datos del producto en ${p}`,
+  respuesta_directa: (p) => `Responder arriba en ${p}`,
   schema_limpieza: (p) => `Quitar datos estructurados que no aportan en ${p}`,
   canibalizacion_resuelta: (p) => `Evitar que otras páginas compitan con ${p}`,
   reforzar_pagina_tema: (p) => `Reforzar ${p} como página principal de su tema`,
   optimizar_al_alcance: (p) => `Mejorar ${p}, que ya está cerca del top 3`,
   indexacion_corregida: (p) => `Revisar si ${p} puede y debe salir en Google`,
   retirar_pagina: (p) => `Retirar ${p}, que no aporta`,
-  redirigir_pagina: (p) => `Redirigir ${p} a su equivalente`
+  redirigir_pagina: (p) => `Redirigir ${p} a su equivalente`,
+  telefono_pulsable: (p) => `Poner el teléfono pulsable en ${p}`,
+  llamada_accion: (p) => `Añadir una forma de contactar en ${p}`,
+  accesibilidad_web: (p) => `Quitar barreras de accesibilidad en ${p}`,
+  imagen_principal: (p) => `Cargar antes la imagen principal de ${p}`
 };
 /** El título general de una receta cuando es de una sola página (o no dice cuántas). */
 const GENERICO = /(^|\s)1 página(\s|$)|(^|\s)una página(\s|$)|(^|\s)dos páginas(\s|$)|la página de un tema|\(1 URL\)|^Corregir los soft 404$/i;

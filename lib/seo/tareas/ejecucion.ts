@@ -2,10 +2,9 @@ import 'server-only';
 
 // SEO · «Que lo haga Brain» (30 dic 2026). Pide el trabajo por el núcleo y se entera de cómo va: no conoce el módulo Web. Si
 // ese módulo falla o está apagado, la tarea se sigue pudiendo hacer a mano.
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { crawlLinks, crawlPages, crawlRuns, findings, projects, seoPlanItems, seoTaskEvents, seoTasks, type SeoPlanItem, type SeoTask } from '@/lib/db/schema';
-import { sha1 } from '@/lib/core/crawl-extract';
+import { findings, projects, seoPlanItems, seoTaskEvents, seoTasks, type SeoPlanItem, type SeoTask } from '@/lib/db/schema';
 import { canExecute, executionSummary, onExecution, requestExecution, type ExecBy, type ExecEvent, type ExecState, type ExecSummary } from '@/lib/core/executions';
 import { projectWebUrl } from '@/lib/core/project-web';
 import { destinosDelTexto } from '@/lib/seo/paginas/rules';
@@ -13,10 +12,13 @@ import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
+import { enlacesParaReforzar, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRodeo, paginasConSalientes } from '@/lib/seo/tareas/origenes';
+import { DE_WEB, encargoDeWeb } from '@/lib/seo/tareas/web-brain';
+import { DE_PAGINA, DEJA_BORRADOR, encargoDePagina } from '@/lib/seo/tareas/paginas-brain';
 import { claveUrl, puntoHecho } from '@/lib/seo/tareas/rules';
 import { answerTask, conBrainAhora } from '@/lib/seo/tareas/tareas';
 
-type Trabajo = { receta: string; input: Record<string, unknown>; paginas: number };
+type Trabajo = { receta: string; input: Record<string, unknown>; paginas: number; /** Todavía solo en las webs de prueba, aunque la habilidad ya esté probada. */ soloPruebas?: boolean };
 async function filaDe(tenantId: string, taskId: string): Promise<SeoTask | null> {
   const [t] = await db.select().from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
   return t ?? null;
@@ -24,42 +26,41 @@ async function filaDe(tenantId: string, taskId: string): Promise<SeoTask | null>
 
 async function hallazgosDe(item: SeoPlanItem) {
   if (!item.findingIds.length) return [];
-  return db.select({ url: findings.url, value: findings.value, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, item.tenantId), eq(findings.projectId, item.projectId), inArray(findings.id, item.findingIds)));
+  return db.select({ kind: findings.kind, severity: findings.severity, url: findings.url, value: findings.value, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, item.tenantId), eq(findings.projectId, item.projectId), inArray(findings.id, item.findingIds)));
 }
 /** De un trabajo que mezcla errores, solo las direcciones que no existen. Las demás se quedan para una persona. */
 async function con404(item: SeoPlanItem, urls: string[]): Promise<string[]> {
   const no = new Set((await hallazgosDe(item)).filter((f) => Number((f.evidence as { status?: unknown } | null)?.status ?? f.value) === 404).map((f) => f.url));
   return urls.filter((u) => no.has(u));
 }
-/** El motor no admite más de una vez; lo que falte vuelve a salir en el siguiente repaso de la web. */
-const MAX_ORIGENES = 200;
-/**
- * El hallazgo dice a qué páginas se enlaza con «nofollow»; aquí se saca desde cuáles, con el último rastreo. Un enlace repetido
- * en más de media web es del menú o del pie: no está en el contenido de ninguna página.
- */
-async function paginasConNofollow(item: SeoPlanItem): Promise<{ url: string; to: string[] }[]> {
-  const hacia = new Map((await hallazgosDe(item)).flatMap((f) => (f.evidence as { top?: { url?: unknown }[] } | null)?.top ?? []).flatMap((x) => (typeof x.url === 'string' ? [[sha1(x.url), x.url] as const] : [])));
-  if (!hacia.size) return [];
-  const [run] = await db.select({ id: crawlRuns.id, paginas: crawlRuns.pagesDone }).from(crawlRuns).where(and(eq(crawlRuns.tenantId, item.tenantId), eq(crawlRuns.projectId, item.projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'))).orderBy(desc(crawlRuns.finishedAt)).limit(1);
-  if (!run) return [];
-  const rows = await db
-    .selectDistinct({ url: crawlPages.url, to: crawlLinks.toHash, anchor: crawlLinks.anchor })
-    .from(crawlLinks)
-    .innerJoin(crawlPages, and(eq(crawlPages.runId, crawlLinks.runId), eq(crawlPages.urlHash, crawlLinks.fromHash)))
-    .where(and(eq(crawlLinks.runId, run.id), eq(crawlLinks.nofollow, true), inArray(crawlLinks.toHash, [...hacia.keys()]), ne(crawlLinks.fromHash, crawlLinks.toHash)))
-    .orderBy(crawlPages.url);
-  const clave = (r: { to: string; anchor: string | null }) => `${r.to}|${r.anchor ?? ''}`;
-  const veces = new Map<string, number>();
-  for (const r of rows) veces.set(clave(r), (veces.get(clave(r)) ?? 0) + 1);
-  const out = new Map<string, Set<string>>();
-  for (const r of rows) if (veces.get(clave(r))! <= Math.max(5, run.paginas / 2)) out.set(r.url, (out.get(r.url) ?? new Set()).add(hacia.get(r.to)!));
-  return [...out].slice(0, MAX_ORIGENES).map(([url, to]) => ({ url, to: [...to] }));
-}
 /** Por qué no se ofrece Brain en un trabajo que otras veces sí hace. */
 const NADA: Record<string, string> = {
   rotas: 'No queda ninguna dirección con error 404 que redirigir: lo demás se arregla a mano.',
-  nofollow: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.'
+  nofollow: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
+  cadenas: 'Brain no ve esos enlaces dentro de los textos: están en el menú o el pie, o la redirección da vueltas o es temporal.',
+  salientes: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
+  indexacion: 'No queda ninguna página que Brain pueda preparar: míralo a mano.',
+  soft404: 'Es la respuesta de toda la web a direcciones que no existen: se arregla en el servidor.',
+  negocio: 'Faltan la web o el cliente del proyecto: sin su ficha no hay datos que poner.',
+  pagina_servicio: 'El encargo no dice qué página falta: créala a mano.',
+  pagina_zona: 'El encargo no dice de qué zona es la página: créala a mano.',
+  telefono: 'Brain no ve qué teléfono falta por enlazar: míralo a mano.',
+  imagenes: 'Falta que el tema diga las medidas de las imágenes: se cambia en WordPress.',
+  nombres: 'Es algo del tema, como no dejar ampliar en el móvil: se cambia en WordPress.',
+  actualizar: 'Lo que falta por actualizar es WordPress, no un plugin: hazlo a mano con una copia.',
+  unir: 'No hay dos páginas claras que unir: míralo a mano.'
 };
+const APRENDE = 'Brain todavía está aprendiendo a hacer esto: de momento, a mano.';
+const conPaginas = (receta: string, pages: { url: string }[]): Trabajo | null => (pages.length ? { receta, input: { pages }, paginas: pages.length } : null);
+/** Falta que alguien las enlace: se eligen las páginas vecinas y lo hace la habilidad de poner enlaces. */
+async function reforzar(item: SeoPlanItem, destinos: string[]): Promise<Trabajo | null> {
+  const links = destinos.length ? (await enlacesParaReforzar(item, destinos)).slice(0, MAX_ORIGENES) : [];
+  return links.length ? { receta: 'enlaces', input: { links }, paginas: new Set(links.map((l) => l.url)).size, soloPruebas: true } : null;
+}
+/** Lo que Brain acaba de hacer y le han aceptado no se vuelve a ofrecer. */
+async function yaAceptada(t: SeoTask): Promise<string | null> {
+  return t.execRef && t.execState === 'aceptada' ? ((await executionSummary('web', t.tenantId, t.execRef))?.recipe ?? null) : null;
+}
 
 /** Lo que Brain haría: solo lo que nadie ha marcado ya como hecho. */
 async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
@@ -74,10 +75,38 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   const [item] = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId))).limit(1);
   const e = ejecutorDe(t.origin, item?.technique);
   const urls = item?.urls.filter(falta) ?? [];
-  if (!item || e.quien !== 'brain' || !urls.length) return null;
+  if (!item || e.quien !== 'brain') return null;
+  if (DE_PAGINA.has(e.receta)) {
+    const x = await encargoDePagina(e.receta, item, urls);
+    return x && { receta: e.receta, ...x };
+  }
+  if (DE_WEB.has(e.receta)) {
+    const x = encargoDeWeb(e.receta, await hallazgosDe(item));
+    return x && { receta: e.receta, ...x };
+  }
+  if (!urls.length) return null;
   if (e.receta === 'rotas' || e.receta === 'nofollow') {
-    const pages = e.receta === 'rotas' ? (await con404(item, urls)).map((url) => ({ url })) : await paginasConNofollow(item);
+    const pages = e.receta === 'rotas' ? (await con404(item, urls)).map((url) => ({ url })) : await paginasConNofollow(item, await hallazgosDe(item));
     return pages.length ? { receta: e.receta, input: { pages }, paginas: pages.length } : null;
+  }
+  if (['cadenas', 'salientes', 'soft404', 'indexacion', 'enlaces'].includes(e.receta)) {
+    const hs = await hallazgosDe(item);
+    if (e.receta === 'cadenas') return conPaginas('cadenas', await paginasConRodeo(item, hs));
+    if (e.receta === 'salientes') return conPaginas('salientes', await paginasConSalientes(item, hs));
+    if (e.receta === 'soft404') {
+      const suyas = hs.filter((h) => h.kind === 'seo.soft_404').flatMap((h) => { const x = (h.evidence as { urls?: unknown } | null)?.urls; return Array.isArray(x) ? x.filter((u): u is string => typeof u === 'string') : h.url ? [h.url] : []; });
+      return conPaginas('soft404', [...new Set(suyas)].filter(falta).map((url) => ({ url })));
+    }
+    if (e.receta === 'indexacion') {
+      const x = await ocultas(item, urls);
+      return conPaginas('indexacion', x.ocultas.map((url) => ({ url }))) ?? reforzar(item, x.visibles);
+    }
+    // Primero los enlaces que ya existen y no dicen nada; después, los que faltan.
+    const hecha = await yaAceptada(t);
+    const anclas = hecha ? null : conPaginas('anclas', await paginasConAnclasVacias(item, hs));
+    if (anclas) return anclas;
+    const sueltas = new Set(hs.filter((h) => h.kind !== 'seo.anchor_generic').map((h) => h.url));
+    return hecha === 'enlaces' ? null : reforzar(item, hs.length ? urls.filter((u) => sueltas.has(u)) : urls);
   }
   const busqueda = busquedaDelTexto(item.description);
   const input = (): Record<string, unknown> | null => {
@@ -88,7 +117,7 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
       const pairs = urls.flatMap((from) => (a.has(from) ? [{ from, to: a.get(from)! }] : []));
       return pairs.length ? { pairs } : null;
     }
-    return e.receta === 'enlaces' ? null : { pages: urls.map((url) => ({ url })) };
+    return { pages: urls.map((url) => ({ url })) };
   };
   const i = input();
   return i && { receta: e.receta, input: i, paginas: urls.length };
@@ -114,6 +143,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     const w = await trabajoDe(t);
     if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
+    if (d.ok && w.soloPruebas && !d.pruebas) return { tipo: 'no', motivo: APRENDE, ultima };
     return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: d.antes, ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
   } catch (e) {
     console.error('[seo] ejecución de la tarea:', taskId, e instanceof Error ? e.message : e);
@@ -127,8 +157,12 @@ export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy):
   if (await conBrainAhora(t)) return { ok: false, error: 'Brain ya está con esta tarea.' };
   const w = await trabajoDe(t);
   if (!w) return { ok: false, error: 'No queda nada que Brain pueda hacer en esta tarea.' };
+  if (w.soloPruebas) {
+    const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
+    if (!d.ok || !d.pruebas) return { ok: false, error: d.ok ? APRENDE : d.message };
+  }
   // Lo que sabe SEO viaja con el encargo: quien lo ejecuta no puede preguntárselo.
-  const urls = [w.input.pages, w.input.links, w.input.pairs].flatMap((x) => (Array.isArray(x) ? (x as { url?: unknown }[]).map((y) => y.url) : [])).filter((u): u is string => typeof u === 'string');
+  const urls = [w.input.pages, w.input.links, w.input.pairs, ...((w.input.grupos as { paginas: unknown }[] | undefined) ?? []).map((g) => g.paginas)].flatMap((x) => (Array.isArray(x) ? (x as { url?: unknown }[]).map((y) => y.url) : [])).filter((u): u is string => typeof u === 'string');
   const contexto = await contextoBrain(tenantId, t.projectId, urls);
   const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: { ...w.input, contexto }, by });
   return r.ok ? { ok: true, id: r.id, projectId: t.projectId } : r;
@@ -146,16 +180,20 @@ async function alCambiar(e: ExecEvent): Promise<void> {
   if (e.state === 'aceptada') await alAceptar(t, e);
   if (e.state === 'deshecha') await alDeshacer(t, e);
 }
+/** Trabajan en las páginas desde las que se enlaza, no en las de la tarea: que salgan bien no da por hecha ninguna de la lista. */
+const DESDE_OTRAS = new Set(['nofollow', 'cadenas', 'salientes', 'anclas']);
 /** Lo revisado queda marcado. Si está todo, la tarea se cierra y SEO la comprueba por su cuenta, como cualquier otra. */
 async function alAceptar(t: SeoTask, e: ExecEvent): Promise<void> {
   const mal = new Set(e.pendientes.map(claveUrl));
-  const bien = new Set(e.urls.map(claveUrl).filter((k) => !mal.has(k)));
+  const receta = (await executionSummary('web', e.tenantId, e.id))?.recipe ?? '';
+  const deOtras = DESDE_OTRAS.has(receta) || (receta === 'enlaces' && !(await enlacesDeTarea(t)));
+  const bien = new Set(deOtras ? [] : e.urls.map(claveUrl).filter((k) => !mal.has(k)));
   const base = (k: string) => k.replace(/#\d+$/, '');
   const marca = { by: `Brain, revisado por ${e.by?.name ?? 'el equipo'}`.slice(0, 120), at: new Date().toISOString() };
   const nuevas = Object.fromEntries(t.points.filter((p) => bien.has(base(p.key))).map((p) => [p.key, marca]));
   const [row] = await db.update(seoTasks).set({ marks: sql`${seoTasks.marks} || ${JSON.stringify(nuevas)}::jsonb` }).where(eq(seoTasks.id, t.id)).returning();
   const quedan = row.points.filter((p) => !puntoHecho(row, p.key)).length;
-  if (e.pendientes.length || quedan || !['pendiente', 'esperando'].includes(row.status) || !e.by) return;
+  if (DEJA_BORRADOR.has(receta) || e.pendientes.length || quedan || !['pendiente', 'esperando'].includes(row.status) || !e.by) return;
   const r = await answerTask(e.tenantId, t.id, { kind: 'hecha', completar: true }, { name: e.by.name, userId: e.by.userId });
   if (r.ok && !r.closed) await enqueueCheck(e.tenantId, t.id, t.projectId);
 }

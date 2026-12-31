@@ -4,18 +4,16 @@ import 'server-only';
 // lo que pinta sale de la base (rastreo, hallazgos, propiedades de Search Console y ficha del cliente).
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clientLocations, clients, crawlPages, jobs, projectAssets, projects, seoPlanItems } from '@/lib/db/schema';
+import { clients, crawlPages, jobs, projects, seoPlanItems } from '@/lib/db/schema';
 import { detectTech, SEO_PLUGIN_LABEL, type Tech } from '@/lib/seo/salud/audit-rules-2b';
 import { KIND_TECHNIQUE, NO_PROPOSAL } from '@/lib/seo/plan/rules';
 import { listFindings, openFindingCounts, type Severity } from '@/lib/core/findings';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { latestProjectCrawl, projectWebUrl, SALUD_SOURCE } from '@/lib/seo/salud/audit';
-import { buildJsonLd, type JsonLdOutput } from '@/lib/seo/salud/jsonld';
-import { isBusinessType } from '@/lib/core/business-types';
+import type { JsonLdOutput } from '@/lib/seo/salud/jsonld';
+import { datosNegocio } from '@/lib/seo/salud/negocio';
 import { LOCAL_SOURCE } from '@/lib/seo/local/rules';
 import { VIGILANCIA_SOURCES } from '@/lib/seo/vigilancia/rules';
-
-const SOCIAL_KINDS = ['instagram', 'meta', 'linkedin', 'youtube', 'tiktok'];
 
 export type SaludFinding = {
   id: string;
@@ -108,31 +106,7 @@ export async function getSaludView(tenantId: string, projectId: string, override
   const auditError = !auditPending && lastAudit?.status === 'fallido' ? (lastAudit.error ?? 'La auditoría falló') : null;
 
   // Datos de la ficha para el JSON-LD: el cliente, sus locales y los perfiles sociales del alcance (o de la ficha).
-  let jsonld: JsonLdOutput = { blocks: [], missing: ['El proyecto no tiene cliente: edítalo y elige el cliente.'] };
-  let savedBusinessType: string | null = null;
-  let businessType = isBusinessType(override) ? override : 'LocalBusiness';
-  if (p.clientId) {
-    const [client] = await db.select().from(clients).where(and(eq(clients.id, p.clientId), eq(clients.tenantId, tenantId))).limit(1);
-    savedBusinessType = client?.businessType ?? null;
-    if (!isBusinessType(override) && isBusinessType(savedBusinessType)) businessType = savedBusinessType;
-    const [locs, socials] = await Promise.all([
-      db.select().from(clientLocations).where(and(eq(clientLocations.clientId, p.clientId), eq(clientLocations.tenantId, tenantId))).orderBy(asc(clientLocations.createdAt)),
-      db
-        .select({ value: clientAssets.value, inScope: projectAssets.projectId })
-        .from(clientAssets)
-        .leftJoin(projectAssets, and(eq(projectAssets.clientAssetId, clientAssets.id), eq(projectAssets.projectId, projectId)))
-        .where(and(eq(clientAssets.clientId, p.clientId), eq(clientAssets.tenantId, tenantId), inArray(clientAssets.kind, SOCIAL_KINDS)))
-    ]);
-    if (client) {
-      jsonld = buildJsonLd({
-        client: { name: client.name, legalName: client.legalName, summary: client.summary, logoUrl: client.logoUrl },
-        webUrl: web,
-        businessType,
-        locations: locs.map((l) => ({ name: l.name, address: l.address, city: l.city, postalCode: l.postalCode, region: l.region, country: l.country, phone: l.phone, isPrimary: l.isPrimary })),
-        socials: socials.map((s) => s.value?.trim() ?? '').filter((v) => /^https?:\/\//i.test(v))
-      });
-    }
-  }
+  const { jsonld, businessType, savedBusinessType } = await datosNegocio(tenantId, projectId, p.clientId, web, override);
 
   let tech: SaludView['tech'] = null;
   if (crawl?.status === 'hecho') {

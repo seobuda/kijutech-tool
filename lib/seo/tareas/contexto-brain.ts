@@ -8,10 +8,9 @@ import { crawlPages, crawlRuns, seoCycles } from '@/lib/db/schema';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { currentDoc } from '@/lib/seo/estrategia/versiones';
+import { palabrasDe as palabras } from '@/lib/seo/tareas/temas';
 
 export type ContextoBrain = { estrategia: string | null; paginas: Record<string, { busquedas: { q: string; clics: number; impresiones: number; posicion: number }[]; vecinas: { url: string; titulo: string }[] }> };
-const VACIAS = new Set(['para', 'como', 'desde', 'entre', 'sobre', 'todo', 'toda', 'todos', 'todas', 'nuestro', 'nuestra', 'nuestros', 'nuestras', 'empresa', 'servicio', 'servicios', 'mejor', 'mejores']);
-const palabras = (s: string) => new Set((s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').match(/[a-zñ]{4,}/g) ?? []).filter((w) => !VACIAS.has(w)).map((w) => w.slice(0, 6)));
 
 /** Las páginas que comparten más de un tema con esta, de más a menos. PURO. */
 export function vecinasDe(url: string, titulo: string, todas: { url: string; titulo: string }[], max = 12): { url: string; titulo: string }[] {

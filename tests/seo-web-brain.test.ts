@@ -1,0 +1,17 @@
+// SEO · del diagnóstico de la web al encargo de cada habilidad (31 dic 2026).
+import { describe, expect, it } from 'vitest';
+import { encargoDeWeb } from '@/lib/seo/tareas/web-brain';
+const h = (kind: string, url: string | null, evidence: unknown = {}) => ({ kind, url, evidence });
+describe('del diagnóstico al encargo', () => {
+  it('teléfono: páginas sueltas y la cabecera o el pie, por separado', () => {
+    expect(encargoDeWeb('telefono', [h('web.telefono_sin_enlace', 'https://a.es/x/', { telefonos: ['977 1'] }), h('web.telefono_sin_enlace', null, { telefonos: ['977 2'] }), h('web.sin_llamada', 'https://a.es/y/')]))
+      .toEqual({ input: { pages: [{ url: 'https://a.es/x/', telefonos: ['977 1'] }], plantilla: { telefonos: ['977 2'] } }, paginas: 2 });
+  });
+  it('lo que no es suyo no se encarga', () => {
+    expect(encargoDeWeb('nombres', [h('web.zoom_bloqueado', null)])).toBeNull();
+    expect(encargoDeWeb('actualizar', [h('web.wordpress_antiguo', null)])).toBeNull();
+    expect(encargoDeWeb('pie', [])).toBeNull();
+    expect(encargoDeWeb('otra', [])).toBeNull();
+  });
+  it('actualizar lleva cada plugin con su archivo', () => expect(encargoDeWeb('actualizar', [h('web.plugins_antiguos', null, { plugins: [{ archivo: 'a/a.php', nombre: 'A', tiene: '1', hay: '2' }] })])).toMatchObject({ paginas: 1, input: { plugins: [{ archivo: 'a/a.php' }] } }));
+});

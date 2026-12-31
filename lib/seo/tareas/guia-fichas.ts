@@ -21,6 +21,15 @@ const WP_ABRIR = 'Abre la página en WordPress';
 /** Tipo de cada técnica del plan. Lo que no está aquí es «otro». */
 export const TIPO_TECNICA: Record<string, TipoTarea> = {
   enlazado_interno: 'enlaces',
+  telefono_pulsable: 'error',
+  llamada_accion: 'contenido',
+  accesibilidad_web: 'estructura',
+  legal_web: 'otro',
+  medicion_web: 'otro',
+  imagen_principal: 'estructura',
+  pie_corregido: 'contenido',
+  actualizar_web: 'estructura',
+  mantenimiento_web: 'estructura',
   quitar_nofollow_interno: 'enlaces',
   enlaces_externos: 'enlaces',
 
@@ -59,6 +68,9 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   sitemap_corregido: 'estructura',
   idiomas_corregidos: 'estructura',
   schema_negocio: 'estructura',
+  schema_servicio: 'estructura',
+  schema_producto: 'estructura',
+  respuesta_directa: 'contenido',
   schema_limpieza: 'estructura',
   un_plugin_seo: 'estructura',
   velocidad: 'estructura',
@@ -278,6 +290,145 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Cada versión enlaza a las demás y a sí misma, con su código correcto.',
     error: 'Unir una página con la portada del otro idioma porque falta su traducción.'
+  },
+  telefono_pulsable: {
+    para: 'Para que se pueda llamar con un toque desde el móvil.',
+    que: 'El teléfono está escrito en estas páginas, pero al tocarlo en el móvil no llama.',
+    queUna: 'El teléfono está escrito en la página, pero al tocarlo en el móvil no llama.',
+    gana: 'Más llamadas de quien ya está en la web. No trae visitas nuevas.',
+    concepto: ['¿Qué es un enlace tel?', 'Un enlace que abre el teléfono con el número ya marcado. Se escribe tel: y el número con su prefijo.'],
+    pasos: [
+      'Abre la página en WordPress y busca el teléfono.',
+      'Selecciona el número y pulsa el icono de enlace.',
+      'Escribe tel:+34 seguido del número, sin espacios.',
+      'Si el teléfono sale en todas las páginas, cámbialo en la cabecera o en el pie.',
+      'Guarda y tócalo desde un móvil.'
+    ],
+    bien: 'Al tocar el número en el móvil se abre la llamada con el teléfono correcto.',
+    error: 'Escribir el número con espacios dentro del enlace.'
+  },
+  llamada_accion: {
+    para: 'Para que quien se interesa sepa cómo contactar.',
+    que: 'Estas páginas explican un servicio y terminan sin decir cómo contactar.',
+    queUna: 'La página explica un servicio y termina sin decir cómo contactar.',
+    gana: 'Más contactos con las mismas visitas. Cuántos, depende de la oferta.',
+    concepto: ['¿Qué es una llamada a la acción?', 'Una frase corta con un botón que dice qué hacer ahora: pedir presupuesto, reservar o llamar.'],
+    pasos: [
+      'Lee la página como si fueras a contratar el servicio.',
+      'Elige una sola acción: llamar, pedir presupuesto o reservar.',
+      'Añade una frase que diga qué pasa después y un botón debajo.',
+      'Enlaza el botón con el formulario o con el teléfono.',
+      'Repítelo al final si la página es larga.'
+    ],
+    bien: 'Desde cualquier punto de la página se ve cómo contactar y el botón funciona.',
+    error: 'Poner varios botones distintos que compiten entre sí.'
+  },
+  accesibilidad_web: {
+    para: 'Para que cualquiera pueda usar la web.',
+    que: 'Hay botones sin nombre o páginas que no se pueden ampliar. A quien ve mal le cuesta usarlas.',
+    queUna: 'La página tiene botones sin nombre. Quien usa un lector de pantalla no sabe qué hacen.',
+    gana: 'Una web que puede usar más gente. No cambia el puesto en Google.',
+    concepto: ['¿Qué es un lector de pantalla?', 'Un programa que lee la web en voz alta a quien no ve. Necesita que cada botón tenga un nombre.'],
+    pasos: [
+      'Abre la página y busca botones o enlaces que sean solo un icono.',
+      'Edítalos y rellena su texto o su etiqueta accesible: «Abrir el menú».',
+      'Si es un icono de redes sociales, escribe el nombre de la red.',
+      'Si no deja ampliar en el móvil, pide a la parte técnica que lo cambie en el tema.',
+      'Recorre la página con la tecla Tab para comprobarlo.'
+    ],
+    bien: 'Cada botón dice qué hace y la página se amplía con los dedos.',
+    error: 'Poner a todos los iconos el mismo nombre.'
+  },
+  legal_web: {
+    para: 'Para que la web cumpla con lo que pide la ley.',
+    que: 'La portada no enlaza la política de privacidad, y la web recoge datos de personas.',
+    gana: 'Tranquilidad para el cliente y para quien deja sus datos. No afecta a las visitas.',
+    concepto: ['¿Qué es la política de privacidad?', 'El texto que explica qué datos se recogen, para qué y cómo pedir que se borren.'],
+    pasos: [
+      'Busca en WordPress si ya existe una página de privacidad.',
+      'Si existe, enlázala en el pie de la web.',
+      'Si no existe, pide los textos al cliente o a quien le lleva lo legal.',
+      'Publica las páginas y enlázalas en el pie.',
+      'Revisa que los formularios también enlacen la de privacidad.'
+    ],
+    bien: 'El pie enlaza los textos legales y todos se abren.',
+    error: 'Copiar los textos legales de otra web.'
+  },
+  medicion_web: {
+    para: 'Para saber cuántas visitas y contactos trae la web.',
+    que: 'La web no mide las visitas, o las mide sin que se vea ningún aviso de cookies.',
+    gana: 'Datos fiables para decidir. Por sí solo no trae más visitas.',
+    concepto: ['¿Qué es el modo de consentimiento?', 'Un ajuste de Google que espera a que la persona acepte las cookies antes de medir.'],
+    pasos: [
+      'Abre la web en una ventana privada y mira si sale el aviso de cookies.',
+      'Entra en Google Analytics y comprueba si cuenta tu visita.',
+      'Si no cuenta nada, revisa que la etiqueta esté puesta en la web.',
+      'Si mide sin preguntar, conecta el aviso de cookies con Google.',
+      'Vuelve a probar aceptando y rechazando las cookies.'
+    ],
+    bien: 'Al aceptar se cuenta la visita, y al rechazar no se guardan cookies de medición.',
+    error: 'Poner la misma etiqueta dos veces y contar cada visita doble.'
+  },
+  imagen_principal: {
+    para: 'Para que la página se vea completa cuanto antes.',
+    que: 'La imagen principal de estas páginas espera a que se cargue todo lo demás.',
+    queUna: 'La imagen principal de la página espera a que se cargue todo lo demás.',
+    gana: 'Una entrada más rápida, sobre todo en el móvil. La mejora en Google suele ser pequeña.',
+    concepto: ['¿Qué es la carga diferida?', 'Dejar las imágenes de abajo para después. Va bien abajo, pero retrasa la primera imagen de la página.'],
+    pasos: [
+      'Abre la página en el móvil y mira cuál es la primera imagen grande.',
+      'Busca en el plugin de velocidad la lista de imágenes sin carga diferida.',
+      'Añade ahí esa imagen y guarda.',
+      'Vacía la caché de la web.',
+      'Mide otra vez la página en PageSpeed Insights.'
+    ],
+    bien: 'La primera imagen aparece a la vez que el texto.',
+    error: 'Quitar la carga diferida a todas las imágenes de la web.'
+  },
+  pie_corregido: {
+    para: 'Para que la web no parezca abandonada.',
+    que: 'El pie de la web lleva un año que ya pasó.',
+    gana: 'Mejor impresión a quien visita la web. No cambia el puesto en Google.',
+    concepto: ['¿Qué es el pie de la web?', 'La franja de abajo que se repite en todas las páginas, con los datos de contacto y los enlaces legales.'],
+    pasos: [
+      'Abre en WordPress el pie: suele estar en el tema o en el maquetador.',
+      'Busca el año junto al símbolo ©.',
+      'Cámbialo por el año actual.',
+      'Si el maquetador tiene un campo de fecha, úsalo para que cambie solo.',
+      'Guarda y mira dos o tres páginas.'
+    ],
+    bien: 'El pie muestra el año actual en todas las páginas.',
+    error: 'Cambiar el año en una sola página y no en el pie común.'
+  },
+  actualizar_web: {
+    para: 'Para cerrar la puerta a los ataques más comunes.',
+    que: 'WordPress o alguno de sus plugins tiene una versión nueva sin instalar.',
+    gana: 'Menos riesgo de que ataquen la web o de que falle. No trae más visitas.',
+    concepto: ['¿Por qué se actualiza un plugin?', 'Cada versión corrige fallos. Cuando un fallo se hace público, se buscan webs que aún lo tengan.'],
+    pasos: [
+      'Haz una copia de seguridad completa y comprueba que ha terminado.',
+      'Actualiza un solo plugin y abre la portada, un servicio y el formulario.',
+      'Si algo se rompe, vuelve a la versión anterior y apúntalo.',
+      'Sigue con el resto, de uno en uno.',
+      'Deja WordPress para el final y repite la comprobación.'
+    ],
+    bien: 'Todo está al día y la portada, los servicios y los formularios funcionan.',
+    error: 'Actualizar todo a la vez y no saber qué rompió la web.'
+  },
+  mantenimiento_web: {
+    para: 'Para que la web no dé sustos.',
+    que: 'Hay algo del mantenimiento por revisar: copias, correos, tareas de WordPress o errores que se ven.',
+    gana: 'Una web que se puede recuperar y que no pierde contactos. No trae más visitas.',
+    concepto: ['¿Qué es una copia de seguridad?', 'Un duplicado de la web guardado aparte. Sirve para volver atrás si algo se rompe.'],
+    pasos: [
+      'Pregunta al alojamiento si hace copias y cada cuánto.',
+      'Envía un formulario de prueba y comprueba que llega el correo.',
+      'Si no llega, configura un plugin de envío de correo.',
+      'Si la web enseña errores, pide que apaguen el modo de pruebas.',
+      'Apunta en la tarea lo que has encontrado.'
+    ],
+    bien: 'Hay copias recientes, los formularios llegan y la web no enseña errores.',
+    error: 'Dar por hecho que las copias existen sin haber visto ninguna.'
   },
   adaptar_movil: {
     para: 'Para que la página se lea bien en el móvil.',
@@ -710,6 +861,51 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'La prueba de Google lee los datos del negocio y no marca errores.',
     error: 'Dejar un teléfono o un horario distinto del de la ficha de Google.'
+  },
+  schema_servicio: {
+    para: 'Para que Google entienda qué servicio ofrece cada página.',
+    que: 'A las páginas de servicio les falta el código que dice qué se ofrece, quién lo da y dónde.',
+    gana: 'Menos dudas para Google sobre lo que ofrece el negocio. No hace subir de puesto por sí solo.',
+    concepto: ['¿Qué es el tipo Service?', 'Un código que no se ve y que dice el nombre del servicio, quién lo da y en qué zona.'],
+    pasos: [
+      'Abre la página y busca «Service» en su código: puede que ya esté.',
+      'Prepara el JSON-LD con el nombre, la descripción, el negocio y la zona.',
+      'Usa solo datos que se lean en la página o en la ficha del cliente.',
+      'Pégalo solo en esa página, con el plugin de SEO o uno de códigos.',
+      'Vacía la caché y pasa la dirección por el validador de schema.org.'
+    ],
+    bien: 'El validador lee un «Service» sin errores en cada página.',
+    error: 'Poner valoraciones o zonas que no son ciertas.'
+  },
+  schema_producto: {
+    para: 'Para que Google lea bien el precio y la foto del producto.',
+    que: 'A las páginas de producto les falta el código que dice el nombre, la foto y el precio.',
+    gana: 'Puede salir el precio en Google. Google decide si lo enseña.',
+    concepto: ['¿Qué es el tipo Product?', 'Un código que no se ve y que dice el nombre, la foto y el precio de un producto.'],
+    pasos: [
+      'Pasa la dirección por la prueba de resultados enriquecidos: la tienda puede ponerlo ya.',
+      'Si falta, prepara el JSON-LD con el nombre, la foto y el precio que se ven.',
+      'No pongas valoraciones que no estén en la página.',
+      'Pégalo solo en esa página, con el plugin de SEO o uno de códigos.',
+      'Vacía la caché y repite la prueba de Google.'
+    ],
+    bien: 'La prueba de Google lee el producto con el mismo precio de la página.',
+    error: 'Dejar dos códigos del mismo producto con precios distintos.'
+  },
+  respuesta_directa: {
+    para: 'Para que quien busca encuentre la respuesta nada más entrar.',
+    que: 'La página tarda en responder a lo que la gente busca. Google y los asistentes citan respuestas claras y cortas.',
+    gana: 'Una respuesta fácil de citar. Que la citen lo decide cada buscador.',
+    concepto: ['¿Qué es una respuesta directa?', 'Un párrafo de 40 a 60 palabras que contesta a la búsqueda y se entiende solo, sin leer el resto.'],
+    pasos: [
+      'Mira la búsqueda principal de la página y léela como una pregunta.',
+      'Escribe un párrafo de 40 a 60 palabras que la responda en la primera frase.',
+      'Usa solo datos que ya estén en la página o en la ficha.',
+      'Ponlo arriba, justo debajo del título.',
+      'Si hay búsquedas con más dudas, añade esas preguntas al final.'
+    ],
+    bien: 'La respuesta se ve arriba y se entiende sin leer lo demás.',
+    error: 'Repetir el título con otras palabras sin responder nada.'
   },
   schema_limpieza: {
     para: 'Para quitar código que Google no usa o no admite.',

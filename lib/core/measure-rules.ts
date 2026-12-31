@@ -10,11 +10,13 @@ export const GAP_DAYS = 7;
 /** Técnicas que no se miden con Search Console por página: de toda la web (sin control limpio) o de la ficha y el mapa. */
 export const NOT_MEASURABLE = new Set([
   'velocidad', 'https', 'renderizado', 'adaptar_movil', 'imagenes_optimizadas', 'un_plugin_seo', 'quitar_staging', 'limpiar_hackeo', 'corregir_soft_404',
-  'schema_negocio', 'schema_limpieza', 'sitemap_corregido', 'arquitectura', 'web_cambio', 'idiomas_corregidos',
+  'schema_negocio', 'schema_servicio', 'schema_producto', 'schema_limpieza', 'sitemap_corregido', 'arquitectura', 'web_cambio', 'idiomas_corregidos',
   'recuperar_mapa', 'ficha_google_corregida', 'campana_resenas', 'optimizar_ficha_zona', 'denunciar_spam', 'ficha_google', 'respuesta_resenas', 'nap_coherente', 'nap_antiguo_corregido', 'citaciones_locales',
   'enlaces_externos', 'digital_pr', 'otra', 'investigar_caida',
   // Quitar una página: menos clics en ella es lo buscado.
-  'retirar_pagina', 'redirigir_pagina'
+  'retirar_pagina', 'redirigir_pagina',
+  // Conversión, accesibilidad y mantenimiento: no se ven en Search Console.
+  'telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web'
 ]);
 
 export type WeekPoint = { week: string; treated: number; control: number };

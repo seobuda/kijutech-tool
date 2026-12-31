@@ -25,7 +25,7 @@ export type ExecRequest = {
   runAt?: Date | null;
   revertAt?: Date | null;
 };
-export type ExecAvailability = { ok: true; siteId: string; /** Enseña los cambios antes de publicarlos. */ antes: boolean } | { ok: false; reason: 'sin_web' | 'sin_conectar' | 'apagado' | 'no_sabe' | 'pausada'; message: string; href?: string; /** Qué dice el enlace. */ enlace?: string };
+export type ExecAvailability = { ok: true; siteId: string; /** Enseña los cambios antes de publicarlos. */ antes: boolean; /** Es una web de pruebas: aquí se puede ensayar lo que aún no se ofrece a clientes. */ pruebas?: boolean } | { ok: false; reason: 'sin_web' | 'sin_conectar' | 'apagado' | 'no_sabe' | 'pausada'; message: string; href?: string; /** Qué dice el enlace. */ enlace?: string };
 export type ExecCounts = { total: number; hechos: number; dudosos: number; omitidos: number; fallidos: number };
 export type ExecSummary = { id: string; state: ExecState; recipe: string; title: string; counts: ExecCounts; error: string | null; updatedAt: string };
 
