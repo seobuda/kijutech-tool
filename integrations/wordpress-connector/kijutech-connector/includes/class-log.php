@@ -26,13 +26,14 @@ class Kiju_Connector_Log {
 				post_id bigint(20) unsigned NOT NULL DEFAULT 0,
 				status varchar(16) NOT NULL,
 				detail longtext NOT NULL,
+				objeto varchar(255) NULL,
 				PRIMARY KEY  (id),
 				KEY post_id (post_id)
 			) {$charset};"
 		);
 	}
 
-	public static function add( $operation, $post_id, $status, $detail ) {
+	public static function add( $operation, $post_id, $status, $detail, $objeto = null ) {
 		global $wpdb;
 		$wpdb->insert(
 			self::table(),
@@ -42,8 +43,9 @@ class Kiju_Connector_Log {
 				'post_id'    => intval( $post_id ),
 				'status'     => substr( (string) $status, 0, 16 ),
 				'detail'     => wp_json_encode( $detail ),
+				'objeto'     => $objeto ? wp_json_encode( $objeto ) : null,
 			),
-			array( '%s', '%s', '%d', '%s', '%s' )
+			array( '%s', '%s', '%d', '%s', '%s', '%s' )
 		);
 	}
 

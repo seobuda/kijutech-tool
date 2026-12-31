@@ -1,69 +1,72 @@
 <?php
 /**
  * Plugin Name:       Kijutech Connector
- * Description:       Conector mínimo y firmado para que la herramienta de Kijutech lea el esquema editable de una página (Elementor, Divi, Gutenberg) y aplique parches de texto con copia previa. Sin ejecutar PHP ni SQL arbitrarios.
- * Version:           1.0.0
+ * Description:       Conecta esta web con Brain, la herramienta de Kijutech: lee sus páginas y aplica cambios concretos (textos, enlaces, imágenes, datos para Google y redirecciones) con petición firmada, comprobación y vuelta atrás. No ejecuta código ni consultas que lleguen de fuera.
+ * Version:           2.0.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Kijutech
  * License:           Propietaria (uso interno de Kijutech y sus clientes)
  * Text Domain:       kijutech-connector
+ * Update URI:        https://brain.kijutech.com/api/conector/wordpress
  *
- * Diseño: docs/web/DISENO-AGENTE-WEB.md en el repositorio de la herramienta. La implementación de referencia de las reglas
- * (identificadores de nodo, hash, saneado) está en lib/web/page-schema.ts y lib/web/hmac.ts: si cambias una regla aquí,
- * cámbiala también allí.
+ * Contrato con Brain: docs/web/PROTOCOLO-CONECTOR-2.md. Las rutas del protocolo 1 (kijutech/v1) se conservan; sus reglas de
+ * referencia están en lib/web/page-schema.ts y lib/web/hmac.ts: si cambias una aquí, cámbiala también allí.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'KIJU_CONNECTOR_VERSION', '1.0.0' );
+define( 'KIJU_CONNECTOR_VERSION', '2.0.0' );
 define( 'KIJU_CONNECTOR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KIJU_CONNECTOR_ROLE', 'kiju_connector' );
 define( 'KIJU_CONNECTOR_NS', 'kijutech/v1' );
 define( 'KIJU_CONNECTOR_MAX_BACKUPS', 10 );
+if ( ! defined( 'KIJU_CONNECTOR_CLAVES' ) ) {
+	// Claves públicas Ed25519 que pueden firmar una actualización, separadas por comas. Basta con una. Vacío = no se actualiza.
+	define( 'KIJU_CONNECTOR_CLAVES', 'h7RmoOJK9HAiCcN5p5bGQZoqOhxtO6sMfYAMzHccyE8=,13FG+ASRoJZVa9NZBU8y+iHlDIegT39lt2K1nYrrl/k=' );
+}
 
-require_once KIJU_CONNECTOR_DIR . 'includes/class-auth.php';
-require_once KIJU_CONNECTOR_DIR . 'includes/class-schema.php';
-require_once KIJU_CONNECTOR_DIR . 'includes/class-pages.php';
-require_once KIJU_CONNECTOR_DIR . 'includes/class-cache.php';
-require_once KIJU_CONNECTOR_DIR . 'includes/class-log.php';
-require_once KIJU_CONNECTOR_DIR . 'includes/class-rest.php';
-require_once KIJU_CONNECTOR_DIR . 'includes/class-admin.php';
-
-/**
- * Rol a medida: editar páginas y entradas (también las publicadas y las de otros), y nada más. Sin publicar contenido
- * nuevo, sin subir archivos, sin unfiltered_html (el HTML pasa por wp_kses), sin menús, ajustes, plugins ni usuarios.
- */
-function kiju_connector_activate() {
-	remove_role( KIJU_CONNECTOR_ROLE );
-	add_role(
-		KIJU_CONNECTOR_ROLE,
-		'Kijutech Connector',
-		array(
-			'read'                 => true,
-			'edit_posts'           => true,
-			'edit_others_posts'    => true,
-			'edit_published_posts' => true,
-			'edit_pages'           => true,
-			'edit_others_pages'    => true,
-			'edit_published_pages' => true,
-		)
-	);
-	Kiju_Connector_Log::install();
-	if ( ! wp_next_scheduled( 'kiju_connector_cleanup' ) ) {
-		wp_schedule_event( time() + 300, 'hourly', 'kiju_connector_cleanup' );
+/** Las clases se cargan solo cuando hacen falta: una visita normal a la web apenas lee dos archivos. */
+spl_autoload_register(
+	function ( $clase ) {
+		$v1 = array( 'Auth', 'Schema', 'Pages', 'Cache', 'Log', 'Rest', 'Admin' );
+		if ( 0 === strpos( $clase, 'Kiju_Connector_' ) && in_array( substr( $clase, 15 ), $v1, true ) ) {
+			require_once KIJU_CONNECTOR_DIR . 'includes/class-' . strtolower( substr( $clase, 15 ) ) . '.php';
+		} elseif ( preg_match( '/^Kiju2_([A-Z][a-z]+)$/', $clase, $m ) ) {
+			$f = KIJU_CONNECTOR_DIR . 'includes/class-v2-' . strtolower( $m[1] ) . '.php';
+			if ( is_file( $f ) ) {
+				require_once $f;
+			}
+		}
 	}
-}
-register_activation_hook( __FILE__, 'kiju_connector_activate' );
+);
 
-function kiju_connector_deactivate() {
-	wp_clear_scheduled_hook( 'kiju_connector_cleanup' );
-}
-register_deactivation_hook( __FILE__, 'kiju_connector_deactivate' );
+register_activation_hook( __FILE__, array( 'Kiju2_Alta', 'instalar' ) );
+register_deactivation_hook(
+	__FILE__,
+	function () {
+		wp_clear_scheduled_hook( 'kiju_connector_cleanup' );
+	}
+);
 
-add_action( 'kiju_connector_cleanup', array( 'Kiju_Connector_Auth', 'cleanup_nonces' ) );
+add_action(
+	'kiju_connector_cleanup',
+	function () {
+		Kiju_Connector_Auth::cleanup_nonces();
+		if ( get_option( 'kiju_connector_esquema' ) ) {
+			Kiju2_Almacen::purgar();
+		}
+	}
+);
 add_action( 'rest_api_init', array( 'Kiju_Connector_Rest', 'register_routes' ) );
+add_action( 'rest_api_init', array( 'Kiju2_Rest', 'registrar' ) );
 add_action( 'admin_menu', array( 'Kiju_Connector_Admin', 'menu' ) );
-add_action( 'admin_init', array( 'Kiju_Connector_Admin', 'register_settings' ) );
+add_action( 'admin_post_kiju_connector', array( 'Kiju_Connector_Admin', 'guardar' ) );
+add_action( 'admin_init', array( 'Kiju2_Alta', 'al_dia' ) );
+add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), array( 'Kiju_Connector_Admin', 'enlace' ) );
+add_action( 'template_redirect', array( 'Kiju2_Redirecciones', 'servir' ), 0 );
+add_action( 'wp', array( 'Kiju2_Seo', 'enganchar' ) );
+Kiju2_Alta::cerrar_puertas();
+Kiju2_Actualizar::enganchar();

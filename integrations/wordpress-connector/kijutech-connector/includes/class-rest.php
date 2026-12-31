@@ -32,6 +32,9 @@ class Kiju_Connector_Rest {
 			return new WP_Error( 'kiju_sin_usuario', 'Falta el usuario del conector con el rol «Kijutech Connector» (y solo ese rol).', array( 'status' => 503 ) );
 		}
 		wp_set_current_user( $user->ID );
+		if ( 0 === strpos( (string) $request->get_route(), '/' . KIJU_CONNECTOR_NS . '/' ) ) {
+			Kiju2_Alta::permisos_1();
+		}
 		return true;
 	}
 

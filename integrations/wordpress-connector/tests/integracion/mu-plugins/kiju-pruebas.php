@@ -1,0 +1,126 @@
+<?php
+/**
+ * SOLO para el WordPress de pruebas local. Registra módulos de Divi 4 simulados (Divi es de pago: esto pinta su contenido,
+ * no es Divi) y un shortcode propio, y sirve en local el manifiesto de actualización. Nunca va en el paquete del plugin.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+add_action(
+	'init',
+	function () {
+		$caja = function ( $a, $c, $t ) {
+			$a   = (array) $a;
+			$dec = function ( $v ) {
+				return str_replace( array( '%22', '%91', '%93', '%92' ), array( '"', '[', ']', '\\' ), $v );
+			};
+			$x   = '<div class="' . esc_attr( $t ) . '">';
+			if ( ! empty( $a['src'] ) ) {
+				$x .= '<img src="' . esc_url( $dec( $a['src'] ) ) . '" alt="' . esc_attr( html_entity_decode( $dec( isset( $a['alt'] ) ? $a['alt'] : '' ), ENT_QUOTES ) ) . '" />';
+			}
+			if ( ! empty( $a['title'] ) ) {
+				$x .= '<h4>' . esc_html( $dec( $a['title'] ) ) . '</h4>';
+			}
+			if ( ! empty( $a['button_url'] ) ) {
+				$x .= '<a class="et_pb_button" href="' . esc_url( html_entity_decode( $dec( $a['button_url'] ) ) ) . '">' . esc_html( isset( $a['button_text'] ) ? $a['button_text'] : '' ) . '</a>';
+			}
+			return $x . do_shortcode( shortcode_unautop( $c ) ) . '</div>';
+		};
+		foreach ( array( 'section', 'row', 'column', 'text', 'blurb', 'image', 'button', 'toggle', 'accordion', 'accordion_item', 'code', 'fullwidth_header' ) as $m ) {
+			add_shortcode( "et_pb_{$m}", $caja );
+		}
+		add_shortcode(
+			'telefono',
+			function () {
+				return '<span class="tel">900 000 000</span>';
+			}
+		);
+		add_shortcode(
+			'aviso',
+			function ( $a, $c ) {
+				return '<div class="aviso">' . do_shortcode( $c ) . '</div>';
+			}
+		);
+	}
+);
+
+// Actualización: manifiesto y zip servidos desde wp-content/uploads/kiju-act/ (los deja la prueba) y clave pública de prueba.
+$kiju_act = WP_CONTENT_DIR . '/uploads/kiju-act';
+if ( is_file( "{$kiju_act}/publica.txt" ) ) {
+	define( 'KIJU_CONNECTOR_CLAVES', trim( file_get_contents( "{$kiju_act}/publica.txt" ) ) );
+}
+add_filter(
+	'pre_http_request',
+	function ( $r, $args, $url ) use ( $kiju_act ) {
+		if ( 0 !== strpos( $url, 'https://brain.kijutech.com/api/conector/wordpress' ) || ! is_dir( $kiju_act ) ) {
+			return $r;
+		}
+		$f    = $kiju_act . ( false !== strpos( $url, 'v=1' ) ? '/version.json' : '/kijutech-connector.zip' );
+		$body = is_file( $f ) ? file_get_contents( $f ) : '';
+		if ( ! empty( $args['filename'] ) ) {
+			file_put_contents( $args['filename'], $body );
+			$body = '';
+		}
+		return array( 'headers' => array(), 'body' => $body, 'response' => array( 'code' => is_file( $f ) ? 200 : 404, 'message' => '' ), 'cookies' => array(), 'filename' => isset( $args['filename'] ) ? $args['filename'] : null );
+	},
+	10,
+	3
+);
+
+/**
+ * Lectura en crudo y edición «de una persona» para las pruebas, sin pasar por el conector. Solo en esta web local, y con una
+ * cabecera propia para que ninguna otra página del navegador pueda llamarla.
+ */
+add_action(
+	'init',
+	function () {
+		if ( ! isset( $_SERVER['HTTP_X_KIJU_PRUEBAS'], $_GET['kiju_prueba'] ) || 'http://127.0.0.1:8099' !== get_option( 'home' ) ) {
+			return;
+		}
+		global $wpdb;
+		$id = isset( $_GET['id'] ) ? intval( $_GET['id'] ) : 0;
+		$c  = json_decode( file_get_contents( 'php://input' ), true );
+		$r  = true;
+		if ( 'crudo' === $_GET['kiju_prueba'] ) {
+			$r = array( 'fila' => $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE ID=%d", $id ), ARRAY_A ), 'metas' => new stdClass() );
+			foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT meta_key k, meta_value v FROM {$wpdb->postmeta} WHERE post_id=%d ORDER BY meta_key, meta_id", $id ) ) as $m ) {
+				$r['metas']->{$m->k} = $m->v;
+			}
+		} elseif ( 'editar' === $_GET['kiju_prueba'] ) {
+			// Una persona cambia un texto: directo en la base de datos, como lo dejaría el editor.
+			if ( ! empty( $c['elementor'] ) ) {
+				$v = get_post_meta( $id, '_elementor_data', true );
+				$n = str_replace( trim( wp_json_encode( $c['de'] ), '"' ), trim( wp_json_encode( $c['a'] ), '"' ), $v );
+				$r = $n !== $v;
+				update_post_meta( $id, '_elementor_data', wp_slash( $n ) );
+			} else {
+				$v = get_post( $id )->post_content;
+				$n = str_replace( $c['de'], $c['a'], $v );
+				$r = $n !== $v;
+				$wpdb->update( $wpdb->posts, array( 'post_content' => $n ), array( 'ID' => $id ) );
+			}
+			clean_post_cache( $id );
+		} elseif ( 'opcion' === $_GET['kiju_prueba'] ) {
+			foreach ( $c as $k => $v ) {
+				null === $v ? delete_option( $k ) : update_option( $k, $v );
+			}
+		} elseif ( 'meta' === $_GET['kiju_prueba'] ) {
+			foreach ( $c as $k => $v ) {
+				null === $v ? delete_post_meta( $id, $k ) : update_post_meta( $id, $k, wp_slash( $v ) );
+			}
+		} elseif ( 'cortar' === $_GET['kiju_prueba'] ) {
+			// Deja la petición como si el servidor se hubiera caído después de escribir y antes de apuntarlo.
+			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}kiju_peticiones SET estado='en_curso', respuesta=NULL, creada='2026-01-01 00:00:00' WHERE clave=%s", $c['clave'] ) );
+			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}kiju_cambios SET estado='preparado' WHERE clave=%s", $c['clave'] ) );
+			foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id, datos FROM {$wpdb->prefix}kiju_cambios WHERE clave=%s AND tipo='redireccion'", $c['clave'] ) ) as $f ) {
+				$d                      = json_decode( $f->datos, true );
+				$d['redireccion']['id'] = 0;
+				$wpdb->update( $wpdb->prefix . 'kiju_cambios', array( 'datos' => wp_json_encode( $d ), 'objeto_id' => 0 ), array( 'id' => $f->id ) );
+			}
+		}
+		wp_send_json( $r );
+	},
+	99
+);

@@ -4,6 +4,7 @@ Punto de partida del 15 de diciembre de 2026. Para cada encargo, una fila abiert
 
 | ID | Estado inicial y responsable | Próxima comprobación |
 |---|---|---|
+| [BRAIN-EJECUTA](sessions/2026-12-31-12-brain-ejecuta-y-comprueba.md) | Claude. Brain hace tareas de SEO en webs, las comprueba y quedan para revisar. Rama `feature/brain-ejecuta`, migración aditiva 0127, plugin 2.0. | Estreno en la web de la agencia (falta la dirección, Enric). Después, Jesús. |
 | [TAREAS-BRAIN](tareas/ESPECIFICACION-TAREAS.md) | Claude. T1 a T4 construidas en `feature/tareas-brain` ([sesión](sessions/2026-12-30-00-tareas-brain.md)), con migración aditiva 0126. | Revisiones, confirmación de Enric y despliegue. Después: que Jesús lo use, y medir a las dos semanas. T5 lo decide Enric. |
 | [ESTRATEGIA-OBJETIVO](sessions/2026-12-28-15-estrategia-objetivo-y-avisos.md) | Claude. En producción desde el 28 dic (`25a96601`, sin migración). | Notas menores de las revisiones, en el documento de sesión. |
 | [ESTRATEGIA-ADELANTAR](sessions/2026-12-28-18-adelantar-y-comprobar.md) | Claude. Desplegado el 29 dic (`7d7229ee`), sin migración. | Las cinco tareas repetidas de RFserveis siguen abiertas en Brain (ver Pendientes de la sesión). |

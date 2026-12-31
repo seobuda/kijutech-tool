@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **31 dic 2026 · [Brain hace la tarea, la comprueba y la persona revisa](sessions/2026-12-31-12-brain-ejecuta-y-comprueba.md).** Rama `feature/brain-ejecuta`, con la migración aditiva `0127_ejecuciones.sql` (128 en total). Botón «Que lo haga Brain» en las tareas de SEO, plugin de WordPress 2.0, revisión con deshacer, «Que lo vea Enric», rol de responsable de SEO y webs. El registro de Brain indica si está desplegada. Detalle en §6.138.
+
 > **30 dic 2026 · [SEO: contexto del proyecto y revisar artículos](sessions/2026-12-30-03-contexto-y-revisar-articulos.md).** Rama `feature/seo-contexto-y-paginas`, **sin migración**. **Desplegada** el 30 dic (`dbe42fba`, tres entregas). Se le puede contar el proyecto a Brain y la propuesta lo tiene en cuenta. Vista nueva «Revisar artículos»: cuáles retirar, redirigir o reescribir y cuáles se dejan porque traen visitas. Las páginas por población ya no acaparan los enlaces, con tope de 15 por página de servicio. Detalle en §6.137.
 
 > **30 dic 2026 · [Tareas en Brain: lista, ficha y checklist](sessions/2026-12-30-00-tareas-brain.md).** **Desplegada** el 30 dic (`8a5ff99d`), con la migración aditiva `0126_seo_tareas_checklist.sql` (dos columnas en `seo_tasks`, 125 en total). Las tareas de SEO pasan a lista con ficha, como en ClickUp pero básico: checklist con porcentaje, explicación para quien empieza, comentarios, vista de departamento e historial con buscador. Detalle en §6.136.
@@ -3828,6 +3830,20 @@ Diseño completo y alternativas descartadas: `docs/DISENO-PREGUNTAS-CLIENTE.md`.
 - **Coste estimado (precios NO verificados):** ~0,0078 $/min de vídeo (resolución normal; con la baja que se pide, menos) + ~0,002 $ por ordenar → ~0,06 $ por vídeo de 8 min; los ~59, unos 3,7 $ (de ~1,5 $ con vídeos de 3 min a ~7 $ con vídeos de 15 min).
 - **Pruebas:** `tests/kb-videos.test.ts` (16, todo simulado). Al fusionar con `feature/agencia-autonoma`, la barrera G4 exigirá `assertBudget` en `transcribeVideo` y `structureTranscript`.
 
+### 6.138 Brain ejecuta y comprueba; la persona revisa (31 dic 2026, migración aditiva 0127)
+
+Diseño: [DISENO-EJECUCIONES](web/DISENO-EJECUCIONES.md). Plugin: [PROTOCOLO-CONECTOR-2](web/PROTOCOLO-CONECTOR-2.md).
+
+- **Contrato** en `lib/core/executions.ts`: SEO pide y Webs hace, sin importarse. Si Webs falla, la tarea se hace a mano.
+- **Motor** en `lib/web/runs/motor.ts`: trabajo `web.run` y pasada `web.runs.tick` cada 5 minutos. Uno a la vez por web.
+- **Recetas**: enlaces, títulos y descripciones, encabezados, textos de imágenes (se revisan después); redirigir, retirar y mejorar textos (se aprueban antes).
+- **Frenos**: 3 fallos seguidos, 2 de las 5 primeras, página rota, web sin contestar. IA: 2 $ por trabajo y 5 $ al día.
+- **Quién lo hace**: `lib/seo/tareas/ejecutor.ts`. Una técnica sin decidir hace fallar `tests/seo-ejecutor.test.ts`.
+- **Estrategia**: se propone sin web conectada, no se pone en marcha.
+- **Permiso `seo`** y rol `responsable_seo`: estrategia, ajustes de SEO y webs de clientes. Sin usuarios, claves generales ni borrar webs. El rol se cambia en Usuarios (solo super admin).
+- **Encender**: Webs → Ajustes, módulo encendido y modo real. Por web y por tipo, en Webs → Conectar una web.
+- **Prueba contra WordPress real en local**: `tests/web-runs-vivo.test.ts` con `KIJU_WP_TEST`.
+
 ## 7. Panel de Automatizaciones: todos los valores
 
 Los valores por defecto viven en el código (`lib/operaciones/automations.ts`); la tabla `ops_automations` solo guarda lo que se cambia (restaurar = borrar la fila). Caché de 10 s. Textos en formato de Telegram (`<b>`, `<i>`, `<u>`, `<code>`, `<a href>`) con huecos validados; una línea con un hueco opcional vacío desaparece.
@@ -3900,6 +3916,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 - **Punto de retorno (28 nov):** el módulo SEO y el plan del Jefe SEO (D0-D6) están terminados y congelados en la etiqueta `seo-v1` (`ff712133`). Al volver al SEO, empezar por `docs/SEO-PUNTO-DE-RETORNO.md`: dónde vive, qué falta (piloto real primero) y cómo no mezclarlo con Google Ads (módulo `ads`, tablas `ads_*`, ramas y documentos de sesión separados).
 
 ## 10. Base de datos
+
+> **0127 (31 dic), aditiva.** `web_runs` y `web_run_items`; columnas en `web_sites` y `seo_tasks`; rol `responsable_seo`: ver §6.138.
 
 > **0124 (26 dic, SEO v2, publicada `c8ad8a86`), aditiva.** Once tablas nuevas `seo_*`: ver §6.133.
 

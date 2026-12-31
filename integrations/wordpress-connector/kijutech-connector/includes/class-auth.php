@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Kiju_Connector_Auth {
 	const WINDOW = 300;
+	/** La última petición aceptada venía firmada con el secreto anterior a una rotación reciente. */
+	public static $con_previo = false;
 
 	public static function canonical( $method, $route, $body, $timestamp, $nonce ) {
 		return implode( "\n", array( strtoupper( $method ), $route, hash( 'sha256', (string) $body ), (string) intval( $timestamp ), $nonce ) );
@@ -42,7 +44,7 @@ class Kiju_Connector_Auth {
 			return self::deny( 'kiju_cabeceras' );
 		}
 		$route = (string) $request->get_route();
-		if ( ! preg_match( '#^/kijutech/v1/[a-z0-9/_-]{1,120}$#', $route ) ) {
+		if ( ! preg_match( '#^/kijutech/v[12]/[a-z0-9/_-]{1,120}$#', $route ) ) {
 			return self::deny( 'kiju_ruta' );
 		}
 		if ( ! hash_equals( $key_id, $key ) ) {
@@ -52,8 +54,14 @@ class Kiju_Connector_Auth {
 			return self::deny( 'kiju_caducada' );
 		}
 		$expected = self::sign( $secret, $request->get_method(), $route, $request->get_body(), intval( $ts ), $nonce );
+		self::$con_previo = false;
 		if ( ! hash_equals( $expected, $sig ) ) {
-			return self::deny( 'kiju_firma' );
+			// Tras rotar el secreto, el anterior vale unos minutos (solo si la rotación ha ocurrido de verdad).
+			$previo = Kiju2_Alta::secreto_previo();
+			if ( '' === $previo || ! hash_equals( self::sign( $previo, $request->get_method(), $route, $request->get_body(), intval( $ts ), $nonce ), $sig ) ) {
+				return self::deny( 'kiju_firma' );
+			}
+			self::$con_previo = true;
 		}
 		// Nonce de un uso: INSERT IGNORE sobre el índice único de option_name es atómico (add_option mira y luego inserta,
 		// y dos repeticiones simultáneas podrían pasar). Si no se insertó ninguna fila, el nonce ya se usó.

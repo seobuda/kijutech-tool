@@ -1,26 +1,42 @@
 # Kijutech Connector (plugin de WordPress)
 
-Conector propio y mínimo para que la herramienta edite textos de páginas WordPress (Elementor, Divi 4 y 5, Gutenberg) sin
-navegador. Diseño y decisión: `docs/web/DISENO-AGENTE-WEB.md`. Reglas de referencia en TypeScript: `lib/web/page-schema.ts`
-y `lib/web/hmac.ts` (si cambias una regla, cámbiala en los dos sitios).
+Conecta una web WordPress con Brain: lee sus páginas y aplica cambios concretos, comprobados y reversibles. Contrato entre las dos
+partes: `docs/web/PROTOCOLO-CONECTOR-2.md`. Diseño general: `docs/web/DISENO-EJECUCIONES.md`.
+
+## Conectar una web
+1. En Brain, la web → copiar el **código de conexión** (`kiju2_…`) y descargar el plugin.
+2. En WordPress: Plugins → Añadir nuevo → Subir plugin → activar. Crea solo su propio usuario.
+3. **Ajustes → Kijutech**: pegar el código. En Brain, «Probar conexión».
+
+En esa pantalla también se pone en solo lectura, se apagan grupos de operaciones y se ven las últimas. Las webs que ya tenían clave y
+secreto de la versión 1 siguen conectadas al actualizar; las de la 1 no se actualizan solas: hay que subir el zip una vez.
 
 ## Qué hace y qué no
-- Rutas en lista blanca (`kijutech/v1`): `sitio`, `pagina/<id>/esquema`, `pagina/<id>/parche` (con `simular`),
-  `pagina/<id>/copias`, `pagina/<id>/restaurar`, `cache/purgar`.
-- Cada petición firmada con HMAC-SHA256 (método, ruta, hash del cuerpo, marca de tiempo; ventana de 5 min; nonce de un uso).
-- Actúa como un usuario con el rol a medida «Kijutech Connector» (editar páginas y entradas; nada de publicar contenido nuevo,
-  subir archivos, `unfiltered_html`, menús, ajustes, plugins ni usuarios). Si ese usuario fuera administrador, se niega.
-- Elementor se guarda SIEMPRE con `Document::save()`; Divi y Gutenberg con `wp_update_post()`.
-- Copia antes de cada parche (las 10 últimas) y restauración; purga de caché (Elementor, Divi, WP Rocket y otros si existen).
-- Registro de operaciones en la tabla `{prefijo}kiju_connector_log`.
-- Nunca ejecuta PHP ni SQL que lleguen en una petición. Modo «solo lectura» en sus ajustes.
+- Rutas `kijutech/v2` (protocolo 2) y `kijutech/v1` (se conservan). Todas con HMAC-SHA256, ventana de 5 minutos y nonce de un uso.
+- Edita textos, enlaces, encabezados e imágenes en el editor clásico, Gutenberg, Divi 4 y Elementor (siempre con `Document::save()`).
+  Con Divi 5, solo metadatos, estado, campos, datos estructurados y redirecciones.
+- Metadatos en Yoast, Rank Math, SEOPress o AIOSEO; sin ninguno, los pinta el conector. Redirecciones en Redirection, Rank Math o tabla propia.
+- Cambia solo el trozo pedido, relee y compara. Si algo más cambió, lo repone. Cada cambio se deshace por separado.
+- El usuario del conector no puede iniciar sesión, usar contraseñas de aplicación ni tiene permisos fuera de una petición firmada.
+- Nunca ejecuta PHP ni SQL que lleguen en una petición, y nunca borra contenido (deshacer una creación la manda a la papelera).
+- Tablas `{prefijo}kiju_peticiones`, `kiju_cambios`, `kiju_redirecciones` y `kiju_connector_log`. Purga: 180 días o 5.000 filas (las
+  redirecciones no se purgan). Al desinstalar se conservan.
+- En multisitio funciona web a web: cada una se conecta con su código.
 
-## Instalar en una web (primero en una web propia de pruebas)
-1. Comprimir la carpeta `kijutech-connector/` en un zip y subirla en Plugins → Añadir nuevo → Subir plugin. Activar.
-2. Crear un usuario nuevo con el rol **Kijutech Connector** (y ningún otro).
-3. En la herramienta: Clientes → Webs gestionadas → la web → «Generar clave del conector» (se enseña una sola vez).
-4. En WordPress: Ajustes → Kijutech Connector: pegar la clave y el secreto y elegir el usuario. Guardar.
-5. En la herramienta: «Probar conexión».
+## Publicar una versión
+1. Subir la versión en `kijutech-connector.php` (cabecera y constante).
+2. `KIJU_FIRMA=<archivo con la semilla> bash tools/empaquetar.sh` → `dist/kijutech-connector.zip` y `dist/version.json` firmado.
+   La semilla (32 bytes en base64) **no se guarda en el repositorio ni en el servidor**. Firma con Ed25519 el texto
+   `kijutech-connector|<version>|<sha256 en hex>`. Sin `KIJU_FIRMA` empaqueta sin firmar y ninguna web lo aceptará como actualización.
+3. Brain sirve el zip en `https://brain.kijutech.com/api/conector/wordpress` y el manifiesto en la misma dirección con `?v=1`.
 
-## Comprobación sin WordPress
-`php -l` de cada archivo y `php tests/vector.php` (comprueba la firma con el mismo vector que las pruebas de TypeScript).
+Cada web comprueba la firma con las claves públicas que lleva dentro, y rechaza versiones iguales o menores.
+
+## Pruebas (WordPress local aislado, solo Docker)
+```
+bash tests/integracion/montar.sh                               # http://127.0.0.1:8099 (--limpio lo rehace)
+python -I -X utf8 tests/integracion/prueba.py [grupo…]         # todas las operaciones en los cuatro editores
+python -I -X utf8 tests/integracion/actualizacion.py           # paso de 1 a 2, actualización firmada, WordPress 6.4 y PHP 7.4
+```
+**Divi se simula** (`tests/integracion/mu-plugins/kiju-pruebas.php` pinta sus módulos): no tenemos licencia para la prueba. La primera web
+con Divi de verdad se prueba antes en una página sin importancia. Sin WordPress: `php kijutech-connector/tests/vector.php` y `parity.php`.

@@ -12,8 +12,9 @@ import { ConectorError, leerSitio, type Entorno } from '@/lib/web/runs/protocolo
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { webDeProyecto } from '@/lib/web/runs/register';
 
-/** Lo que se pega en el plugin: `kiju2_` y, en base64url, la clave y el dominio al que pertenece. */
+/** Lo que se pega en el plugin: `kiju2_` y, en base64url, la clave y quién la usa (el plugin lo enseña). */
 export const codigoDe = (k: { keyId: string; secret: string }, origen: string): string => `kiju2_${Buffer.from(JSON.stringify({ k: k.keyId, s: k.secret, o: origen })).toString('base64url')}`;
+const BRAIN = 'https://brain.kijutech.com';
 const otraW = (d: string) => (d.startsWith('www.') ? d.slice(4) : `www.${d}`);
 
 export async function prepararConexion(tenantId: string, projectId: string, webUrl: string | null, by: string): Promise<{ siteId: string; codigo: string }> {
@@ -32,7 +33,7 @@ export async function prepararConexion(tenantId: string, projectId: string, webU
   const k = await rotateConnectorSecret(tenantId, site.id);
   await db.update(webSites).set({ projectId, clientId: site.clientId ?? p.clientId, checkedAt: null, env: { ...site.env, noEsWordPress: false }, updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
   await logOperation(tenantId, site.id, { kind: 'conectar', status: 'ok', summary: 'Código de conexión nuevo.', by });
-  return { siteId: site.id, codigo: codigoDe(k, `https://${site.domain}`) };
+  return { siteId: site.id, codigo: codigoDe(k, BRAIN) };
 }
 
 /** Lo dice una persona cuando Brain no lo puede ver solo. Generar un código lo deja sin efecto. */

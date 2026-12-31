@@ -1,0 +1,8 @@
+{
+    "version": "2.0.0",
+    "sha256": "14c3052543932e23c5dd0164977a8a09f9223ba88cb0dfda78fff196f6dff3c6",
+    "firma": "2YnwdNWmWFC60i8lkmZUL3Vi7JinTPWSdD/Ai1MJXKxbddytK7GYu/RCxJ6hJgIM5+BYcrVCTtMmU2VkeZFSCQ==",
+    "requiere_wp": "6.4",
+    "requiere_php": "7.4",
+    "fecha": "2026-12-31"
+}
