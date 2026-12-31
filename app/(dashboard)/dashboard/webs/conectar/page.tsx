@@ -52,7 +52,7 @@ export default async function ConectarPage({ searchParams }: { searchParams: Pro
   const encendido = ajustes.enabled && ajustes.mode === 'real';
   return (
     <Pantalla>
-      <Titulo contexto={<>{cabecera} · {p.name}</>} bajada={url ? url.replace(/^https?:\/\//, '').replace(/\/$/, '') : undefined}>Conectar la web</Titulo>
+      <Titulo contexto={<>{cabecera} · {p.name}</>} bajada={url ? url.replace(/^https?:\/\//, '').replace(/\/$/, '') : undefined}>{site?.checkedAt ? 'Brain en esta web' : 'Conectar la web'}</Titulo>
       {!url ? <Vacio titulo="El proyecto no tiene web" accion={<Link href={`/dashboard/projects/${p.id}/edit`} className={boton('principal')}>Editar proyecto</Link>} />
         : !encendido ? <Vacio titulo="Los trabajos en webs están apagados" accion={<Link href="/dashboard/webs" className={boton()}>Ir a Webs</Link>}>Los enciende un administrador en sus ajustes.</Vacio>
           : !puede ? <Vacio titulo="La conecta el responsable de SEO" />

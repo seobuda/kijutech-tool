@@ -5,14 +5,14 @@ import 'server-only';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { projects, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
-import { canExecute, EXEC_OPEN, executionSummary, onExecution, requestExecution, type ExecBy, type ExecEvent, type ExecState, type ExecSummary } from '@/lib/core/executions';
+import { canExecute, executionSummary, onExecution, requestExecution, type ExecBy, type ExecEvent, type ExecState, type ExecSummary } from '@/lib/core/executions';
 import { projectWebUrl } from '@/lib/core/project-web';
 import { destinosDelTexto } from '@/lib/seo/paginas/rules';
 import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
 import { claveUrl, puntoHecho } from '@/lib/seo/tareas/rules';
-import { answerTask } from '@/lib/seo/tareas/tareas';
+import { answerTask, conBrainAhora } from '@/lib/seo/tareas/tareas';
 
 type Trabajo = { receta: string; input: Record<string, unknown>; paginas: number };
 async function filaDe(tenantId: string, taskId: string): Promise<SeoTask | null> {
@@ -63,6 +63,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
   try {
     const t = await filaDe(tenantId, taskId);
     if (!t) return null;
+    await conBrainAhora(t);
     const ultima = t.execRef ? await executionSummary('web', tenantId, t.execRef) : null;
     const e = ejecutorDe(t.origin, technique);
     if (e.quien === 'persona') return { tipo: 'persona', motivo: e.motivo, ultima };
@@ -79,7 +80,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
 export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy): Promise<{ ok: true; id: string; projectId: string } | { ok: false; error: string }> {
   const t = await filaDe(tenantId, taskId);
   if (!t || !['pendiente', 'esperando'].includes(t.status)) return { ok: false, error: 'La tarea ya no está abierta. Recarga la página.' };
-  if (t.execState && (EXEC_OPEN as string[]).includes(t.execState)) return { ok: false, error: 'Brain ya está con esta tarea.' };
+  if (await conBrainAhora(t)) return { ok: false, error: 'Brain ya está con esta tarea.' };
   const w = await trabajoDe(t);
   if (!w) return { ok: false, error: 'No queda nada que Brain pueda hacer en esta tarea.' };
   const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: w.input, by });
@@ -114,7 +115,7 @@ async function alAceptar(t: SeoTask, e: ExecEvent): Promise<void> {
 async function alDeshacer(t: SeoTask, e: ExecEvent): Promise<void> {
   const suyas = Object.entries(t.marks).filter(([, m]) => m.by.startsWith('Brain, revisado por')).map(([k]) => k);
   if (suyas.length) await db.update(seoTasks).set({ marks: sql`${seoTasks.marks} - ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(suyas)}::jsonb))` }).where(eq(seoTasks.id, t.id));
-  if (['hecha', 'verificada'].includes(t.status)) await answerTask(e.tenantId, t.id, { kind: 'reabrir' }, { name: e.by?.name ?? 'Brain', userId: e.by?.userId ?? 0 });
+  if (['hecha', 'verificada'].includes(t.status)) await answerTask(e.tenantId, t.id, { kind: 'reabrir' }, { name: e.by?.name ?? 'Brain', userId: e.by?.userId ?? null });
 }
 /** Tareas con algo de Brain por mirar, para avisar en el menú. */
 export async function porRevisar(tenantId: string): Promise<number> {

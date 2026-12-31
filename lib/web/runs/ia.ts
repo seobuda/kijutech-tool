@@ -99,7 +99,7 @@ export async function proponerMejoras(q: QuienPide, pagina: Leido, encargo: stri
     'web_mejorar_texto',
     `Tarea: mejorar esta página con pocos cambios y bien elegidos (de 2 a 6), según el encargo.
 - "sustituir": reescribe un párrafo o un encabezado que no ayuda. Conserva todo dato que ya tuviera.
-- "insertar": añade una sección detrás de un párrafo, para responder algo que quien busca necesita y la página no dice.
+- "insertar": añade una sección detrás de un párrafo, para responder algo que quien busca necesita y la página no dice. Cada "ref" sale una sola vez: si vas a insertar detrás de un párrafo, no lo reescribas también.
 Si falta un dato para escribir algo (precio, plazo, zona), no lo escribas: ponlo en "faltan".
 Responde {"cambios":[{"ref":"…","accion":"sustituir","texto":"…","motivo":"…"},{"ref":"…","accion":"insertar","bloques":[{"tipo":"h2","texto":"…"},{"tipo":"p","texto":"…"},{"tipo":"ul","items":["…"]}],"motivo":"…"}],"faltan":["…"]}. Texto sin HTML.`,
     `Página: ${pagina.titulo} (${pagina.url})${busqueda ? `\nBúsqueda principal: ${busqueda}` : ''}\nEncargo: ${encargo.slice(0, 3000)}${nota ? `\nIndicación de la persona que revisa: ${nota}` : ''}\n\n${web(parrafos(pagina, 120, 900))}`,

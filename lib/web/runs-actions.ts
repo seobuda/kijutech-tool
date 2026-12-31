@@ -48,7 +48,7 @@ export async function deshacerTrabajoAction(id: string): Promise<Res> {
 }
 export async function deshacerCambioAction(id: string, itemId: string): Promise<Res> {
   return hacer([id, itemId], async (t, by) => {
-    if (!(await deshacerUno(t, id, itemId, by))) throw new WebError('Alguien ha editado esa parte después: deshazlo a mano en WordPress.');
+    if (!(await deshacerUno(t, id, itemId, by))) throw new WebError('No se ha podido dejar como estaba. El motivo está en la página.');
     return 'La página está como antes.';
   }, 'No se pudo deshacer');
 }

@@ -13,6 +13,7 @@ let tenantId: string;
 let projectId: string;
 let by: { userId: number; name: string };
 let pedido: ExecRequest | null = null;
+let real: string | null = 'por_revisar';
 let disponible: { ok: true; siteId: string } | { ok: false; reason: 'sin_conectar'; message: string; href: string } = { ok: true, siteId: 's' };
 const RUN = '11111111-1111-4111-8111-111111111111';
 const A = 'https://ejemplo.test/a/';
@@ -35,11 +36,11 @@ beforeAll(async () => {
   registerExecutionProvider('web', {
     availability: async () => disponible,
     request: async (_t, r) => { pedido = r; return { ok: true, id: RUN }; },
-    summary: async (_t, id) => ({ id, state: 'por_revisar', recipe: 'meta', title: 'x', counts: { total: 2, hechos: 2, dudosos: 0, omitidos: 0, fallidos: 0 }, error: null, updatedAt: '' })
+    summary: async (_t, id) => real && ({ id, state: real, recipe: 'meta', title: 'x', counts: { total: 2, hechos: 2, dudosos: 0, omitidos: 0, fallidos: 0 }, error: null, updatedAt: '' })
   } as Parameters<typeof registerExecutionProvider>[1]);
 });
 afterAll(limpiar);
-beforeEach(async () => { pedido = null; disponible = { ok: true, siteId: 's' }; await db.delete(seoTasks).where(eq(seoTasks.tenantId, tenantId)); });
+beforeEach(async () => { pedido = null; real = 'por_revisar'; disponible = { ok: true, siteId: 's' }; await db.delete(seoTasks).where(eq(seoTasks.tenantId, tenantId)); });
 
 async function tarea(technique = 'titulo_reescrito', marks: SeoTask['marks'] = {}): Promise<SeoTask> {
   const [item] = await db.insert(seoPlanItems).values({ tenantId, projectId, planKey: `k${Math.random()}`, estHours: '1', technique, title: 'Reescribir títulos', description: `Cambiar el título de ${A} y ${B}.`, urls: [A, B], status: 'aprobada' } as unknown as typeof seoPlanItems.$inferInsert).returning();
@@ -94,10 +95,19 @@ describe('«Que lo haga Brain»', () => {
     expect(fin.status).toBe('pendiente');
     expect(Object.keys(fin.marks)).toHaveLength(1);
   });
+  it('si el trabajo se borró o se perdió un aviso, la tarea no se queda bloqueada', async () => {
+    const t = await tarea();
+    await emitExecution(evento(t, 'aplicando'));
+    expect(await answerTask(tenantId, t.id, { kind: 'no_problema', note: 'no hace falta' }, by)).toMatchObject({ ok: false });
+    real = null;
+    expect(await answerTask(tenantId, t.id, { kind: 'hecha', completar: true }, by)).toMatchObject({ ok: true });
+    expect((await lee(t.id)).execState).toBeNull();
+  });
   it('deshacer quita solo las marcas de Brain y reabre la tarea', async () => {
     const t = await tarea();
     await emitExecution(evento(t, 'aceptada', { urls: [A, B] }));
-    await emitExecution(evento(t, 'deshecha'));
+    // Así llega de verdad: lo termina el motor, sin una persona delante.
+    await emitExecution(evento(t, 'deshecha', { by: null }));
     const fin = await lee(t.id);
     expect(fin.status).toBe('pendiente');
     expect(fin.marks).toEqual({});

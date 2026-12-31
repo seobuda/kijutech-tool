@@ -6,7 +6,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from 'driz
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
-import { EXEC_OPEN } from '@/lib/core/executions';
+import { EXEC_OPEN, executionState } from '@/lib/core/executions';
 import { techniquePerPage, techniqueRecipe } from '@/lib/seo/plan/rules';
 import { articleStep } from '@/lib/seo/articulos/rules';
 import { projectSettings, responsibles, teamPeople } from '@/lib/seo/equipo/equipo';
@@ -168,6 +168,20 @@ const event = (t: { tenantId: string; id: string }, kind: string, byName: string
 
 /** Brain está trabajando en ella o falta revisar lo que hizo. */
 export const conBrain = (t: Pick<SeoTask, 'execState'>): boolean => (EXEC_OPEN as readonly (string | null)[]).includes(t.execState);
+
+/** Si se perdió un aviso o el trabajo ya no existe, la tarea se pone al día: nunca se queda esperando a nadie. */
+export async function conBrainAhora(t: Pick<SeoTask, 'id' | 'tenantId' | 'execRef' | 'execState'>): Promise<boolean> {
+  if (!conBrain(t)) return false;
+  const s = t.execRef ? await executionState('web', t.tenantId, t.execRef) : null;
+  if (s === undefined || s === t.execState) return true;
+  await db.update(seoTasks).set(s ? { execState: s } : { execRef: null, execState: null }).where(and(eq(seoTasks.id, t.id), t.execRef ? eq(seoTasks.execRef, t.execRef) : undefined));
+  return conBrain({ execState: s });
+}
+const CON_BRAIN = 'Brain está con esta tarea. Revisa lo que ha hecho o cancela su trabajo.';
+export async function brainLaTiene(tenantId: string, taskId: string): Promise<string | null> {
+  const [t] = await db.select({ id: seoTasks.id, tenantId: seoTasks.tenantId, execRef: seoTasks.execRef, execState: seoTasks.execState }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
+  return t && (await conBrainAhora(t)) ? CON_BRAIN : null;
+}
 
 /** Las que alguien ya empezó: se terminan aunque su apuesta se retire. */
 export async function startedIds(q: Pick<TaskTx, 'select'>, tasks: SeoTask[]): Promise<Set<string>> {
@@ -460,17 +474,20 @@ export async function taskEvents(tenantId: string, taskId: string): Promise<Task
 
 export type Answer = { kind: 'hecha'; /** Tiempo real, si lo apunta. */ minutes?: number | null; /** Da por hechos los puntos sin marcar. */ completar?: boolean } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' } | { kind: 'responder'; note: string };
 /** Respuesta de una persona. Con encargo, «hecha» no lo cierra: se dice en la pantalla y se cierra donde está. */
-export async function answerTask(tenantId: string, taskId: string, a: Answer, by: { name: string; userId: number }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string; /** No hay nada que comprobar después. */ closed?: boolean; /** Puntos del checklist sin marcar: hay que decidir antes de terminar. */ faltanPuntos?: number }> {
+export async function answerTask(tenantId: string, taskId: string, a: Answer, by: { name: string; userId: number | null }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string; /** No hay nada que comprobar después. */ closed?: boolean; /** Puntos del checklist sin marcar: hay que decidir antes de terminar. */ faltanPuntos?: number }> {
   const today = madridToday(now);
   const open = ['pendiente', 'esperando'];
   let set: Partial<Omit<typeof seoTasks.$inferInsert, 'actualMinutes'>> & { actualMinutes?: number | null | ReturnType<typeof sql> };
   let from = open;
   let kind: string;
   let note: string | null = null;
+  if (a.kind === 'hecha' || a.kind === 'no_problema') {
+    const pega = await brainLaTiene(tenantId, taskId);
+    if (pega) return { ok: false, error: pega };
+  }
   if (a.kind === 'hecha') {
     if (a.minutes != null && !validMinutes(a.minutes)) return { ok: false, error: 'Pon el tiempo en minutos, entre 1 y 1440' };
-    const [t] = await db.select({ origin: seoTasks.origin, originRef: seoTasks.originRef, dedupeKey: seoTasks.dedupeKey, status: seoTasks.status, execState: seoTasks.execState, points: seoTasks.points, marks: seoTasks.marks }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
-    if (t && conBrain(t)) return { ok: false, error: 'Brain está con esta tarea. Revisa lo que ha hecho o cancela su trabajo.' };
+    const [t] = await db.select({ origin: seoTasks.origin, originRef: seoTasks.originRef, dedupeKey: seoTasks.dedupeKey, status: seoTasks.status, points: seoTasks.points, marks: seoTasks.marks }).from(seoTasks).where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId))).limit(1);
     const faltan = t && open.includes(t.status) ? sinMarcar(t) : [];
     if (faltan.length && !a.completar) return { ok: false, faltanPuntos: faltan.length, error: faltan.length === 1 ? 'Falta un punto por marcar.' : `Faltan ${faltan.length} puntos por marcar.` };
     const days = t ? await verifyDays(tenantId, t) : 7;

@@ -4,9 +4,12 @@ import { db } from '@/lib/db/drizzle';
 import { jobs, tenants, users, webRunItems, webRuns, webSettings, webSites, type WebSite } from '@/lib/db/schema';
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
-import { aceptar, aprobar, avanzar, corregir, crearRun, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, type Deps } from '@/lib/web/runs/motor';
+import { aceptar, aprobar, avanzar, corregir, crearRun, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, type Deps } from '@/lib/web/runs/motor';
 import { buscarAncla, datosInventados, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion } from '@/lib/web/runs/conectar';
+import { pareceWordPress } from '@/lib/web/runs/detectar';
+import { disponible } from '@/lib/web/runs/register';
+import { deleteSite } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
 
 const ia = vi.hoisted(() => ({ elegir: vi.fn(), meta: vi.fn(), mejoras: vi.fn() }));
@@ -178,6 +181,88 @@ describe('un trabajo de principio a fin', () => {
     await corregir(tenantId, run.id, b.id, 'usa otras palabras', by, deps());
     await hasta(run.id);
     expect(web.html('/p2/')).toContain('>baños en tu casa</a>');
+  });
+});
+
+describe('cuando algo se corta a medias', () => {
+  const enPausa = async () => {
+    conAncla(6);
+    const run = await nuevo('enlaces', enlaces(6));
+    // Dos hechas y la web deja de contestar.
+    web.averia = () => (web.escrituras >= 2 ? { status: 403, body: '<html>Cloudflare</html>' } : null);
+    expect((await hasta(run.id)).status).toBe('pausada');
+    return run;
+  };
+  it('«Seguir» tras un «Deshacer todo» cortado sigue deshaciendo: nunca publica lo que quedaba', async () => {
+    const run = await enPausa();
+    await deshacerTodo(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('pausada');
+    web.averia = null;
+    await seguir(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('deshecha');
+    expect(web.escrituras).toBe(2);
+    for (let i = 1; i <= 6; i++) expect(web.html(`/p${i}/`)).not.toContain('<a ');
+  });
+  it('si el plugin no deja deshacer, se para y se puede repetir', async () => {
+    conAncla(2);
+    const run = await nuevo('enlaces', enlaces(2));
+    await hasta(run.id);
+    web.averia = (r) => (r === '/deshacer' ? { status: 403, body: JSON.stringify({ code: 'kiju_solo_lectura', message: 'x' }) } : null);
+    await deshacerTodo(tenantId, run.id, by);
+    const p = await hasta(run.id);
+    expect(p.status).toBe('pausada');
+    expect(p.error).toContain('solo lectura');
+    web.averia = (r) => (r === '/deshacer' ? { status: 422, body: JSON.stringify({ code: 'kiju_no_editable', message: 'x' }) } : null);
+    await seguir(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('pausada');
+    web.averia = null;
+    await seguir(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('deshecha');
+    expect(web.html('/p1/')).not.toContain('<a ');
+  });
+  it('una página que se cortó al escribir se enseña, cuenta como pendiente y se puede deshacer', async () => {
+    conAncla(1);
+    web.cortaTras = (r) => r === '/operar';
+    const run = await nuevo('enlaces', enlaces(1));
+    for (let i = 0; i < 4 && (await leerRun(tenantId, run.id))!.status !== 'pausada'; i++) await avanzar(tenantId, run.id, deps());
+    expect((await leerRun(tenantId, run.id))!.status).toBe('pausada');
+    await cancelar(tenantId, run.id, by);
+    expect((await leerItems(run.id))[0]).toMatchObject({ status: 'falta', payload: { aMedias: true } });
+    expect(eventos.at(-1)).toMatchObject({ state: 'por_revisar', pendientes: [`${O}/p1/`] });
+    web.cortaTras = null;
+    await deshacerTodo(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('deshecha');
+    expect(web.html('/p1/')).not.toContain('<a ');
+  });
+  it('si la IA falla en una página, se aparta y sigue con las demás', async () => {
+    web.pagina('/p1/', ['Nada que ver.', relleno]);
+    web.pagina('/p2/', ['Hacemos reformas de baños.', relleno]);
+    web.pagina('/banos/', [relleno]);
+    ia.elegir.mockRejectedValue(new Error('imagen no válida'));
+    const run = await nuevo('enlaces', enlaces(2));
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    expect(await estados(run.id)).toEqual(['falta', 'comprobado']);
+  });
+  it('una web con un trabajo abierto no se borra', async () => {
+    conAncla(1);
+    await nuevo('enlaces', enlaces(1));
+    await expect(deleteSite(tenantId, site.id)).rejects.toThrow();
+  });
+});
+
+describe('qué webs hay que conectar', () => {
+  it('sin web o con una que no es WordPress no se pide conectar nada', async () => {
+    const q = { projectId: '22222222-2222-4222-8222-222222222222', clientId: null, recipe: 'enlaces' };
+    expect(await disponible(tenantId, { ...q, webUrl: null })).toMatchObject({ ok: false, reason: 'sin_web' });
+    const [astro] = await db.insert(webSites).values({ tenantId, name: 'Astro', kind: 'astro', ownership: 'propia', domain: 'astro.test', status: 'activa' }).returning();
+    expect(await disponible(tenantId, { ...q, webUrl: 'https://astro.test' })).toMatchObject({ ok: false, reason: 'sin_web' });
+    await db.delete(webSites).where(eq(webSites.id, astro.id));
+    expect(await disponible(tenantId, { ...q, webUrl: 'https://no-existe-kiju.test' })).toMatchObject({ ok: false, reason: 'sin_conectar' });
+  });
+  it('reconoce WordPress por su portada', () => {
+    expect(pareceWordPress('<link href="https://a.es/wp-content/themes/x.css">')).toBe(true);
+    expect(pareceWordPress('<meta name="generator" content="WordPress 6.9">')).toBe(true);
+    expect(pareceWordPress('<script src="https://cdn.shopify.com/x.js"></script>')).toBe(false);
   });
 });
 

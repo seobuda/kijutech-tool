@@ -18,7 +18,7 @@ export default async function TrabajosPage() {
   return (
     <Pantalla>
       <Titulo contexto={<Link href="/dashboard/webs" className="underline underline-offset-2">Webs</Link>} acciones={<Link href="/dashboard/webs/conectar" className={boton()}>Conectar una web</Link>}>Trabajos de Brain</Titulo>
-      {!grupos.length && <Vacio titulo="Brain aún no ha trabajado en ninguna web" accion={<Link href="/dashboard/seo" className={boton('principal')}>Ver las tareas</Link>}>Se encargan desde cada tarea de SEO.</Vacio>}
+      {!grupos.length && <Vacio titulo="Brain aún no ha trabajado en webs" accion={<Link href="/dashboard/seo" className={boton('principal')}>Ver las tareas</Link>}>Se encargan desde cada tarea de SEO.</Vacio>}
       {grupos.map((g) => (
         <section key={g.titulo} className="space-y-3">
           <TituloSeccion>{g.titulo}</TituloSeccion>

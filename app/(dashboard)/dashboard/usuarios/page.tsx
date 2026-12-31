@@ -45,7 +45,7 @@ export default async function UsuariosPage() {
                 <tr key={u.id} className="border-t">
                   <td className="px-3 py-2">{u.name ?? '—'}</td>
                   <td className="px-3 py-2">{u.email}</td>
-                  <td className="px-3 py-2">{u.id === admin.id ? (ROLES.find((r) => r.value === u.role)?.label.split(' (')[0] ?? u.role) : <CambiarRol key={u.role} userId={u.id} nombre={u.name ?? u.email} rol={u.role} />}</td>
+                  <td className="px-3 py-2">{u.id === admin.id ? (ROLES.find((r) => r.value === u.role)?.label.split(' (')[0] ?? u.role) : <CambiarRol userId={u.id} nombre={u.name ?? u.email} rol={u.role} />}</td>
                 </tr>
               ))}
             </tbody>

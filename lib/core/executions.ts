@@ -78,6 +78,16 @@ export async function requestExecution(domain: 'web', tenantId: string, r: ExecR
   const p = G.__kijuExec?.get(domain);
   return p ? p.request(tenantId, r) : { ok: false, error: 'Ahora mismo Brain no puede hacerlo.' };
 }
+/** En qué estado está de verdad. null: ya no existe. undefined: ahora no se puede saber, y no se toca nada. */
+export async function executionState(domain: 'web', tenantId: string, id: string): Promise<ExecState | null | undefined> {
+  const p = G.__kijuExec?.get(domain);
+  if (!p) return undefined;
+  try {
+    return (await p.summary(tenantId, id))?.state ?? null;
+  } catch {
+    return undefined;
+  }
+}
 export async function executionSummary(domain: 'web', tenantId: string, id: string): Promise<ExecSummary | null> {
   try {
     return (await G.__kijuExec?.get(domain)?.summary(tenantId, id)) ?? null;

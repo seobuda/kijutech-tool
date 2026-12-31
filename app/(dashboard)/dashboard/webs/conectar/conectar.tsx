@@ -5,16 +5,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { AvisoAccion, useAccionTarea } from '@/components/tareas/accion';
+import { ExternalLink } from 'lucide-react';
 import { boton, Caja, Chip } from '@/components/ui/piezas';
 import { ajustarWebAction, comprobarConexionAction, prepararConexionAction } from '@/lib/web/runs-actions';
 
 type Web = { id: string; preparada: boolean; conectada: boolean; activa: boolean; apagadas: string[]; version: string; editores: string; soloLectura: boolean };
 type RecetaFila = { key: string; accion: string; /** El plugin de esa web lo permite. */ sabe: boolean };
 
-function Pasos({ projectId, admin, siteId, preparada }: { projectId: string; admin: string; siteId: string | null; preparada: boolean }) {
+function Pasos({ projectId, admin, siteId, preparada, volver }: { projectId: string; admin: string; siteId: string | null; preparada: boolean; /** Solo si ya estaba conectada: vuelve sin tocar nada. */ volver?: () => void }) {
   const a = useAccionTarea();
   const [codigo, setCodigo] = useState<string | null>(null);
   const [web, setWeb] = useState(siteId);
+  const [avisa, setAvisa] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [pide, empezar] = useTransition();
   const generar = () => empezar(async () => {
@@ -30,7 +32,7 @@ function Pasos({ projectId, admin, siteId, preparada }: { projectId: string; adm
           <p className="max-w-prose text-sm">En WordPress: Plugins → Añadir → Subir plugin. Actívalo.</p>
           <div className="flex flex-wrap gap-2">
             <a href="/api/conector/wordpress" download className={boton('secundario')}>Descargar el plugin</a>
-            <a href={`${admin}plugin-install.php?tab=upload`} target="_blank" rel="noreferrer" className={boton()}>Abrir WordPress</a>
+            <a href={`${admin}plugin-install.php?tab=upload`} target="_blank" rel="noreferrer" className={`${boton()} gap-1.5`}>Abrir WordPress<ExternalLink className="size-4" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a>
           </div>
         </li>
         <li className={paso}>
@@ -42,13 +44,20 @@ function Pasos({ projectId, admin, siteId, preparada }: { projectId: string; adm
               <button type="button" onClick={() => void navigator.clipboard.writeText(codigo).then(() => setCopiado(true)).catch(() => undefined)} className={boton('secundario')}>{copiado ? 'Copiado' : 'Copiar el código'}</button>
               <p className="text-sm text-muted-foreground">Solo se enseña ahora. No lo mandes por chat ni correo.</p>
             </div>
-          ) : <button type="button" disabled={pide} onClick={generar} className={`${boton('secundario')} self-start`}>{pide ? 'Un momento…' : preparada ? 'Generar otro código' : 'Generar el código'}</button>}
+          ) : avisa ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="basis-full text-sm font-medium">El código actual deja de valer: Brain no podrá trabajar hasta pegar el nuevo.</p>
+              <button type="button" disabled={pide} onClick={generar} className={boton('principal')}>{pide ? 'Un momento…' : 'Sí, generar otro'}</button>
+              <button type="button" autoFocus disabled={pide} onClick={() => setAvisa(false)} className={boton('borde')}>Volver</button>
+            </div>
+          ) : <button type="button" disabled={pide} onClick={() => (volver ? setAvisa(true) : generar())} className={`${boton('secundario')} self-start`}>{pide ? 'Un momento…' : preparada ? 'Generar otro código' : 'Generar el código'}</button>}
         </li>
         <li className={paso}>
           <h2 className="text-lg font-semibold">3. Comprueba</h2>
-          <button type="button" disabled={a.pendiente || !web} onClick={() => a.enviar(() => comprobarConexionAction(web!))} className={`${boton('principal')} self-start`}>{a.pendiente ? 'Comprobando…' : 'Comprobar la conexión'}</button>
+          <button type="button" disabled={a.pendiente || !web} onClick={() => a.enviar(() => comprobarConexionAction(web!), volver)} className={`${boton('principal')} self-start`}>{a.pendiente ? 'Comprobando…' : 'Comprobar la conexión'}</button>
         </li>
       </ol>
+      {volver && !codigo && <button type="button" onClick={volver} className={boton('borde')}>Dejarla como está</button>}
       <AvisoAccion aviso={a.aviso} lento={a.lento} />
     </Caja>
   );
@@ -96,5 +105,5 @@ function Conectada({ projectId, site, recetas, cambiar }: { projectId: string; s
 export function Conectar({ projectId, admin, site, recetas }: { projectId: string; admin: string; site: Web | null; recetas: RecetaFila[] }) {
   const [otra, setOtra] = useState(false);
   if (site?.conectada && !otra) return <Conectada projectId={projectId} site={site} recetas={recetas} cambiar={() => setOtra(true)} />;
-  return <Pasos projectId={projectId} admin={admin} siteId={site?.id ?? null} preparada={Boolean(site?.preparada)} />;
+  return <Pasos projectId={projectId} admin={admin} siteId={site?.id ?? null} preparada={Boolean(site?.preparada)} volver={otra ? () => setOtra(false) : undefined} />;
 }

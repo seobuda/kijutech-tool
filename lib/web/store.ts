@@ -2,9 +2,10 @@ import 'server-only';
 
 // Módulo Web · datos (11 dic 2026): ajustes, tokens cifrados, webs gestionadas y registro de operaciones. Tablas web_*
 // (migración 0109). Los secretos se guardan con AES-256-GCM (lib/ai/encryption) y nunca salen de aquí sin máscara.
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, webCredentials, webOperations, webSettings, webSites, type WebOperation, type WebSettingsRow, type WebSite } from '@/lib/db/schema';
+import { clients, webCredentials, webOperations, webRuns, webSettings, webSites, type WebOperation, type WebSettingsRow, type WebSite } from '@/lib/db/schema';
+import { EXEC_OPEN } from '@/lib/core/executions';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import { newConnectorSecret } from '@/lib/web/hmac';
 import { realHttp, type HttpFn } from '@/lib/web/http';
@@ -163,6 +164,8 @@ export async function setSiteStatus(tenantId: string, id: string, status: WebSit
 
 /** Borra el registro de la web en la herramienta (y su historial). No toca el repositorio, el Worker ni la web real. */
 export async function deleteSite(tenantId: string, id: string): Promise<void> {
+  const [abierto] = await db.select({ id: webRuns.id }).from(webRuns).where(and(eq(webRuns.tenantId, tenantId), eq(webRuns.siteId, id), inArray(webRuns.status, [...EXEC_OPEN]))).limit(1);
+  if (abierto) throw new WebError('Brain tiene un trabajo abierto en esta web. Revísalo o cancélalo antes de borrarla.');
   await db.delete(webSites).where(and(eq(webSites.tenantId, tenantId), eq(webSites.id, id)));
 }
 

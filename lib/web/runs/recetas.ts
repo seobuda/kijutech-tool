@@ -7,7 +7,7 @@ import { extractPage } from '@/lib/core/crawl-extract';
 import type { HttpFn } from '@/lib/web/http';
 import type { ConnectorSite } from '@/lib/web/connector';
 import { leer, resolver, type Leido, type Objeto, type Op } from '@/lib/web/runs/protocolo';
-import { buscarAncla, decodificar, mismaUrl, montarFrase, palabrasClave, plano, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { buscarAncla, datosInventados, decodificar, mismaUrl, montarFrase, palabrasClave, plano, promesasNuevas, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { describirImagenes, elegirSitio, escribirMeta, proponerMejoras, type QuienPide } from '@/lib/web/runs/ia';
 
 export type Peticion = { objeto: Objeto | null; ops: Op[] };
@@ -228,7 +228,9 @@ const alt: Receta = {
     const ia = await describirImagenes(ctx.q, p, ver.map((v) => v.u));
     ctx.gasto(ia.usd);
     if (!ia.valor) return { tipo: 'manual', motivo: 'Brain no ha podido describir las imágenes.' };
-    const buenas = ver.map((v, i) => ({ ...v, alt: ia.valor![i] })).filter((v) => v.alt.length >= 4 && v.alt.length <= 160 && !/[<>"]/.test(v.alt));
+    // Una imagen puede llevar escrito un teléfono o una promesa: lo que la web no dice no se publica.
+    const sabido = `${textoDe(p)} ${ctx.conocido}`;
+    const buenas = ver.map((v, i) => ({ ...v, alt: ia.valor![i] })).filter((v) => v.alt.length >= 4 && v.alt.length <= 160 && !/[<>"]/.test(v.alt) && !datosInventados(v.alt, sabido).length && !promesasNuevas(v.alt, sabido).length);
     if (!buenas.length) return { tipo: 'omitir', motivo: 'Son adornos sin información: no necesitan texto.' };
     return {
       tipo: 'cambiar',

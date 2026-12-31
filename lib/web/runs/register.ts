@@ -7,8 +7,9 @@ import { webSites, type WebSite } from '@/lib/db/schema';
 import { registerExecutionProvider, type ExecAvailability, type ExecState } from '@/lib/core/executions';
 import { registerJobKind, registerProcess } from '@/lib/core/jobs';
 import { normalizeDomain } from '@/lib/web/rules';
-import { getWebSettings, WebError } from '@/lib/web/store';
+import { findSiteByDomain, getWebSettings, WebError } from '@/lib/web/store';
 import { avanzar, crearRun, encolar, leerItems, leerRun, pasada, RUN_JOB, RUN_TICK, webLista } from '@/lib/web/runs/motor';
+import { esWordPress } from '@/lib/web/runs/detectar';
 import { sabe } from '@/lib/web/runs/protocolo';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { contar } from '@/lib/web/runs/rules';
@@ -30,8 +31,15 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   const s = await getWebSettings(tenantId);
   if (!s.enabled || s.mode !== 'real') return { ok: false, reason: 'apagado', message: 'Los trabajos en webs están apagados.' };
   const site = await webDeProyecto(tenantId, q.projectId, q.webUrl);
+  if (!site) {
+    // «sin_web»: no hay nada que conectar, así que nadie tiene que esperar a que se conecte.
+    const dominio = sinW(normalizeDomain(q.webUrl ?? ''));
+    if (!dominio) return { ok: false, reason: 'sin_web', message: 'El proyecto no tiene web: ponla en Editar proyecto.' };
+    const otra = (await findSiteByDomain(tenantId, dominio)) ?? (await findSiteByDomain(tenantId, `www.${dominio}`));
+    if (otra || (await esWordPress(q.webUrl!)) === false) return { ok: false, reason: 'sin_web', message: 'La web no es WordPress: esto se hace a mano.' };
+  }
   if (!site || !site.connectorSecret || !site.checkedAt) return { ok: false, reason: 'sin_conectar', message: 'Conecta la web para que lo haga Brain.', href: `/dashboard/webs/conectar?proyecto=${q.projectId}` };
-  if (site.clientId && q.clientId && site.clientId !== q.clientId) return { ok: false, reason: 'sin_conectar', message: 'Esa web está asignada a otro cliente en Webs.' };
+  if (site.clientId && q.clientId && site.clientId !== q.clientId) return { ok: false, reason: 'sin_web', message: 'Esa web está asignada a otro cliente en Webs.' };
   const no = await webLista(tenantId, site, q.recipe);
   if (no) return { ok: false, reason: 'pausada', message: no };
   if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin de esta web todavía no puede hacer esto.' };

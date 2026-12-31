@@ -11,7 +11,7 @@ import type { EjecucionTarea } from '@/lib/seo/tareas/ejecucion';
 import { pedirABrainAction } from '@/lib/seo/tareas-actions';
 
 const VIVA = ['programada', 'preparando', 'aplicando', 'deshaciendo'];
-const TITULO: Record<string, string> = { programada: 'Brain lo tiene programado', preparando: 'Brain lo está preparando', aplicando: 'Brain está en ello', deshaciendo: 'Brain lo está deshaciendo', lista: 'Listo para que lo veas antes de publicar', pausada: 'Brain se ha parado', por_revisar: 'Brain ha terminado: revísalo' };
+const TITULO: Record<string, string> = { programada: 'Brain lo tiene programado', preparando: 'Brain lo está preparando', aplicando: 'Brain está en ello', deshaciendo: 'Brain lo está deshaciendo', lista: 'Listo para aprobar', pausada: 'Brain se ha parado', por_revisar: 'Brain ha terminado: revísalo' };
 
 export function BrainTarea({ taskId, e, puede, abierta }: { taskId: string; e: EjecucionTarea; puede: boolean; abierta: boolean }) {
   const { pendiente, lento, aviso, enviar } = useAccionTarea();
@@ -29,7 +29,7 @@ export function BrainTarea({ taskId, e, puede, abierta }: { taskId: string; e: E
     const van = hechos + omitidos + fallidos;
     return (
       <section className="space-y-3 rounded-xl border border-brand p-4">
-        <h3 className="text-base font-semibold">{TITULO[u.state]}</h3>
+        <h3 role="status" className="text-base font-semibold">{TITULO[u.state]}</h3>
         {viva && total > 1 && (
           <div className="space-y-1">
             <Avance hechos={van} total={total} />

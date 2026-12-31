@@ -18,7 +18,7 @@ import { destinosDelTexto, QUITAN } from '@/lib/seo/paginas/rules';
 import { PLAN_SOURCE } from '@/lib/seo/plan/plan';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { claveUrl } from '@/lib/seo/tareas/rules';
-import { articlePending } from '@/lib/seo/tareas/tareas';
+import { articlePending, brainLaTiene } from '@/lib/seo/tareas/tareas';
 import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarRetirada, comprobarUnion, enlacesDelTexto, mismaPagina, notaDe, paginasDe, sameSite, type Enlace, type Foto, type Hallazgo, type Leida, type Resultado } from '@/lib/seo/tareas/comprobar-rules';
 
 export const CHECK_JOB = 'seo.tarea.comprobar';
@@ -272,6 +272,8 @@ export async function checkTask(tenantId: string, taskId: string, fetcher: Fetch
 export async function acceptTask(tenantId: string, taskId: string, note: string, by: { name: string; userId: number }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string }> {
   const text = note.trim();
   if (text.length < 3) return { ok: false, error: 'Di por qué está bien así' };
+  const pega = await brainLaTiene(tenantId, taskId);
+  if (pega) return { ok: false, error: pega };
   const t = await db.transaction(async (tx) => {
     const [row] = await tx.update(seoTasks).set({ status: 'verificada', verifyOn: null, waitUntil: null, waitReason: null, doneAt: sql`coalesce(${seoTasks.doneAt}, ${now.toISOString()}::timestamp)`, updatedAt: now })
       // Solo tras una comprobación: no es un atajo para saltársela.

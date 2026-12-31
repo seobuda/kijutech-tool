@@ -50,7 +50,7 @@ export default async function WebsPage() {
       <PageHeader
         icon={Globe}
         title="Webs gestionadas"
-        description="Webs nuevas con la plantilla Astro + Keystatic + Cloudflare y cambios de textos en webs WordPress con el conector propio. En webs de clientes, cada cambio lo aprueba el responsable de SEO."
+        description="Webs nuevas con la plantilla Astro + Keystatic + Cloudflare y cambios de textos en webs WordPress con el conector propio. En webs de clientes, el responsable de SEO aprueba o revisa cada cambio."
       />
       <div className="flex flex-wrap gap-2">
         <Link href="/dashboard/webs/trabajos" className={boton('principal')}>Trabajos de Brain</Link>

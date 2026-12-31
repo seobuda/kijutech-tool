@@ -1,7 +1,7 @@
 import 'server-only';
 
 // Estrategia SEO · sin web conectada se analiza y se propone, pero no se pone en marcha (Enric, 30 dic 2026). Si los trabajos en
-// webs están apagados o la web no es WordPress, no se exige: nadie podría cumplirlo.
+// webs están apagados, no hay web o no es WordPress, no se exige: nadie podría cumplirlo.
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
