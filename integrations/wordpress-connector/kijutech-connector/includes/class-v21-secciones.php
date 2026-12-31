@@ -1,7 +1,8 @@
 <?php
 /**
  * Secciones con diseño: una misma petición (título, texto, tarjetas, preguntas…) escrita con las piezas propias de cada editor,
- * para que una persona las siga editando después. La letra es la de la web y el único color que se fija es el de su marca.
+ * para que una persona las siga editando después. La letra es la de la web y el color que se fija es el de su marca. En Elementor,
+ * además, se copian la letra y el color de los títulos y textos que ya hay en la página: sus valores de fábrica pueden no verse.
  *
  * Todas llevan la clase «kiju-seccion»: es lo que permite quitar después solo las que puso Brain.
  */
@@ -363,18 +364,95 @@ class Kiju2_Secciones {
 		return $out;
 	}
 
-	private static function elementor( $s ) {
-		$marca                   = 'marca' === $s['fondo'];
-		list( $hex, $letra, $de ) = Kiju2_Estilos::marca();
-		$color                   = function ( $claves ) use ( $marca, $letra ) {
-			return $marca ? array_fill_keys( $claves, $letra ) : array();
+	/** Títulos y textos que están sobre el fondo de la página: los de una caja con fondo propio no sirven de modelo. */
+	private static function muestras( $els, &$out ) {
+		foreach ( (array) $els as $e ) {
+			$a = isset( $e['settings'] ) ? (array) $e['settings'] : array();
+			if ( ! empty( $a['background_background'] ) || ! empty( $a['_background_background'] ) || false !== strpos( isset( $a['css_classes'] ) && is_string( $a['css_classes'] ) ? $a['css_classes'] : '', self::MARCA ) ) {
+				continue;
+			}
+			$w = isset( $e['widgetType'] ) ? $e['widgetType'] : '';
+			if ( 'heading' === $w || 'text-editor' === $w ) {
+				$out[ $w ][] = $a;
+			}
+			self::muestras( isset( $e['elements'] ) ? $e['elements'] : array(), $out );
+		}
+	}
+
+	/** El más repetido de la lista; null si no hay ninguno. */
+	private static function comun( $l ) {
+		$n = array_count_values( $l );
+		return $n ? (string) array_search( max( $n ), $n, true ) : null;
+	}
+
+	/**
+	 * Letra y color de los títulos y de los textos: array( 'titulo' | 'texto' => array( color | null, letra | null ) ). El color es null
+	 * si basta con el de fábrica. Si uno de los dos no se leería junto al otro, manda el que sí: el fondo de la página no se conoce.
+	 */
+	private static function modelo( $arbol ) {
+		$m = array();
+		self::muestras( $arbol, $m );
+		$kit = Kiju2_Estilos::kit();
+		$out     = array();
+		$vis     = array();
+		$fabrica = array();
+		foreach ( array( 'titulo' => array( 'heading', 'title_color', 'primary' ), 'texto' => array( 'text-editor', 'text_color', 'text' ) ) as $q => $d ) {
+			$colores = array();
+			$letras  = array();
+			foreach ( isset( $m[ $d[0] ] ) ? $m[ $d[0] ] : array() as $a ) {
+				$c = ! empty( $a[ $d[1] ] ) ? Kiju2_Estilos::hex( $a[ $d[1] ] ) : null;
+				$g = isset( $a['__globals__'][ $d[1] ] ) && is_string( $a['__globals__'][ $d[1] ] ) && preg_match( '~colors\?id=(\w+)~', $a['__globals__'][ $d[1] ], $x ) ? $x[1] : null;
+				$c = $g && isset( $kit[ $g ] ) ? $kit[ $g ] : ( $c ? $c : ( isset( $kit[ $d[2] ] ) ? $kit[ $d[2] ] : null ) );
+				if ( $c ) {
+					$colores[] = $c;
+				}
+				$letras[] = isset( $a['typography_typography'], $a['typography_font_family'] ) && 'custom' === $a['typography_typography'] && is_string( $a['typography_font_family'] ) ? $a['typography_font_family'] : '';
+			}
+			$fab         = isset( $kit[ $d[2] ] ) ? $kit[ $d[2] ] : null;
+			$c           = self::comun( $colores );
+			$vis[ $q ]   = (bool) $c;
+			$letra       = self::comun( $letras );
+			$out[ $q ]   = array( $c ? $c : $fab, $letra ? $letra : null );
+			$fabrica[ $q ] = $fab;
+		}
+		list( $t, $x ) = array( $out['titulo'][0], $out['texto'][0] );
+		if ( $t && $x && Kiju2_Estilos::claro( $t ) !== Kiju2_Estilos::claro( $x ) ) {
+			// Lo que ya se ve en la página gana a un valor de fábrica; si los dos se ven, o ninguno, el que se lee sobre blanco.
+			$bueno             = $vis['titulo'] !== $vis['texto'] ? ( $vis['titulo'] ? $t : $x ) : ( Kiju2_Estilos::claro( $t ) ? $x : $t );
+			$out['titulo'][0] = $bueno;
+			$out['texto'][0]  = $bueno;
+		}
+		foreach ( $out as $q => $v ) {
+			$out[ $q ][0] = $v[0] === $fabrica[ $q ] ? null : $v[0];
+		}
+		return $out;
+	}
+
+	private static function elementor( $s, $arbol = array() ) {
+		$marca                          = 'marca' === $s['fondo'];
+		list( $hex, $letra, $de, $cual ) = Kiju2_Estilos::marca();
+		$modelo                         = self::modelo( $arbol );
+		// Ajuste de color => array( de qué es, prefijo de los ajustes de su letra ).
+		$color                          = function ( $claves ) use ( $marca, $letra, $modelo ) {
+			$a = array();
+			foreach ( $claves as $k => $d ) {
+				$c = $marca ? $letra : $modelo[ $d[0] ][0];
+				if ( $c ) {
+					$a[ $k ] = $c;
+				}
+				if ( $modelo[ $d[0] ][1] ) {
+					$a[ $d[1] . 'typography_typography' ]  = 'custom';
+					$a[ $d[1] . 'typography_font_family' ] = $modelo[ $d[0] ][1];
+				}
+			}
+			return $a;
 		};
 		$x                       = array();
 		if ( $s['titulo'] ) {
-			$x[] = self::el( 'widget', array( 'title' => $s['titulo'], 'header_size' => 'h2' ) + $color( array( 'title_color' ) ), array(), 'heading' );
+			$x[] = self::el( 'widget', array( 'title' => $s['titulo'], 'header_size' => 'h2' ) + $color( array( 'title_color' => array( 'titulo', '' ) ) ), array(), 'heading' );
 		}
 		if ( $s['texto'] ) {
-			$x[] = self::el( 'widget', array( 'editor' => "<p>{$s['texto']}</p>" ) + $color( array( 'text_color' ) ), array(), 'text-editor' );
+			$x[] = self::el( 'widget', array( 'editor' => "<p>{$s['texto']}</p>" ) + $color( array( 'text_color' => array( 'texto', '' ) ) ), array(), 'text-editor' );
 		}
 		$celdas = array();
 		$tabs   = array();
@@ -382,9 +460,9 @@ class Kiju2_Secciones {
 			if ( 'preguntas' === $s['tipo'] ) {
 				$tabs[] = array( '_id' => substr( md5( uniqid( '', true ) . wp_rand() ), 0, 7 ), 'tab_title' => $e['titulo'], 'tab_content' => "<p>{$e['texto']}</p>" );
 			} elseif ( 'resenas' === $s['tipo'] ) {
-				$celdas[] = array( self::el( 'widget', array( 'testimonial_content' => $e['texto'], 'testimonial_image' => array( 'url' => '', 'id' => '', 'size' => '' ), 'testimonial_name' => $e['autor'], 'testimonial_job' => (string) $e['origen'], 'testimonial_alignment' => 'left' ) + $color( array( 'content_content_color', 'name_text_color', 'job_text_color' ) ), array(), 'testimonial' ) );
+				$celdas[] = array( self::el( 'widget', array( 'testimonial_content' => $e['texto'], 'testimonial_image' => array( 'url' => '', 'id' => '', 'size' => '' ), 'testimonial_name' => $e['autor'], 'testimonial_job' => (string) $e['origen'], 'testimonial_alignment' => 'left' ) + $color( array( 'content_content_color' => array( 'texto', 'content_' ), 'name_text_color' => array( 'titulo', 'name_' ), 'job_text_color' => array( 'texto', 'job_' ) ) ), array(), 'testimonial' ) );
 			} else {
-				$a = array( 'selected_icon' => array( 'value' => '', 'library' => '' ), 'title_text' => $e['titulo'], 'description_text' => $e['texto'], 'title_size' => 'datos' === $s['tipo'] ? 'div' : 'h3', 'text_align' => 'left' ) + $color( array( 'title_color', 'description_color' ) );
+				$a = array( 'selected_icon' => array( 'value' => '', 'library' => '' ), 'title_text' => $e['titulo'], 'description_text' => $e['texto'], 'title_size' => 'datos' === $s['tipo'] ? 'div' : 'h3', 'text_align' => 'left' ) + $color( array( 'title_color' => array( 'titulo', 'title_' ), 'description_color' => array( 'texto', 'description_' ) ) );
 				if ( 'datos' === $s['tipo'] ) {
 					$a += array( 'title_typography_typography' => 'custom', 'title_typography_font_size' => array( 'unit' => 'px', 'size' => 40, 'sizes' => array() ), 'title_typography_font_weight' => '700' );
 				} elseif ( 'tarjetas' === $s['tipo'] ) {
@@ -397,7 +475,7 @@ class Kiju2_Secciones {
 			}
 		}
 		if ( $tabs ) {
-			$x[] = self::el( 'widget', array( 'tabs' => $tabs, 'title_html_tag' => 'h3' ) + $color( array( 'title_color', 'content_color' ) ), array(), 'accordion' );
+			$x[] = self::el( 'widget', array( 'tabs' => $tabs, 'title_html_tag' => 'h3' ) + $color( array( 'title_color' => array( 'titulo', 'title_' ), 'content_color' => array( 'texto', 'content_' ) ) ), array(), 'accordion' );
 		}
 		if ( $celdas ) {
 			$x = array_merge( $x, self::el_rejilla( $celdas, $s['columnas'] ) );
@@ -413,7 +491,7 @@ class Kiju2_Secciones {
 		if ( $marca ) {
 			$a += array( 'background_background' => 'classic', 'background_color' => $hex );
 			if ( 'elementor' === $de ) {
-				$a['__globals__'] = array( 'background_color' => 'globals/colors?id=primary' );
+				$a['__globals__'] = array( 'background_color' => 'globals/colors?id=' . $cual );
 			}
 		} elseif ( 'claro' === $s['fondo'] ) {
 			$a += array( 'background_background' => 'classic', 'background_color' => self::CLARO );
@@ -525,7 +603,7 @@ class Kiju2_Secciones {
 		$out   = array( 'antes' => '', 'despues' => self::resumen( $sec ) );
 		if ( 'elementor' === $doc->editor ) {
 			list( $junto, $dentro ) = self::junto_elementor( $doc->arbol, $doc->info[ $campo ]['id'] );
-			$el                     = self::elementor( $sec );
+			$el                     = self::elementor( $sec, $doc->arbol );
 			$el['isInner']          = $dentro;
 			$out['widget']          = array( 'junto' => $junto, 'antes' => $antes, 'elemento' => $el );
 			// Elementor pinta siempre el texto alternativo de la biblioteca: si está vacío, se rellena.

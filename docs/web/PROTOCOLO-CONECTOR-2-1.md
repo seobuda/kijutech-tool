@@ -102,6 +102,10 @@ Al guardar, WordPress reescribe la fila entera de la entrada. Desde la 2.1.1 las
 comentarios, estado…) se escriben como estaban, en vez de rechazar el guardado porque WordPress las corrija. No vale para publicar o pasar a borrador
 (`contenido.estado`): ahí WordPress sí puede corregirlas y el rechazo sale con su `detalle`.
 
+Desde la 2.1.3, una sección nueva en Elementor toma la letra y el color de los títulos y textos que ya están sobre el fondo de la página.
+Si la página no tiene, usa los globales de la web, y si uno de los dos no se leería, el del otro. Con unos globales normales no fija
+ninguno. El color de marca nunca es un blanco roto ni un negro: pasa al siguiente (principal, acento, secundario).
+
 Desde la 2.1.2, un icono propio de Elementor cuenta como igual aunque cambie el orden de sus datos o el número pase de texto a entero:
 Elementor lo rehace en cada guardado. Si cambia la dirección del icono, o lo vacía porque el archivo ya no existe, se rechaza.
 

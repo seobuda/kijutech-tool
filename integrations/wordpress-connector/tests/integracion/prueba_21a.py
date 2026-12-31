@@ -1,6 +1,6 @@
 """Pruebas de la ampliación 2.1, parte A (estructura, plantillas y diseño). Uso: python -I -X utf8 prueba_21a.py [grupo…]
 Usa el mismo WordPress que prueba.py (bash montar.sh): no lanzar las dos a la vez. Crea sus datos y los quita al terminar."""
-import difflib, json, os, re, sys, uuid
+import difflib, json, os, re, subprocess, sys, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import prueba as P
 from prueba import D, aux, contenido, crudo, deshacer, estado, leer, obj, ok, operar, php, preparar, publico, seg, v2, wp, ORIGEN
@@ -295,6 +295,65 @@ SECCIONES = {
     'datos': {'tipo': 'datos', 'elementos': [{'titulo': '25 años', 'texto': 'de oficio'}, {'titulo': '+300', 'texto': 'obras'}], 'fondo': 'marca'},
     'texto_imagen': {'tipo': 'texto_imagen', 'titulo': 'Nuestra cocina', 'texto': 'Hecha a medida.', 'boton': {'texto': 'Ver', 'url': 'https://ejemplo.com/ver'}},
 }
+
+
+def php_r(cod, **env):
+    """PHP con WordPress cargado; lo que quede en «$r» vuelve como JSON."""
+    t = "<?php $_SERVER += array('HTTP_HOST'=>'127.0.0.1:8099','REQUEST_URI'=>'/','SERVER_PROTOCOL'=>'HTTP/1.1','REQUEST_METHOD'=>'GET'); $r=null; require '/var/www/html/wp-load.php'; " + cod + ' echo "\nKIJU_R".wp_json_encode($r);'
+    s = subprocess.run(['docker', 'exec', '-i', '-u', '33:33', *[x for k, v in env.items() for x in ('-e', f'{k}={v}')], 'kiju_wp_test', 'php', '-d', 'memory_limit=512M'], input=t.encode(), capture_output=True)
+    if b'KIJU_R' not in s.stdout:
+        raise RuntimeError(f'php: {s.stderr[-900:]!r} {s.stdout[-900:]!r}')
+    return json.loads(s.stdout.decode('utf8').rsplit('KIJU_R', 1)[1])
+
+
+def g_colores():
+    """Elementor pinta lo nuevo con los colores de fábrica de la web: si allí el principal es casi blanco, los títulos no se ven."""
+    kit = "$k = intval(get_option('elementor_active_kit')); "
+    antes = php_r(kit + "$r = get_post_meta($k, '_elementor_page_settings', true);")
+    c = lambda **q: [{'_id': i, 'title': i, 'color': v} for i, v in q.items()]
+    pon = lambda **q: php_r(kit + "$a = get_post_meta($k, '_elementor_page_settings', true); $a = is_array($a) ? $a : array(); $a['system_colors'] = json_decode(getenv('C'), true); update_post_meta($k, '_elementor_page_settings', $a);", C=json.dumps(c(**q)))
+    w = lambda i, tipo, **a: {'id': i, 'elType': 'widget', 'widgetType': tipo, 'settings': a, 'elements': []}
+    caja = lambda i, hijos, **a: {'id': i, 'elType': 'container', 'settings': a, 'isInner': False, 'elements': hijos}
+    roja = caja('cc00009', [w('cc0000a', 'heading', title='Llama ya', title_color='#FFFFFF', typography_typography='custom', typography_font_family='Lobster'), w('cc0000b', 'heading', title='Otra', title_color='#FFFFFF')], background_background='classic', background_color='#C7122C')
+    fin = w('cc00003', 'text-editor', editor='<p>Final de la página.</p>')
+    propia = {'typography_typography': 'custom', 'typography_font_family': 'Roboto'}
+    casos = {
+        'como decoranwo': ([caja('cc00001', [w('cc00002', 'heading', title='Oficinas', title_color='#333333', **propia), {**fin, 'settings': {**fin['settings'], 'text_color': '#626161', **propia}}]), roja], '#333333', '#626161', 'Roboto'),
+        'sin títulos en la página': ([caja('cc00001', [fin]), roja], '#272727', None, None),
+        'web oscura': ([caja('cc00001', [w('cc00002', 'heading', title='Noche', title_color='#ffffff'), {**fin, 'settings': {**fin['settings'], 'text_color': '#eeeeee'}}])], '#ffffff', '#eeeeee', None),
+        'color global': ([caja('cc00001', [w('cc00002', 'heading', title='Azul', __globals__={'title_color': 'globals/colors?id=secondary'}), fin])], '#024494', None, None),
+    }
+    ids = []
+    try:
+        pon(primary='#F8FBFC', secondary='#024494', text='#272727', accent='#222222')
+        for n, (arbol, titulo, texto, letra) in casos.items():
+            id = php_r("$r = wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Colores')); update_post_meta($r,'_elementor_edit_mode','builder'); update_post_meta($r,'_elementor_template_type','wp-page'); update_post_meta($r,'_elementor_version',ELEMENTOR_VERSION); update_post_meta($r,'_elementor_data',wp_slash(getenv('DATOS')));", DATOS=json.dumps(arbol))
+            ids.append(id)
+            for t in ('pasos', 'preguntas', 'resenas'):
+                q = seg(leer(id), 'Final de la página.')
+                a, = hazlo(f'colores {n}, {t}', obj(id), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': SECCIONES[t]}) or [0]
+                d = json.loads(php_r(f"$r = get_post_meta({id}, '_elementor_data', true);"))
+                nuevos = []
+                anda = lambda els, dentro: [(nuevos.append((e.get('widgetType'), e['settings'])) if dentro and e.get('widgetType') else None, anda(e['elements'], dentro or 'kiju-seccion' in (e['settings'].get('css_classes', '') if e['settings'] else ''))) for e in els]
+                anda(d, False)
+                clave = {'heading': ('title_color', None, ''), 'icon-box': ('title_color', 'description_color', 'title_'), 'accordion': ('title_color', 'content_color', 'title_'), 'testimonial': ('name_text_color', 'content_content_color', 'name_')}
+                ok(nuevos and all(s.get(clave[k][0]) == titulo and (not clave[k][1] or s.get(clave[k][1]) == texto) and s.get(clave[k][2] + 'typography_font_family') == letra for k, s in nuevos), f'colores {n}, {t}: color y letra', nuevos)
+                ok(deshacer(a)[1]['estado'] == 'deshecho', f'colores {n}, {t}: deshecho')
+        # El color de la web no es un blanco roto: se usa el siguiente que sirva.
+        q = seg(leer(ids[0]), 'Final de la página.')
+        a, = hazlo('colores: marca', obj(ids[0]), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': SECCIONES['llamada']}) or [0]
+        d = php_r(f"$r = get_post_meta({ids[0]}, '_elementor_data', true);")
+        ok('id=accent' in d and '"background_color":"#222222"' in d and '"title_color":"#ffffff"' in d, 'colores: la marca se ve', d[-1500:])
+        deshacer(a)
+        # Con unos colores normales no se fija ninguno: mandan los de la web.
+        pon(primary='#024494', secondary='#54595f', text='#272727', accent='#222222')
+        q = seg(leer(ids[1]), 'Final de la página.')
+        a, = hazlo('colores: web normal', obj(ids[1]), {'op': 'seccion.insertar', 'ref': q['ref'], 'hash': q['hash'], 'posicion': 'despues', 'seccion': SECCIONES['pasos']}) or [0]
+        d = json.loads(php_r(f"$r = get_post_meta({ids[1]}, '_elementor_data', true);"))
+        ok('title_color' not in json.dumps(d[1]) and 'description_color' not in json.dumps(d[1]), 'colores: web normal, sin tocar', d[1])
+    finally:
+        php_r('foreach (json_decode(getenv("IDS")) as $i) { wp_delete_post($i, true); }', IDS=json.dumps(ids))
+        php_r(kit + "$a = json_decode(getenv('A'), true); $a ? update_post_meta($k, '_elementor_page_settings', $a) : delete_post_meta($k, '_elementor_page_settings');", A=json.dumps(antes))
 
 
 def g_secciones():

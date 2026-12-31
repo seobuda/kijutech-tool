@@ -196,7 +196,8 @@ class Kiju2_Estilos {
 		}
 		foreach ( self::candidatos() as $c ) {
 			$hex = self::hex( $c[0] );
-			if ( $hex && ! in_array( $hex, array( '#ffffff', '#000000' ), true ) ) {
+			// Un blanco roto o un negro no son el color de nadie: suelen ser el fondo o la letra.
+			if ( $hex && self::luz( $hex ) < 0.8 && self::luz( $hex ) > 0.012 ) {
 				$r = array( $hex, self::encima( $hex ), $c[1], $c[2] );
 				return $r;
 			}
@@ -207,10 +208,10 @@ class Kiju2_Estilos {
 
 	private static function candidatos() {
 		$out = array();
-		$kit = defined( 'ELEMENTOR_VERSION' ) ? get_post_meta( intval( get_option( 'elementor_active_kit' ) ), '_elementor_page_settings', true ) : null;
-		foreach ( is_array( $kit ) && ! empty( $kit['system_colors'] ) ? (array) $kit['system_colors'] : array() as $c ) {
-			if ( isset( $c['_id'], $c['color'] ) && 'primary' === $c['_id'] ) {
-				$out[] = array( $c['color'], 'elementor', 'primary' );
+		$kit = self::kit();
+		foreach ( array( 'primary', 'accent', 'secondary' ) as $k ) {
+			if ( isset( $kit[ $k ] ) ) {
+				$out[] = array( $kit[ $k ], 'elementor', $k );
 			}
 		}
 		if ( function_exists( 'et_get_option' ) ) {
@@ -236,7 +237,26 @@ class Kiju2_Estilos {
 		return $out;
 	}
 
-	private static function hex( $c ) {
+	/** Colores globales de Elementor: nombre → color. */
+	public static function kit() {
+		$kit = defined( 'ELEMENTOR_VERSION' ) ? get_post_meta( intval( get_option( 'elementor_active_kit' ) ), '_elementor_page_settings', true ) : null;
+		$out = array();
+		foreach ( array( 'custom_colors', 'system_colors' ) as $g ) {
+			foreach ( is_array( $kit ) && ! empty( $kit[ $g ] ) ? (array) $kit[ $g ] : array() as $c ) {
+				if ( isset( $c['_id'], $c['color'] ) && self::hex( $c['color'] ) ) {
+					$out[ $c['_id'] ] = self::hex( $c['color'] );
+				}
+			}
+		}
+		return $out;
+	}
+
+	/** ¿Es un color claro, de los que no se leen sobre blanco? */
+	public static function claro( $hex ) {
+		return 1.05 / ( self::luz( $hex ) + 0.05 ) < 3;
+	}
+
+	public static function hex( $c ) {
 		$c = is_string( $c ) ? strtolower( trim( $c ) ) : '';
 		if ( preg_match( '~^#([0-9a-f])([0-9a-f])([0-9a-f])$~', $c, $m ) ) {
 			return "#{$m[1]}{$m[1]}{$m[2]}{$m[2]}{$m[3]}{$m[3]}";
@@ -247,14 +267,19 @@ class Kiju2_Estilos {
 		return preg_match( '~^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})~', $c, $m ) ? sprintf( '#%02x%02x%02x', min( 255, $m[1] ), min( 255, $m[2] ), min( 255, $m[3] ) ) : null;
 	}
 
-	/** Blanco o casi negro, el que se lea sobre ese color (contraste de WCAG). */
-	private static function encima( $hex ) {
+	/** Luminancia de WCAG: 0 es negro y 1, blanco. */
+	private static function luz( $hex ) {
 		$l = 0;
 		foreach ( array( 1 => 0.2126, 3 => 0.7152, 5 => 0.0722 ) as $i => $peso ) {
 			$v  = hexdec( substr( $hex, $i, 2 ) ) / 255;
 			$l += $peso * ( $v <= 0.03928 ? $v / 12.92 : pow( ( $v + 0.055 ) / 1.055, 2.4 ) );
 		}
-		return 1.05 / ( $l + 0.05 ) >= 4.5 ? '#ffffff' : '#111111';
+		return $l;
+	}
+
+	/** Blanco o casi negro, el que se lea sobre ese color (contraste de WCAG). */
+	private static function encima( $hex ) {
+		return 1.05 / ( self::luz( $hex ) + 0.05 ) >= 4.5 ? '#ffffff' : '#111111';
 	}
 
 	// --- Migas de otros ----------------------------------------------------------------------------------------------------------

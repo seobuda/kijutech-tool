@@ -87,6 +87,14 @@ describe('traducir', () => {
     expect(b.web.paginas.has(NUEVA)).toBe(false);
     expect(b.web.html(PAGINA)).toBe(antes);
   });
+  it('dice que los campos de un formulario se quedan como están, y no lo dice por el buscador', async () => {
+    const t = b.web.paginas.get(PAGINA)!.trozos;
+    const dice = async () => JSON.stringify(((await plan()) as { vista?: unknown }).vista ?? null);
+    t.push({ tipo: 'p', html: '<form><input type="search" name="s"></form>' });
+    expect(await dice()).toMatch(/siguen llevando a las páginas en \w+\."/);
+    t[t.length - 1].html = '<form action="/x"><input name="n"><textarea name="m"></textarea></form>';
+    expect(await dice()).toContain('Los campos del formulario también se quedan en');
+  });
   it.each([
     ['otro precio', EN[UNO].replace('4.500', '3.500')],
     ['el precio con otra escritura', EN[UNO].replace('4.500', '4,500')],
