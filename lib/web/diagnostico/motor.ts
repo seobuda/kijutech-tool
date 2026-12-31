@@ -158,7 +158,8 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { co
   // El conector dice si hay un plugin de cookies. Si esta vez no ha contestado, no se sabe.
   if (conn && cuentaSalud(site.env?.version) && !salud && mas.permiso !== true) mas.permiso = null;
   const traducir = sinTraducir(filas, casa, mas.venden ?? []);
-  const sinTraducirAun = (url: string | null) => !traducir || traducir.quedan.some((u) => url !== null && mismaUrl(u, url));
+  // Una página que esta vez no salió en el rastreo tampoco se da por traducida.
+  const sinTraducirAun = (url: string | null) => !traducir || url === null || !filas.some((f) => mismaUrl(f.url, url)) || traducir.quedan.some((u) => mismaUrl(u, url));
   const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date(), mas);
   const agotados = fiables ? await mirarAgotados({ tenantId, projectId: site.projectId, siteId: site.id, casa, runId: run?.id ?? null, hoy: dep.hoy ?? new Date(), bajar: (urls) => bajar(urls, fetcher, pausa, dep.signal) }) : null;
   if (dep.signal?.aborted) return null;

@@ -140,7 +140,8 @@ export async function draftMonthlyReport(tenantId: string, projectId: string, by
   // Solo se compara si ya llegaban contactos antes de que empezase el mes anterior: si no, puede estar a medias.
   const primero = v.leads?.byMonth[0]?.month;
   const mp = primero && primero < ym(prev) ? (v.leads?.byMonth.find((x) => x.month === ym(prev))?.total ?? 0) : null;
-  const g = v.gscMonthly.find((x) => x.month === ym(ref));
+  // Un mes a medias no se cuenta como entero.
+  const g = cubre(v.gscCobertura, mes.from, mes.to) ? v.gscMonthly.find((x) => x.month === ym(ref)) : undefined;
   const gp = cubre(v.gscCobertura, anterior.from, mes.to) ? v.gscMonthly.find((x) => x.month === ym(prev)) : undefined;
   const work = v.work.filter((w) => w.doneAt && w.doneAt.slice(0, 7) === ym(ref));
   if (by === 'sistema' && !g && !m && !work.length) return { ok: false, error: `Sin datos ni trabajos de ${monthLabel}: no se prepara.` };

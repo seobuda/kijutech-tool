@@ -46,10 +46,11 @@ export function sinTraducir(filas: FilaIdioma[], casa: string, venden: string[])
   const principal = principalDe(todas, casa);
   const noLeidas = filas.filter((f) => !f.statusCode || f.statusCode >= 500 || [401, 403, 429].includes(f.statusCode)).map((f) => f.url);
   if (sitio.length < 2) return todas.length && todas.every((f) => lengua(f.lang) === principal) ? { abren: [], quedan: noLeidas } : null;
-  const suyas = todas.filter((f) => lengua(f.lang) === principal && venden.some((u) => mismaUrl(u, f.url))).map((f) => ({ url: f.url, faltan: sitio.filter((l) => l !== principal && !declara(f).has(l)) }));
+  const conFaltas = todas.filter((f) => lengua(f.lang) === principal).map((f) => ({ url: f.url, faltan: sitio.filter((l) => l !== principal && !declara(f).has(l)) }));
+  const suyas = conFaltas.filter((f) => venden.some((u) => mismaUrl(u, f.url)));
   const faltan = suyas.filter((f) => f.faltan.length);
   const normal = suyas.length - faltan.length >= 3 && faltan.length <= suyas.length * 0.4;
-  return { abren: normal ? faltan.slice(0, 20) : [], quedan: [...faltan.map((f) => f.url), ...noLeidas] };
+  return { abren: normal ? faltan.slice(0, 20) : [], quedan: [...conFaltas.filter((f) => f.faltan.length).map((f) => f.url), ...noLeidas] };
 }
 /** Los idiomas de una web que no los une en ninguna página. Vacío: no hay varios, o alguna ya lo hace. */
 export function idiomasSueltos(filas: FilaIdioma[], casa: string): string[] {

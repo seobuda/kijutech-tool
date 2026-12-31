@@ -56,7 +56,7 @@ export async function mirarAgotados(o: { tenantId: string; projectId: string; si
   const google = await enGoogle(o.tenantId, o.projectId, o.runId);
   const tocan = turno(avisos, o.hoy);
   // Las que ya tienen el aviso abierto se vuelven a mirar aunque hayan salido del repaso.
-  const abiertas = google ? (await db.select({ url: findings.url }).from(findings).where(and(eq(findings.projectId, o.projectId), inArray(findings.kind, [EN_GOOGLE]), eq(findings.status, 'abierto'))).orderBy(findings.lastSeen).limit(GOOGLE_MAX)).flatMap((f) => f.url ?? []) : [];
+  const abiertas = google ? (await db.select({ url: findings.url }).from(findings).where(and(eq(findings.tenantId, o.tenantId), eq(findings.projectId, o.projectId), inArray(findings.kind, [EN_GOOGLE]), eq(findings.status, 'abierto'))).orderBy(findings.lastSeen).limit(GOOGLE_MAX)).flatMap((f) => f.url ?? []) : [];
   const miradas = [...new Set([...abiertas, ...(google ?? []).slice(0, GOOGLE_MAX).map((g) => g.url)])];
   const { paginas, vistas } = await o.bajar([...new Set([...tocan.map((a) => a.url), ...miradas])].map((url) => ({ url, vende: false })));
   const como = new Map(paginas.map((p) => [p.url, productoAgotado(p)]));
