@@ -18,7 +18,7 @@ FILE="$OUT/backup_daily_${STAMP}.sql.gz"
 [[ -f "$DIR/backup.env" ]] && source "$DIR/backup.env"
 
 mkdir -p "$OUT"
-if ! docker exec kijutech_db pg_dump -U kijutech -d kijutech_db | gzip > "$FILE"; then
+if ! docker exec kijutech_db pg_dump -U kijutech -d kijutech_db --exclude-table-data=web_run_shots | gzip > "$FILE"; then
   echo "$(date -Is) ERROR pg_dump"; rm -f "$FILE"; exit 1
 fi
 # Sin «grep -q»: con pipefail, grep -q sale al primer acierto, zcat recibe SIGPIPE (141) y la tubería entera cuenta

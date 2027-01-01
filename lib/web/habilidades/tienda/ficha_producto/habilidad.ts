@@ -19,7 +19,7 @@ export const ficha_producto: Receta = {
   piensa: 'alto',
   accion: 'Mejorar la ficha del producto',
   necesita: ['producto.campos'],
-  antes: true,
+  antes: true, aspecto: true,
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Ficha del producto', datos: { busqueda: txt(p.busqueda, 200) || null } })),
   planificar: async (ctx, e) => {

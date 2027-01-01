@@ -8734,6 +8734,40 @@ export const webRunItems = pgTable(
 );
 export type WebRunItem = typeof webRunItems.$inferSelect;
 
+// Cómo se ve la página antes y después de un cambio (0130). Es una ayuda para revisar, no un dato del cliente: fuera de las copias diarias.
+export const webRunShots = pgTable(
+  'web_run_shots',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    runId: uuid('run_id').notNull().references(() => webRuns.id, { onDelete: 'cascade' }),
+    itemId: uuid('item_id').notNull().references(() => webRunItems.id, { onDelete: 'cascade' }),
+    attempt: integer('attempt').notNull().default(0),
+    phase: varchar('phase', { length: 10 }).$type<'antes' | 'despues'>().notNull(),
+    url: text('url').notNull(),
+    status: varchar('status', { length: 12 }).$type<'pendiente' | 'vista' | 'no_vista' | 'descartada'>().notNull().default('pendiente'),
+    expiresAt: timestamp('expires_at').notNull(),
+    metrics: jsonb('metrics').$type<Record<string, unknown>>(),
+    mime: varchar('mime', { length: 20 }),
+    width: integer('width'),
+    height: integer('height'),
+    sizeBytes: integer('size_bytes'),
+    data: bytea('data'),
+    error: varchar('error', { length: 300 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (table) => [
+    unique('web_run_shots_unique').on(table.itemId, table.attempt, table.phase),
+    index('web_run_shots_run_idx').on(table.runId),
+    index('web_run_shots_tenant_idx').on(table.tenantId, table.createdAt),
+    check('web_run_shots_phase_check', sql`${table.phase} IN ('antes','despues')`),
+    check('web_run_shots_status_check', sql`${table.status} IN ('pendiente','vista','no_vista','descartada')`),
+    check('web_run_shots_mime_check', sql`${table.mime} IS NULL OR ${table.mime} IN ('image/webp','image/png','image/jpeg')`),
+    check('web_run_shots_size_check', sql`${table.sizeBytes} IS NULL OR ${table.sizeBytes} <= 2097152`)
+  ]
+);
+
 // Lo que las personas dicen de cada habilidad (0128): aprobado, corregido o deshecho. Material para mejorarla; nunca la cambia solo.
 export const webSkillNotes = pgTable(
   'web_skill_notes',

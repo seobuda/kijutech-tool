@@ -143,7 +143,7 @@ if [[ $MIGRATE -eq 1 ]]; then
   STAMP="$(date +%Y%m%d_%H%M)"
   echo "→ Backup de la base de datos (backups/backup_pre_deploy_${STAMP}.sql.gz)"
   # pipefail: si pg_dump falla, gzip dejaba un .gz vacío y el despliegue seguía migrando sin copia real (17 nov 2026).
-  "${SSH[@]}" "set -o pipefail; cd $REMOTE_DIR && F=backups/backup_pre_deploy_${STAMP}.sql.gz     && docker exec kijutech_db pg_dump -U kijutech -d kijutech_db | gzip > \$F && gzip -t \$F     && N=\$(zcat \$F | grep -c 'CREATE TABLE') && echo \"  tablas: \$N\" && [ \"\$N\" -gt 0 ]" || {
+  "${SSH[@]}" "set -o pipefail; cd $REMOTE_DIR && F=backups/backup_pre_deploy_${STAMP}.sql.gz     && docker exec kijutech_db pg_dump -U kijutech -d kijutech_db --exclude-table-data=web_run_shots | gzip > \$F && gzip -t \$F     && N=\$(zcat \$F | grep -c 'CREATE TABLE') && echo \"  tablas: \$N\" && [ \"\$N\" -gt 0 ]" || {
     echo "✗ La copia de seguridad falló o salió vacía: NO se despliega ni se migra." >&2
     exit 1
   }

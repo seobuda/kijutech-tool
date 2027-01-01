@@ -43,7 +43,7 @@ export const menu: Receta = {
   piensa: 'medio',
   accion: 'Arreglar el menú',
   necesita: ['menu.anadir', 'menu.editar'],
-  antes: true,
+  antes: true, aspecto: true,
   alcance: 'web',
   sigueViva: true,
   // La portada: allí se comprueba. Una sola entrada, porque el menú es uno.

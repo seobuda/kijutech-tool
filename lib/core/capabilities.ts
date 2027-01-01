@@ -987,6 +987,19 @@ export type SpeedSource = {
   /** Prueba de laboratorio en móvil (Lighthouse en los servidores de Google): viewport, HTTPS y contenido mixto,
    *  imágenes sin tamaño y peso que se puede ahorrar (SEO parte 1). null = la prueba no pudo hacerse. */
   lab?: (tenantId: string, url: string) => Promise<SpeedLab | null>;
+  /** Cómo se ve en un móvil: la página entera, los textos que no se leen y lo que pesa. null = no se dejó ver. */
+  ver?: (tenantId: string, url: string) => Promise<PaginaVista | null>;
+};
+/** Un texto que se confunde con su fondo. */
+export type TextoIlegible = { texto: string; color: string; fondo: string };
+export type PaginaVista = {
+  /** `entera`: false si solo es la primera pantalla. */
+  imagen: { mime: 'image/webp' | 'image/png' | 'image/jpeg'; data: Buffer; ancho: number | null; alto: number | null; entera: boolean } | null;
+  /** null = Google no lo ha comprobado: no es lo mismo que «todo se lee». */
+  ilegibles: TextoIlegible[] | null;
+  pesoKb: number | null;
+  saltos: number | null;
+  lcpMs: number | null;
 };
 export type SpeedLab = {
   score: number | null;

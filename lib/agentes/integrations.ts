@@ -829,6 +829,49 @@ export async function pageSpeedLab(tenantId: string, url: string): Promise<impor
   return summarizeLighthouse(j.lighthouseResult);
 }
 
+type LhVer = { fullPageScreenshot?: { screenshot?: { data?: string; width?: number; height?: number } }; audits?: Record<string, { score?: number | null; numericValue?: number; details?: { data?: string; items?: { node?: { nodeLabel?: string; explanation?: string } }[] } }> };
+const MAX_CAPTURA = 2_097_152;
+const deDataUrl = (u?: string): { mime: 'image/webp' | 'image/png' | 'image/jpeg'; data: Buffer } | null => {
+  const m = /^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(u ?? '');
+  if (!m) return null;
+  const data = Buffer.from(m[2], 'base64');
+  return data.length && data.length <= MAX_CAPTURA ? { mime: m[1] as 'image/webp', data } : null;
+};
+/** Lo que se ve en la respuesta de Lighthouse (puro: se prueba con una respuesta guardada). */
+export function leerVista(lh: LhVer): import('@/lib/core/capabilities').PaginaVista {
+  const a = lh.audits ?? {};
+  const todo = lh.fullPageScreenshot?.screenshot;
+  const entera = deDataUrl(todo?.data);
+  // Si la página entera pesa demasiado, al menos la primera pantalla.
+  const primera = entera ? null : deDataUrl(a['final-screenshot']?.details?.data);
+  const c = a['color-contrast'];
+  const num = (x?: { numericValue?: number }) => (typeof x?.numericValue === 'number' ? x.numericValue : null);
+  return {
+    imagen: entera ? { ...entera, ancho: todo?.width ?? null, alto: todo?.height ?? null, entera: true } : primera ? { ...primera, ancho: null, alto: null, entera: false } : null,
+    // Sin textos que mirar también viene sin nota: con nota 1 o sin fallos, todo se lee.
+    ilegibles: !c ? null : (c.details?.items ?? []).slice(0, 60).map((i) => ({
+      texto: (i.node?.nodeLabel ?? '').replace(/\s+/g, ' ').trim().slice(0, 120),
+      color: /foreground color: (#[0-9a-f]{3,8})/i.exec(i.node?.explanation ?? '')?.[1]?.toLowerCase() ?? '',
+      fondo: /background color: (#[0-9a-f]{3,8})/i.exec(i.node?.explanation ?? '')?.[1]?.toLowerCase() ?? ''
+    })),
+    pesoKb: num(a['total-byte-weight']) === null ? null : Math.round(num(a['total-byte-weight'])! / 1024),
+    saltos: num(a['cumulative-layout-shift']),
+    lcpMs: num(a['largest-contentful-paint'])
+  };
+}
+/** La página en un móvil, entera. Un límite de Google aquí no marca como rota la conexión que usa SEO. */
+export async function pageSpeedVer(tenantId: string, url: string): Promise<import('@/lib/core/capabilities').PaginaVista | null> {
+  const key = await effectivePageSpeedKey(tenantId);
+  if (!key) return null;
+  const q = new URLSearchParams({ url, strategy: 'mobile', key });
+  for (const c of ['performance', 'accessibility']) q.append('category', c);
+  const res = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${q}`, { signal: AbortSignal.timeout(100_000) });
+  if (res.status === 400 || res.status === 500) return null;
+  if (!res.ok) throw new Error(`PageSpeed (${res.status})`);
+  const j = (await res.json()) as { lighthouseResult?: LhVer };
+  return j.lighthouseResult ? leerVista(j.lighthouseResult) : null;
+}
+
 export async function clarityInsights(tenantId: string, days: number, dimension: string | null): Promise<string> {
   const integ = await getIntegration(tenantId, 'clarity');
   const creds = readCredentials(integ);

@@ -17,7 +17,7 @@ export const pie: Receta = {
   piensa: 'codigo',
   accion: 'Poner al día el año del pie',
   necesita: ['texto.sustituir'],
-  antes: true,
+  antes: true, aspecto: true,
   alcance: 'web',
   sigueViva: true,
   entradas: (i) => {

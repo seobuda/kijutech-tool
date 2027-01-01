@@ -15,7 +15,7 @@ export const imagen_principal: Receta = {
   piensa: 'codigo',
   accion: 'Cargar antes la imagen principal',
   necesita: ['imagen.carga'],
-  antes: false,
+  antes: false, aspecto: true,
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Imagen principal', datos: {} })),
   planificar: async (ctx, e) => {

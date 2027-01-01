@@ -35,6 +35,8 @@ export type Receta = {
   antes: boolean;
   /** Lo que cambia se ve en toda la web (menú, pie, estilos, plugins): sin copia previa no se toca. */
   alcance?: 'web';
+  /** Cambia cómo se ve la página: Brain la mira antes y después (runs/ver.ts). */
+  aspecto?: true;
   /** Se comprueba que la página sigue abriéndose (retirar y redirigir la quitan a propósito). */
   sigueViva: boolean;
   entradas: (input: Record<string, unknown>) => Entrada[];

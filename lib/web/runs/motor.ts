@@ -19,6 +19,7 @@ import type { HttpFn } from '@/lib/web/http';
 import { mirarBorrador, alEscribir } from '@/lib/web/runs/borrador';
 import { connection, connectorFor, getSite, getWebSettings, logOperation, WebError } from '@/lib/web/store';
 import { comprobarCambios, ConectorError, contenidos, deshacer, operar, sabe, type Cambio } from '@/lib/web/runs/protocolo';
+import { capturasDe, comoVan, esperaAntes, pedirVista, vaciarVistas, vistaDe } from '@/lib/web/runs/ver';
 import { RECETAS, type Ctx, type Peticion, type Plan, type Publica, type Receta, type Vista } from '@/lib/web/runs/recetas';
 import { contar, deformada, EN_MARCHA, FALLOS_SEGUIDOS, forma, hayQueParar, huellaPlan, POR_HACER, puedePasar, rota, type Forma } from '@/lib/web/runs/rules';
 
@@ -303,10 +304,22 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
           if (tope) return parar(run, tope);
         }
         await preparar(t, it);
+        const [listo] = await db.select().from(webRunItems).where(eq(webRunItems.id, it.id)).limit(1);
+        if (listo?.status === 'preparado') await pedirVista(run, listo, 'antes', t.ctx.origen).catch(aviso('captura del antes'));
       } else {
+        if (it.status === 'preparado') {
+          const van = await comoVan(run, items);
+          if (van.malo) {
+            await db.update(webRuns).set({ input: sql`${webRuns.input} || ${JSON.stringify({ capturasVistas: [...(Array.isArray(run.input.capturasVistas) ? (run.input.capturasVistas as string[]) : []), van.malo.id] })}::jsonb` }).where(eq(webRuns.id, run.id));
+            return parar(run, `${van.malo.texto} Míralo antes de seguir con las demás.`);
+          }
+          if (van.mirando || (await esperaAntes(run, it))) return { sigue: true, estado: 'mirando' };
+        }
         const sin = await copiaPrevia(t, items);
         if (sin) return parar(run, sin);
         await aplicar(t, it);
+        const [hecho] = await db.select().from(webRunItems).where(eq(webRunItems.id, it.id)).limit(1);
+        if (hecho?.status === 'comprobado' && hecho.changes.length) await pedirVista(run, hecho, 'despues', t.ctx.origen).catch(aviso('captura del después'));
       }
       seguidos = 0;
       if (run.failures) await db.update(webRuns).set({ failures: 0 }).where(eq(webRuns.id, run.id));
@@ -628,7 +641,10 @@ export async function aceptar(tenantId: string, id: string, vistos: string[], by
   const run = await exigir(tenantId, id, ['por_revisar']);
   const items = await leerItems(run.id);
   if (items.some((i) => i.status === 'aplicando')) throw new RunError('Hay una página a medias. Espera a que termine o deshaz el trabajo.');
-  const obligatorios = [...muestraDe(run, items), ...items.filter((i) => i.status === 'comprobado' && i.doubtful).map((i) => i.id)];
+  const capturas = await capturasDe(run.id);
+  const seVe = new Map(items.filter((i) => i.status === 'comprobado').map((i) => [i.id, vistaDe(capturas, i)]));
+  if ([...seVe.values()].some((v) => v?.mirando)) throw new RunError('Brain todavía está mirando cómo ha quedado. Espera un momento.');
+  const obligatorios = [...new Set([...muestraDe(run, items), ...items.filter((i) => i.status === 'comprobado' && (i.doubtful || seVe.get(i.id)?.avisos.length)).map((i) => i.id)])];
   const faltan = obligatorios.filter((x) => !vistos.includes(x)).length;
   if (faltan) throw new RunError(faltan === 1 ? 'Queda un cambio por mirar.' : `Quedan ${faltan} cambios por mirar.`);
   const quien = by.name.slice(0, 120);
@@ -686,6 +702,7 @@ export async function corregir(tenantId: string, id: string, itemId: string, not
 
 export async function pasada(tenantId: string, deps: Deps = {}): Promise<{ arrancados: number; vigilados: number }> {
   const ahora = deps.now?.() ?? new Date();
+  await vaciarVistas(tenantId, ahora).catch(aviso('vaciar capturas'));
   const vence = await db.select().from(webRuns).where(and(eq(webRuns.tenantId, tenantId), or(
     and(eq(webRuns.status, 'programada'), lte(webRuns.runAt, ahora)),
     and(inArray(webRuns.status, [...EN_MARCHA]), or(isNull(webRuns.leaseUntil), lte(webRuns.leaseUntil, ahora)), lte(webRuns.updatedAt, new Date(ahora.getTime() - 60_000))),

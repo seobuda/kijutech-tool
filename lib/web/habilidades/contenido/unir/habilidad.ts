@@ -78,7 +78,7 @@ export const unir: Receta = {
   piensa: 'alto',
   accion: 'Unir las páginas',
   necesita: ['texto.insertar', 'redireccion.crear', 'contenido.estado'],
-  antes: true,
+  antes: true, aspecto: true,
   sigueViva: false,
   entradas: (i) => filas(i.grupos).flatMap((g) => {
     const ps = filas(g.paginas).map(datosDe).filter((p, n, todas) => web(p.url) && todas.findIndex((x) => mismaUrl(x.url, p.url)) === n);

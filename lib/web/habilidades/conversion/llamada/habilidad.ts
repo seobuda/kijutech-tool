@@ -57,7 +57,7 @@ export const llamada: Receta = {
   piensa: 'medio',
   accion: 'Añadir una llamada a la acción',
   necesita: ['seccion.insertar'],
-  antes: true,
+  antes: true, aspecto: true,
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Llamada a la acción', datos: {} })),
   planificar: async (ctx, e) => {

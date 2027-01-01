@@ -136,6 +136,18 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     tables: ['web_runs', 'web_run_items', 'web_sites']
   },
   {
+    id: 'web-ver',
+    lane: 'Brain ejecuta',
+    name: 'Ver cómo queda la página',
+    description: 'Google abre la página en un móvil antes y después del cambio. Quien revisa ve las dos y Brain avisa si un texto se confunde con el fondo, si pesa más o si da más saltos.',
+    status: 'built',
+    file: 'lib/web/runs/ver.ts',
+    when: 'En los trabajos que cambian el aspecto, con las tres primeras páginas. Espera como mucho tres minutos.',
+    ai: 'Nada.',
+    code: 'La segunda página no se toca hasta ver cómo ha quedado la primera. Si algo deja de leerse, se para. Un aviso obliga a mirarlo. «No se ha podido ver» se dice. La imagen se borra a la semana de cerrar el trabajo y no entra en las copias diarias.',
+    tables: ['web_run_shots']
+  },
+  {
     id: 'web-revisar',
     lane: 'Brain ejecuta',
     name: 'Revisar lo que ha hecho Brain',

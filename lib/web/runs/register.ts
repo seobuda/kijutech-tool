@@ -15,6 +15,7 @@ import { refrescar, refrescarViejas } from '@/lib/web/runs/entorno';
 import { sabe } from '@/lib/web/runs/protocolo';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { contar } from '@/lib/web/runs/rules';
+import { ver, VER_JOB } from '@/lib/web/runs/ver';
 
 const sinW = (d: string | null) => (d ?? '').replace(/^www\./, '');
 /** La web conectada de un proyecto: la que tenga asignada o la del mismo dominio. */
@@ -64,13 +65,15 @@ export function registerWebRuns(): void {
       const latido = setInterval(() => void ctx.heartbeat().catch(() => undefined), 20_000);
       try {
         const r = await avanzar(ctx.tenantId, String(p.runId ?? ''), {}, ctx.signal);
-        if (r.sigue) await encolar({ id: String(p.runId), tenantId: ctx.tenantId }, r.estado === 'reintento' ? 60_000 : 2_000);
+        if (r.sigue) await encolar({ id: String(p.runId), tenantId: ctx.tenantId }, r.estado === 'reintento' ? 60_000 : r.estado === 'mirando' ? 10_000 : 2_000);
         return { estado: r.estado };
       } finally {
         clearInterval(latido);
       }
     }
   });
+  // Google tarda hasta un minuto en abrir una página: aparte, para no tener parado el trabajo de la web.
+  registerJobKind({ kind: VER_JOB, timeoutS: 130, maxConcurrent: 3, maxAttempts: 1, run: async (ctx, p) => ver(ctx.tenantId, String(p.shotId ?? '')) });
   registerJobKind({ kind: RUN_TICK, timeoutS: 120, maxConcurrent: 1, maxAttempts: 1, run: async (ctx) => { const r = await pasada(ctx.tenantId); return { ...r, preguntadas: await refrescarViejas(ctx.tenantId) }; } });
   registerProcess({ key: RUN_TICK, scopeType: 'cuenta', label: 'Trabajos de Brain en las webs', defaultEveryMinutes: 5, enqueue: () => ({ kind: RUN_TICK, priority: 6 }) });
   registerExecutionProvider('web', {

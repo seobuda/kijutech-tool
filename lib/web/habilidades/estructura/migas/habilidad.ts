@@ -17,7 +17,7 @@ export const migas: Receta = {
   piensa: 'codigo',
   accion: 'Poner las migas de pan',
   necesita: ['migas.poner'],
-  antes: true,
+  antes: true, aspecto: true,
   alcance: 'web',
   sigueViva: true,
   // Una página interior: en la portada no salen y no se podría comprobar.

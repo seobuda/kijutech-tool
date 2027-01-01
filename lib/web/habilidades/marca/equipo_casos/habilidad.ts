@@ -29,7 +29,7 @@ export const equipo_casos: Receta = {
   piensa: 'medio',
   accion: 'Enseñar el equipo o los trabajos',
   necesita: ['seccion.insertar'],
-  antes: true,
+  antes: true, aspecto: true,
   sigueViva: true,
   entradas: (i) => {
     const tipo = i.tipo === 'casos' ? 'casos' : i.tipo === 'equipo' ? 'equipo' : null;

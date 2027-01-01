@@ -12,7 +12,9 @@ import { aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, corr
 import { VIVO } from '../estados';
 
 type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[]; /** La página donde se ve, si no es la de la tarjeta. */ url?: string };
-export type Cambio = { id: string; url: string | null; /** El borrador recién creado, en el editor de WordPress. */ edita: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean };
+type Foto = { src: string; ancho: number | null; alto: number | null; /** Si no, solo la primera pantalla. */ entera: boolean };
+type Aspecto = { mirando: boolean; /** Se intentó y no se pudo. */ sinVer: boolean; avisos: string[]; antes: Foto | null; despues: Foto | null };
+export type Cambio = { id: string; url: string | null; /** El borrador recién creado, en el editor de WordPress. */ edita: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean; /** Cómo se ve la página. Null: no se ha mirado. */ aspecto: Aspecto | null };
 const CAMPO = 'w-full rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-brand';
 const SUAVE = 'inline-flex min-h-11 items-center px-2 text-sm font-medium underline underline-offset-2 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-brand';
 const PLIEGUE = 'flex min-h-11 cursor-pointer list-none items-center gap-2 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden';
@@ -44,6 +46,39 @@ function Vistas({ vista, elige }: { vista: Vista[]; /** Las otras propuestas, de
         </div>
       ))}
     </dl>
+  );
+}
+
+/** La página en un móvil, antes y después. */
+function AntesDespues({ c }: { c: Cambio }) {
+  const a = c.aspecto;
+  if (!a) return null;
+  if (a.mirando) return <p role="status" className="text-sm text-muted-foreground">Brain está mirando cómo ha quedado…</p>;
+  const fotos = [['Antes', a.antes], ['Después', a.despues]] as const;
+  return (
+    <>
+      {a.avisos.map((t) => <p key={t} className="text-sm font-medium">{t}</p>)}
+      {a.sinVer && <p className="text-sm text-muted-foreground">Brain no ha podido ver cómo ha quedado. Abre la página.</p>}
+      {a.despues && (
+        <details className="group/d" open={a.avisos.length > 0}>
+          <summary className={PLIEGUE}><Flecha />Ver antes y después</summary>
+          <div className="grid max-w-2xl grid-cols-2 gap-3">
+            {fotos.map(([t, f]) => (
+              <figure key={t} className="min-w-0 space-y-1">
+                <figcaption className="text-sm font-medium text-muted-foreground">{t}</figcaption>
+                {f ? (
+                  <>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <div tabIndex={0} role="group" aria-label={`${t}: ${c.pagina} en un móvil`} className="max-h-[32rem] overflow-y-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-brand"><img src={f.src} alt={`${c.pagina} en un móvil, ${t.toLowerCase()}`} width={f.ancho ?? undefined} height={f.alto ?? undefined} loading="lazy" className="h-auto w-full" /></div>
+                    <a href={f.src} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2">Ampliar<ExternalLink className="size-4" aria-hidden /><span className="sr-only">{t.toLowerCase()} (pestaña nueva)</span></a>
+                  </>
+                ) : <p className="text-sm text-muted-foreground">No se pudo ver.</p>}
+              </figure>
+            ))}
+          </div>
+        </details>
+      )}
+    </>
   );
 }
 
@@ -82,6 +117,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
       </div>
       {c.motivo && <p className="text-sm font-medium">{c.motivo}</p>}
       {c.vista.length > 0 && <Vistas vista={c.vista} elige={acciones.corregir ? otros : undefined} />}
+      <AntesDespues c={c} />
       {(casilla || acciones.corregir || acciones.deshacer) && (
         <div className="flex flex-wrap items-center gap-2">
           {casilla}
@@ -112,11 +148,12 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
   const [fuera, setFuera] = useState<string[]>([]);
   const [deshacer, setDeshacer] = useState(false);
   const vivo = VIVO.includes(estado);
+  const mirando = estado === 'por_revisar' && cambios.some((c) => c.aspecto?.mirando);
   useEffect(() => {
-    if (!vivo) return;
+    if (!vivo && !mirando) return;
     const t = setInterval(() => { if (document.visibilityState === 'visible') router.refresh(); }, 6000);
     return () => clearInterval(t);
-  }, [vivo, router]);
+  }, [vivo, mirando, router]);
 
   const pon = (xs: string[], x: string) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
   const revisa = estado === 'por_revisar';
@@ -185,7 +222,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
         <Caja tono="foco" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {estado === 'lista' && <button type="button" disabled={a.pendiente || !publica || !huella} onClick={() => a.enviar(() => aprobarTrabajoAction(id, huella!, fuera))} className={boton('principal')}>{borrador ? (publica === 1 ? 'Crear el borrador' : `Crear ${publica} borradores`) : publica === 1 ? 'Publicar el cambio' : `Publicar ${publica} cambios`}</button>}
-            {revisa && <button type="button" disabled={a.pendiente || faltan > 0} aria-describedby="faltan" onClick={() => a.enviar(() => aceptarTrabajoAction(id, vistos))} className={boton(cambios.some((c) => c.elige) ? 'borde' : 'principal')}>{bien.length ? 'Dar por bueno' : 'Entendido'}</button>}
+            {revisa && <button type="button" disabled={a.pendiente || faltan > 0 || mirando} aria-describedby="faltan" onClick={() => a.enviar(() => aceptarTrabajoAction(id, vistos))} className={boton(cambios.some((c) => c.elige) ? 'borde' : 'principal')}>{bien.length ? 'Dar por bueno' : 'Entendido'}</button>}
             {estado === 'pausada' && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => seguirTrabajoAction(id))} className={boton('principal')}>Seguir</button>}
             {(revisa || estado === 'pausada') && tocadas && <button type="button" disabled={a.pendiente} aria-expanded={deshacer} onClick={() => setDeshacer(!deshacer)} className={boton('borde')}>Deshacer todo</button>}
             {(estado === 'lista' || (estado === 'pausada' && !tocadas)) && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => cancelarTrabajoAction(id))} className={boton('borde')}>Cancelar</button>}

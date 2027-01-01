@@ -43,7 +43,7 @@ export const seccion: Receta = {
   piensa: 'medio',
   accion: 'Añadir una sección',
   necesita: ['seccion.insertar'],
-  antes: true,
+  antes: true, aspecto: true,
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Sección nueva', datos: { encargo: txt(p.encargo, 2000) } })),
   planificar: async (ctx, e) => {

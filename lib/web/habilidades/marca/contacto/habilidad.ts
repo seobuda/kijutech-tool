@@ -32,7 +32,7 @@ export const contacto: Receta = {
   piensa: 'codigo',
   accion: 'Poner el teléfono bueno',
   necesita: ['texto.sustituir', 'enlace.editar'],
-  antes: true,
+  antes: true, aspecto: true,
   alcance: 'web',
   sigueViva: true,
   entradas: (i) => {

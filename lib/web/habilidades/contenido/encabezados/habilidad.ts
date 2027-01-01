@@ -12,7 +12,7 @@ export const encabezados: Receta = {
   piensa: 'codigo',
   accion: 'Ordenar los encabezados',
   necesita: ['texto.nivel'],
-  antes: false,
+  antes: false, aspecto: true,
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Un solo H1', datos: {} })),
   planificar: async (ctx, e) => {

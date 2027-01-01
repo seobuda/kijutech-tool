@@ -25,7 +25,7 @@ export const categoria: Receta = {
   piensa: 'alto',
   accion: 'Escribir la descripción de la categoría',
   necesita: ['termino.campos'],
-  antes: true,
+  antes: true, aspecto: true,
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Descripción de la categoría', datos: { busqueda: txt(p.busqueda, 200) || null } })),
   planificar: async (ctx, e) => {

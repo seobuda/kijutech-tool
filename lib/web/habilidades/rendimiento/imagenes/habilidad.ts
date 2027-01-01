@@ -30,7 +30,7 @@ export const imagenes: Receta = {
   piensa: 'codigo',
   accion: 'Aligerar las imágenes',
   necesita: ['imagen.optimizar'],
-  antes: false,
+  antes: false, aspecto: true,
   sigueViva: false,
   entradas: (i) => [
     ...filas(i.medios).filter((m) => web(txt(m.url)) && Number(m.id) > 0).map((m) => ({ url: txt(m.url), clave: `medio:${Number(m.id)}`, etiqueta: 'Imagen', datos: { id: Number(m.id) } })),

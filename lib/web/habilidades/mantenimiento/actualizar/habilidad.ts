@@ -33,7 +33,7 @@ export const actualizar: Receta = {
   piensa: 'codigo',
   accion: 'Actualizar plugins',
   necesita: ['plugin.actualizar'],
-  antes: true,
+  antes: true, aspecto: true,
   alcance: 'web',
   sigueViva: true,
   entradas: (i) => {

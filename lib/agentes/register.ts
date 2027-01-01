@@ -38,6 +38,7 @@ import {
   dataForSeoHealth,
   cruxField,
   pageSpeedLab,
+  pageSpeedVer,
   effectivePageSpeedKey,
   dataForSeoVolume,
   ga4Properties,
@@ -308,5 +309,5 @@ export function registerAgentesCapabilities(): void {
   // Core Web Vitals reales (Chrome UX Report) para la Salud técnica de SEO (parte 0), con la clave de Integraciones.
   // Ficha de Google de un negocio (SEO local, parte 5) con DataForSEO: sus datos se pueden guardar (Places no).
   registerBusinessSource({ isConnected: (t) => isConnected(t, 'dataforseo'), info: dataForSeoBusinessInfo });
-  registerSpeedSource({ hasKey: async (t) => Boolean(await effectivePageSpeedKey(t)), field: cruxField, lab: pageSpeedLab });
+  registerSpeedSource({ hasKey: async (t) => Boolean(await effectivePageSpeedKey(t)), field: cruxField, lab: pageSpeedLab, ver: pageSpeedVer });
 }

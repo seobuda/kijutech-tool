@@ -3885,6 +3885,17 @@ Plan: [PLAN](web/habilidades/PLAN.md). Cómo se hace una: [guía](web/habilidade
 - **Lo que sabe el plugin** (`lib/web/runs/entorno.ts`): versión y permisos se vuelven a preguntar cada seis horas y antes de decir que una web no puede.
 - **Plugin 2.1**: menús, plantillas, secciones, estilos, imágenes, medición, copias y actualizaciones. Contrato en [PROTOCOLO 2.1](web/PROTOCOLO-CONECTOR-2-1.md).
 
+### 6.141 Brain ve cómo queda la página (1 ene 2027, migración aditiva 0130)
+
+En los trabajos que cambian el aspecto (`aspecto` en la ficha de la habilidad), Google abre la página en un móvil antes y después. Lo piden `lib/web/runs/motor.ts` y `ver.ts`, en la tarea aparte `web.run.ver`, con la clave de PageSpeed ya conectada (`SpeedSource.ver`).
+
+- Hasta 3 páginas por trabajo. Se espera 3 minutos como mucho; después se sigue y se dice que no se ha podido ver.
+- La segunda página no se toca hasta ver la primera. Si un texto deja de leerse, el trabajo se para.
+- Avisan el contraste nuevo, el peso (más de 500 KB y un 20 %) y los saltos. Los segundos no avisan.
+- No se puede dar por bueno mientras mira, ni sin mirar los avisos.
+- `web_run_shots`: imagen de 2 MB como mucho, 150 MB entre todas, fuera de las copias. Se borra a los 7 días de cerrar o a los 30.
+- No mira borradores ni páginas de escritorio. Falta medir la respuesta real de Google en producción.
+
 ### 6.140 Brain lleva una marca: el piloto (1 ene 2027, migración aditiva 0129)
 Plan: [PLAN-MARCA-ENTERA](web/habilidades/PLAN-MARCA-ENTERA.md).
 - **Piloto** (`lib/seo/piloto/`): por cliente, apagado al nacer, lo enciende un administrador en «Qué hacer». En cada pasada de SEO (30 min) pide una tarea de las que Brain sabe hacer, siempre para ver antes. Publicar es de una persona.
@@ -3968,6 +3979,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 10. Base de datos
 
+> **0130 (1 ene 2027), aditiva.** Tabla `web_run_shots`: ver §6.141.
+>
 > **0129 (1 ene 2027), aditiva.** `seo_project_settings.pilot_*` y `seo_tasks.exec_tries`: ver §6.140.
 >
 > **0128 (31 dic), aditiva.** `web_skill_notes`; `web_sites.test_site` y `web_runs.skill_hash`: ver §6.139.

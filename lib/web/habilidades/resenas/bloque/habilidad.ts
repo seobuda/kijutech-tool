@@ -37,7 +37,7 @@ export const bloque: Receta = {
   piensa: 'codigo',
   accion: 'Poner reseñas reales',
   necesita: ['seccion.insertar'],
-  antes: true,
+  antes: true, aspecto: true,
   sigueViva: true,
   entradas: (i) => {
     const resenas = leerResenas(i.resenas);

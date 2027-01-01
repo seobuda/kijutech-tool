@@ -18,7 +18,7 @@ export const respuesta: Receta = {
   piensa: 'medio',
   accion: 'Poner la respuesta arriba',
   necesita: ['texto.insertar'],
-  antes: true,
+  antes: true, aspecto: true,
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Respuesta directa', datos: { busqueda: txt(p.busqueda, 200) || null } })),
   planificar: async (ctx, e) => {
