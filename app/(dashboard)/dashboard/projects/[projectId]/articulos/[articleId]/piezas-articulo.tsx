@@ -47,10 +47,21 @@ export function BotonAccion({ accion, id, principal, apagado, children }: { acci
   );
 }
 
+/** Al cerrar una confirmación, el foco vuelve al botón que la abrió. */
+function useVuelta(abierta: boolean) {
+  const boton = useRef<HTMLButtonElement | null>(null);
+  const estaba = useRef(false);
+  useEffect(() => {
+    if (estaba.current && !abierta) boton.current?.focus();
+    estaba.current = abierta;
+  }, [abierta]);
+  return boton;
+}
 /** Publicar lo que hay ahora en WordPress. Primero se mira: se aprueba eso y no otra cosa. */
 export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolean }) {
   const { pendiente, lanzar, aviso } = useAccion();
   const [visto, setVisto] = useState<{ huella: string; cambiado: boolean } | null>(null);
+  const abre = useVuelta(Boolean(visto));
   const publica = (huella: string) => lanzar(() => publishArticleAction(id, huella));
   const mira = () =>
     lanzar(async () => {
@@ -63,14 +74,14 @@ export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolea
   return (
     <div className="space-y-2">
       {visto ? (
-        <div role="group" aria-label="Publicar" className="space-y-3 rounded-lg border border-dashed border-input p-4">
+        <div role="group" aria-label="Publicar" className="space-y-2">
           <p role="status" className="text-sm">{visto.cambiado ? 'Alguien lo ha corregido en WordPress: se publica esa versión.' : 'Se publica el texto que has leído aquí.'} ¿Ya tiene portada?</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" autoFocus disabled={pendiente} onClick={() => { setVisto(null); publica(visto.huella); }} className={boton('principal')}>Sí, publicar</button>
             <button type="button" disabled={pendiente} onClick={() => setVisto(null)} className={boton('borde')}>Todavía no</button>
           </div>
         </div>
-      ) : <button type="button" disabled={pendiente} aria-busy={pendiente} onClick={mira} className={boton('principal')}>{pendiente ? 'Un momento…' : publicado ? 'Comprobar otra vez' : 'Publicar en la web'}</button>}
+      ) : <button ref={abre} type="button" aria-disabled={pendiente} aria-busy={pendiente} onClick={() => !pendiente && mira()} className={boton('principal')}>{pendiente ? 'Un momento…' : publicado ? 'Comprobar otra vez' : 'Publicar en la web'}</button>}
       {aviso?.text && <Mensaje aviso={aviso} />}
     </div>
   );
@@ -79,6 +90,7 @@ export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolea
 export function QuitarDeLaWeb({ id }: { id: string }) {
   const { pendiente, lanzar, aviso } = useAccion();
   const [confirmar, setConfirmar] = useState(false);
+  const abre = useVuelta(confirmar);
   return (
     <div className="space-y-2">
       {confirmar ? (
@@ -89,7 +101,7 @@ export function QuitarDeLaWeb({ id }: { id: string }) {
             <button type="button" disabled={pendiente} onClick={() => setConfirmar(false)} className={boton('borde')}>Dejarlo</button>
           </div>
         </>
-      ) : <button type="button" onClick={() => setConfirmar(true)} className={boton('borde')}>Quitar de la web</button>}
+      ) : <button ref={abre} type="button" onClick={() => setConfirmar(true)} className={boton('borde')}>Quitar de la web</button>}
       <Mensaje aviso={aviso} />
     </div>
   );

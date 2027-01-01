@@ -596,6 +596,12 @@ describe('direcciones rotas', () => {
     await hasta(run.id);
     expect((await leerItems(run.id)).map((i) => i.status)).toEqual(['deshecho', 'deshecho', 'deshecho']);
   });
+  it('si el enlace era la frase entera, avisa: sin él no dice nada', async () => {
+    web.pagina('/blog-dos/', [relleno, `<a href="${O}/zzz-limpieza/">Ver todas las ventas y contactar.</a>`]);
+    const run = await nuevo('rotas', { pages: [{ url: `${O}/zzz-limpieza/`, desde: [`${O}/blog-dos/`] }] });
+    await hasta(run.id);
+    expect(JSON.stringify((await leerItems(run.id))[0])).toContain('Algún texto se queda suelto');
+  });
   it('si la recuperan antes del visto bueno, no quita sus enlaces; lo que WordPress guarda sin publicar lo decide una persona', async () => {
     web.pagina('/blog-uno/', [conEnlaces]);
     web.pagina('/qqq-pintura/', [relleno], { estado: 'draft' });

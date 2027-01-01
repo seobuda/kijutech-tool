@@ -52,7 +52,7 @@ describe('datos del negocio', () => {
   });
   it('dice qué falta, no pone valoraciones ni datos que no son los de la ficha', async () => {
     portada();
-    expect(await planDe(b.web, 'negocio', pide({ ...NEGOCIO, telephone: undefined, address: {} }), { conocido })).toMatchObject({ tipo: 'manual', motivo: 'En la ficha del cliente falta la calle, la población y el teléfono.' });
+    expect(await planDe(b.web, 'negocio', pide({ ...NEGOCIO, telephone: undefined, address: {} }), { conocido })).toMatchObject({ tipo: 'manual', motivo: 'En la ficha del cliente falta la calle, la población y el teléfono. Si no tiene local, cambia allí su tipo a «Empresa sin atención al público».' });
     expect(await planDe(b.web, 'negocio', pide({ ...NEGOCIO, aggregateRating: { ratingValue: 5 } }), { conocido })).toMatchObject({ tipo: 'manual', motivo: expect.stringContaining('valoraciones') });
     expect(await planDe(b.web, 'negocio', pide({ ...NEGOCIO, telephone: '+34600000000' }), { conocido })).toMatchObject({ tipo: 'manual', motivo: expect.stringContaining('No coincide') });
     expect(await planDe(b.web, 'negocio', { pages: [{ url: `${O}/`, jsonld: 'roto' }] }, { conocido })).toMatchObject({ tipo: 'manual' });

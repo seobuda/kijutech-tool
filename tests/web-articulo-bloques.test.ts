@@ -20,6 +20,10 @@ it('una tabla pasa a lista con el nombre de cada columna', () => {
   expect(articuloABloques(t)).toEqual([{ tipo: 'ul', items: ['<strong>Grande</strong>. Alto: 90 cm', '<strong>Mini</strong>. Alto: 30 cm; Uso: mesilla'] }]);
   expect(articuloABloques('<table><tr><td>a</td><td>b</td></tr></table>')).toEqual([{ tipo: 'ul', items: ['<strong>a</strong>. b'] }]);
 });
+it('el título de una tabla y una tabla de solo cabecera no se pierden', () => {
+  expect(articuloABloques('<table>Medidas<tr><td>a</td><td>b</td></tr></table>')).toEqual([{ tipo: 'p', html: 'Medidas' }, { tipo: 'ul', items: ['<strong>a</strong>. b'] }]);
+  expect(articuloABloques('<table><tr><th>Uno</th><th>Dos</th></tr></table>')).toEqual([{ tipo: 'p', html: 'Uno, Dos' }]);
+});
 it('sin cerrar o vacío no se rompe', () => {
   expect(articuloABloques('<p>a<h2>b</h2><p> </p>')).toEqual([{ tipo: 'p', html: 'a b' }]);
   expect(articuloABloques('')).toEqual([]);

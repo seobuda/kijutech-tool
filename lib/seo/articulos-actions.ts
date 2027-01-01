@@ -173,9 +173,9 @@ export async function publishArticleAction(articleId: string, huella: string): P
     if (!valid(articleId)) return MISSING;
     const r = await publishArticle(user.tenantId, articleId, String(huella ?? ''), user.name || user.email);
     refresh();
-    return r.pega ? { ok: false, error: `Está publicado, pero no se ve bien. ${r.pega}` } : { ok: true, message: r.measured ? 'Publicado y comprobado. Brain empieza a medirlo.' : 'Publicado y comprobado.' };
+    return r.pega ? { ok: false, error: 'Está publicado, pero no se ve bien: mira arriba qué le pasa.' } : { ok: true, message: r.measured ? 'Publicado y comprobado. Brain empieza a medirlo.' : 'Publicado y comprobado.' };
   } catch (e) {
-    return { ok: false, error: publicError(e, 'No se pudo publicar') };
+    return { ok: false, error: publicError(e, 'No se pudo publicar. Prueba otra vez.') };
   }
 }
 export async function unpublishArticleAction(articleId: string): Promise<Res> {
@@ -186,7 +186,7 @@ export async function unpublishArticleAction(articleId: string): Promise<Res> {
     refresh();
     return { ok: true, message: 'Vuelve a ser un borrador.' };
   } catch (e) {
-    return { ok: false, error: publicError(e, 'No se pudo quitar') };
+    return { ok: false, error: publicError(e, 'No se pudo quitar. Prueba otra vez.') };
   }
 }
 

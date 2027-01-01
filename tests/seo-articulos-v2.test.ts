@@ -9,7 +9,7 @@ import { uploadWordPressMedia } from '@/lib/core/connections';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { DEMO_SLUG } from '@/lib/core/demo';
 import { sanitizeArticleHtml } from '@/lib/seo/contenido/article-rules';
-import { briefToWordPress, checkWordPressDrafts } from '@/lib/seo/contenido/briefs';
+import { briefToWordPress, checkWordPressDrafts, requestArticle } from '@/lib/seo/contenido/briefs';
 import { registerEntradasWeb } from '@/lib/core/entradas';
 import { entradas } from '@/lib/web/entradas';
 import { seal } from '@/lib/web/store';
@@ -402,6 +402,20 @@ describe('artículos contra la base', () => {
       await expect(reviewPublish(A.t, art.id)).rejects.toThrow(/Puedes crear otro/);
       await createDraft(A.t, art.id);
       expect(web.paginas.size).toBe(1);
+    });
+    it('si la dirección ya está ocupada, WordPress pone otra; con el borrador allí no se vuelve a redactar', async () => {
+      const slug = (await db.select().from(seoBriefs).where(eq(seoBriefs.id, art.briefId)))[0].data as { article?: { slug?: string } };
+      web.pagina(`/${slug.article!.slug}/`, ['Otra entrada']);
+      await createDraft(A.t, art.id);
+      expect(web.paginas.size).toBe(2);
+      await expect(requestArticle(A.t, A.project, art.briefId, 'x')).rejects.toThrow(/ya está en WordPress/);
+    });
+    it('corregido mientras estaba publicado: al volver a publicarlo, se dice', async () => {
+      await createDraft(A.t, art.id);
+      await publica();
+      entrada().trozos.push({ tipo: 'p', html: 'Corregido en la web.' });
+      await unpublishArticle(A.t, art.id, 'Jesus');
+      expect(await reviewPublish(A.t, art.id)).toMatchObject({ cambiado: true });
     });
     it('web parada: no entra por otra puerta; un texto para una página que ya existe no se publica aparte', async () => {
       await db.update(webSites).set({ status: 'pausada' }).where(eq(webSites.tenantId, A.t));

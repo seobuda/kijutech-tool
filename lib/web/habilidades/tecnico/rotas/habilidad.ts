@@ -2,7 +2,7 @@ import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
 import { redirigir } from '@/lib/web/habilidades/tecnico/redirigir/habilidad';
-import { abrirTextos, anclaVacia, comoEnlace, direccion, filas, pedidaEn, ruta, txt, web } from '@/lib/web/habilidades/comun';
+import { abrirTextos, anclaVacia, comoEnlace, direccion, filas, norm, pedidaEn, ruta, txt, web } from '@/lib/web/habilidades/comun';
 import type { Ctx, Peticion, Plan, Receta, Vista } from '@/lib/web/habilidades/tipos';
 import { resolver } from '@/lib/web/runs/protocolo';
 import { elegirDestino, mismaUrl, parecidas } from '@/lib/web/runs/rules';
@@ -39,7 +39,8 @@ async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<P
     if (hay > suyos.length) aparte.push(ruta(url));
     if (!suyos.length) continue;
     quedan[url] = Math.max(0, hay - suyos.length);
-    suelto ||= suyos.some((l) => anclaVacia(l.texto));
+    // «Ver todas las ventas y contactar.»: si el enlace era la frase entera, sin él no dice nada.
+    suelto ||= suyos.some((l) => anclaVacia(l.texto) || a.pagina.segmentos.some((s) => s.tipo !== 'li' && norm(s.texto) && norm(s.texto) === norm(l.texto)));
     peticiones.push({ objeto: a.pagina.objeto, busca: true, ops: suyos.map((l) => ({ op: 'enlace.editar', ref: l.ref, hash: l.hash, quitar: true })) });
     vista.push({ etiqueta: ruta(url), url, antes: null, despues: suyos.map((l) => l.texto.trim() || 'Enlace sin texto (imagen o icono)').join(' · ') });
   }

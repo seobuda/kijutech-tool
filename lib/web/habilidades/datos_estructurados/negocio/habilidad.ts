@@ -34,7 +34,7 @@ export const negocio: Receta = {
     const n = nodos.find(esNegocio);
     if (!n) return { tipo: 'manual', motivo: 'El encargo no trae los datos del negocio: revisa la ficha del cliente.' };
     const faltan = falta(n);
-    if (faltan.length) return { tipo: 'manual', motivo: `En la ficha del cliente falta ${lista(faltan)}.` };
+    if (faltan.length) return { tipo: 'manual', motivo: `En la ficha del cliente falta ${lista(faltan)}.${tiposDe(n).includes('Organization') ? '' : ' Si no tiene local, cambia allí su tipo a «Empresa sin atención al público».'}` };
     if (llevaValoraciones(nodos) || nodos.some((x) => tiposDe(x).includes('FAQPage'))) return { tipo: 'manual', motivo: 'Los datos llevan valoraciones o preguntas frecuentes, y Google no las admite aquí.' };
     if (!ctx.conocido) return { tipo: 'manual', motivo: 'La web no tiene cliente asignado: asígnalo en «Editar proyecto».' };
     const mal = distintos(n, ctx.conocido);

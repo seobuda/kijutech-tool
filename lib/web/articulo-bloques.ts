@@ -21,7 +21,10 @@ function tabla(html: string): Bloque[] {
     const nombre = plano(primera.texto) ? `<strong>${plano(primera.texto)}</strong>` : '';
     return nombre || valores.length ? [[nombre, valores.join('; ')].filter(Boolean).join('. ')] : [];
   });
-  return items.length ? [{ tipo: 'ul', items }] : [];
+  // El título de la tabla, o una tabla que solo es cabecera: tampoco se pierden.
+  const fuera = linea(html.replace(/<tr>[\s\S]*?<\/tr>/gi, ' '));
+  const suelto = [fuera, items.length ? '' : (cabecera ?? []).filter(Boolean).join(', ')].filter((x) => plano(x));
+  return [...suelto.map((x): Bloque => ({ tipo: 'p', html: x })), ...(items.length ? [{ tipo: 'ul' as const, items }] : [])];
 }
 /** Una lista dentro de otra se escribe seguida, sin perder ningún punto. */
 const puntos = (html: string) => html.split(/<\/?(?:li|ul|ol)>/i).map(linea).filter((x) => plano(x));

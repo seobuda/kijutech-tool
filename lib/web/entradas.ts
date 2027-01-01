@@ -28,6 +28,8 @@ type Abierta = { site: WebSite; http: HttpFn; sitio: ConnectorSite };
 
 const objetoDe = (id: number): Objeto => ({ tipo: 'entrada', id, subtipo: 'post' });
 const resumen = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 32);
+/** WordPress cambia las comillas, los puntos suspensivos y los guiones al pintar. */
+const igualable = (s: string | null | undefined) => norm(s).replace(/[«»"“”„'‘’`´]/g, '').replace(/…/g, '...').replace(/[–—]|--+/g, '-').replace(/\s+/g, ' ');
 const estadoDe = (e: string): EntradaEstado['estado'] => (e === 'publish' ? 'publicada' : e === 'draft' || e === 'pending' ? 'borrador' : 'otro');
 
 export function entradas(deps: Deps = {}): EntradasWeb {
@@ -77,8 +79,8 @@ export function entradas(deps: Deps = {}): EntradasWeb {
       else if (r.status !== 200 || !r.html) pega = `La página no se abre (error ${r.status}).`;
       else {
         const p = extractPage(r.html, url);
-        if (/noindex|\bnone\b/.test(p.robotsMeta ?? '')) return 'La página lleva una orden para no salir en Google («noindex»).';
-        if (titulo && ![p.title, ...p.h1].some((x) => norm(x).includes(norm(titulo)))) pega = 'La página se abre, pero no enseña el título del artículo.';
+        if (/noindex|\bnone\b/.test(p.robotsMeta ?? '')) return 'La página lleva una orden para no salir en Google («noindex»). Quítala en WordPress.';
+        if (titulo && ![p.title, ...p.h1].some((x) => igualable(x).includes(igualable(titulo)))) pega = 'La página se abre, pero no enseña el título del artículo.';
         else return null;
       }
     }
@@ -98,11 +100,17 @@ export function entradas(deps: Deps = {}): EntradasWeb {
       en(tenantId, d, async (a) => {
         const bloques = articuloABloques(e.html);
         if (!bloques.length) throw new EntradaError('El artículo no tiene texto.');
-        if (bloques.length > MAX_BLOQUES) throw new EntradaError(`El artículo es demasiado largo para crearlo de una vez (${bloques.length} párrafos y títulos).`);
-        const ops: Op[] = [{ op: 'contenido.crear', subtipo: 'post', titulo: e.titulo, ...(e.slug ? { slug: e.slug } : {}), ...(e.descripcion ? { extracto: e.descripcion } : {}), bloques }];
+        if (bloques.length > MAX_BLOQUES) throw new EntradaError(`El artículo es demasiado largo para crearlo de una vez (${bloques.length} párrafos y títulos). Créalo a mano en WordPress.`);
+        const opsDe = (slug: string | null): Op[] => [{ op: 'contenido.crear', subtipo: 'post', titulo: e.titulo, ...(slug ? { slug } : {}), ...(e.descripcion ? { extracto: e.descripcion } : {}), bloques }];
+        let ops = opsDe(e.slug);
         // La clave es la de lo que se envía: un corte no crea dos borradores, y un texto corregido es otra petición.
-        const clave = `articulo-${resumen(e.ref, ops)}`;
-        let r = await operar(a.http, a.sitio, clave, null, ops);
+        const crea = () => operar(a.http, a.sitio, `articulo-${resumen(e.ref, ops)}`, null, ops);
+        let r = await crea().catch((x) => {
+          // Esa dirección ya la usa otra entrada (un borrador anterior, por ejemplo): que WordPress ponga una libre.
+          if (!e.slug || !(x instanceof ConectorError) || x.code !== 'kiju_valor') throw x;
+          ops = opsDe(null);
+          return crea();
+        });
         let id = r.objeto?.id ?? r.cambios[0]?.objeto?.id;
         let p = id ? await lee(a, id) : null;
         // Ese borrador ya se hizo y alguien lo borró: se crea otro.
@@ -144,11 +152,9 @@ export function entradas(deps: Deps = {}): EntradasWeb {
     retirar: (tenantId, d, id, by) =>
       en(tenantId, d, async (a) => {
         const p = await lee(a, id);
-        if (!p) return { huella: null };
-        if (p.estado !== 'publish') return { huella: p.huella };
+        if (p?.estado !== 'publish') return;
         await cambiaEstado(a, p, id, 'draft');
         await logOperation(tenantId, a.site.id, { kind: 'articulo', status: 'ok', summary: `Artículo devuelto a borrador: ${p.titulo}`.slice(0, 300), detail: { id, url: p.url }, by });
-        return { huella: (await lee(a, id))?.huella ?? null };
       })
   };
 }

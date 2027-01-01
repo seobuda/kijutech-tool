@@ -1,7 +1,7 @@
 // SEO v2 · ficha de un artículo: ocho pasos, texto, enlaces, imágenes, control, borrador y publicación.
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, Check, OctagonX, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, OctagonX, TriangleAlert } from 'lucide-react';
 import { AutoRefresh } from '@/components/ui/auto-refresh';
 import { Aviso, Caja, ChipBorde, Fallo, Pantalla, Titulo, TituloSeccion, Vacio, boton } from '@/components/ui/piezas';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
@@ -135,13 +135,13 @@ function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEd
       const pega = a.wpPlugin.pega;
       return (
         <Caja tono={pega ? 'duda' : 'foco'} className="space-y-4">
-          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : <><strong>El borrador está en WordPress.</strong> Ponle portada, revísalo y publícalo.</>}</p>
+          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : <><strong>El borrador está en WordPress.</strong> Ponle portada, revísalo, cierra el editor y publícalo.</>}</p>
           <div className="flex flex-wrap items-start gap-2">
             <PublicarEnWeb id={a.id} publicado={Boolean(pega)} />
             {url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir en WordPress</a>}
             {pega && <QuitarDeLaWeb id={a.id} />}
           </div>
-          <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center text-muted-foreground">Ya lo he publicado a mano</summary><FormPublicar articleId={a.id} sugerida={null} /></details>
+          <details className="group/d text-sm"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open/d:rotate-90" aria-hidden />Ya lo he publicado a mano</summary><FormPublicar articleId={a.id} sugerida={null} /></details>
         </Caja>
       );
     }
@@ -163,7 +163,7 @@ function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEd
           <p className="text-sm">{faltan.length ? <><strong>Antes del borrador:</strong> {faltan.map((c) => c.label.toLowerCase()).join(', ')}.</> : <><strong>Listo para revisar.</strong> Léelo entero y crea el borrador.</>}</p>
           {canEdit && <BotonAccion accion="borrador" id={a.id} principal apagado={faltan.length > 0}>Crear borrador en WordPress</BotonAccion>}
         </div>
-        {canEdit && !faltan.length && <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center text-muted-foreground">Ya lo he publicado a mano</summary><FormPublicar articleId={a.id} sugerida={a.pages.target} /></details>}
+        {canEdit && !faltan.length && <details className="group/d text-sm"><summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden"><ChevronRight className="size-4 transition-transform group-open/d:rotate-90" aria-hidden />Ya lo he publicado a mano</summary><FormPublicar articleId={a.id} sugerida={a.pages.target} /></details>}
       </Caja>
     );
   }

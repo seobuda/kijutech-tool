@@ -14,7 +14,7 @@ export type EntradasWeb = {
   estado: (tenantId: string, d: EntradasDonde, id: number) => Promise<EntradaEstado>;
   /** Solo si sigue como la vio quien lo aprueba. Devuelve su dirección y, si no se ve bien, qué le pasa. */
   publicar: (tenantId: string, d: EntradasDonde, id: number, huella: string, by: string) => Promise<{ url: string; pega: string | null }>;
-  retirar: (tenantId: string, d: EntradasDonde, id: number, by: string) => Promise<{ huella: string | null }>;
+  retirar: (tenantId: string, d: EntradasDonde, id: number, by: string) => Promise<void>;
   /** Como la ve cualquiera. Null: bien. */
   mirar: (url: string, titulo: string | null) => Promise<string | null>;
 };
