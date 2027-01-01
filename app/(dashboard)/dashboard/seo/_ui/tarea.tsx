@@ -11,7 +11,7 @@ import { Prioridad, TipoIcono } from '@/components/tareas/iconos';
 import { TIPO_LABEL, type FilaTarea, type PuntoTarea } from '@/components/tareas/tipos';
 import { partesDeNota } from '@/lib/seo/tareas/comprobar-rules';
 import { guiaDe, tipoDe } from '@/lib/seo/tareas/guia';
-import { EVENT_LABEL, LEVEL_LABEL, avanceDe, madridToday, puntoHecho, sinMarcar, type Level, type TaskOrigin } from '@/lib/seo/tareas/rules';
+import { DESMARCADO, EVENT_LABEL, LEVEL_LABEL, avanceDe, madridToday, puntoHecho, sinMarcar, type Level, type TaskOrigin } from '@/lib/seo/tareas/rules';
 import type { TaskEventView, TaskView } from '@/lib/seo/tareas/tareas';
 import { commentTaskAction, markPointAction } from '@/lib/seo/tareas-actions';
 import { minutos } from './minutos';
@@ -111,7 +111,7 @@ function Comprobacion({ t, canEdit, siguiente }: { t: TaskView; canEdit: boolean
   if (!t.check) return seguir || null;
   const { resumen, faltan } = partesDeNota(t.check.note);
   const falta = t.check.kind === 'falta';
-  const enPuntos = falta && t.points.some((p) => t.marks[p.key]?.falta);
+  const enPuntos = falta && t.points.some((p) => { const f = t.marks[p.key]?.falta; return f && f !== DESMARCADO; });
   return (
     <Bloque foco={falta} titulo={tituloDe(t.check.kind)}>
       <p className="text-sm text-muted-foreground">{cuando(t.check.at)}</p>
@@ -133,7 +133,11 @@ const destinoDe = (t: TaskView) => {
 };
 
 export function FichaSeo({ t, eventos, personas, canEdit, siguiente, terminar, brain, puedeEncargar, direccion }: { /** Lo que Brain puede hacer o ha hecho. */ brain: EjecucionTarea | null; puedeEncargar: boolean; direccion: string | null; t: TaskView; eventos: TaskEventView[]; personas: { id: string; name: string }[]; canEdit: boolean; /** Dirección de la siguiente tarea pendiente. */ siguiente: string | null; /** Llega del círculo de la lista con puntos sin marcar. */ terminar?: string }) {
-  const puntos: PuntoTarea[] = t.points.map((p) => ({ clave: p.key, texto: p.text, detalle: p.detail ?? null, url: p.url ?? null, hecho: puntoHecho(t, p.key), falta: abierta(t) ? (t.marks[p.key]?.falta ?? null) : null }));
+  const puntos: PuntoTarea[] = t.points.map((p) => {
+    const m = t.marks[p.key];
+    const quitada = m?.falta === DESMARCADO;
+    return { clave: p.key, texto: p.text, detalle: p.detail ?? null, url: p.url ?? null, hecho: puntoHecho(t, p.key), falta: abierta(t) && !quitada ? (m?.falta ?? null) : null, nota: !abierta(t) ? null : quitada ? m!.falta! : m?.sola ? 'Brain ha visto que ya está arreglado' : null };
+  });
   const tipo = tipoDe(t.origin, t.technique);
   const guia = guiaDe({ origin: t.origin, technique: t.technique ?? null, dedupeKey: t.dedupeKey, title: t.title, why: t.why, gain: t.gain, steps: t.steps, doneWhen: t.doneWhen, evidence: t.evidence, confidence: t.confidence, puntos: t.points.map((p) => ({ url: p.url ?? null })), destino: destinoDe(t), purpose: t.purpose ? { bet: t.purpose.bet, goal: t.purpose.goal } : null });
   // La duda abierta, o la respuesta mientras la tarea siga por hacer (el historial viene de lo último a lo primero).

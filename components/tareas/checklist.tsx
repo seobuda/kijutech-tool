@@ -48,6 +48,7 @@ export function Checklist({ puntos, avance, puedeMarcar, marcar }: { puntos: Pun
             <div className="space-y-1 pl-11 empty:hidden">
               {p.detalle && <p className="[overflow-wrap:anywhere] whitespace-pre-line">{p.detalle}</p>}
               {p.falta && !p.hecho && <p id={`${id}-${i}`} className="flex items-start gap-1.5 font-medium text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="min-w-0"><span className="sr-only">Falta: </span>{p.falta}</span></p>}
+              {p.nota && <p className="text-muted-foreground">{p.nota}</p>}
               {p.url && <Direccion url={p.url} />}
             </div>
           </li>

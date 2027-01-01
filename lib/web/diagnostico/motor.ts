@@ -22,8 +22,9 @@ import type { FindingInput } from '@/lib/core/findings-rules';
 import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, dominiosDe, mirados, mirarPagina, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { DE_MAS, EN_GOOGLE, mirarAgotados } from './agotados';
 import { elegirPaginas } from './paginas';
+import { auditarDatos } from './google';
 import { leerCatalogo, leerJson, type LeerJson } from './catalogo';
-import { auditarCatalogo, DE_CATALOGO, DE_LOS_DOS, enganya, esEscaparate, MIN_CATEGORIA, MIN_PRODUCTO, SIN_COMPRA } from './tienda';
+import { auditarCatalogo, DE_CATALOGO, DE_GOOGLE, DE_LOS_DOS, enganya, esEscaparate, MIN_CATEGORIA, MIN_PRODUCTO, SIN_COMPRA } from './tienda';
 import { estadoMapa, idiomasSueltos, NOMBRE_IDIOMA, preguntasDe, sinTraducir, type Busqueda, type EnlaceIdioma, type Mapa } from './sitio';
 
 export const DIAGNOSTICO = 'web.diagnostico';
@@ -131,7 +132,7 @@ async function buscadas(tenantId: string, projectId: string): Promise<Busqueda[]
 
 type Bajar = (urls: { url: string; vende: boolean }[]) => Promise<{ paginas: PaginaWeb[] }>;
 /** `porPaginas`: avisos en los que no hay que fiarse del catálogo, y vale lo que se vea al abrir cada página. */
-type Tienda = { fallos: FindingInput[]; entero: boolean; escaparate: boolean; porPaginas: Set<string> };
+type Tienda = { fallos: FindingInput[]; entero: boolean; escaparate: boolean; porPaginas: Set<string>; /** De lo que lee Google, lo que se ha podido comprobar. */ datos: string[] };
 /** El catálogo entero en vez de las pocas páginas de la semana. `cerrada`: no lo enseña. `null`: esta vez no ha contestado. */
 async function mirarTienda(casa: string, leer: LeerJson, pausa: number, bajarla: Bajar, signal?: AbortSignal): Promise<Tienda | 'cerrada' | null> {
   const c = await leerCatalogo(casa, leer, pausa, signal);
@@ -145,7 +146,12 @@ async function mirarTienda(casa: string, leer: LeerJson, pausa: number, bajarla:
     const { paginas } = await bajarla(suyas.map((f) => ({ url: f.url!, vende: true })));
     if (paginas.length < 2 || enganya(paginas.map((p) => mirarPagina(p.html)), minimo)) porPaginas.add(kind);
   }
-  return { fallos: fallos.filter((f) => !porPaginas.has(f.kind)), entero: c.entero, escaparate: esEscaparate(c), porPaginas };
+  // Tres fichas repartidas por el catálogo: lo que lee Google, ¿es lo que ve el cliente?
+  const venta = c.productos.filter((p) => p.hay && p.seVende && p.precio);
+  const tres = [...new Set([0, Math.floor(venta.length / 2), venta.length - 1])].flatMap((i) => venta[i] ?? []);
+  const abiertas = tres.length >= 2 ? (await bajarla(tres.map((p) => ({ url: p.url, vende: true })))).paginas : [];
+  const google = auditarDatos(abiertas.flatMap((a) => { const p = tres.find((x) => x.url === a.url); return p ? [{ nombre: p.nombre, html: a.html, precio: p.precio! }] : []; }));
+  return { fallos: [...fallos.filter((f) => !porPaginas.has(f.kind)), ...google.fallos], entero: c.entero, escaparate: esEscaparate(c), porPaginas, datos: google.mirados };
 }
 
 export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { recibe?: (dominio: string) => Promise<boolean | null>; contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; json?: LeerJson; http?: HttpFn; hoy?: Date; pausa?: number; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
@@ -198,12 +204,12 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   if (dep.signal?.aborted) return null;
   // Con catálogo, los textos de la tienda los dice el catálogo. Si esta semana no ha contestado, se abre lo que se vea, pero no se cierra nada.
   const catalogo = deTienda === 'cerrada' ? null : deTienda;
-  const loDice = (kind: string) => DE_CATALOGO.includes(kind) || (DE_LOS_DOS.includes(kind) && catalogo !== null && !catalogo.porPaginas.has(kind));
+  const loDice = (kind: string) => DE_GOOGLE.includes(kind) || DE_CATALOGO.includes(kind) || (DE_LOS_DOS.includes(kind) && catalogo !== null && !catalogo.porPaginas.has(kind));
   const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date(), mas).filter((f) => !loDice(f.kind));
   fallos.push(...(catalogo?.fallos ?? []));
   // Si ahora parece un escaparate, los que no se podían comprar siguen igual: no se dan por arreglados.
   const sinPrecio = catalogo?.escaparate ? new Set((await db.select({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.kind, 'web.producto_incompleto'), eq(findings.status, 'abierto'), sql`${findings.evidence}->>'detalle' ILIKE ${`%${SIN_COMPRA}%`}`))).map((f) => f.url)) : null;
-  const cierraCatalogo = (f: { kind: string; url: string | null }) => catalogo?.entero === true && !(f.kind === 'web.producto_incompleto' && sinPrecio?.has(f.url));
+  const cierraCatalogo = (f: { kind: string; url: string | null }) => DE_GOOGLE.includes(f.kind) ? catalogo?.datos.includes(f.kind) === true : catalogo?.entero === true && !(f.kind === 'web.producto_incompleto' && sinPrecio?.has(f.url));
   const agotados = fiables ? await mirarAgotados({ tenantId, projectId: site.projectId, siteId: site.id, casa, runId: run?.id ?? null, hoy: dep.hoy ?? new Date(), bajar: (urls) => bajar(urls, fetcher, pausa, dep.signal) }) : null;
   if (dep.signal?.aborted) return null;
   fallos.push(...(agotados?.fallos ?? []));

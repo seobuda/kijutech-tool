@@ -97,6 +97,7 @@ const RECIPES: Record<string, Recipe> = {
   producto_agotado: { technique: 'producto_agotado', title: (n) => (n === 1 ? 'Poner al día un producto agotado' : `Poner al día ${n} productos agotados`), how: 'Si sigue agotado, enlaza en su descripción corta otros parecidos que se puedan comprar. Si vuelve a haber, quita el aviso.', minutesPerUrl: 10, baseHours: 0.25, metric: 'clics', windowDays: 56 },
   producto_descrito: { technique: 'producto_descrito', title: (n) => `Describir ${n} producto(s) de la tienda`, how: 'Explica qué es, para quién y sus características. Solo con datos del producto o del cliente.', minutesPerUrl: 15, baseHours: 0.25, metric: 'impresiones', windowDays: 56 },
   datos_tienda: { technique: 'datos_tienda', title: (n) => (n ? `Revisar los datos de ${n} producto(s)` : 'Poner marca y código a los productos'), how: 'Abre cada producto y mira qué dato está mal. Pregunta al cliente cuál es el bueno. Corrígelo en WooCommerce.', minutesPerUrl: 5, baseHours: 0.5, metric: 'impresiones', windowDays: 56 },
+  datos_producto_google: { technique: 'datos_producto_google', title: () => 'Corregir los datos de producto que lee Google', how: 'Mira qué plugin escribe los datos del producto. Deja solo los de WooCommerce y comprueba que el precio es el que ve el cliente.', minutesPerUrl: 0, baseHours: 1, metric: 'impresiones', windowDays: 56 },
   enlaces_externos_corregidos: { technique: 'enlaces_externos_corregidos', title: (n) => `Arreglar enlaces rotos hacia otras webs en ${n} página(s)`, how: 'En cada página, quita el enlace roto o cámbialo por la página nueva de esa web (búscala o usa archive.org si era una fuente). En WordPress, un plugin como Broken Link Checker ayuda a encontrarlos todos.', minutesPerUrl: 5, baseHours: 0.25, metric: 'impresiones', windowDays: 42 },
   recuperar_mapa: { technique: 'recuperar_mapa', title: (n) => (n === 1 ? 'Recuperar el puesto en el mapa de Google' : `Recuperar el mapa de Google en ${n} búsquedas`), how: 'En su ficha de Google Business Profile: revisa que siga abierta y verificada, la categoría principal y las secundarias (compáralas con quien ha entrado). Mira también el horario, las fotos, las publicaciones y las reseñas (pide alguna nueva y responde todas). Comprueba que el nombre, la dirección y el teléfono coinciden con la web.', minutesPerUrl: 0, baseHours: 1.5, metric: 'impresiones', windowDays: 42 },
   ficha_google_corregida: { technique: 'ficha_google_corregida', title: () => 'Corregir la ficha de Google', how: 'Entra en Business Profile del cliente: si aparece cerrada sin estarlo, márcala abierta; si cambió el nombre, la categoría, el teléfono, la web o el horario sin pedirlo, revisa las «ediciones de Google» y corrígelas. Si el cambio era correcto, pulsa «Aceptar el cambio» en la pestaña Ficha local.', minutesPerUrl: 0, baseHours: 0.5, metric: 'impresiones', windowDays: 28 },
@@ -286,6 +287,8 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'web.producto_incompleto': 'datos_tienda',
   'web.texto_copiado': 'datos_tienda',
   'web.productos_sin_codigo': 'datos_tienda',
+  'web.precio_sin_iva': 'datos_producto_google',
+  'web.producto_dos_veces': 'datos_producto_google',
   'web.aviso_agotado_de_mas': 'producto_agotado',
   'web.agotado_en_google': 'producto_agotado',
   'web.wordpress_antiguo': 'actualizar_web',
@@ -301,7 +304,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado']);
+const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);

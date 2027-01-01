@@ -74,7 +74,7 @@ export const categoria: Receta = {
         espera: { textos: quedan }
       };
     }
-    return { tipo: 'manual', elige: true, motivo: `Brain no ha dado con una descripción que valga (${pega}). Escribe qué hay en la categoría y lo intenta otra vez.` };
+    return { tipo: 'manual', elige: true, motivo: `Brain no ha dado con una descripción que valga (${pega}). Escribe qué hay en la categoría y Brain lo intenta otra vez.` };
   },
   // Muchos temas (Divi, Elementor) no enseñan la descripción de una categoría.
   siNoSeVe: 'quitar',

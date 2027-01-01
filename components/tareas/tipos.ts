@@ -31,7 +31,7 @@ export type FilaTarea = {
 };
 export type GrupoTareas = { clave: string; titulo: string; tono: 'neutro' | 'aviso' | 'bien'; filas: FilaTarea[]; plegado?: boolean; /** Una frase corta junto al número. */ nota?: string };
 
-export type PuntoTarea = { clave: string; texto: string; detalle: string | null; url: string | null; hecho: boolean; /** Lo que Brain vio que falta en este punto. */ falta: string | null };
+export type PuntoTarea = { clave: string; texto: string; detalle: string | null; url: string | null; hecho: boolean; /** Lo que Brain vio que falta en este punto. */ falta: string | null; /** Quién lo marcó o desmarcó, cuando se sale de lo normal. */ nota?: string | null };
 export type EntradaActividad = { id: string; quien: string; texto: string; /** ISO */ cuando: string; comentario: boolean };
 
 /** Respuesta de toda acción. `faltanPuntos`: quedan puntos sin marcar y hay que decidir antes de terminar. */

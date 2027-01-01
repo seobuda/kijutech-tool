@@ -92,6 +92,21 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     await va(de(...[1, 2, 3, 4, 5, 6].map((i) => caro(i, true))));
     expect(await hay()).toEqual([]);
   });
+  it('tienda: avisa si Google lee el precio sin IVA, y solo lo cierra al comprobarlo', async () => {
+    const todos = [1, 2, 3].map((id) => ({ id, name: `Foco modelo ${id}`, permalink: `${O}/product/f${id}/`, type: 'simple', sku: `R${id}`, global_unique_id: '8', images: [{}], description: `<p>${`modelo${id} `.repeat(50)}</p>`, short_description: '', is_purchasable: true, prices: { price: '2420', currency_minor_unit: 2 } }));
+    const va = (precio: string | null) => diagnosticarWeb(b.tenantId, site, {
+      fetcher: async (u) => ({ status: 200, location: null, contentType: 'text/html', xRobots: null, body: `<link href="/wp-content/plugins/woocommerce/x.css"><h1>Tienda</h1><a href="/contacto/">Contacto</a>${precio && u.includes('/product/') ? `<script type="application/ld+json">{"@type":"Product","name":"${u}","offers":{"price":"${precio}"}}</script>` : ''}`, bytes: 0, ms: 1 }),
+      contenedor: async () => null, pausa: 0, json: async (u) => ({ status: 200, total: null, datos: u.includes('categories') ? [] : todos })
+    });
+    const hay = async () => (await db.select({ e: findings.evidence }).from(findings).where(and(eq(findings.projectId, site.projectId!), eq(findings.status, 'abierto'), eq(findings.kind, 'web.precio_sin_iva')))).map((f) => (f.e as { detalle: string }).detalle);
+    await va('20.00');
+    expect(await hay()).toEqual(['En «Foco modelo 1» el cliente ve 24,20 € y Google lee 20,00 €']);
+    // Sin datos en la ficha no se sabe: sigue abierto.
+    await va(null);
+    expect(await hay()).toHaveLength(1);
+    await va('24.20');
+    expect(await hay()).toEqual([]);
+  });
   it('de la tienda a la tarea: se ve en Salud web, lleva nombre y fecha, y lo arreglado se marca solo', async () => {
     const P = site.projectId!;
     const ficha = (id: number, foto: boolean) => ({ id, name: `Foco modelo ${id}`, permalink: `${O}/product/f${id}/`, type: 'simple', sku: `R${id}`, global_unique_id: '8', images: foto ? [{}] : [], description: `<p>${`modelo${id} `.repeat(50)}</p>`, short_description: '', is_purchasable: true });

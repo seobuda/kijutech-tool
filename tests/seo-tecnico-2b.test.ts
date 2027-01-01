@@ -34,6 +34,10 @@ const page = (url: string, over: Partial<AuditPage & { facts: unknown; hreflang:
   }) as never;
 
 describe('extracción: generator y firmas', () => {
+  it('ThinkRank también es un plugin de SEO', () => {
+    const p = extractPage('<html><head><!-- Search Engine Optimization by ThinkRank - https://thinkrank.ai/ --><!-- This site is optimized with the Yoast SEO plugin v29.1 --></head></html>', 'https://t.es/');
+    expect(p.signatures.sort()).toEqual(['thinkrank', 'yoast']);
+  });
   it('lee el generator y la firma de Yoast y Rank Math', () => {
     const html = '<html><head><meta name="generator" content="WordPress 6.6.2"><!-- This site is optimized with the Yoast SEO plugin v23 --><script type="application/ld+json" class="rank-math-schema">{"@type":"Organization"}</script></head><body>hola</body></html>';
     const p = extractPage(html, 'https://w.es/');

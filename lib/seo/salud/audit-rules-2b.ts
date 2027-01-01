@@ -129,8 +129,8 @@ export function schemaPhoneInconsistent(pages: AuditPage[], multiLocation: boole
 // --- Tecnología ---------------------------------------------------------------------------------------------------------
 
 export type Tech = { cms: string | null; version: string | null; theme: string | null; plugins: string[]; seoPlugins: string[] };
-const SEO_PLUGIN_SLUGS: Record<string, string> = { 'wordpress-seo': 'yoast', 'seo-by-rank-math': 'rankmath', 'all-in-one-seo-pack': 'aioseo', 'wp-seopress': 'seopress', autodescription: 'tsf' };
-export const SEO_PLUGIN_LABEL: Record<string, string> = { yoast: 'Yoast SEO', rankmath: 'Rank Math', aioseo: 'All in One SEO', seopress: 'SEOPress', tsf: 'The SEO Framework' };
+const SEO_PLUGIN_SLUGS: Record<string, string> = { 'wordpress-seo': 'yoast', 'seo-by-rank-math': 'rankmath', 'all-in-one-seo-pack': 'aioseo', 'wp-seopress': 'seopress', autodescription: 'tsf', thinkrank: 'thinkrank' };
+export const SEO_PLUGIN_LABEL: Record<string, string> = { yoast: 'Yoast SEO', rankmath: 'Rank Math', aioseo: 'All in One SEO', seopress: 'SEOPress', tsf: 'The SEO Framework', thinkrank: 'ThinkRank' };
 
 /** CMS, tema y plugins a partir de lo que dejó el rastreo (generator, firmas y rutas de CSS/JS). Indicio, no inventario. */
 export function detectTech(pages: Pick<TecnicoPage, 'facts'>[]): Tech {

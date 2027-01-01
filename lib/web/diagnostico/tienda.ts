@@ -2,13 +2,15 @@
 // enseña a cualquiera que entra en la tienda. Sin IA. Nunca opina de precios: el público puede llevar o no el IVA.
 import type { FindingInput } from '@/lib/core/findings-rules';
 
-export type Producto = { id: number; nombre: string; url: string; tipo: string; referencia: string; codigo: string; marca: boolean; corta: string; larga: string; fotos: number; seVende: boolean; hay: boolean; categorias: number[]; atributos: string };
+export type Producto = { id: number; nombre: string; url: string; tipo: string; referencia: string; codigo: string; marca: boolean; corta: string; larga: string; fotos: number; seVende: boolean; hay: boolean; /** El que ve el cliente. Null: varía, o no se sabe. */ precio: number | null; categorias: number[]; atributos: string };
 export type Categoria = { id: number; nombre: string; url: string; texto: string; productos: number };
 /** `entero`: se ha leído todo lo que la tienda dice tener. */
 export type Catalogo = { productos: Producto[]; categorias: Categoria[]; entero: boolean };
 
 /** Los que solo se ven leyendo el catálogo. */
 export const DE_CATALOGO = ['web.producto_repetido', 'web.medidas_no_cuadran', 'web.producto_incompleto', 'web.texto_copiado', 'web.productos_sin_codigo'];
+/** Lo que lee Google en las fichas: se abren unas pocas. */
+export const DE_GOOGLE = ['web.precio_sin_iva', 'web.producto_dos_veces'];
 /** También los ve el diagnóstico al abrir una página: con el catálogo leído manda el catálogo, para que no se contradigan. */
 export const DE_LOS_DOS = ['web.producto_sin_texto', 'web.categoria_sin_texto'];
 export const MIN_PRODUCTO = 40;
@@ -21,6 +23,12 @@ export const legible = (s: unknown): string => (typeof s === 'string' ? s.slice(
 export const palabras = (s: string): number => s.split(' ').filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
 const plano = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9.,]+/g, ' ').trim();
 
+/** WooCommerce lo da en céntimos y tal como lo enseña, con o sin IVA. */
+function precioVisto(v: unknown, tipo: string): number | null {
+  const p = (v ?? {}) as Record<string, unknown>;
+  const n = typeof p.price === 'string' && /^\d+$/.test(p.price) ? Number(p.price) / 10 ** (typeof p.currency_minor_unit === 'number' ? p.currency_minor_unit : 2) : 0;
+  return tipo === 'simple' && !p.price_range && n > 0 ? n : null;
+}
 /** Lo que llega de fuera, con su forma: una tienda puede haber cambiado la respuesta. */
 export function leerProducto(x: unknown): Producto | null {
   const p = (x ?? {}) as Record<string, unknown>;
@@ -29,6 +37,7 @@ export function leerProducto(x: unknown): Producto | null {
   return {
     id: p.id, url: p.permalink, nombre: legible(p.name), tipo: String(p.type ?? ''), referencia: legible(p.sku), codigo: legible(p.global_unique_id), marca: lista(p.brands).length > 0,
     corta: legible(p.short_description), larga: legible(p.description), fotos: lista(p.images).length, seVende: p.is_purchasable === true, hay: p.is_in_stock !== false,
+    precio: precioVisto(p.prices, String(p.type ?? '')),
     categorias: lista(p.categories).flatMap((c) => (typeof c?.id === 'number' ? [c.id] : [])),
     atributos: plano(JSON.stringify(lista(p.attributes).slice(0, 50).map((a) => lista(a?.terms).slice(0, 100).map((t) => legible(t?.name)))).slice(0, 10_000))
   };

@@ -23,11 +23,14 @@ const UNIDADES: [RegExp, string[]][] = [
   [/\d\s*grs?(?![\p{L}\p{N}])|\d\s*g(?![\p{L}\p{N}])/u, ['gramos']],
   [/\d\s*l(?![\p{L}\p{N}])/u, ['litros']]
 ];
+const A_MEDIDA = /(?<![\p{L}\p{N}])a (?:medida|mida)(?! que)(?![\p{L}\p{N}])/u;
 /** Precio, existencias, medidas, materiales o cualidades que nadie ha dicho. */
 export function noConsta(texto: string, conocido: string): string[] {
   const claro = plano(conocido);
   const sabe = new Set([...palabrasClave(conocido), ...UNIDADES.flatMap(([re, palabras]) => (re.test(claro) ? palabras : [])), ...(conocido.includes('€') ? ['€'] : [])].map(raiz));
-  return [...new Set((plano(texto).match(SENSIBLE) ?? []).filter((w) => !sabe.has(raiz(w))))];
+  // Que conste «45 cm» no quiere decir que se fabrique a medida: eso es un servicio y tiene que estar dicho.
+  const encargo = A_MEDIDA.test(plano(texto)) && !A_MEDIDA.test(claro) ? ['a medida'] : [];
+  return [...new Set([...encargo, ...(plano(texto).match(SENSIBLE) ?? []).filter((w) => !sabe.has(raiz(w)))])];
 }
 /** Cifras y materiales que estaban y ya no están. */
 export const perdidos = (viejo: string, nuevo: string): string[] => {

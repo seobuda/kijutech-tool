@@ -39,6 +39,7 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   producto_descrito: 'contenido',
   producto_agotado: 'contenido',
   datos_tienda: 'error',
+  datos_producto_google: 'error',
   mantenimiento_web: 'estructura',
   quitar_nofollow_interno: 'enlaces',
   enlaces_externos: 'enlaces',
@@ -599,6 +600,21 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Quien entra ve si se puede comprar y, si no, qué otro le sirve.',
     error: 'Enlazar otro producto agotado, o dejar el aviso cuando vuelve a haber existencias.'
+  },
+  datos_producto_google: {
+    para: 'Para que Google enseñe el mismo precio que ve el cliente.',
+    que: 'Las fichas llevan un código que le dice a Google el nombre, el precio y si hay existencias. Algo ahí no coincide.',
+    gana: 'El precio puede salir en Google y nadie se lleva una sorpresa al entrar.',
+    concepto: ['¿Quién escribe esos datos?', 'WooCommerce los pone solo. Algunos plugins de SEO ponen los suyos encima, a veces sin el IVA.'],
+    pasos: [
+      'Abre un producto en la «Prueba de resultados enriquecidos» de Google.',
+      'Compara el precio que lee con el que ve el cliente, con IVA.',
+      'Si hay otro plugin escribiendo el producto, apaga ahí los datos de producto.',
+      'Vacía la caché y repite la prueba.',
+      'Comprueba otros dos productos.'
+    ],
+    bien: 'La prueba enseña un solo producto, con el precio que ve el cliente.',
+    error: 'Cambiar el precio de la tienda. El de la tienda está bien: lo que falla es lo que lee Google.'
   },
   datos_tienda: {
     para: 'Para que la ficha diga la verdad y el producto se pueda comprar.',

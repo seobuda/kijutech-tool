@@ -111,6 +111,13 @@ export async function syncFindings(
   return { created: plan.insert.length, updated: plan.update.length, resolved: plan.resolve.length };
 }
 
+/** Cómo se llama lo que hay en cada dirección, si algún aviso lo dijo (un producto, una categoría). */
+export async function nombresPorUrl(tenantId: string, projectId: string, urls: string[]): Promise<Map<string, string>> {
+  if (!urls.length) return new Map();
+  const rows = await db.select({ url: findings.url, nombre: sql<string>`${findings.evidence}->>'nombre'` }).from(findings)
+    .where(and(eq(findings.tenantId, tenantId), eq(findings.projectId, projectId), inArray(findings.url, urls.slice(0, 500)), sql`coalesce(${findings.evidence}->>'nombre', '') <> ''`)).orderBy(findings.lastSeen);
+  return new Map(rows.map((r) => [r.url!, r.nombre]));
+}
 export async function listFindings(
   tenantId: string,
   projectId: string,

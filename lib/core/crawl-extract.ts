@@ -48,6 +48,7 @@ const SIGNATURES: { key: string; re: RegExp }[] = [
   { key: 'rankmath', re: /rank math|rank-math-schema/i },
   { key: 'aioseo', re: /all in one seo|aioseo-schema/i },
   { key: 'seopress', re: /seopress/i },
+  { key: 'thinkrank', re: /optimization by thinkrank|data-thinkrank=/i },
   { key: 'tsf', re: /the seo framework/i }
 ];
 const sigsOf = (text: string) => SIGNATURES.filter((x) => x.re.test(text)).map((x) => x.key);

@@ -139,6 +139,8 @@ it('lo que no consta, en castellano y catalán, y sin confundir palabras', () =>
   // «45 cm» ya es una medida: se puede nombrar, pero no cambiar.
   expect(noConsta('Mira las medidas en centímetros antes de colgarla', 'Diámetro 45 cm')).toEqual([]);
   expect(noConsta('Mira las medidas', 'Cojín de 45x45')).toEqual([]);
+  expect(noConsta('Un cojín hecho a medida', 'Cojín de 45x45')).toEqual(['a medida']);
+  expect(noConsta('Muebles a medida', 'Hacemos muebles a medida')).toEqual([]);
   expect(noConsta('Mira las medidas y su peso en kilos', 'Diámetro grande, 24 W')).toEqual(['kilos']);
   // WordPress lo enseña con ×, comillas curvas y guiones largos: es el mismo texto.
   expect(norm('Lino de 45&#215;45, per a l&#8217;hivern &#8211; i més&#8230;')).toBe(norm("Lino de 45x45, per a l'hivern - i més..."));

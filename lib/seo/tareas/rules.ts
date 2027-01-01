@@ -58,6 +58,8 @@ export function claveUrl(url: string): string {
 }
 type Checklist = { status: string; points: SeoTaskPoint[]; marks: Record<string, SeoTaskMark> };
 const TERMINADA = new Set(['hecha', 'verificada']);
+/** Una persona quitó la marca que puso Brain: sigue pendiente y Brain no la vuelve a poner. */
+export const DESMARCADO = 'Desmarcado a mano: sigue pendiente';
 export const puntoHecho = (t: Checklist, key: string): boolean => TERMINADA.has(t.status) || Boolean(t.marks[key] && !t.marks[key].falta);
 /** Puntos sin marcar. */
 export const sinMarcar = (t: Checklist): SeoTaskPoint[] => t.points.filter((p) => !puntoHecho(t, p.key));
