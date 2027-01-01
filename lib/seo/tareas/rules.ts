@@ -141,11 +141,22 @@ export type PlanSource = {
   cycleLineId?: string | null;
   /** El trabajo se repite en cada página. */
   perPage?: boolean;
+  /** Qué pasa en cada página, si no es lo mismo en todas. */
+  detalles?: { url: string | null; detalle: string }[];
 };
 
 const REVIEW = new Set(['canibalizacion_resuelta', 'unificar_o_diferenciar', 'canonical_corregido', 'redireccion_corregida', 'nueva_landing_servicio', 'pagina_zona', 'retirar_pagina', 'redirigir_pagina']);
 const OWNER = new Set(['limpiar_hackeo', 'https', 'quitar_staging', 'denunciar_spam']);
 
+function puntosDe(ds: { url: string | null; detalle: string }[], tituloDe: TituloDe): SeoTaskPoint[] {
+  const por = new Map<string, SeoTaskPoint>();
+  for (const d of ds.slice(0, MAX_POINTS)) {
+    const key = d.url ? claveUrl(d.url) : 'toda-la-tienda';
+    const ya = por.get(key);
+    por.set(key, ya ? { ...ya, detail: `${ya.detail}. ${d.detalle}` } : { key, text: d.url ? (tituloDe(d.url) ?? path(d.url)) : 'En toda la tienda', detail: d.detalle, url: d.url });
+  }
+  return [...por.values()];
+}
 export function planTask(p: PlanSource, projectId: string, tituloDe: TituloDe = () => null): TaskDraft {
   const ev = p.evidence ?? {};
   const h = p.hypothesis ?? {};
@@ -165,7 +176,7 @@ export function planTask(p: PlanSource, projectId: string, tituloDe: TituloDe = 
     originRef: p.id,
     ...(enlaces.length && p.urls[0]
       ? { title: tituloEnlaces(enlaces.length, { url: p.urls[0], titulo: tituloDe(p.urls[0]) }), target: { url: p.urls[0], titulo: tituloDe(p.urls[0]) }, points: linkPoints(enlaces, tituloDe) }
-      : { title: tituloPlan(p.technique, pl(p.title), p.urls, tituloDe), points: p.perPage && p.urls.length > 1 && p.urls.length <= MAX_POINTS ? p.urls.map((u) => ({ key: claveUrl(u), text: tituloDe(u) ?? path(u), url: u })) : [] }),
+      : { title: tituloPlan(p.technique, pl(p.title), p.urls, tituloDe), points: p.detalles?.length ? puntosDe(p.detalles, tituloDe) : p.perPage && p.urls.length > 1 && p.urls.length <= MAX_POINTS ? p.urls.map((u) => ({ key: claveUrl(u), text: tituloDe(u) ?? path(u), url: u })) : [] }),
     why: `${sev}${caso}${ev.valor ? ' Toca un servicio que el cliente quiere vender.' : ''}`,
     gain: ev.gainPerMonth ? `Unos ${nf(ev.gainPerMonth)} clics más al mes, si sale bien.` : h.metric ? `Deberían mejorar ${METRIC[h.metric] ?? h.metric}${h.windowDays ? ` en ${h.windowDays} días` : ''}.` : 'Quita un freno. No se puede estimar en clics.',
     // Los enlaces concretos, no la receta general: es lo que se comprueba.
@@ -203,11 +214,11 @@ const ARTICLE_STEP: Record<string, { title: string; steps: string[]; points: Seo
   },
   borrador: {
     title: 'Publica el artículo',
-    steps: ['Abre el borrador en WordPress', 'Pon la portada y las imágenes si aún no están', 'Mira la vista previa en el móvil', 'Publícalo y apunta su dirección en la ficha del artículo'],
+    steps: ['Abre la ficha del artículo y pulsa «Publicar en la web»', 'Elige la portada y la categoría', 'Confirma', 'Abre la página publicada y mírala en el móvil'],
     points: [
-      { key: 'imagenes', text: 'Poner la portada y las imágenes', detail: 'Si aún no están en el borrador' },
-      { key: 'movil', text: 'Mirar la vista previa en el móvil', detail: 'Que el texto y las imágenes se vean bien' },
-      { key: 'publicar', text: 'Publicarlo y apuntar su dirección', detail: 'En la ficha del artículo' }
+      { key: 'imagenes', text: 'Elegir la portada', detail: 'Si ninguna encaja, sin portada' },
+      { key: 'publicar', text: 'Publicarlo', detail: 'Con «Publicar en la web», en la ficha del artículo' },
+      { key: 'movil', text: 'Mirarlo en el móvil', detail: 'Que el texto y las imágenes se vean bien' }
     ],
     done: 'Brain encuentra la página publicada y empieza a medirla.',
     minutes: 20,

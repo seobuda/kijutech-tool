@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import type { AlPublicar, Categorias, Elegido, Portadas } from '@/lib/core/entradas';
-import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, publishArticle, recheck, regenerateImage, reviewPublish, rewriteArticle, saveArticleHtml, setAlt, startArticle, unpublishArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
+import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, publishArticle, recheck, regenerateImage, reviewPublish, rewriteArticle, saveArticleHtml, setAlt, startArticle, tareasAlDia, unpublishArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { blockers } from '@/lib/seo/articulos/rules';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
@@ -149,6 +149,7 @@ export async function createArticleDraftAction(articleId: string): Promise<Res> 
     const user = await requirePermission('edit');
     if (!valid(articleId)) return MISSING;
     const r = await createDraft(user.tenantId, articleId, user.name || user.email);
+    await tareasAlDia(user.tenantId, r.projectId);
     refresh();
     return { ok: true, message: r.created ? 'Borrador creado.' : 'Ya tenía borrador.' };
   } catch (e) {
@@ -178,6 +179,7 @@ export async function publishArticleAction(articleId: string, huella: string, co
     const user = await requirePermission('seo');
     if (!valid(articleId)) return MISSING;
     const r = await publishArticle(user.tenantId, articleId, String(huella ?? ''), user.name || user.email, { portada: elegido(con?.portada), categoria: elegido(con?.categoria) });
+    await tareasAlDia(user.tenantId, r.projectId);
     refresh();
     return r.pega ? { ok: false, error: 'Está publicado, pero no se ve bien: mira arriba qué le pasa.' } : { ok: true, message: r.measured ? 'Publicado y comprobado. Brain empieza a medirlo.' : 'Publicado y comprobado.' };
   } catch (e) {
@@ -188,7 +190,7 @@ export async function unpublishArticleAction(articleId: string): Promise<Res> {
   try {
     const user = await requirePermission('seo');
     if (!valid(articleId)) return MISSING;
-    await unpublishArticle(user.tenantId, articleId, user.name || user.email);
+    await tareasAlDia(user.tenantId, await unpublishArticle(user.tenantId, articleId, user.name || user.email));
     refresh();
     return { ok: true, message: 'Vuelve a ser un borrador.' };
   } catch (e) {
@@ -201,6 +203,7 @@ export async function markArticlePublishedAction(articleId: string, url: string)
     const user = await requirePermission('edit');
     if (!valid(articleId)) return MISSING;
     const r = await markPublished(user.tenantId, articleId, String(url ?? '').trim(), user.name || user.email);
+    await tareasAlDia(user.tenantId, r.projectId);
     refresh();
     return { ok: true, message: r.measured ? 'Publicado. Brain empieza a medirlo.' : 'Publicado. Sin cliente en el proyecto, no se mide.' };
   } catch (e) {

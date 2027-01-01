@@ -11,7 +11,7 @@ import { sha1, simhash } from '@/lib/core/crawl-extract';
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { buildInventory, correctPage, decideOverlap, decideProposal, getAnchorConflicts, getContentMap, setLinkStatus } from '@/lib/seo/inventario/inventario';
-import { anchorConflicts, assignRoles, candidatePairs, classifyPage, contentLinks, coveredBy, findOverlaps, missingLinks, ownBrand, pickProperty, proposeArticles, publishedOn, queryIntent, staleProposal, urlKey, type Page, type ProposalInput, type RawPage } from '@/lib/seo/inventario/rules';
+import { anchorConflicts, assignRoles, candidatePairs, classifyPage, contentLinks, coveredBy, findOverlaps, missingLinks, ownBrand, pickProperty, proposeArticles, publishedOn, queryIntent, staleProposal, urlKey, yaEnMarcha, type Page, type ProposalInput, type RawPage } from '@/lib/seo/inventario/rules';
 import { clusters } from '@/lib/seo/inventario/vista';
 import { CalendarioVista } from '@/app/(dashboard)/dashboard/projects/[projectId]/contenidos/calendario-vista';
 import { EnlacesVista } from '@/app/(dashboard)/dashboard/projects/[projectId]/contenidos/enlaces-vista';
@@ -204,12 +204,13 @@ describe('Mapa de contenidos: propuestas', () => {
   });
   it('no propone lo que ya lleva un artículo aprobado, aunque lo diga con «ideas» y el rastreo no lo haya leído', () => {
     // Visto en decoranwo.com: el de la habitación del bebé se había publicado esa mañana.
-    const enMarcha = ['decoracion habitacion bebe Ideas para decorar la habitación del bebé', 'habitacion infantil Habitación infantil: cómo decorarla para que dure años'];
+    const enMarcha = [{ keyword: 'decoracion habitacion bebe', title: 'Ideas para decorar la habitación del bebé' }, { keyword: 'habitacion infantil', title: 'Habitación infantil: cómo decorarla para que dure años' }];
     const r = proposeArticles(input({ enMarcha, ideas: [idea('ideas habitacion bebe'), idea('ideas habitacion infantil'), idea('ideas de habitaciones de matrimonio'), idea('ideas salón')] }));
     expect(r.map((p) => p.keyword).sort()).toEqual(['ideas de habitaciones de matrimonio', 'ideas salón']);
     const vieja = { kind: 'nuevo', keyword: 'ideas habitacion bebe', dedupeKey: keywordKey('ideas habitacion bebe'), target: null, merge: null };
     const ctx = { pages, zones: [], taken: new Set<string>(), mergeable: new Set<string>() };
     expect([staleProposal(vieja, { ...ctx, enMarcha }), staleProposal(vieja, ctx)]).toEqual([true, false]);
+    expect(yaEnMarcha('habitacion infantil', [{ keyword: 'habitacion infantil gemelos montessori', title: 'Una habitación infantil Montessori para gemelos' }])).toBe(false);
   });
   it('actualizar un artículo que cae, no una página de servicio ni una con brief abierto', () => {
     const row = (path: string) => ({ url: SITE + path, cur: 40, prev: 200, yoy: null, posCur: 12, posPrev: 6, impCur: 900, impPrev: 1000 });

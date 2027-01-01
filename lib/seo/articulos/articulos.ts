@@ -299,8 +299,7 @@ export async function advanceArticles(tenantId: string, onEach: () => Promise<vo
   }
   // La tarea «Revisa el artículo» sale ya, sin esperar a la pasada de tareas.
   if (listos.size) {
-    const { syncTasks } = await import('@/lib/seo/tareas/tareas');
-    for (const p of listos) await syncTasks(tenantId, p).catch((e) => console.error('[seo] tarea del artículo listo:', p, e instanceof Error ? e.message : 'error'));
+    for (const p of listos) await tareasAlDia(tenantId, p);
   }
   return { seen: rows.length, failed };
 }
@@ -442,12 +441,18 @@ export async function reviewPublish(tenantId: string, articleId: string) {
 }
 export async function publishArticle(tenantId: string, articleId: string, huella: string, by: string, con: AlPublicar = {}) {
   const { projectId, briefId } = await publicable(tenantId, articleId);
-  return publicarBorrador(tenantId, projectId, briefId, huella, by, con);
+  return { ...(await publicarBorrador(tenantId, projectId, briefId, huella, by, con)), projectId };
 }
-export async function unpublishArticle(tenantId: string, articleId: string, by: string): Promise<void> {
+export async function unpublishArticle(tenantId: string, articleId: string, by: string): Promise<string> {
   const r = await load(tenantId, articleId);
   if (!r.b) throw fail('Este artículo no está publicado.');
   await despublicar(tenantId, r.a.projectId, r.b.id, by);
+  return r.a.projectId;
+}
+/** Crear el borrador o publicarlo cambia lo que le toca a la persona: que la lista lo diga ya, sin esperar a la pasada. */
+export async function tareasAlDia(tenantId: string, projectId: string): Promise<void> {
+  const { syncTasks } = await import('@/lib/seo/tareas/tareas');
+  await syncTasks(tenantId, projectId).catch((e) => console.error('[seo] tarea del artículo:', projectId, e instanceof Error ? e.message : 'error'));
 }
 /** Ya publicado por una persona: empieza la medición. */
 export async function markPublished(tenantId: string, articleId: string, url: string, by: string): Promise<{ projectId: string; measured: boolean }> {

@@ -38,15 +38,16 @@ export const boton_contacto: Receta = {
     const ficha = telefonosDe(`${ctx.conocido} ${ctx.nota ?? ''}`);
     const leidas = [html];
     let enWeb = numerosDe(html);
-    // Muchas webs solo lo ponen en la página de contacto.
-    const contacto = enWeb.length || pedido.telefono || pedido.whatsapp ? null : (await ctx.publicadas()).find((p) => esPaginaContacto(p.url));
-    if (contacto) { leidas.push((await ctx.publica(contacto.url)) ?? ''); enWeb = numerosDe(leidas[1]); }
     // Con ficha, tiene que ser el suyo. Sin ella, solo si no hay duda.
     const suyo = (xs: string[]) => xs.find((t) => ficha.has(t)) ?? (!ficha.size && xs.length === 1 ? xs[0] : null);
+    const enPortada = enWeb.length ? null : suyo(whatsappDe(html));
+    // Muchas webs solo lo ponen en la página de contacto.
+    const contacto = enWeb.length || enPortada || pedido.telefono || pedido.whatsapp ? null : (await ctx.publicadas()).find((p) => esPaginaContacto(p.url));
+    if (contacto) { leidas.push((await ctx.publica(contacto.url)) ?? ''); enWeb = numerosDe(leidas[1]); }
     const telefono = pedido.whatsapp ? null : pedido.telefono || suyo(enWeb);
-    const whatsapp = pedido.whatsapp || (telefono || enWeb.length ? null : suyo(whatsappDe(leidas.join(' '))));
+    const whatsapp = pedido.whatsapp || (telefono || enWeb.length ? null : (enPortada ?? suyo(whatsappDe(leidas.join(' ')))));
     const n = telefono ?? whatsapp;
-    if (!n) return { tipo: 'manual', motivo: enWeb.length ? 'No está claro a qué teléfono tiene que llamar: ponlo en la ficha del cliente.' : 'Ni en la portada ni en la página de contacto se ve un teléfono o un WhatsApp: pon primero el del negocio.' };
+    if (!n) return { tipo: 'manual', motivo: enWeb.length ? 'No está claro a qué teléfono tiene que llamar: ponlo en la ficha del cliente.' : `${contacto ? 'Ni en la portada ni en la página de contacto se ve' : 'En la portada no se ve'} un teléfono o un WhatsApp: pon primero el del negocio.` };
     const url = telefono ? `tel:+34${n}` : `https://wa.me/34${n}`;
     const texto = telefono ? 'Llamar' : 'WhatsApp';
     return {

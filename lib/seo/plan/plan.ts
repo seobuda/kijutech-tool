@@ -99,7 +99,7 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
     .filter((f) => !((f.kind === 'seo.near_duplicate' || f.kind === 'seo.duplicate_content') && f.url && doorwayUrls.has(f.url)))
     .map((f) => {
       const e = (f.evidence ?? {}) as Record<string, unknown>;
-      return { id: f.id, kind: f.kind, url: f.url, query: f.query, severity: f.severity as PlanSeverity, impressions: num(e.impresiones), valor: num(e.valor), gain: num(e.clicsMes), h1: f.kind === 'seo.h1_multiple' && Array.isArray(e.h1) ? e.h1.filter((x): x is string => typeof x === 'string') : null };
+      return { id: f.id, kind: f.kind, url: f.url, query: f.query, severity: f.severity as PlanSeverity, impressions: num(e.impresiones), valor: num(e.valor), gain: num(e.clicsMes), peso: num(e.peso), h1: f.kind === 'seo.h1_multiple' && Array.isArray(e.h1) ? e.h1.filter((x): x is string => typeof x === 'string') : null };
     });
   const factors = planFactors(await accountTechniqueTrends(tenantId).catch(() => []));
   const drafts = buildPlan(free, impressions, project.monthlyHours != null ? Number(project.monthlyHours) : null, LABELS, factors);

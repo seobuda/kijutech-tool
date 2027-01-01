@@ -4,7 +4,7 @@
 // cambiar de estado (crear/reanudar, comprobar), guardar sin aplicar (simular antes de aplicar) y mensajes tras cada paso.
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, ExternalLink, Globe, KeyRound, Mail, Pencil, Plus, RefreshCw, RotateCcw, Settings2, Trash2, Wand2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, Globe, KeyRound, Mail, Pencil, Plus, RefreshCw, RotateCcw, Search, Settings2, Trash2, Wand2 } from 'lucide-react';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,7 @@ import {
   provisionWebSiteAction,
   readPageSchemaAction,
   restoreBackupAction,
+  revisarWebAction,
   rotateConnectorAction,
   saveWebSettingsAction,
   saveWebTokenAction,
@@ -324,6 +325,11 @@ function SiteCard({ site, isAdmin, onEdit }: { site: SiteRow; isAdmin: boolean; 
             {site.hasConnector && (
               <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => testConnectorAction(site.id))}>
                 <CheckCircle2 /> Probar conexión
+              </Button>
+            )}
+            {site.hasConnector && (
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => revisarWebAction(site.id))}>
+                <Search /> Revisar la web
               </Button>
             )}
             {site.correo.puede && (

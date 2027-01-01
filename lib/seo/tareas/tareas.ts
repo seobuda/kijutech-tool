@@ -35,8 +35,18 @@ async function pageTitles(tenantId: string, projectId: string): Promise<TituloDe
   return (url) => tituloLimpio(by.get(claveUrl(url)) ?? null);
 }
 
+/** En los datos de la tienda, a cada producto le pasa una cosa distinta: la lista la dice. */
+async function detallesDeTienda(tenantId: string, rows: { id: string; technique: string; findingIds: string[] }[]): Promise<Map<string, { url: string | null; detalle: string }[]>> {
+  const suyas = rows.filter((p) => p.technique === 'datos_tienda' && p.findingIds.length);
+  if (!suyas.length) return new Map();
+  const fs = await db.select({ id: findings.id, kind: findings.kind, url: findings.url, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, tenantId), inArray(findings.id, suyas.flatMap((p) => p.findingIds))));
+  const dice = (f: (typeof fs)[number]) => { const d = (f.evidence as { detalle?: unknown } | null)?.detalle; return typeof d === 'string' ? d : f.kind === 'web.productos_sin_codigo' ? 'Faltan la marca y el código de barras (EAN)' : null; };
+  return new Map(suyas.map((p) => [p.id, fs.flatMap((f) => { const detalle = p.findingIds.includes(f.id) ? dice(f) : null; return detalle ? [{ url: f.url, detalle }] : []; })]));
+}
+
 async function planSources(tenantId: string, projectId: string, titulo: TituloDe): Promise<Source[]> {
   const rows = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'hecha']))).limit(400);
+  const detalles = await detallesDeTienda(tenantId, rows);
   return rows.map((p) => ({
     requestDone: p.status === 'hecha',
     draft: isReminder(p) ? reminderTask(p, projectId) : planTask(
@@ -55,7 +65,8 @@ async function planSources(tenantId: string, projectId: string, titulo: TituloDe
         requestRef: p.requestRef,
         requestUrl: p.requestUrl,
         cycleLineId: p.cycleLineId,
-        perPage: techniquePerPage(p.technique)
+        perPage: techniquePerPage(p.technique),
+        detalles: detalles.get(p.id)
       },
       projectId,
       titulo

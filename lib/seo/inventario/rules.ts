@@ -626,8 +626,8 @@ export type ProposalInput = {
   /** Claves (keywordKey) con brief o con un artículo ya decidido, y direcciones (urlKey) con brief abierto. */
   taken: Set<string>;
   takenUrls: Set<string>;
-  /** Búsqueda y título de cada artículo nuevo aprobado. */
-  enMarcha?: string[];
+  /** Cada artículo nuevo aprobado. */
+  enMarcha?: EnMarcha[];
   /** Artículos que conviene reescribir (qué hacer con cada página), con su motivo. */
   reescribir?: Map<string, string>;
   /** Páginas que sobran: no cuentan como artículos del tema. */
@@ -650,8 +650,12 @@ const loNombra = (words: string[], texto: string): boolean => {
   const have = new Set([...tokens(texto)].map((w) => w.slice(0, 5)));
   return words.length > 0 && words.filter((w) => have.has(w)).length / words.length >= 0.85;
 };
-/** Un artículo aprobado o recién publicado ya lleva ese tema, aunque el rastreo no lo haya leído. */
-export const yaEnMarcha = (keyword: string, enMarcha: string[], zones: string[] = []): boolean => { const w = palabrasDe(keyword, zones); return enMarcha.some((t) => loNombra(w, t)); };
+export type EnMarcha = { keyword: string; title: string };
+/** Un artículo aprobado o recién publicado ya lleva ese tema, aunque el rastreo no lo haya leído. Uno muy concreto no tapa el tema amplio. */
+export const yaEnMarcha = (keyword: string, enMarcha: EnMarcha[], zones: string[] = []): boolean => {
+  const w = palabrasDe(keyword, zones);
+  return enMarcha.some((a) => loNombra(w, `${a.keyword} ${a.title}`) && w.length * 2 > palabrasDe(a.keyword, zones).length);
+};
 
 /** ¿Alguna página publicada responde ya a esta búsqueda? Por sus búsquedas reales o porque su título la nombra entera. */
 export function coveredBy(keyword: string, pages: Page[], zones: string[] = []): Page | null {
@@ -840,7 +844,7 @@ export function proposeArticles(i: ProposalInput): Proposal[] {
 }
 
 /** Una propuesta sin decidir que ya no tiene sentido: algo la cubre, tiene brief o su página ya no está. */
-export function staleProposal(p: { kind: string; keyword: string; dedupeKey: string; target: string | null; merge: string | null }, ctx: { pages: Page[]; zones: string[]; taken: Set<string>; enMarcha?: string[]; mergeable: Set<string> }): boolean {
+export function staleProposal(p: { kind: string; keyword: string; dedupeKey: string; target: string | null; merge: string | null }, ctx: { pages: Page[]; zones: string[]; taken: Set<string>; enMarcha?: EnMarcha[]; mergeable: Set<string> }): boolean {
   if (ctx.taken.has(p.dedupeKey)) return true;
   if (p.kind === 'nuevo') return Boolean(coveredBy(p.keyword, ctx.pages, ctx.zones)) || yaEnMarcha(p.keyword, ctx.enMarcha ?? [], ctx.zones);
   const alive = (h: string | null) => Boolean(h && ctx.pages.some((x) => x.urlHash === h && x.indexable));

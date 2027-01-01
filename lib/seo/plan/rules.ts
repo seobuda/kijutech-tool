@@ -16,6 +16,8 @@ export type PlanFinding = {
   severity: PlanSeverity;
   url: string | null;
   query?: string | null;
+  /** A igualdad de impresiones, qué página va antes. */
+  peso?: number | null;
   /** Impresiones de lo que afecta (búsqueda o tema), cuando no es una página entera (90 días). */
   impressions?: number | null;
   /** Valor de negocio del tema (0,5-3) según lo que sabemos del cliente; null = no se sabe. */
@@ -51,6 +53,8 @@ export type PlanDraft = {
 };
 
 export const BATCH = 40;
+/** Textos que una persona tiene que leer uno a uno: de veinte en veinte. */
+const TANDA: Record<string, number> = { producto_descrito: 20, categoria_presentada: 20 };
 
 type Recipe = { technique: string; title: (n: number) => string; how: string; minutesPerUrl: number; baseHours: number; metric: string; windowDays: number; /** Para hallazgos sin URL que cuentan uno a uno (p. ej. un servicio sin página). */ minutesPerFinding?: number };
 
@@ -92,6 +96,7 @@ const RECIPES: Record<string, Recipe> = {
   categoria_presentada: { technique: 'categoria_presentada', title: (n) => `Presentar ${n} categoría(s) de la tienda`, how: 'Escribe dos párrafos: qué hay en la categoría y cómo elegir. Solo con lo que consta en los productos.', minutesPerUrl: 15, baseHours: 0.25, metric: 'impresiones', windowDays: 56 },
   producto_agotado: { technique: 'producto_agotado', title: (n) => (n === 1 ? 'Poner al día un producto agotado' : `Poner al día ${n} productos agotados`), how: 'Si sigue agotado, enlaza en su descripción corta otros parecidos que se puedan comprar. Si vuelve a haber, quita el aviso.', minutesPerUrl: 10, baseHours: 0.25, metric: 'clics', windowDays: 56 },
   producto_descrito: { technique: 'producto_descrito', title: (n) => `Describir ${n} producto(s) de la tienda`, how: 'Explica qué es, para quién y sus características. Solo con datos del producto o del cliente.', minutesPerUrl: 15, baseHours: 0.25, metric: 'impresiones', windowDays: 56 },
+  datos_tienda: { technique: 'datos_tienda', title: (n) => (n ? `Revisar los datos de ${n} producto(s)` : 'Poner marca y código a los productos'), how: 'Abre cada producto y mira qué dato está mal. Pregunta al cliente cuál es el bueno. Corrígelo en WooCommerce.', minutesPerUrl: 5, baseHours: 0.5, metric: 'impresiones', windowDays: 56 },
   enlaces_externos_corregidos: { technique: 'enlaces_externos_corregidos', title: (n) => `Arreglar enlaces rotos hacia otras webs en ${n} página(s)`, how: 'En cada página, quita el enlace roto o cámbialo por la página nueva de esa web (búscala o usa archive.org si era una fuente). En WordPress, un plugin como Broken Link Checker ayuda a encontrarlos todos.', minutesPerUrl: 5, baseHours: 0.25, metric: 'impresiones', windowDays: 42 },
   recuperar_mapa: { technique: 'recuperar_mapa', title: (n) => (n === 1 ? 'Recuperar el puesto en el mapa de Google' : `Recuperar el mapa de Google en ${n} búsquedas`), how: 'En su ficha de Google Business Profile: revisa que siga abierta y verificada, la categoría principal y las secundarias (compáralas con quien ha entrado). Mira también el horario, las fotos, las publicaciones y las reseñas (pide alguna nueva y responde todas). Comprueba que el nombre, la dirección y el teléfono coinciden con la web.', minutesPerUrl: 0, baseHours: 1.5, metric: 'impresiones', windowDays: 42 },
   ficha_google_corregida: { technique: 'ficha_google_corregida', title: () => 'Corregir la ficha de Google', how: 'Entra en Business Profile del cliente: si aparece cerrada sin estarlo, márcala abierta; si cambió el nombre, la categoría, el teléfono, la web o el horario sin pedirlo, revisa las «ediciones de Google» y corrígelas. Si el cambio era correcto, pulsa «Aceptar el cambio» en la pestaña Ficha local.', minutesPerUrl: 0, baseHours: 0.5, metric: 'impresiones', windowDays: 28 },
@@ -276,6 +281,11 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'web.producto_sin_datos': 'schema_producto',
   'web.categoria_sin_texto': 'categoria_presentada',
   'web.producto_sin_texto': 'producto_descrito',
+  'web.producto_repetido': 'datos_tienda',
+  'web.medidas_no_cuadran': 'datos_tienda',
+  'web.producto_incompleto': 'datos_tienda',
+  'web.texto_copiado': 'datos_tienda',
+  'web.productos_sin_codigo': 'datos_tienda',
   'web.aviso_agotado_de_mas': 'producto_agotado',
   'web.agotado_en_google': 'producto_agotado',
   'web.wordpress_antiguo': 'actualizar_web',
@@ -291,7 +301,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado']);
+const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);
@@ -372,8 +382,10 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
     // URLs únicas, las que más se ven primero; los hallazgos sin URL (de todo el sitio) siempre entran.
     const urlImpr = new Map<string, number>();
     for (const f of list) if (f.url) urlImpr.set(f.url, impressions.get(f.url) ?? 0);
-    const ranked = [...urlImpr.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-    const batch = ranked.slice(0, plantilla ? ranked.length : BATCH).map(([u]) => u);
+    const peso = new Map<string, number>();
+    for (const f of list) if (f.url && f.peso) peso.set(f.url, Math.max(peso.get(f.url) ?? 0, f.peso));
+    const ranked = [...urlImpr.entries()].sort((a, b) => b[1] - a[1] || (peso.get(b[0]) ?? 0) - (peso.get(a[0]) ?? 0) || a[0].localeCompare(b[0]));
+    const batch = ranked.slice(0, plantilla ? ranked.length : (TANDA[technique] ?? BATCH)).map(([u]) => u);
     const inBatch = new Set(batch);
     const chosen = list.filter((f) => !f.url || inBatch.has(f.url));
     const severity = SEV_ORDER.find((s) => chosen.some((f) => f.severity === s)) ?? 'info';

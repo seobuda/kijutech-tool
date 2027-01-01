@@ -36,6 +36,7 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   categoria_presentada: 'contenido',
   producto_descrito: 'contenido',
   producto_agotado: 'contenido',
+  datos_tienda: 'error',
   mantenimiento_web: 'estructura',
   quitar_nofollow_interno: 'enlaces',
   enlaces_externos: 'enlaces',
@@ -596,6 +597,21 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Quien entra ve si se puede comprar y, si no, qué otro le sirve.',
     error: 'Enlazar otro producto agotado, o dejar el aviso cuando vuelve a haber existencias.'
+  },
+  datos_tienda: {
+    para: 'Para que la ficha diga la verdad y el producto se pueda comprar.',
+    que: 'Hay datos de la tienda que no cuadran o que faltan. En la lista pone qué pasa en cada uno.',
+    gana: 'Menos dudas y menos devoluciones. Puede ayudar a salir mejor en Google.',
+    concepto: ['¿Qué es la referencia?', 'El código con el que la tienda distingue cada producto. Tiene que ser única.'],
+    pasos: [
+      'Abre el producto y mira lo que dice la lista.',
+      'Pregunta al cliente qué dato es el bueno.',
+      'Corrígelo en Productos, dentro de WooCommerce.',
+      'Si dos fichas son el mismo producto, deja una y redirige la otra.',
+      'Guarda y mira la ficha en la tienda.'
+    ],
+    bien: 'El nombre, la ficha y la foto hablan del mismo producto.',
+    error: 'Elegir una medida sin preguntar.'
   },
   producto_descrito: {
     para: 'Para que quien duda encuentre la respuesta en la ficha.',
@@ -1362,14 +1378,14 @@ export const CASOS = {
     gana: 'Opciones de salir en Google cuando busquen el tema. Suele tardar meses.',
     concepto: ['¿Qué es un borrador?', 'Un artículo guardado que solo ve quien tiene acceso a WordPress. Ni el público ni Google lo ven.'],
     pasos: [
-      'Abre el borrador en WordPress.',
-      'Pon la imagen de portada y las demás, si faltan.',
-      'Mira la vista previa en el móvil.',
-      'Pulsa Publicar y copia la dirección del artículo.',
-      'Pega la dirección en la ficha del artículo en Brain.'
+      'Abre la ficha del artículo y pulsa «Publicar en la web».',
+      'Elige la portada y la categoría.',
+      'Confirma y espera a que Brain lo compruebe.',
+      'Abre la página y mírala en el móvil.',
+      'Si la web no está conectada, publícalo en WordPress y apunta su dirección.'
     ],
-    bien: 'El artículo se abre en la web y su dirección está apuntada en Brain.',
-    error: 'No apuntar la dirección: sin ella Brain no puede medirlo.'
+    bien: 'El artículo se abre en la web y Brain empieza a medirlo.',
+    error: 'Poner una portada que no tiene que ver con el tema.'
   },
   solapeUnir: {
     para: 'Para tener una página fuerte en vez de dos a medias.',

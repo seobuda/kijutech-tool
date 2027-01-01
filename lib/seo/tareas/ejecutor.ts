@@ -72,6 +72,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   categoria_presentada: brain('categoria'),
   producto_descrito: brain('ficha_producto'),
   producto_agotado: brain('agotados'),
+  datos_tienda: persona('Qué dato es el bueno lo sabe el cliente.'),
   formulario_arreglado: luego('Hay que mirar el plugin de formularios y enviar una prueba.'),
   avisos_contacto: persona('La dirección la confirma el cliente y el correo se configura en WordPress.'),
   robots_corregido: persona('Se cambia en el robots.txt, desde el plugin de SEO o el alojamiento.'),

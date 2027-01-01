@@ -115,6 +115,7 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   categoria_presentada: (p) => `Presentar la categoría ${p}`,
   producto_agotado: (p) => `Poner al día el producto agotado ${p}`,
   producto_descrito: (p) => `Describir el producto ${p}`,
+  datos_tienda: (p) => `Revisar los datos del producto ${p}`,
   formulario_arreglado: (p) => `Arreglar el formulario o el contacto de ${p}`,
   paginas_traducidas: (p) => `Traducir ${p} al idioma que le falta`,
   imagen_principal: (p) => `Cargar antes la imagen principal de ${p}`

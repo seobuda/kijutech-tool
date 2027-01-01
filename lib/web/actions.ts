@@ -12,6 +12,7 @@ import type { DecidedBy } from '@/lib/core/decided-by';
 import type { PatchOp } from '@/lib/web/page-schema';
 import { normalizeDomain, type Ownership, type SiteKind } from '@/lib/web/rules';
 import { probarAhora } from '@/lib/web/correo/prueba';
+import { revisarAhora } from '@/lib/web/diagnostico/motor';
 import { applyPatchVerified, checkDeployment, listBackups, previewPatch, readPageSchema, restoreBackup, runProvision, testConnector, testCredential } from '@/lib/web/service';
 import { createSite, deleteCredential, deleteSite, getSite, getWebSettings, rotateConnectorSecret, saveCredential, saveWebSettings, updateSite, WebError } from '@/lib/web/store';
 
@@ -218,6 +219,17 @@ export async function probarCorreoAction(id: string): Promise<Ok<{ text: string 
     return { ok: true, text };
   } catch (e) {
     return fail(e, 'No se pudo pedir la prueba.');
+  }
+}
+
+export async function revisarWebAction(id: string): Promise<Ok<{ text: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const text = await revisarAhora(user.tenantId, String(id), who(user));
+    refresh();
+    return { ok: true, text };
+  } catch (e) {
+    return fail(e, 'No se pudo pedir la revisión.');
   }
 }
 

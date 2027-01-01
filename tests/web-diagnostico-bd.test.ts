@@ -5,8 +5,9 @@ import { db } from '@/lib/db/drizzle';
 import { clientAssets, clients, crawlLinks, crawlPages, crawlRuns, findings, gscPages, gscProperties, gscQueries, projectAssets, projects, tenants, webRunItems, webRuns, webSites } from '@/lib/db/schema';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { ensureGscPartition } from '@/lib/core/gsc';
-import { diagnosticarWeb, registerWebDiagnostico } from '@/lib/web/diagnostico/motor';
+import { diagnosticarWeb, registerWebDiagnostico, revisarAhora } from '@/lib/web/diagnostico/motor';
 import { turno } from '@/lib/web/diagnostico/agotados';
+import type { LeerJson } from '@/lib/web/diagnostico/catalogo';
 import { banco, O } from './web-hab-banco';
 
 const b = banco('webdiag-bd-test');
@@ -50,6 +51,38 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     expect(await abiertos()).toEqual(MALAS);
     await pasada((r) => (MALAS.includes(r) ? { status: 404 } : { status: 200, html: BIEN }));
     expect(await abiertos()).toEqual([]);
+  });
+  it('tienda: manda el catálogo entero; si no contesta, ni abre ni cierra', async () => {
+    const TIENDA = '<link href="/wp-content/plugins/woocommerce/x.css"><h1>Tienda</h1><a href="/contacto/">Contacto</a>';
+    const FICHA = '<body class="single-product"><h1>Foco</h1><div id="tab-description">Bonito</div><a href="/contacto/">Contacto</a></body>';
+    const todo = `<p>${'palabra '.repeat(60)}</p>`;
+    const uno = (id: number, description: string) => ({ id, name: `Foco modelo ${id}`, permalink: `${O}/product/f${id}/`, type: 'simple', sku: `R${id}`, global_unique_id: '8', images: [{}], description, short_description: '', is_purchasable: true });
+    const va = (json: LeerJson) => diagnosticarWeb(b.tenantId, site, {
+      fetcher: async (u) => { const r = new URL(u).pathname; return { status: 200, location: null, contentType: 'text/html', xRobots: null, body: r === '/a/' ? FICHA : TIENDA, bytes: 0, ms: 1 }; }, contenedor: async () => null, pausa: 0, json
+    });
+    const de = (...ps: unknown[]) => async (u: string) => ({ status: 200, total: null, datos: u.includes('categories') ? [] : ps });
+    const hay = async () => (await db.select({ kind: findings.kind, url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId!), eq(findings.status, 'abierto'), sql`${findings.kind} LIKE 'web.producto%'`))).map((f) => `${f.kind.slice(4)} ${f.url && new URL(f.url).pathname}`).sort();
+    // La ficha de /a/ se abre y parece vacía, pero el catálogo no la tiene: no se avisa dos veces de lo mismo.
+    await va(de(uno(1, ''), uno(2, todo), uno(3, '')));
+    expect(await hay()).toEqual(['producto_sin_texto /product/f1/', 'producto_sin_texto /product/f3/']);
+    await va(async () => null);
+    expect(await hay()).toHaveLength(2);
+    await va(de(uno(1, todo), uno(2, todo.replace('palabra', 'otra')), uno(3, '')));
+    expect(await hay()).toEqual(['producto_sin_texto /product/f3/']);
+    // Una tienda que no enseña el catálogo se mira como antes, página a página.
+    await va(async () => ({ status: 404, total: null, datos: null }));
+    expect(await hay()).toContain('producto_sin_texto /a/');
+    await va(de(uno(1, todo)));
+    expect(await hay()).toEqual([]);
+  });
+  it('«Revisar la web»: sin proyecto no; si ya está en marcha, no se encola otra vez', async () => {
+    await expect(revisarAhora(b.tenantId, '00000000-0000-4000-8000-000000000000', 'Yo')).rejects.toThrow('no existe');
+    const quien = async (d: object) => db.update(webSites).set(d).where(eq(webSites.id, site.id));
+    await quien({ projectId: null });
+    await expect(revisarAhora(b.tenantId, site.id, 'Yo')).rejects.toThrow('proyecto');
+    await quien({ projectId: site.projectId, checkedAt: new Date() });
+    expect(await revisarAhora(b.tenantId, site.id, 'Yo')).toContain('historial');
+    expect(await revisarAhora(b.tenantId, site.id, 'Yo')).toContain('Ya la está');
   });
   it('si la portada manda a /es/, esa es la portada', async () => {
     const r = await pasada((x) => (x === '/' ? { status: 302, a: '/es/' } : { status: 200, html: x === '/a/' ? RELLENO : BIEN }));

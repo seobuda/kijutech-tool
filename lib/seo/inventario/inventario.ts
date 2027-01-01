@@ -286,7 +286,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     const urlOfId = (id: string | null) => rowById.get(id ?? '')?.url;
     const decided = articles.filter((a) => a.decision === 'aprobada' || (a.decision === 'descartada' && a.decidedAt) || a.briefId);
     const taken = new Set([...briefs.map((b) => keywordKey(b.keyword)), ...decided.map((a) => a.dedupeKey)]);
-    const enMarcha = decided.filter((a) => a.decision === 'aprobada' && a.kind === 'nuevo').map((a) => `${a.keyword} ${a.title}`);
+    const enMarcha = decided.filter((a) => a.decision === 'aprobada' && a.kind === 'nuevo').map((a) => ({ keyword: a.keyword, title: a.title }));
     const takenUrls = new Set([...briefs.filter((b) => b.status !== 'usado').map((b) => b.targetUrl), ...decided.filter((a) => a.decision === 'aprobada').flatMap((a) => [urlOfId(a.targetPageId), urlOfId(a.mergePageId)])].filter((u): u is string => Boolean(u)).map(urlKey));
     // Encargadas para quitar: siguen fuera hasta que un repaso deje de verlas (un mes de margen tras darse por hechas).
     const encargadas = new Set(orders.filter((o) => QUITAN.has(o.technique) && (o.status === 'aprobada' || now.getTime() - o.updatedAt.getTime() < 30 * DAY)).flatMap((o) => o.urls.map(urlKey)));

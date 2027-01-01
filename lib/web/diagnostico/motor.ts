@@ -11,16 +11,19 @@ import { sameSite } from '@/lib/core/crawl-extract';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { publicFetch } from '@/lib/core/net';
 import { locsFromSitemap, parseRobots } from '@/lib/core/robots';
-import { registerJobKind, registerProcess } from '@/lib/core/jobs';
+import { enqueueJob, registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { HttpFn } from '@/lib/web/http';
-import { connection, connectorFor, getWebSettings } from '@/lib/web/store';
+import { connection, connectorFor, getSite, getWebSettings, logOperation, WebError } from '@/lib/web/store';
 import { llamar } from '@/lib/web/runs/protocolo';
 import { correoDe } from '@/lib/web/correo/prueba';
 import { recibe } from '@/lib/web/correo/dominios';
 import { mismaUrl } from '@/lib/web/runs/rules';
-import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, dominiosDe, mirados, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
+import type { FindingInput } from '@/lib/core/findings-rules';
+import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, dominiosDe, mirados, mirarPagina, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { DE_MAS, EN_GOOGLE, mirarAgotados } from './agotados';
 import { elegirPaginas } from './paginas';
+import { leerCatalogo, leerJson, type LeerJson } from './catalogo';
+import { auditarCatalogo, DE_CATALOGO, DE_LOS_DOS, enganya, MIN_CATEGORIA, MIN_PRODUCTO } from './tienda';
 import { estadoMapa, idiomasSueltos, NOMBRE_IDIOMA, preguntasDe, sinTraducir, type Busqueda, type EnlaceIdioma, type Mapa } from './sitio';
 
 export const DIAGNOSTICO = 'web.diagnostico';
@@ -126,18 +129,37 @@ async function buscadas(tenantId: string, projectId: string): Promise<Busqueda[]
   return rows.map((r) => ({ url: r.url, busqueda: r.busqueda, impresiones: Number(r.impresiones), posicion: Math.round(Number(r.posicion) * 10) / 10 }));
 }
 
-export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { recibe?: (dominio: string) => Promise<boolean | null>; contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; http?: HttpFn; hoy?: Date; pausa?: number; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
+type Bajar = (urls: { url: string; vende: boolean }[]) => Promise<{ paginas: PaginaWeb[] }>;
+/** El catálogo entero en vez de las pocas páginas de la semana. `cerrada`: no lo enseña, y vale lo que se vea en las páginas. */
+async function mirarTienda(casa: string, leer: LeerJson, pausa: number, bajarla: Bajar, signal?: AbortSignal): Promise<{ fallos: FindingInput[]; entero: boolean } | 'cerrada' | null> {
+  const c = await leerCatalogo(casa, leer, pausa, signal);
+  if (!c || c === 'cerrado') return c && 'cerrada';
+  const fallos = auditarCatalogo(c);
+  // Hay temas que pintan el texto desde otro sitio: se abren tres de las que salen vacías antes de creerlo.
+  const sinMirar = new Set<string>();
+  for (const [kind, minimo] of [['web.categoria_sin_texto', MIN_CATEGORIA], ['web.producto_sin_texto', MIN_PRODUCTO]] as const) {
+    const suyas = fallos.filter((f) => f.kind === kind && f.url).sort((a, b) => Number(b.evidence?.peso ?? 0) - Number(a.evidence?.peso ?? 0)).slice(0, 3);
+    if (suyas.length < 2) continue;
+    const { paginas } = await bajarla(suyas.map((f) => ({ url: f.url!, vende: true })));
+    if (enganya(paginas.map((p) => mirarPagina(p.html)), minimo)) sinMirar.add(kind);
+  }
+  return { fallos: fallos.filter((f) => !sinMirar.has(f.kind)), entero: c.entero };
+}
+
+export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { recibe?: (dominio: string) => Promise<boolean | null>; contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; json?: LeerJson; http?: HttpFn; hoy?: Date; pausa?: number; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
   if (!site.projectId) return null;
   const run = await lastCrawl(site.projectId);
   const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta, xRobots: crawlPages.xRobots, canonical: crawlPages.canonical, lang: crawlPages.lang, hreflang: crawlPages.hreflang }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
   const elegidas = elegirPaginas(`https://${site.domain}/`, filas);
   // Donde ya había un fallo se vuelve siempre: si no, nadie sabría que se ha arreglado.
-  const con = await db.selectDistinct({ url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url), notInArray(findings.kind, [...SIN_ABRIR, DE_MAS, EN_GOOGLE]))).limit(12);
+  // Una tienda puede tener cientos sin texto: van los últimos, para que no dejen fuera a los demás.
+  const suyos = await db.selectDistinct({ url: findings.url, kind: findings.kind }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url), notInArray(findings.kind, [...SIN_ABRIR, ...DE_CATALOGO, DE_MAS, EN_GOOGLE]))).limit(2000);
+  const con = [...new Set(suyos.sort((a, b) => Number(DE_LOS_DOS.includes(a.kind)) - Number(DE_LOS_DOS.includes(b.kind))).map((f) => f.url))].slice(0, 12);
   const todas = elegirPaginas(`https://${site.domain}/`, filas, 500);
   const vende = new Map(todas.map((p) => [p.url, p.vende]));
   const suyas = await buscadas(tenantId, site.projectId);
   const preguntas = suyas && preguntasDe(suyas.filter((b) => b.url !== elegidas[0].url && vende.has(b.url)), 500);
-  for (const { url } of [...(preguntas ?? []).slice(0, 4), ...con]) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
+  for (const url of [...(preguntas ?? []).slice(0, 4).map((p) => p.url), ...con]) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
   const fetcher = dep.fetcher ?? safeFetcher;
   const pausa = dep.pausa ?? 400;
   const raiz = elegidas[0].url;
@@ -170,12 +192,17 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   const otra = await bajar(perdidas, fetcher, pausa, dep.signal);
   const yaNoEsta = (url: string) => otra.vistas.has(url) && !otra.paginas.some((p) => p.url === url);
   const sinTraducirAun = (url: string | null) => !traducir || url === null || (!filas.some((f) => mismaUrl(f.url, url)) && !yaNoEsta(url)) || traducir.quedan.some((u) => mismaUrl(u, url));
-  const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date(), mas);
+  const deTienda = fiables && /woocommerce/i.test(paginas[0].html) ? await mirarTienda(casa, dep.json ?? leerJson, pausa, (urls) => bajar(urls, fetcher, pausa, dep.signal), dep.signal) : 'cerrada';
+  if (dep.signal?.aborted) return null;
+  // Con catálogo, los textos de la tienda los dice el catálogo. Si esta semana no ha contestado, ni se abren ni se cierran.
+  const conCatalogo = deTienda !== 'cerrada';
+  const fallos = diagnosticar(fiables ? paginas : [], salud, dep.hoy ?? new Date(), mas).filter((f) => !(conCatalogo && DE_LOS_DOS.includes(f.kind)));
+  if (conCatalogo) fallos.push(...(deTienda?.fallos ?? []));
   const agotados = fiables ? await mirarAgotados({ tenantId, projectId: site.projectId, siteId: site.id, casa, runId: run?.id ?? null, hoy: dep.hoy ?? new Date(), bajar: (urls) => bajar(urls, fetcher, pausa, dep.signal) }) : null;
   if (dep.signal?.aborted) return null;
   fallos.push(...(agotados?.fallos ?? []));
   const ciegos = new Set(aCiegas(mas));
-  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => ([DE_MAS, EN_GOOGLE].includes(f.kind) ? Boolean(agotados?.resuelto(f.kind, f.url)) : !ciegos.has(f.kind) && !(f.kind === 'web.sin_traducir' && sinTraducirAun(f.url)) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url))));
+  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => (DE_CATALOGO.includes(f.kind) || (conCatalogo && DE_LOS_DOS.includes(f.kind)) ? conCatalogo && deTienda?.entero === true : [DE_MAS, EN_GOOGLE].includes(f.kind) ? Boolean(agotados?.resuelto(f.kind, f.url)) : !ciegos.has(f.kind) && !(f.kind === 'web.sin_traducir' && sinTraducirAun(f.url)) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url))));
   return { paginas: paginas.length, salud: Boolean(salud), fallos: fallos.length };
 }
 
@@ -200,12 +227,31 @@ export async function diagnosticoSemanal(tenantId: string, latido: () => Promise
   return r;
 }
 
+/** El botón «Revisar la web»: la misma pasada de la semana, ya. */
+export async function revisarAhora(tenantId: string, siteId: string, by: string): Promise<string> {
+  const site = await getSite(tenantId, siteId);
+  if (!site) throw new WebError('Esa web no existe.');
+  if (!site.projectId || !site.checkedAt) throw new WebError('Falta ponerla en un proyecto y pulsar «Probar conexión».');
+  if ((await getWebSettings(tenantId)).mode !== 'real') throw new WebError('Las webs están en modo simulado: no se abre ninguna.');
+  const r = await enqueueJob({ tenantId, kind: DIAGNOSTICO, payload: { siteId, by }, scopeType: 'proyecto', scopeId: site.projectId, priority: 4, dedupeKey: `${DIAGNOSTICO}:${siteId}` });
+  return r.created ? 'Brain la está revisando. En unos minutos verás el resultado en el historial.' : 'Ya la está revisando.';
+}
+async function revisarUna(tenantId: string, siteId: string, by: string, signal?: AbortSignal): Promise<{ fallos: number }> {
+  const site = await getSite(tenantId, siteId);
+  if (!site) return { fallos: 0 };
+  const d = await diagnosticarWeb(tenantId, site, { signal });
+  const bien = Boolean(d && (d.paginas || d.salud));
+  if (bien) await anotar(site.id);
+  await logOperation(tenantId, site.id, { kind: 'revision', status: bien ? 'ok' : 'error', summary: bien ? `Revisada: ${d!.fallos === 0 ? 'nada por mejorar' : d!.fallos === 1 ? 'una cosa por mejorar' : `${d!.fallos} cosas por mejorar`}.` : 'La web no ha contestado bien. Prueba más tarde.', by });
+  return { fallos: d?.fallos ?? 0 };
+}
+
 let hecho = false;
 export function registerWebDiagnostico(): void {
   if (hecho) return;
   hecho = true;
   for (const t of TIPOS) registerFindingKind({ kind: t.kind, title: t.title, explain: t.explain, severityDefault: t.severity });
-  registerJobKind({ kind: DIAGNOSTICO, timeoutS: 900, maxConcurrent: 1, maxAttempts: 1, run: async (ctx) => diagnosticoSemanal(ctx.tenantId, () => ctx.heartbeat().catch(() => undefined), ctx.signal) });
+  registerJobKind({ kind: DIAGNOSTICO, timeoutS: 900, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => typeof p?.siteId === 'string' ? revisarUna(ctx.tenantId, p.siteId, String(p.by ?? 'Brain'), ctx.signal) : diagnosticoSemanal(ctx.tenantId, () => ctx.heartbeat().catch(() => undefined), ctx.signal) });
   // Pasa cada día y mira solo las webs que llevan una semana sin mirarse.
   registerProcess({ key: DIAGNOSTICO, scopeType: 'cuenta', label: 'Diagnóstico de las webs conectadas', defaultEveryMinutes: 1440, enqueue: () => ({ kind: DIAGNOSTICO, priority: 8 }) });
 }

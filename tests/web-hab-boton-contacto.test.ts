@@ -51,6 +51,12 @@ describe('boton_contacto', () => {
     await b.aprueba((await pide()).id);
     expect(b.web.boton).toEqual({ texto: 'Llamar', url: 'tel:+34977123456' });
   });
+  it('el WhatsApp de la portada va antes que un teléfono de la página de contacto', async () => {
+    portada(WA);
+    b.web.pagina('/contacto/', [relleno, { tipo: 'p', html: TEL }]);
+    await b.aprueba((await pide()).id);
+    expect(b.web.boton).toEqual({ texto: 'WhatsApp', url: 'https://wa.me/34611222333' });
+  });
   it('si ya hay uno flotando, no pone otro', async () => {
     portada(`${TEL}<span class="joinchat">x</span>`);
     expect((await pide()).items[0]).toMatchObject({ status: 'comprobado', changes: [] });
