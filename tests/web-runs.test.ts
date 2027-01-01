@@ -575,6 +575,20 @@ describe('direcciones rotas', () => {
     expect((await leerItems(run.id))[0].payload).toMatchObject({ vista: [{ antes: '/zzz-antigua/', despues: '/contacto/' }] });
     expect(web.redir.has('/zzz-antigua/')).toBe(false);
   });
+  it('sin nada parecido quita los enlaces que llevan a ella; con sección propia, la lleva a su sección', async () => {
+    const con = (href: string) => `<p>${'Texto de relleno sobre la casa. '.repeat(20)}Mira <a href="${O}${href}">nuestros servicios de limpieza</a> hoy.</p>`;
+    web.pagina('/blog-uno/', [con('/zzz-limpieza/')]);
+    web.pagina('/consejos/', [relleno]);
+    const run = await nuevo('rotas', { pages: [{ url: `${O}/zzz-limpieza/` }, { url: `${O}/consejos/xyzw/` }], origenes: [{ url: `${O}/blog-uno/`, rotos: [`${O}/zzz-limpieza/`] }] });
+    expect((await hasta(run.id)).status).toBe('lista');
+    const items = await leerItems(run.id);
+    expect(items.map((i) => i.status)).toEqual(['omitido', 'preparado', 'preparado']);
+    expect(items[1].payload).toMatchObject({ vista: [{ despues: '/consejos/' }] });
+    expect(items[2].payload).toMatchObject({ vista: [{ antes: '/zzz-limpieza/', despues: 'nuestros servicios de limpieza' }] });
+    await aprobar(tenantId, run.id, huellaPlan(items), [], by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    expect((await leerItems(run.id)).map((i) => i.status)).toEqual(['omitido', 'comprobado', 'comprobado']);
+  });
   it('si la página vuelve a existir antes del visto bueno, no se toca', async () => {
     web.pagina('/reformas-banos/', [relleno]);
     const run = await nuevo('rotas', { pages: [{ url: `${O}/servicios/reformas-banos/` }] });

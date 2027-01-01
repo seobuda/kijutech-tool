@@ -55,6 +55,12 @@ export async function paginasConNofollow(item: SeoPlanItem, hs: Hallado[]): Prom
   return run ? porPagina(await enlacesHacia(run, hacia, true)) : [];
 }
 
+/** Desde dónde se enlaza, dentro de los textos, a direcciones que no existen. */
+export async function paginasConRotos(item: SeoPlanItem, rotas: string[]): Promise<{ url: string; rotos: string[] }[]> {
+  const run = rotas.length ? await rastreo(item) : null;
+  return run ? porPagina(await enlacesHacia(run, rotas)).map((p) => ({ url: p.url, rotos: p.to })) : [];
+}
+
 const TEMPORAL = new Set([302, 303, 307]);
 /** Enlaces que dan un rodeo. Una redirección temporal no se toca: la dirección antigua volverá a valer. */
 export async function paginasConRodeo(item: SeoPlanItem, hs: Hallado[]): Promise<{ url: string; from: string[] }[]> {

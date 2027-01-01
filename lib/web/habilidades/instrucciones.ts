@@ -186,7 +186,7 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     texto: ""
   },
   rotas: {
-    descripcion: "Redirige las direcciones que dan 404 a la página publicada que más se parece. Una persona lo ve antes. Sin IA.",
+    descripcion: "Redirige las direcciones que dan 404 a la página que más se parece o a su sección. Si no hay ninguna, quita los enlaces que llevan a ellas. Una persona lo ve antes. Sin IA.",
     huella: 'e3b0c44298fc',
     texto: ""
   },

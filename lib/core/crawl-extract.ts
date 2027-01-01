@@ -76,6 +76,8 @@ export function normalizeUrl(href: string, base: string): string | null {
   try {
     const u = new URL(href.trim(), base);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
+    // Direcciones internas de Cloudflare (correos protegidos, comprobaciones): no son páginas de la web.
+    if (u.pathname.startsWith('/cdn-cgi/')) return null;
     u.hash = '';
     u.hostname = u.hostname.toLowerCase();
     if ((u.protocol === 'http:' && u.port === '80') || (u.protocol === 'https:' && u.port === '443')) u.port = '';

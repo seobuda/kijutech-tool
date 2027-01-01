@@ -13,7 +13,7 @@ import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
 import { LO_PIDE_EL_PILOTO, loDecidioAlguien, pedidoDe, trasCaducar, yaPedido } from '@/lib/seo/piloto/rules';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
-import { enlacesParaReforzar, loQueTenian, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
+import { enlacesParaReforzar, loQueTenian, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRotos, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
 import { DE_WEB, encargoDeWeb } from '@/lib/seo/tareas/web-brain';
 import { DE_PAGINA, DEJA_BORRADOR, comoVan, encargoDePagina } from '@/lib/seo/tareas/paginas-brain';
 import { claveUrl, puntoHecho } from '@/lib/seo/tareas/rules';
@@ -32,11 +32,12 @@ async function hallazgosDe(item: SeoPlanItem) {
 /** De un trabajo que mezcla errores, solo las direcciones que no existen. Las demás se quedan para una persona. */
 async function con404(item: SeoPlanItem, urls: string[]): Promise<string[]> {
   const no = new Set((await hallazgosDe(item)).filter((f) => Number((f.evidence as { status?: unknown } | null)?.status ?? f.value) === 404).map((f) => f.url));
-  return urls.filter((u) => no.has(u));
+  // Lo de Cloudflare no es una página: se coló en repasos antiguos.
+  return urls.filter((u) => no.has(u) && !u.includes('/cdn-cgi/'));
 }
 /** Por qué no se ofrece Brain en un trabajo que otras veces sí hace. */
 const NADA: Record<string, string> = {
-  rotas: 'No queda ninguna dirección con error 404 que redirigir: lo demás se arregla a mano.',
+  rotas: 'No queda ninguna dirección con error 404 que arreglar: lo demás se arregla a mano.',
   nofollow: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
   cadenas: 'Brain no puede arreglar esos enlaces: míralos a mano en el menú, el pie y las redirecciones.',
   salientes: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
@@ -102,10 +103,12 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
     return x && url ? { receta: e.receta, input: { url, ...x.input }, paginas: x.paginas } : null;
   }
   if (!urls.length) return null;
-  if (e.receta === 'rotas' || e.receta === 'nofollow') {
-    const pages = e.receta === 'rotas' ? (await con404(item, urls)).map((url) => ({ url })) : await paginasConNofollow(item, await hallazgosDe(item));
-    return pages.length ? { receta: e.receta, input: { pages }, paginas: pages.length } : null;
+  if (e.receta === 'rotas') {
+    const rotas = await con404(item, urls);
+    const origenes = (await paginasConRotos(item, rotas)).slice(0, Math.max(0, MAX_ORIGENES - rotas.length));
+    return rotas.length ? { receta: 'rotas', input: { pages: rotas.map((url) => ({ url })), ...(origenes.length ? { origenes } : {}) }, paginas: rotas.length } : null;
   }
+  if (e.receta === 'nofollow') return conPaginas('nofollow', await paginasConNofollow(item, await hallazgosDe(item)));
   if (e.receta === 'recuperar') return conPaginas('recuperar', await loQueTenian(item, urls));
   if (['cadenas', 'salientes', 'soft404', 'indexacion', 'enlaces'].includes(e.receta)) {
     const hs = await hallazgosDe(item);
