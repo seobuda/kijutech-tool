@@ -565,7 +565,13 @@ export function registerBriefJobs(): void {
     maxAttempts: 1,
     run: async (ctx, payload) => {
       try {
-        return await buildBrief(ctx, ctx.tenantId, String(payload.briefId ?? ''));
+        const r = await buildBrief(ctx, ctx.tenantId, String(payload.briefId ?? ''));
+        // Import diferido: la estrategia ya importa este archivo. Si falla, lo encarga la pasada de cada media hora.
+        if (!r.error && !r.skipped)
+          await import('@/lib/seo/estrategia/adelantar')
+            .then((m) => m.briefReady(ctx.tenantId, String(payload.projectId ?? ''), String(payload.briefId ?? '')))
+            .catch((e) => console.error('[seo] encargar el guion listo:', payload.briefId, e instanceof Error ? e.message : e));
+        return r;
       } catch (e) {
         await db.update(seoBriefs).set({ status: 'fallido', error: 'No se pudo preparar el brief.', updatedAt: new Date() }).where(and(eq(seoBriefs.id, String(payload.briefId ?? '')), ne(seoBriefs.status, 'archivado')));
         throw e;

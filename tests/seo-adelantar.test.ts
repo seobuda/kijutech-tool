@@ -7,7 +7,7 @@ import { clientAssets, clients, crawlPages, crawlRuns, findings, interventions, 
 import { registerWorkSource, type NewTaskInput, type WorkSource } from '@/lib/core/capabilities';
 import type { Fetcher } from '@/lib/core/crawler';
 import { extractPage } from '@/lib/core/crawl-extract';
-import { bringForward, upcomingWork } from '@/lib/seo/estrategia/adelantar';
+import { briefReady, bringForward, upcomingWork } from '@/lib/seo/estrategia/adelantar';
 import { materialize } from '@/lib/seo/estrategia/ciclos';
 import { saveProjectSettings } from '@/lib/seo/equipo/equipo';
 import { acceptTask, checkTask, enqueueMissingChecks } from '@/lib/seo/tareas/comprobar';
@@ -191,6 +191,20 @@ describe('Encargos y adelantar', () => {
     expect(await taskOf(s.P, `plan:${now.planItemId}`)).toMatchObject({ status: 'pendiente', assigneeId: JESUS });
     await expect(bringForward(T, s.P, [far.id], 'Jesus')).rejects.toThrow(/encargados/);
     expect(orders).toHaveLength(2);
+  });
+  it('en cuanto el guion está listo, el artículo se encarga; repetirlo no lo duplica', async () => {
+    const s = await seed();
+    const at = { tenantId: T, projectId: s.P };
+    const [line] = await db.insert(seoCycleLines).values({ ...at, cycleId: s.cycle, playbook: 'contenido_cadencia', technique: 'contenido_nuevo', sort: 5 }).returning();
+    const [b] = await db.insert(seoBriefs).values({ ...at, keyword: 'cocinas blancas', status: 'borrador', data: { newPage: true } as never, createdBy: 'x', cycleLineId: line.id }).returning();
+    const [x] = await db.insert(seoCycleSlots).values({ ...at, cycleId: s.cycle, lineId: line.id, dueWeek: monday(42), n: 1, title: 'Cocinas blancas', role: 'redactor', keyword: 'cocinas blancas', briefId: b.id, status: 'aprobado' }).returning();
+    const n = orders.length;
+    await briefReady(randomUUID(), s.P, b.id);
+    expect(orders).toHaveLength(n);
+    await briefReady(T, s.P, b.id);
+    await briefReady(T, s.P, b.id);
+    expect(orders).toHaveLength(n + 1);
+    expect(await slotOf(x.id)).toMatchObject({ status: 'encargado' });
   });
   it('en prórroga o de otra cuenta no se adelanta', async () => {
     const s = await seed();

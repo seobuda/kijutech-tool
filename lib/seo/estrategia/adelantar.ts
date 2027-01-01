@@ -17,7 +17,7 @@ export const MAX_AHEAD = 10;
 /** Cada contenido gasta una consulta de datos y horas de redacción. */
 export const MAX_AHEAD_CONTENT = 3;
 
-export type Upcoming = { id: string; title: string; week: string; hours: number; /** Brain ya prepara su guion. */ preparing: boolean };
+export type Upcoming = { id: string; title: string; week: string; hours: number; /** Brain ya prepara su guion. */ preparing: boolean; briefId: string | null };
 export type UpcomingBet = { lineId: string; title: string; content: boolean; items: Upcoming[] };
 
 /** Lo aprobado que aún no se ha encargado, por apuesta. Vacío sin estrategia en marcha o en prórroga. */
@@ -34,7 +34,7 @@ export async function upcomingWork(tenantId: string, projectId: string): Promise
   const out = new Map<string, UpcomingBet>();
   for (const { s, playbook } of rows) {
     const bet = out.get(s.lineId) ?? { lineId: s.lineId, title: doc?.bets.find((b) => b.playbook === playbook)?.title ?? PLAYBOOKS[playbook as PlaybookKey]?.label ?? playbook, content: CONTENT_PLAYBOOKS.includes(playbook as PlaybookKey), items: [] };
-    bet.items.push({ id: s.id, title: s.title, week: s.dueWeek, hours: Number(s.estHours), preparing: Boolean(s.briefId) });
+    bet.items.push({ id: s.id, title: s.title, week: s.dueWeek, hours: Number(s.estHours), preparing: Boolean(s.briefId), briefId: s.briefId });
     out.set(s.lineId, bet);
   }
   return [...out.values()];
@@ -58,6 +58,14 @@ export async function bringForward(tenantId: string, projectId: string, slotIds:
   // Los enlaces que esperan a otra tarea del mismo sitio no llegan a tener propuesta; si la tienen y siguen aquí, su encargo ha fallado.
   const waiting = pending.filter((s) => !s.brief && !s.item && s.content === 'enlazado_interno').length;
   return { ready: after.filter((s) => s.status === 'encargado' || s.status === 'hecho').length, preparing, waiting, failed: pending.length - preparing - waiting, skipped: after.filter((s) => s.status === 'saltado').map((s) => `${s.title}: ${s.reason ?? 'ya no hace falta'}`) };
+}
+
+/** El guion de un trabajo de la estrategia acaba de terminar: su tarea sale ya, sin esperar a la pasada de cada media hora (1 ene 2027). */
+export async function briefReady(tenantId: string, projectId: string, briefId: string): Promise<void> {
+  const ids = (await upcomingWork(tenantId, projectId)).flatMap((b) => b.items).filter((i) => i.briefId === briefId).map((i) => i.id);
+  if (!ids.length) return;
+  await materialize(tenantId, projectId, 'estrategia', ids);
+  await syncTasks(tenantId, projectId);
 }
 
 /** Contenidos con el guion listo: se encargan sin esperar a la pasada del día siguiente, también los adelantados. */
