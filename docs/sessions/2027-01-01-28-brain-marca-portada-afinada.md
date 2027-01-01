@@ -1,7 +1,7 @@
 # Portada y categoría, afinadas tras usarlas
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-m-portada-despues  
-**Commit:** f9a2ecd32e284ab18b533b331d1f731f06bbd5c3
+**Commit:** 2b1502d3060001290de71e366c0583672a2e7cfb
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `2ca35c53` (en producción). Construye Opus 5.6. Sale de publicar dos artículos haciendo de Jesús.
@@ -41,3 +41,6 @@ Ninguna.
 - Tablas: falta verlas en real.
 - «Ver grande» en cada foto.
 - Las bibliotecas sin texto alternativo ni nombre útil no dan candidatas: depende de la portada generada (proveedor, Enric).
+
+## Revisiones
+`revisor-codigo` (Sonnet 5.6) y `auditor-ux` (Fable 5.2) aprueban `74694962`. Lo que encontraron está arreglado: «silla» y «sillas» no casaban al buscar fotos, dos preguntas a la vez al plugin, páginas sin apartados que se quedaban fuera y el aviso de categorías para lectores de pantalla.
