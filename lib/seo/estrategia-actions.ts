@@ -214,10 +214,11 @@ export async function bringForwardAction(projectId: string, slotIds: string[]): 
     if (!Array.isArray(slotIds) || !slotIds.length || slotIds.length > 50 || !slotIds.every((x) => typeof x === 'string' && UUID.test(x)) || !(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Trabajo no encontrado' };
     const r = await bringForward(user.tenantId, projectId, slotIds, user.name || user.email);
     // Con el piloto encendido, se pone ya con lo recién cogido: si no, su nota seguiría diciendo que no le queda nada.
-    if (r.ready) await vuelta(user.tenantId, projectId).catch((e) => console.error('[seo] piloto:', e instanceof Error ? e.message : e));
+    const piloto = r.ready ? await vuelta(user.tenantId, projectId).catch((e) => { console.error('[seo] piloto:', e instanceof Error ? e.message : e); return null; }) : null;
     refresh(projectId);
     const parts = [
       r.ready ? `${r.ready === 1 ? 'Una tarea' : `${r.ready} tareas`} más en «Pendiente».` : '',
+      piloto && 'pedida' in piloto ? 'El piloto ya prepara una.' : '',
       r.preparing ? `Brain ${r.preparing === 1 ? 'lo prepara: la tarea sale' : `prepara ${r.preparing} trabajos: las tareas salen`} en «Pendiente» en unos minutos.` : '',
       r.waiting ? `${r.waiting === 1 ? 'Un trabajo espera' : `${r.waiting} trabajos esperan`} a que se compruebe otra tarea de la misma página.` : ''
     ].filter(Boolean);

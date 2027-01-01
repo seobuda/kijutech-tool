@@ -243,13 +243,14 @@ async function resuelveGoto(creds: DfsAuth, items: SerpItem[]): Promise<number> 
 /** Resolver los enlaces añade hasta 40 segundos a una búsqueda en vivo. */
 const SERP_TIMEOUT_MS = 90_000;
 const COLA_CADA_MS = 10_000;
-const COLA_MAX_MS = 150_000;
+/** Con prioridad alta contesta en uno o dos minutos, y resolver los enlaces añade hasta 40 segundos. */
+const COLA_MAX_MS = 180_000;
 /** Lo que se da por gastado en la búsqueda en vivo que se dejó a medias: el proveedor puede cobrarla igual. */
 const EN_VIVO_USD = 0.002;
 type SerpCruda = { cost?: number; tasks?: { id?: string; status_code?: number; status_message?: string; cost?: number; result?: { items?: (SerpItem & { rank_absolute: number; description?: string; rating?: { value?: number; votes_count?: number } | null })[] }[] | null }[] };
 /** Hay búsquedas que en vivo no acaban nunca (1 ene 2027: dos guiones perdidos). Por la cola del proveedor sí salen, en uno o dos minutos. */
 async function serpPorCola(creds: DfsAuth, q: { keyword: string; location_name: string; language_code: string; depth: number }): Promise<SerpCruda> {
-  const p = await dfs<SerpCruda>(creds, '/serp/google/organic/task_post', [{ ...q, priority: 2 }]);
+  const p = await dfs<SerpCruda>(creds, '/serp/google/organic/task_post', [{ ...q, priority: 2, resolve_goto_urls: true }]);
   const t = p.tasks?.[0];
   if (t?.status_code !== 20100 || !t.id) throw new Error(`DataForSEO: ${t?.status_code ?? '?'} ${t?.status_message ?? 'sin respuesta'}`.slice(0, 300));
   const hasta = Date.now() + COLA_MAX_MS;

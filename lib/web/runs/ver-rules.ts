@@ -17,6 +17,14 @@ export function ilegiblesNuevos(antes: Cifras | null, despues: Cifras | null): T
   const vistos = new Set<string>();
   return despues.ilegibles.filter((t) => !habia.has(clave(t)) && !vistos.has(clave(t)) && vistos.add(clave(t)));
 }
+/** Lo que Brain no ha podido, junto cuando se repite: 38 tarjetas con la misma frase son un solo aviso. Lo que pide algo a alguien va suelto. */
+export function porMotivo<T extends { estado: string; motivo: string | null; elige: boolean; tocada: boolean }>(cs: T[], desde = 3): { sueltas: T[]; grupos: { motivo: string; paginas: T[] }[] } {
+  const m = new Map<string, T[]>();
+  for (const c of cs) if (c.estado === 'manual' && c.motivo && !c.elige && !c.tocada) m.set(c.motivo, [...(m.get(c.motivo) ?? []), c]);
+  const grupos = [...m].filter(([, v]) => v.length >= desde).map(([motivo, paginas]) => ({ motivo, paginas })).sort((a, b) => b.paginas.length - a.paginas.length);
+  const dentro = new Set(grupos.flatMap((g) => g.paginas));
+  return { sueltas: cs.filter((c) => !dentro.has(c)), grupos };
+}
 const mb = (kb: number) => `${(kb / 1024).toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB`;
 /** Lo que una persona tiene que mirar. Los segundos no avisan: entre dos medidas iguales ya bailan. */
 export function avisosDe(antes: Cifras | null, despues: Cifras | null): string[] {

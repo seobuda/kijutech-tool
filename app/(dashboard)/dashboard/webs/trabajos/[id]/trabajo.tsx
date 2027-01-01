@@ -9,7 +9,7 @@ import { AvisoAccion, useAccionTarea } from '@/components/tareas/accion';
 import { Avance } from '@/components/ui/avance';
 import { boton, Caja, Chip, TituloSeccion } from '@/components/ui/piezas';
 import { aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, corregirCambioAction, deshacerCambioAction, deshacerTrabajoAction, pausarTrabajoAction, seguirTrabajoAction } from '@/lib/web/runs-actions';
-import { primeraFilaDistinta } from '@/lib/web/runs/ver-rules';
+import { porMotivo, primeraFilaDistinta } from '@/lib/web/runs/ver-rules';
 import { VIVO } from '../estados';
 
 type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[]; /** La página donde se ve, si no es la de la tarjeta. */ url?: string };
@@ -196,6 +196,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
   const resto = estado === 'lista' ? [] : bien.filter((c) => !mirar.includes(c) && !paradas.includes(c));
   const vueltas = cambios.filter((c) => c.estado === 'deshecho' && !c.tocada);
   const mano = cambios.filter((c) => !vueltas.includes(c) && ['falta', 'manual', 'deshecho'].includes(c.estado) || (!vivo && c.estado === 'aplicando'));
+  const { sueltas, grupos } = porMotivo(mano);
   const sin = cambios.filter((c) => ['omitido', 'descartado'].includes(c.estado));
   const van = cambios.filter((c) => !['pendiente', 'preparado', 'aplicando'].includes(c.estado) || (estado === 'preparando' && c.estado === 'preparado')).length;
   const sinHacer = !vivo && estado !== 'lista' ? cambios.filter((c) => ['pendiente', 'preparado'].includes(c.estado)).length : 0;
@@ -241,7 +242,22 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
       {mano.length > 0 && (
         <section className="space-y-3">
           <TituloSeccion>{revisa || ACABADO.includes(estado) ? 'Falta hacerlo a mano' : 'Brain no ha podido'}</TituloSeccion>
-          <Lista>{mano.map((c) => <Tarjeta key={c.id} runId={id} c={{ ...c, vista: [] }} acciones={{ corregir: puede && (c.elige ? revisa || estado === 'lista' : revisa && c.estado !== 'manual'), destino, deshacer: puede && c.tocada && (revisa || estado === 'pausada') }} />)}</Lista>
+          {sueltas.length > 0 && <Lista>{sueltas.map((c) => <Tarjeta key={c.id} runId={id} c={{ ...c, vista: [] }} acciones={{ corregir: puede && (c.elige ? revisa || estado === 'lista' : revisa && c.estado !== 'manual'), destino, deshacer: puede && c.tocada && (revisa || estado === 'pausada') }} />)}</Lista>}
+          {grupos.length > 0 && (
+            <Lista>
+              {grupos.map((g) => (
+                <li key={g.motivo} className="px-4 pt-4 pb-1">
+                  <p className="text-sm font-medium [overflow-wrap:anywhere]">{g.motivo}</p>
+                  <details className="group/d">
+                    <summary className={PLIEGUE}><Flecha />Ver las {g.paginas.length} páginas</summary>
+                    <ul className="pb-3">
+                      {g.paginas.map((c) => <li key={c.id} className="text-sm [overflow-wrap:anywhere]">{c.url ? <a href={c.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 underline underline-offset-2">{c.pagina}<ExternalLink className="size-4 shrink-0" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a> : c.pagina}</li>)}
+                    </ul>
+                  </details>
+                </li>
+              ))}
+            </Lista>
+          )}
         </section>
       )}
 

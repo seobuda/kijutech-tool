@@ -710,7 +710,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/seo/articulos/articulos.ts',
     when: 'Al terminar de redactar y cada 10 minutos si hay artículos aprobados a medias («seo: avanzar los artículos aprobados»).',
     ai: 'La redacción usa el mismo prompt que los briefs. Las imágenes, Gemini, solo si el proyecto lo activa y tiene tope.',
-    code: 'Enlaza con el pilar, el servicio y los artículos del mismo tema; sin mapa, con las páginas que tratan algo cercano (cuenta más la palabra que sale en pocas páginas). Control antes del borrador: enlaces ajenos, datos sin confirmar, parecido con otra página y texto alternativo. El gasto de imágenes se reserva antes de pedirlas.',
+    code: 'Enlaza con el pilar, el servicio y los artículos del mismo tema; sin mapa, con las páginas que comparten con la búsqueda una palabra poco común en la web. Control antes del borrador: enlaces ajenos, datos sin confirmar, parecido con otra página y texto alternativo. El gasto de imágenes se reserva antes de pedirlas.',
     tables: ['seo_articles', 'seo_article_images', 'seo_briefs', 'seo_project_settings', 'seo_data_spend']
   },
   {

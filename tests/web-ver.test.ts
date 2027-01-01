@@ -6,7 +6,7 @@ import { jobs, tenants, users, webRunItems, webRuns, webRunShots, webSites, type
 import { registerSpeedSource, speedSource, type PaginaVista, type SpeedSource } from '@/lib/core/capabilities';
 import { leerVista } from '@/lib/agentes/integrations';
 import { aceptar, avanzar, leerRun } from '@/lib/web/runs/motor';
-import { avisosDe, primeraFilaDistinta, type Cifras } from '@/lib/web/runs/ver-rules';
+import { avisosDe, porMotivo, primeraFilaDistinta, type Cifras } from '@/lib/web/runs/ver-rules';
 import { capturasDe, comoVan, esperaAntes, imagenDe, pedirVista, vaciarVistas, ver, vistaDe } from '@/lib/web/runs/ver';
 
 const nada: Cifras = { ilegibles: [], pesoKb: 1000, saltos: 0.01, lcpMs: 2000 };
@@ -202,5 +202,14 @@ describe('dónde empieza el cambio entre dos capturas', () => {
   it('lo añadido al final también cuenta; si son iguales, nada', () => {
     expect(primeraFilaDistinta(foto(10, 20), foto(10, 20, 30), 2)).toBe(2);
     expect(primeraFilaDistinta(foto(10, 20), foto(11, 21), 2)).toBeNull();
+  });
+});
+
+describe('lo que Brain no ha podido', () => {
+  const c = (motivo: string | null, over = {}) => ({ estado: 'manual', motivo, elige: false, tocada: false, ...over });
+  it('junta lo que se repite y deja suelto lo que pide algo', () => {
+    const r = porMotivo([c('menú'), c('menú'), c('menú'), c('otro'), c('menú', { elige: true }), c('menú', { tocada: true }), c('menú', { estado: 'falta' }), c('lista'), c('lista'), c('lista'), c('lista')]);
+    expect(r.grupos.map((g) => [g.motivo, g.paginas.length])).toEqual([['lista', 4], ['menú', 3]]);
+    expect(r.sueltas).toHaveLength(4);
   });
 });

@@ -21,7 +21,7 @@ import { approvePlanItem } from '@/lib/seo/plan/plan';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { WRITING_MS } from '@/lib/seo/articulos/rules';
 import { adoptBrief, esParaArticulo } from '@/lib/seo/articulos/articulos';
-import { briefToTask, requestBrief } from '@/lib/seo/contenido/briefs';
+import { briefToTask, requestBrief, SIN_GUION } from '@/lib/seo/contenido/briefs';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { temasGuardados } from '@/lib/seo/demanda/agrupar';
@@ -385,7 +385,7 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
         const [b] = await db.select({ id: seoBriefs.id, keyword: seoBriefs.keyword, targetUrl: seoBriefs.targetUrl, status: seoBriefs.status, data: seoBriefs.data, updatedAt: seoBriefs.updatedAt }).from(seoBriefs).where(eq(seoBriefs.id, s.briefId)).limit(1);
         // Brief fallido o atascado más de 24 h: el hueco se salta con su motivo (no se queda esperando para siempre).
         if (!b || b.status === 'fallido' || b.status === 'archivado' || (b.status === 'preparando' && Date.now() - b.updatedAt.getTime() > 86_400_000)) {
-          await skip(s.id, 'No se pudo preparar el guion');
+          await skip(s.id, SIN_GUION);
           continue;
         }
         if (!['borrador', 'listo'].includes(b.status)) continue; // aún preparándose

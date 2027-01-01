@@ -40,7 +40,7 @@ export const cadenas: Receta = {
     const vistos = cuantos(a.html, e.url, from);
     if (!vistos) return { tipo: 'ya', motivo: 'Esos enlaces ya no están en la página.' };
     const suyos = p.enlaces.flatMap((l) => { const vieja = direccion(l.url, p.url); return vieja && from.includes(vieja) ? [{ l, vieja }] : []; }).slice(0, 50);
-    if (!suyos.length) return { tipo: 'manual', motivo: 'El enlace no está en los textos: lo pone el menú, el pie o el tema. Cámbialo allí, en WordPress.' };
+    if (!suyos.length) return { tipo: 'manual', motivo: `El enlace a ${from.slice(0, 2).map(ruta).join(' y a ')} lo pone el menú, el pie o el tema. Cámbialo allí, en WordPress: vale para todas.` };
     const destinos = new Map<string, Awaited<ReturnType<typeof final>>>();
     for (const vieja of new Set(suyos.map((x) => x.vieja))) destinos.set(vieja, await final(ctx, vieja));
     const cambian = suyos.flatMap(({ l, vieja }) => { const d = destinos.get(vieja)!; return 'url' in d ? [{ l, vieja, url: `${d.url}${new URL(l.url, p.url).hash}` }] : []; });

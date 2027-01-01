@@ -7,7 +7,7 @@ import 'server-only';
 // destino. Sin IA. Al marcarlo «usado» con la URL publicada se registra la intervención (la parte 8 la mide).
 import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, crawlPages, crawlRuns, projects, seoArticles, seoBriefs, seoDemand, seoDossierFacts, seoTopicQueries, seoTopics } from '@/lib/db/schema';
+import { clients, crawlPages, crawlRuns, projects, seoArticles, seoBriefs, seoCycleLines, seoCycles, seoCycleSlots, seoDemand, seoDossierFacts, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { serpSource, workSource } from '@/lib/core/capabilities';
 import { briefToText, type BriefData } from '@/lib/seo/contenido/brief-text';
 import { extractMain, extractPage, sameSite, sha1 } from '@/lib/core/crawl-extract';
@@ -473,10 +473,15 @@ export async function checkWordPressDrafts(tenantId: string): Promise<{ checked:
   return { checked: rows.length, published };
 }
 
+/** Por qué se salta un hueco de la estrategia cuando falla su guion. Al volver a prepararlo, el hueco vuelve. */
+export const SIN_GUION = 'No se pudo preparar el guion';
 /** Volver a preparar un brief fallido. */
 export async function retryBrief(tenantId: string, projectId: string, id: string): Promise<boolean> {
   const r = await db.update(seoBriefs).set({ status: 'preparando', error: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.status, 'fallido'))).returning({ id: seoBriefs.id });
   if (!r.length) return false;
+  // Sin esto el guion se hacía, pero nadie escribía el artículo: su hueco seguía saltado.
+  const enMarcha = db.select({ id: seoCycleLines.id }).from(seoCycleLines).innerJoin(seoCycles, eq(seoCycles.id, seoCycleLines.cycleId)).where(and(eq(seoCycles.tenantId, tenantId), eq(seoCycles.projectId, projectId), eq(seoCycles.status, 'activo'), eq(seoCycleLines.status, 'activa')));
+  await db.update(seoCycleSlots).set({ status: 'aprobado', skipReason: null, updatedAt: new Date() }).where(and(eq(seoCycleSlots.briefId, id), eq(seoCycleSlots.status, 'saltado'), eq(seoCycleSlots.skipReason, SIN_GUION), inArray(seoCycleSlots.lineId, enMarcha)));
   await enqueueJob({ tenantId, kind: 'seo.brief.build', payload: { briefId: id, projectId }, scopeType: 'proyecto', scopeId: projectId, priority: 4, dedupeKey: `seo.brief:${id}:${Date.now()}` });
   return true;
 }

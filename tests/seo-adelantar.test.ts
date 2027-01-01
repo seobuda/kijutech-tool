@@ -10,6 +10,7 @@ import { extractPage } from '@/lib/core/crawl-extract';
 import { briefReady, bringForward, upcomingWork } from '@/lib/seo/estrategia/adelantar';
 import { cycleAlerts, materialize } from '@/lib/seo/estrategia/ciclos';
 import { advanceArticles, withdrawArticle } from '@/lib/seo/articulos/articulos';
+import { retryBrief } from '@/lib/seo/contenido/briefs';
 import { saveProjectSettings } from '@/lib/seo/equipo/equipo';
 import { acceptTask, checkTask, enqueueMissingChecks } from '@/lib/seo/tareas/comprobar';
 import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarUnion, enlacesDelTexto, notaDe, paginasDe, partesDeNota, type Leida } from '@/lib/seo/tareas/comprobar-rules';
@@ -241,6 +242,22 @@ describe('Encargos y adelantar', () => {
       // Se cortó a medias (un reinicio): también avisa.
       await estado('redactando', new Date(Date.now() - 20 * 60_000));
       expect(await avisos()).toHaveLength(1);
+    });
+    it('un guion que falló salta su trabajo; al pedirlo otra vez vuelve, salvo que la apuesta ya no siga', async () => {
+      const s = await seed();
+      const l = await linea(s, 'contenido_cadencia');
+      const g = await guion(s, l, 'maceteros exterior');
+      const falla = () => db.update(seoBriefs).set({ status: 'fallido' }).where(eq(seoBriefs.id, g.b));
+      await falla();
+      await materialize(T, s.P, 'Enric', [g.x]);
+      expect(await slotOf(g.x)).toMatchObject({ status: 'saltado', skipReason: 'No se pudo preparar el guion' });
+      expect(await retryBrief(T, s.P, g.b)).toBe(true);
+      expect(await slotOf(g.x)).toMatchObject({ status: 'aprobado', skipReason: null });
+      await falla();
+      await materialize(T, s.P, 'Enric', [g.x]);
+      await db.update(seoCycleLines).set({ status: 'cancelada' }).where(eq(seoCycleLines.id, l));
+      await retryBrief(T, s.P, g.b);
+      expect((await slotOf(g.x)).status).toBe('saltado');
     });
     it('retirar el artículo salta su trabajo; lo que una persona descartó no vuelve; lo propuesto por el mapa se aprovecha', async () => {
       const s = await seed();

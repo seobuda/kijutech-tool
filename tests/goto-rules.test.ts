@@ -43,8 +43,10 @@ describe('resultados de Google envueltos en un enlace suyo', () => {
     const reloj = globalThis.setTimeout;
     vi.stubGlobal('setTimeout', (f: () => void, ms?: number) => reloj(f, ms === 10_000 ? 0 : ms));
     const pedidas: string[] = [];
+    let cuerpo = '';
     let veces = 0;
-    vi.stubGlobal('fetch', async (u: string) => {
+    vi.stubGlobal('fetch', async (u: string, o?: { body?: string }) => {
+      if (u.includes('task_post')) cuerpo = o?.body ?? '';
       pedidas.push(u.split('/organic/')[1]);
       if (u.includes('/live/')) throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
       if (u.includes('task_post')) return new Response(JSON.stringify({ tasks: [{ id: 'T1', status_code: 20100, cost: 0.0012 }] }));
@@ -54,6 +56,7 @@ describe('resultados de Google envueltos en un enlace suyo', () => {
     });
     const r = dataForSeoSerpResult(TENANT, { keyword: 'maceteros exterior', location: 'Spain', language: 'es' });
     expect(await r).toMatchObject({ organic: [{ rank: 1, domain: 'revista.es', url: 'https://revista.es/maceteros/' }], costUsd: expect.closeTo(0.0032, 6) });
+    expect(JSON.parse(cuerpo)[0]).toMatchObject({ priority: 2, resolve_goto_urls: true });
     expect(pedidas).toEqual(['live/advanced', 'task_post', ...Array(3).fill('task_get/advanced/T1')]);
     vi.unstubAllGlobals();
   });
