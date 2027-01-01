@@ -31,3 +31,17 @@ export function avisosDe(antes: Cifras | null, despues: Cifras | null): string[]
   if (antes.saltos !== null && despues.saltos !== null && despues.saltos > 0.1 && despues.saltos - antes.saltos > 0.08) out.push('La página da más saltos al cargar.');
   return out;
 }
+
+/** Cuánto puede cambiar de media un punto entre dos capturas iguales (compresión de la imagen). */
+const RUIDO = 6;
+/** Primera fila en que dos capturas del mismo ancho dejan de ser iguales; nulo si no cambia nada. Datos RGBA. */
+export function primeraFilaDistinta(a: ArrayLike<number>, b: ArrayLike<number>, ancho: number): number | null {
+  const fila = ancho * 4;
+  const altoA = Math.floor(a.length / fila), altoB = Math.floor(b.length / fila);
+  for (let y = 0; y < Math.min(altoA, altoB); y++) {
+    let s = 0;
+    for (let i = y * fila; i < (y + 1) * fila; i++) s += Math.abs(a[i] - b[i]);
+    if (s / fila >= RUIDO) return y;
+  }
+  return altoA === altoB ? null : Math.min(altoA, altoB);
+}

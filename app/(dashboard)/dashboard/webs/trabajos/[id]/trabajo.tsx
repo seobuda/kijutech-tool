@@ -3,12 +3,13 @@
 // Trabajo de Brain: aprobar antes, revisar después o seguir su avance. Arriba, solo lo que una persona tiene que mirar.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { AvisoAccion, useAccionTarea } from '@/components/tareas/accion';
 import { Avance } from '@/components/ui/avance';
 import { boton, Caja, Chip, TituloSeccion } from '@/components/ui/piezas';
 import { aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, corregirCambioAction, deshacerCambioAction, deshacerTrabajoAction, pausarTrabajoAction, seguirTrabajoAction } from '@/lib/web/runs-actions';
+import { primeraFilaDistinta } from '@/lib/web/runs/ver-rules';
 import { VIVO } from '../estados';
 
 type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[]; /** La página donde se ve, si no es la de la tarjeta. */ url?: string };
@@ -50,7 +51,28 @@ function Vistas({ vista, elige }: { vista: Vista[]; /** Las otras propuestas, de
 }
 
 /** La página en un móvil, antes y después. */
+const MUESTRA = 52;
+const puntos = (im: HTMLImageElement) => {
+  const lienzo = document.createElement('canvas');
+  lienzo.width = MUESTRA;
+  lienzo.height = im.naturalHeight;
+  const g = lienzo.getContext('2d', { willReadFrequently: true });
+  g?.drawImage(im, 0, 0, MUESTRA, im.naturalHeight);
+  return g?.getImageData(0, 0, MUESTRA, im.naturalHeight).data ?? null;
+};
+/** Una página en móvil mide decenas de pantallas: las dos capturas se abren donde empieza el cambio. */
+function alCambio(caja: HTMLElement) {
+  const [antes, despues] = [...caja.querySelectorAll('img')];
+  if (!antes?.naturalHeight || !despues?.naturalHeight || !despues.clientHeight || antes.naturalWidth !== despues.naturalWidth || caja.dataset.puesta) return;
+  caja.dataset.puesta = '1';
+  const [a, b] = [puntos(antes), puntos(despues)];
+  const fila = a && b && primeraFilaDistinta(a, b, MUESTRA);
+  if (fila) for (const im of [antes, despues]) im.parentElement!.scrollTop = Math.max(0, fila - 40) * (im.clientHeight / im.naturalHeight);
+}
+
 function AntesDespues({ c }: { c: Cambio }) {
+  const fotosRef = useRef<HTMLDivElement>(null);
+  const colocar = () => { if (fotosRef.current) alCambio(fotosRef.current); };
   const a = c.aspecto;
   if (!a) return null;
   if (a.mirando) return <p role="status" className="text-sm text-muted-foreground">Brain está mirando cómo ha quedado…</p>;
@@ -61,16 +83,16 @@ function AntesDespues({ c }: { c: Cambio }) {
       {a.sinVer && <p className="text-sm text-muted-foreground">Brain no ha podido ver cómo ha quedado. Abre la página.</p>}
       {a.sinComparar && <p className="text-sm text-muted-foreground">Brain no ha podido comparar si se lee igual que antes. Compruébalo tú.</p>}
       {(a.antes?.src || a.despues?.src) && (
-        <details className="group/d" open={a.avisos.length > 0}>
+        <details className="group/d" open={a.avisos.length > 0} onToggle={colocar}>
           <summary className={PLIEGUE}><Flecha />Ver antes y después</summary>
-          <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+          <div ref={fotosRef} className="grid max-w-2xl gap-4 sm:grid-cols-2">
             {fotos.map(([t, f]) => (
               <figure key={t} className="min-w-0 space-y-1">
                 <figcaption className="text-sm font-medium text-muted-foreground">{t}{f?.src && !f.entera && ' · solo la primera pantalla'}</figcaption>
                 {f?.src ? (
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <div tabIndex={0} role="group" aria-label={`${t}: ${c.pagina} en un móvil`} className="max-h-128 overflow-hidden rounded-lg sm:overflow-y-auto border focus-visible:outline-2 focus-visible:outline-brand"><img src={f.src} alt={`${c.pagina} en un móvil, ${t.toLowerCase()}`} width={f.ancho ?? undefined} height={f.alto ?? undefined} loading="lazy" className="h-auto w-full" /></div>
+                    <div tabIndex={0} role="group" aria-label={`${t}: ${c.pagina} en un móvil`} className="max-h-128 overflow-hidden rounded-lg sm:overflow-y-auto border focus-visible:outline-2 focus-visible:outline-brand"><img src={f.src} onLoad={colocar} alt={`${c.pagina} en un móvil, ${t.toLowerCase()}`} width={f.ancho ?? undefined} height={f.alto ?? undefined} loading="lazy" className="h-auto w-full" /></div>
                     <a href={f.src} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2">Ver entera<ExternalLink className="size-4" aria-hidden /><span className="sr-only">{t.toLowerCase()} (pestaña nueva)</span></a>
                   </>
                 ) : <p className="text-sm text-muted-foreground">{f ? 'Ya no se guarda la imagen.' : 'No se pudo ver.'}</p>}

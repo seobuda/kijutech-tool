@@ -6,7 +6,7 @@ import { jobs, tenants, users, webRunItems, webRuns, webRunShots, webSites, type
 import { registerSpeedSource, speedSource, type PaginaVista, type SpeedSource } from '@/lib/core/capabilities';
 import { leerVista } from '@/lib/agentes/integrations';
 import { aceptar, avanzar, leerRun } from '@/lib/web/runs/motor';
-import { avisosDe, type Cifras } from '@/lib/web/runs/ver-rules';
+import { avisosDe, primeraFilaDistinta, type Cifras } from '@/lib/web/runs/ver-rules';
 import { capturasDe, comoVan, esperaAntes, imagenDe, pedirVista, vaciarVistas, ver, vistaDe } from '@/lib/web/runs/ver';
 
 const nada: Cifras = { ilegibles: [], pesoKb: 1000, saltos: 0.01, lcpMs: 2000 };
@@ -191,5 +191,16 @@ describe('en un trabajo', () => {
   it('la web sin conectar sigue parando como siempre', async () => {
     run = await nuevo('seccion', 1);
     expect((await avanzar(tenantId, run.id)).estado).toBe('pausada');
+  });
+});
+
+describe('dónde empieza el cambio entre dos capturas', () => {
+  const foto = (...filas: number[]) => filas.flatMap((v) => Array(8).fill(v));
+  it('la primera fila distinta, sin contar el ruido de la compresión', () => {
+    expect(primeraFilaDistinta(foto(10, 20, 30), foto(12, 20, 90, 30), 2)).toBe(2);
+  });
+  it('lo añadido al final también cuenta; si son iguales, nada', () => {
+    expect(primeraFilaDistinta(foto(10, 20), foto(10, 20, 30), 2)).toBe(2);
+    expect(primeraFilaDistinta(foto(10, 20), foto(11, 21), 2)).toBeNull();
   });
 });

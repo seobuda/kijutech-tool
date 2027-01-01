@@ -31,3 +31,4 @@ Ninguna.
 - Con dos webs del mismo cliente, una puede retirar un dominio que la otra sigue viendo; vuelve al buscar en la otra.
 - La pestaña Competencia de la ficha del cliente enseña también lo descartado (ya era así).
 - Revisión: `revisor-codigo` (Sonnet 5.6), dos vueltas; la segunda aprobó `ba78f53d`. El último commit se revisa aparte.
+- Diseño (`auditor-ux`, Fable 5.2, aprueba `2501c514`), dos bajos: sección vacía sin frase si alguien borra en la ficha todo lo encontrado; «N retiradas porque ya no salen» junto a la última búsqueda.
