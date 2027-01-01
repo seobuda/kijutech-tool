@@ -8,6 +8,7 @@ import { clientCompetitors, clients, findings, jobs, projects, seoPlanItems, seo
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { ProjectSeoNav } from '../seo-nav';
+import { vigentes } from '@/lib/seo/competencia/rules';
 import { competitorComparison } from '@/lib/seo/competencia/competencia';
 import { PalabrasPanel, type OpportunityView, type TopicView } from './palabras-panel';
 import { DemandaPanel } from './demanda-panel';
@@ -132,7 +133,7 @@ export default async function PalabrasPage({ params, searchParams }: { params: P
         cannibal={Number(cannibal[0]?.n ?? 0)}
         opportunities={opps}
         clientId={p.clientId}
-        competitors={comps.map((c) => ({ id: c.id, name: c.name, domain: c.domain, status: c.status, kind: c.kind, source: c.source, evidence: c.evidence }))}
+        competitors={vigentes(comps).map((c) => ({ id: c.id, name: c.name, domain: c.domain, status: c.status, kind: c.kind, source: c.source, evidence: c.evidence }))}
         compJob={compJobs[0] ? { status: compJobs[0].status, result: (compJobs[0].result ?? null) as Record<string, unknown> | null, error: compJobs[0].error } : null}
         comparison={comparison}
       />

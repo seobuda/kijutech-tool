@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { anonymousShare, buildTopics, cannibalization, lexicalGroups, queryStats, type QueryPageRow, type WeekRow } from '@/lib/seo/mapa/rules';
 import { buildPlan } from '@/lib/seo/plan/rules';
 import { brandTokens } from '@/lib/seo/expediente/rules';
-import { busquedasDeTemas, isAggregator, masVistos, porLotes, rankCompetitors, seedQueries } from '@/lib/seo/competencia/rules';
+import { busquedasDeGrupos, busquedasDeTemas, isAggregator, masVistos, porLotes, rankCompetitors, seedQueries, vigentes } from '@/lib/seo/competencia/rules';
 
 const row = (query: string, page: string, impressions: number, pos = 5, clicks = 1, recent = 0, prev = 0): QueryPageRow => ({ query, page, impressions, clicks, posSum: pos * impressions, clicksRecent: recent, clicksPrev: prev });
 
@@ -152,6 +152,18 @@ describe('Competencia: reglas', () => {
     const v = (keyword: string, volume: number) => ({ keyword, volume });
     expect(busquedasDeTemas(['Cocinas modernas', 'Jardines'], [v('cocinas', 9000), v('cocinas modernas blancas', 900), v('cocinas pequeñas', 800), v('decorar un jardín', 100)], 3)).toEqual(['cocinas modernas blancas', 'decorar un jardín', 'cocinas pequeñas']);
     expect(busquedasDeTemas(['Cocinas', 'Jardines'], [])).toEqual(['Cocinas', 'Jardines']);
+  });
+
+  it('con los temas ordenados busca lo más buscado de cada uno, y nunca lo que no es para esa web', () => {
+    const i = (keyword: string, volume: number) => ({ clave: keyword, keyword, volume });
+    const ideas = [i('champú', 9000), i('champú sin sulfatos', 500), i('champú sólido', 800), i('piel atópica', 2000), i('nutrición parenteral', 5000)];
+    expect(busquedasDeGrupos([{ claves: ['piel atópica'], encaja: true }, { claves: ['champú', 'champú sin sulfatos', 'champú sólido'], encaja: true }, { claves: ['nutrición parenteral'], encaja: false }, { claves: ['ya no está'], encaja: true }], ideas)).toEqual(['champú sólido', 'piel atópica']);
+  });
+  it('lo propuesto en una búsqueda anterior se retira; lo decidido por una persona, no', () => {
+    const hoy = new Date('2027-01-02'), antes = new Date('2027-01-01');
+    const c = (status: string, source: string, lastSeen: Date | null, projectId = 'a') => ({ status, source, lastSeen, projectId });
+    expect(vigentes([c('propuesto', 'serp', hoy), c('propuesto', 'serp', antes), c('confirmado', 'serp', antes), c('propuesto', 'manual', null), c('propuesto', 'serp', antes, 'otra')])).toHaveLength(4);
+    expect(vigentes([])).toEqual([]);
   });
 
   it('directorios y semillas', () => {

@@ -284,8 +284,9 @@ function CompetitorsSection({
   hasTopics: boolean;
 }) {
   const running = job?.status === 'pendiente' || job?.status === 'en_curso';
+  const apariciones = (c: CompetitorView) => Number((c.evidence as { apariciones?: number }).apariciones ?? 0);
   const order: Record<string, number> = { propuesto: 0, confirmado: 1, descartado: 2 };
-  const list = [...competitors].sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
+  const list = [...competitors].sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) || Number(a.kind === 'agregador') - Number(b.kind === 'agregador') || apariciones(b) - apariciones(a));
   const r = job?.result ?? null;
   const vistos = Array.isArray(r?.masVistos) ? r.masVistos.map(String) : [];
   return (

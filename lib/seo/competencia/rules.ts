@@ -112,6 +112,32 @@ export function busquedasDeTemas(temas: string[], ideas: { keyword: string; volu
   return out;
 }
 
+/**
+ * Con los temas ya ordenados por Brain: la búsqueda más buscada de cada uno, los temas con más demanda primero. Lo que no es
+ * para esa web no se busca: traía a la competencia de otros negocios.
+ */
+export function busquedasDeGrupos(grupos: { claves: string[]; encaja: boolean }[], ideas: { clave: string; keyword: string; volume: number | null }[], max = 15): string[] {
+  const por = new Map(ideas.map((i) => [i.clave, i]));
+  return grupos
+    .filter((g) => g.encaja)
+    .flatMap((g) => {
+      const suyas = g.claves.flatMap((k) => por.get(k) ?? []).sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
+      // Una palabra suelta trae de todo.
+      const mejor = suyas.find((i) => /\s/.test(i.keyword.trim()));
+      return mejor ? [{ q: mejor.keyword, total: suyas.reduce((s, i) => s + (i.volume ?? 0), 0) }] : [];
+    })
+    .sort((a, b) => b.total - a.total)
+    .slice(0, max)
+    .map((x) => x.q);
+}
+
+/** Lo propuesto que ya no sale en la última búsqueda no se enseña. Lo que decidió una persona, siempre. */
+export function vigentes<T extends { status: string; source: string; projectId: string | null; lastSeen: Date | null }>(lista: T[]): T[] {
+  // Cada web del cliente tiene su búsqueda.
+  const ultima = (p: string | null) => Math.max(0, ...lista.filter((c) => c.projectId === p).map((c) => c.lastSeen?.getTime() ?? 0));
+  return lista.filter((c) => c.status !== 'propuesto' || !['serp', 'local'].includes(c.source) || (c.lastSeen?.getTime() ?? 0) > ultima(c.projectId) - 3_600_000);
+}
+
 /** Búsquedas semilla: los temas que más se ven (sin los de marca) y «servicio + población» de la ficha. Sin repetir. */
 export function seedQueries(input: { topics: { name: string; isBrand: boolean; impressions: number }[]; services: string[]; city: string | null }, max = 15): string[] {
   const out: string[] = [];

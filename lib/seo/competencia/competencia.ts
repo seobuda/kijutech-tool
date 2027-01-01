@@ -15,8 +15,10 @@ import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { host } from '@/lib/seo/expediente/rules';
 import { semillas, vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { ideasConDemanda } from '@/lib/seo/estrategia/temas';
+import { agruparIdeas, temasGuardados } from '@/lib/seo/demanda/agrupar';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { parseServices } from '@/lib/seo/local/rules';
-import { busquedasDeTemas, masVistos, porLotes, rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
+import { busquedasDeGrupos, busquedasDeTemas, masVistos, porLotes, rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
 import {
   COMPETITOR_PAGES,
   MAX_CRAWLED_COMPETITORS,
@@ -32,6 +34,19 @@ import {
 const MAX_SEARCHES = 15;
 /** Cada búsqueda en vivo tarda de 5 a 20 segundos: de una en una no cabían en el tiempo del trabajo. */
 const A_LA_VEZ = 5;
+
+/** Con menos temas que estos, los repite poco: se completa con los temas confirmados. */
+const MIN_TEMAS = 6;
+/** Una web de temas: con sus búsquedas ordenadas en temas. Si aún no lo están, se ordenan antes. */
+async function busquedasPorTemas(tenantId: string, projectId: string, temas: string[]): Promise<string[]> {
+  const ideas = await ideasConDemanda(tenantId, projectId);
+  await agruparIdeas(tenantId, projectId, { timeoutMs: 150_000 }).catch((e) => console.error('[seo] competencia: ordenar los temas:', e instanceof Error ? e.message : e));
+  const grupos = (await temasGuardados(tenantId, projectId))?.temas ?? [];
+  const deGrupos = busquedasDeGrupos(grupos, ideas.map((i) => ({ ...i, clave: keywordKey(i.keyword) })), MAX_SEARCHES);
+  if (deGrupos.length >= MIN_TEMAS) return deGrupos;
+  const fuera = new Set(grupos.filter((g) => !g.encaja).flatMap((g) => g.claves));
+  return [...new Set([...deGrupos, ...busquedasDeTemas(temas, ideas.filter((i) => !fuera.has(keywordKey(i.keyword))), MAX_SEARCHES)])].slice(0, MAX_SEARCHES);
+}
 
 /** Coste de una búsqueda en vivo cuando el proveedor no lo devuelve: 0,088 $ por 15, medido el 1 ene 2027. */
 const SERP_COST_ESTIMATE_USD = 0.006;
@@ -65,7 +80,7 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
   const servicios = parseServices(p.offerings);
   const propias = servicios.length ? servicios : await semillas(projectId);
   const porTemas = !servicios.length && !topics.length && (await vaPorTemas(projectId));
-  const seeds = porTemas ? busquedasDeTemas(propias, await ideasConDemanda(tenantId, projectId), MAX_SEARCHES) : seedQueries(
+  const seeds = porTemas ? await busquedasPorTemas(tenantId, projectId, propias) : seedQueries(
     {
       topics: topics.map((t) => ({ name: t.name, isBrand: Number((t.metrics as Record<string, number | null>).marca ?? 0) > 0, impressions: Number((t.metrics as Record<string, number | null>).impresiones ?? 0) })),
       services: propias,
