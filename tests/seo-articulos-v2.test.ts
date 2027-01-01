@@ -10,7 +10,7 @@ import { sha1 } from '@/lib/core/crawl-extract';
 import { DEMO_SLUG } from '@/lib/core/demo';
 import { sanitizeArticleHtml } from '@/lib/seo/contenido/article-rules';
 import { briefToWordPress, checkWordPressDrafts, requestArticle } from '@/lib/seo/contenido/briefs';
-import { registerEntradasWeb } from '@/lib/core/entradas';
+import { entradasWeb, registerEntradasWeb } from '@/lib/core/entradas';
 import { entradas } from '@/lib/web/entradas';
 import { seal } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
@@ -415,6 +415,19 @@ describe('artículos contra la base', () => {
       expect(entrada().estado).toBe('draft');
       expect(await plan()).toMatchObject({ step: 'borrador', publishedUrl: null });
       expect(await publica()).toMatchObject({ measured: true });
+    });
+    it('con datos sin confirmar en WordPress no se publica, aunque el borrador saliera de Briefs', async () => {
+      const html = `${TEXT}<p>Cuesta [verificar: precio] euros.</p>`;
+      const [b] = await db.insert(seoBriefs).values({ tenantId: A.t, projectId: A.project, keyword: 'férula de descarga', status: 'borrador', data: { article: { title: 'Férula de descarga', meta: 'm', slug: 'ferula', html, words: 600, at: 'v1' } } }).returning();
+      expect((await briefToWordPress(A.t, A.project, b.id)).created).toBe(true);
+      const { huella } = await entradasWeb()!.estado(A.t, { projectId: A.project, clientId: null, webUrl: WEB }, entrada().id);
+      const r = await briefToArticle(A.t, A.project, b.id, 'Jesús');
+      if (!r.ok) throw new Error(r.reason);
+      await expect(reviewPublish(A.t, r.articleId)).rejects.toMatchObject({ userMessage: expect.stringContaining('[verificar: precio]') });
+      await expect(publishArticle(A.t, r.articleId, huella!, 'Jesús')).rejects.toMatchObject({ userMessage: expect.stringContaining('por confirmar') });
+      expect(entrada().estado).toBe('draft');
+      for (const t of entrada().trozos) t.html = t.html.replace('[verificar: precio]', '300 [galeria ids="3"]');
+      expect(await reviewPublish(A.t, r.articleId)).toMatchObject({ yaPublicado: false });
     });
     it('se publica lo que se ha visto: si lo cambian mientras, se para; si lo corrigieron antes, se dice', async () => {
       await createDraft(A.t, art.id);

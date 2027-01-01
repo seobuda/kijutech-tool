@@ -88,11 +88,16 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
       setMsg(r.ok ? (r.message ? { type: 'ok', text: r.message } : null) : { type: 'error', text: r.error });
       router.refresh();
     });
+  // Los que Artículos no admite (su tema ya lo lleva otro): les queda el camino de siempre.
+  const [solo, setSolo] = useState<string[]>([]);
   const seguir = (id: string) =>
     start(async () => {
       const r = await briefToArticleAction(projectId, id);
       if (r.ok && r.articleId) router.push(`/dashboard/projects/${projectId}/articulos/${r.articleId}`);
-      else if (!r.ok) setMsg({ type: 'error', text: r.error });
+      else if (!r.ok) {
+        setMsg({ type: 'error', text: r.error });
+        setSolo((x) => [...x, id]);
+      }
     });
   const visible = briefs.filter((b) => b.status !== 'archivado');
   const sel = topics.find((t) => t.topicKey === topic);
@@ -132,7 +137,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
         <div className="flex flex-col gap-2">
           {visible.map((b) => {
             const d = b.data as D;
-            const conTexto = Boolean((b.data as { article?: unknown }).article) && !b.targetUrl;
+            const conTexto = Boolean((b.data as { article?: unknown }).article) && !b.targetUrl && !solo.includes(b.id);
             const st = b.status === 'listo' && b.wpEditUrl ? { label: 'Borrador en la web', tone: 'info' as const } : STATUS[b.status] ?? { label: b.status, tone: 'outline' as const };
             const isOpen = open === b.id;
             return (
@@ -251,7 +256,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                         <div className="flex flex-wrap items-center gap-2">
                           {canEdit && conTexto && (b.status === 'borrador' || b.status === 'listo') && !isWriting(b.data) && (
                             <Button size="sm" disabled={pending} onClick={() => seguir(b.id)}>
-                              Revisar y publicar
+                              {pending ? 'Un momento…' : 'Revisar en Artículos'}
                             </Button>
                           )}
                           <Button

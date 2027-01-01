@@ -7,7 +7,7 @@ export type EntradasDonde = { projectId: string; clientId: string | null; webUrl
 /** `parada`: la web está conectada, pero ahora no se puede trabajar en ella. No se busca otra vía. */
 export type EntradasPuede = { ok: true } | { ok: false; parada: boolean; message: string };
 export type EntradaNueva = { titulo: string; /** Ya limpio: solo texto y enlaces de la propia web. */ html: string; slug: string | null; descripcion: string | null; /** Para no crearla dos veces. */ ref: string };
-export type EntradaEstado = { estado: 'borrador' | 'publicada' | 'otro' | 'borrada'; url: string | null; /** Cambia si alguien toca el texto, el título o la dirección. */ huella: string | null; titulo: string | null };
+export type EntradaEstado = { estado: 'borrador' | 'publicada' | 'otro' | 'borrada'; url: string | null; /** Cambia si alguien toca el texto, el título o la dirección. */ huella: string | null; titulo: string | null; /** Todo lo que se lee en ella, para buscar datos sin confirmar. */ texto: string };
 /** Una foto de la biblioteca de la web. `usos`: en cuántas páginas sale ya. */
 export type FotoWeb = { id: number; url: string; miniatura: string; alt: string; usos: number };
 /** La portada que tiene y las que hablan del tema. `candidatas` null: no se ha podido leer la biblioteca. El hash es de lo que se ha visto: si cambia, no se publica. */

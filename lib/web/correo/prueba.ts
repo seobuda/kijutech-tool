@@ -45,8 +45,8 @@ export async function enviarPrueba(site: WebSite, http: HttpFn): Promise<{ sale:
   const c = correoDe(fila);
   const intento = (esperando(c) ? (c.intento ?? 0) : 0) + 1;
   const r = await llamar<{ sale?: boolean; clase?: string | null }>(http, conn, '/correo', { codigo }, 90_000).catch(async (e) => {
-    // La web contesta a lo demás: el que se ha quedado colgado es su correo, y eso también es no salir.
-    if (e instanceof ConectorError && e.red && (await leerSitio(http, conn).then(() => true, () => false))) return { sale: false, clase: 'conexion' };
+    // Se acabó el tiempo y la web contesta a lo demás: el colgado es su correo. Un cortafuegos contesta otra cosa.
+    if (e instanceof ConectorError && [0, 502, 504, 524].includes(e.status) && (await leerSitio(http, conn).then(() => true, () => false))) return { sale: false, clase: 'conexion' };
     if (e instanceof ConectorError && e.code) await db.update(webSites).set({ env: sql`jsonb_set(${webSites.env}, '{correo,codigos}', ${lista} - ${codigo}::text)` }).where(eq(webSites.id, site.id));
     throw e;
   });

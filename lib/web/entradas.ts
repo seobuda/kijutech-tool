@@ -204,7 +204,7 @@ export function entradas(deps: Deps = {}): EntradasWeb {
     estado: (tenantId, d, id) =>
       en(tenantId, d, async (a) => {
         const p = await lee(a, id);
-        return p ? { estado: estadoDe(p.estado), url: p.estado === 'publish' && sameSite(p.url, a.sitio.origin) ? p.url : null, huella: p.huella, titulo: p.titulo } : { estado: 'borrada', url: null, huella: null, titulo: null };
+        return p ? { estado: estadoDe(p.estado), url: p.estado === 'publish' && sameSite(p.url, a.sitio.origin) ? p.url : null, huella: p.huella, titulo: p.titulo, texto: [p.titulo, ...p.segmentos.map((s) => s.texto)].join('\n') } : { estado: 'borrada', url: null, huella: null, titulo: null, texto: '' };
       }),
     portadas: (tenantId, d, id, temas) =>
       en(tenantId, d, async (a) => {

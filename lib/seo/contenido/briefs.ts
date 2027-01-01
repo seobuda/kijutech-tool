@@ -24,7 +24,7 @@ import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { notasRedactor, parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
 import { registerScheduled } from '@/lib/core/capabilities';
 import { demoMode } from '@/lib/core/demo';
-import { draftBlock, palabrasRepetidas } from '@/lib/seo/articulos/rules';
+import { draftBlock, palabrasRepetidas, unconfirmed } from '@/lib/seo/articulos/rules';
 import { demoArticle, demoBriefData, demoDraft } from '@/lib/seo/articulos/ejemplo';
 import { host } from '@/lib/seo/expediente/rules';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
@@ -320,6 +320,12 @@ async function suBorrador(tenantId: string, projectId: string, id: string) {
   return { b: r.b, postId: r.b.wpPostId, plugin, web, donde: { projectId, clientId: r.clientId, webUrl } };
 }
 /** Antes de publicar: cómo está ahora el borrador en WordPress, para aprobar eso y no otra cosa. */
+/** Se mira el texto que hay en WordPress: pudo llegar allí sin pasar por el control, o cambiarlo alguien después. */
+function sinConfirmar(texto: string): void {
+  // Un código de WordPress, como [galeria ids="3"], no es un dato que falte.
+  const faltan = unconfirmed(texto).filter((x) => !/^\[(\/|[a-z][\w-]*\s+[\w-]+=)/i.test(x));
+  if (faltan.length) throw new BriefError(`Faltan datos por confirmar en el borrador: ${faltan.slice(0, 3).join(', ').slice(0, 200)}. Corrígelo en WordPress y vuelve a publicar.`);
+}
 export async function antesDePublicar(tenantId: string, projectId: string, id: string, enlazadas: string[] = []): Promise<{ huella: string; cambiado: boolean; yaPublicado: boolean; portadas: Portadas | null; categorias: Categorias | null }> {
   const { b, postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
   const e = await dicho(() => web.estado(tenantId, donde, postId));
@@ -328,6 +334,7 @@ export async function antesDePublicar(tenantId: string, projectId: string, id: s
     throw new BriefError('El borrador ya no está en WordPress. Puedes crear otro.');
   }
   if (e.estado === 'otro') throw new BriefError('En WordPress está programada o es privada: decídelo allí.');
+  if (e.estado === 'borrador') sinConfirmar(e.texto);
   const [portadas, categorias] = e.estado === 'borrador' ? await dicho(() => Promise.all([web.portadas(tenantId, donde, postId, { busqueda: b.keyword, ...palabrasRepetidas((b.data as { article?: Article }).article?.html ?? '', enlazadas) }), web.categorias(tenantId, donde, postId)])) : [null, null];
   return { portadas, categorias, huella: e.huella, cambiado: e.estado === 'borrador' && e.huella !== plugin.huella, yaPublicado: e.estado === 'publicada' };
 }
@@ -335,6 +342,9 @@ export async function antesDePublicar(tenantId: string, projectId: string, id: s
 export async function publicarBorrador(tenantId: string, projectId: string, id: string, huella: string, by: string, con: AlPublicar = {}): Promise<{ url: string; pega: string | null; measured: boolean }> {
   const { b, postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
   if (!['borrador', 'listo'].includes(b.status)) throw new BriefError('Este artículo ya está publicado.');
+  // Con la misma huella, el texto que se publica es este.
+  const e = await dicho(() => web.estado(tenantId, donde, postId));
+  if (e.estado === 'borrador') sinConfirmar(e.texto);
   const r = await dicho(() => web.publicar(tenantId, donde, postId, huella, by, con));
   await guardaPlugin(id, { ...plugin, pega: r.pega });
   return { ...r, measured: r.pega ? false : await markBriefUsed(tenantId, projectId, id, r.url, by) };

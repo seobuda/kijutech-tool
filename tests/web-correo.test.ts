@@ -207,6 +207,13 @@ describe('recorrido con la base de datos', { timeout: 60_000 }, () => {
     expect((await pasar(12)).fallan).toBe(1);
     expect((await abierto()).e).toEqual({ motivo: 'la web no conecta con su servidor de correo' });
   });
+  it('un cortafuegos que no deja pasar la petición no es un correo que falla', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    falla = { status: 403, body: '<html>Forbidden</html>' };
+    expect(await pasar(0)).toEqual({ enviadas: 0, fallan: 0 });
+    expect((await correo()).intento).toBeUndefined();
+    error.mockRestore();
+  });
   it('una prueba rechazada no estropea la que está en camino', async () => {
     await pasar(0);
     falla = { status: 409, body: JSON.stringify({ code: 'kiju_ocupada' }) };
