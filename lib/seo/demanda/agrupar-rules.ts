@@ -7,7 +7,9 @@ export type Busqueda = { keyword: string; volume: number | null };
 export type TemaIdeas = { titulo: string; /** Claves (`keywordKey`) de sus búsquedas. */ claves: string[]; /** La página que ya lo responde. */ url: string | null; encaja: boolean; motivo: string };
 export type TemasGuardados = { /** Huella de lo que se contó del cliente. */ h: string; temas: TemaIdeas[] };
 export type TemaNuevo = Busqueda & { titulo: string; otras: string[] };
-type Pagina = { url: string; title: string | null; h1: string | null; mainQuery: string | null };
+type Pagina = { url: string; title: string | null; h1: string | null; mainQuery: string | null; pageType?: string };
+/** Menos que esto no es una ordenación: se descarta entera y se vuelve a pedir. */
+const MINIMO = 0.7;
 
 export const TEMAS_JOB = 'seo.temas_demanda';
 export const MAX_IDEAS = 150;
@@ -42,7 +44,7 @@ export function textoTemas(cliente: { negocio: string | null; vende: string[]; t
   ].join('\n');
 }
 
-/** Cada búsqueda en un tema y solo en uno. Lo que la IA se deje no se pierde en silencio: queda como «no encaja», a la vista. */
+/** Cada búsqueda en un tema y solo en uno. Las que la IA se deje quedan sin clasificar: siguen contando una a una. */
 export function validaTemas(raw: unknown, ideas: Busqueda[], paginas: Pagina[]): TemaIdeas[] {
   const lista = (raw as { temas?: unknown } | null)?.temas;
   if (!Array.isArray(lista)) return [];
@@ -56,31 +58,36 @@ export function validaTemas(raw: unknown, ideas: Busqueda[], paginas: Pagina[]):
     const pagina = paginas[Number(x.pagina) - 1];
     return [{ titulo: titulo.slice(0, 110), claves: [...new Set(nums.map((n) => keywordKey(ideas[n - 1].keyword)))], url: pagina?.url ?? null, encaja: x.encaja !== false, motivo: typeof x.motivo === 'string' ? x.motivo.trim().slice(0, 140) : '' }];
   });
-  if (!temas.length) return [];
-  const sueltas = ideas.filter((_, i) => !usadas.has(i + 1));
-  return [...temas, ...sueltas.map((d) => ({ titulo: d.keyword, claves: [keywordKey(d.keyword)], url: null, encaja: false, motivo: 'Brain no supo dónde ponerla.' }))];
+  return usadas.size >= ideas.length * MINIMO ? temas : [];
 }
 
-/** ¿Hay búsquedas que no se han mirado, o ha cambiado lo que se sabe del cliente? Descartar una no obliga a mirar otra vez. */
+/** ¿Hay búsquedas que no se han mirado, o han cambiado las páginas o lo que se sabe del cliente? Descartar una no obliga a mirar otra vez. */
 export function faltaAgrupar(g: TemasGuardados | null, h: string, ideas: Busqueda[]): boolean {
   if (!g || g.h !== h) return true;
   const vistas = new Set(g.temas.flatMap((t) => t.claves));
   return ideas.some((i) => !vistas.has(keywordKey(i.keyword)));
 }
 
+/** Lo que dice una persona manda: si dijo que un tema es para la web, lo es, aunque Brain lo vuelva a mirar. */
+export const conCorrecciones = (g: TemasGuardados, si: Record<string, unknown>): TemasGuardados => ({ ...g, temas: g.temas.map((t) => (t.encaja || !t.claves.some((k) => k in si) ? t : { ...t, encaja: true })) });
+
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Los temas que merecen página nueva, los más buscados primero. */
-export function temasSinPagina(ideas: Busqueda[], paginas: Pagina[], g: TemasGuardados | null): TemaNuevo[] {
+export function temasSinPagina(ideas: Busqueda[], paginas: Pagina[], g: TemasGuardados | null, porTemas = true): TemaNuevo[] {
   if (!paginas.length) return [];
-  const tiene = buscaPagina(paginas);
-  if (!g) return ideas.filter((i) => keywordKey(i.keyword).includes(' ') && !tiene(i.keyword)).map((i) => ({ ...i, titulo: capital(i.keyword), otras: [] }));
+  const tiene = buscaPagina(paginas, porTemas);
+  const vistas = new Set(g?.temas.flatMap((t) => t.claves));
+  // Las que Brain no ha ordenado todavía cuentan una a una: no desaparecen.
+  const sueltas = ideas.filter((i) => !vistas.has(keywordKey(i.keyword)) && keywordKey(i.keyword).includes(' ') && !tiene(i.keyword)).map((i) => ({ ...i, titulo: capital(i.keyword), otras: [] }));
+  if (!g) return sueltas;
+  const viva = new Set(paginas.map((p) => p.url));
   const porClave = new Map(ideas.map((i) => [keywordKey(i.keyword), i]));
-  return g.temas
-    .flatMap((t): TemaNuevo[] => {
-      if (!t.encaja || t.url) return [];
+  return [...sueltas, ...g.temas.flatMap((t): TemaNuevo[] => {
+      // Una página que ya no está no responde a nada.
+      if (!t.encaja || (t.url && viva.has(t.url))) return [];
       const suyas = t.claves.flatMap((k) => porClave.get(k) ?? []).sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
       const [primera, ...otras] = suyas;
       return !primera || tiene(primera.keyword) ? [] : [{ ...primera, titulo: t.titulo, otras: otras.map((o) => o.keyword) }];
-    })
+    })]
     .sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
 }

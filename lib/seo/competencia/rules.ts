@@ -96,11 +96,12 @@ export function busquedasDeTemas(temas: string[], ideas: { keyword: string; volu
   const orden = [...ideas].filter((i) => /\s/.test(i.keyword.trim())).sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
   const colas = temas.map((t) => {
     const propias = [...tokens(t)];
-    return orden.filter((i) => { const k = tokens(i.keyword); return propias.some((w) => k.has(w)); }).map((i) => i.keyword);
+    const suyas = orden.filter((i) => { const k = tokens(i.keyword); return propias.some((w) => k.has(w)); }).map((i) => i.keyword);
+    return suyas.length ? suyas : [t];
   });
   const out: string[] = [];
   for (let v = 0; out.length < max && colas.some((c) => c.length > v); v++) for (const c of colas) if (c[v] && !out.includes(c[v]) && out.length < max) out.push(c[v]);
-  return out.length >= 3 ? out : [...new Set([...out, ...temas])].slice(0, max);
+  return out;
 }
 
 /** Búsquedas semilla: los temas que más se ven (sin los de marca) y «servicio + población» de la ficha. Sin repetir. */

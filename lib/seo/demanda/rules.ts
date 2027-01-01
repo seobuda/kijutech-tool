@@ -103,27 +103,31 @@ export function sameIntentPairs(topics: TopicSerp[], clientHost: string, blocked
 
 export type Idea = { keyword: string; volume: number | null; cpc: number | null; competition: string | null };
 /** Filtra ideas: sin volumen, demasiado largas, con marcas de la competencia o con lo que el cliente no quiere. */
-type ConTextos = { title: string | null; h1: string | null; mainQuery: string | null };
-/** La página que ya responde a cada búsqueda: su título, su H1 o su búsqueda principal llevan todas las palabras. */
-export function buscaPagina<T extends ConTextos>(pages: T[]): (keyword: string) => T | undefined {
+type ConTextos = { title: string | null; h1: string | null; mainQuery: string | null; pageType?: string };
+/** La página que ya responde a cada búsqueda: su título, su H1 o su búsqueda principal llevan todas las palabras.
+ *  Si vende servicios, un artículo que nombra esas palabras solo responde a quien se informa: a quien quiere contratar, no. */
+export function buscaPagina<T extends ConTextos>(pages: T[], porTemas = true): (keyword: string) => T | undefined {
   const textos = pages.map((p) => ({ p, t: new Set(keywordKey([p.title, p.h1, p.mainQuery].filter(Boolean).join(' ')).split(' ')) }));
   return (keyword) => {
     const ps = keywordKey(keyword).split(' ').filter(Boolean);
-    return ps.length ? textos.find(({ t }) => ps.every((w) => t.has(w)))?.p : undefined;
+    const seInforma = porTemas || INFO_WORDS.test(keyword);
+    return ps.length ? textos.find(({ p, t }) => (seInforma || p.pageType !== 'articulo' || keywordKey(p.mainQuery ?? '') === ps.join(' ')) && ps.every((w) => t.has(w)))?.p : undefined;
   };
 }
 
 /** Quien busca una cadena por su nombre quiere esa cadena: no es demanda que una web pueda ganar. */
-const CADENAS = /\b(leroy( merlin)?|ikea|jysk|amazon|zara home|maisons du monde|conforama|bricomart|obramat|brico ?depot|corte ingles|carrefour|lidl|aldi|mercadona|alcampo|aliexpress|temu|shein|ebay|wallapop|milanuncios|sklum|westwing|kave home|media ?markt|decathlon|primor|druni|sephora)\b/;
+const CADENAS = /\b(leroy( merlin)?|ikea|jysk|amazon|zara home|maisons du monde|conforama|bricomart|obramat|brico ?depot|el corte ingles|carrefour|lidl|aldi|mercadona|alcampo|aliexpress|temu|shein|ebay|wallapop|milanuncios|sklum|westwing|kave home|media ?markt|decathlon|primor|druni|sephora)\b/;
 
-export function filterIdeas(ideas: Idea[], opts: { competitorTokens: string[][]; avoid: string[]; known: Set<string>; max?: number }): Idea[] {
+export function filterIdeas(ideas: Idea[], opts: { competitorTokens: string[][]; avoid: string[]; known: Set<string>; max?: number; /** Lo que se sabe del cliente: si trabaja con una cadena (monta muebles de IKEA), sus búsquedas son suyas. */ suyo?: string }): Idea[] {
+  const suyo = normText(opts.suyo ?? '');
   const avoid = opts.avoid.map((a) => normText(a)).filter((a) => a.length >= 3);
   const seen = new Set<string>();
   return ideas
     .filter((i) => (i.volume ?? 0) > 0 && i.keyword.length <= 80 && i.keyword.split(/\s+/).length <= 10)
     .filter((i) => {
       const n = normText(i.keyword);
-      if (CADENAS.test(n)) return false;
+      const cadena = n.match(CADENAS)?.[0];
+      if (cadena && !suyo.includes(cadena)) return false;
       if (avoid.some((a) => n.includes(a))) return false;
       if (opts.competitorTokens.some((toks) => toks.length > 0 && toks.every((t) => n.includes(t)))) return false;
       const k = keywordKey(i.keyword);

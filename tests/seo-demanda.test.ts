@@ -1,7 +1,7 @@
 // SEO parte 7 (demanda): reglas puras.
 import { describe, expect, it } from 'vitest';
 import { buscaPagina, closestTopic, demandWithoutPage, filterIdeas, isNoise, keywordKey, sameIntentPairs, serpIntent, topicVolume, urlType } from '@/lib/seo/demanda/rules';
-import { faltaAgrupar, temasSinPagina, validaTemas } from '@/lib/seo/demanda/agrupar-rules';
+import { conCorrecciones, faltaAgrupar, temasSinPagina, validaTemas } from '@/lib/seo/demanda/agrupar-rules';
 import { SEO_KINDS } from '@/lib/seo/salud/kinds';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { TECHNIQUE_BY_KEY } from '@/lib/core/techniques';
@@ -58,6 +58,13 @@ describe('validación de temas con la SERP', () => {
   });
 });
 
+it('una cadena ajena no es demanda suya, salvo que trabaje con ella', () => {
+  const ideas = [{ keyword: 'montador muebles ikea', volume: 500, cpc: null, competition: null }];
+  const o = { competitorTokens: [], avoid: [], known: new Set<string>() };
+  expect(filterIdeas(ideas, o)).toEqual([]);
+  expect(filterIdeas(ideas, { ...o, suyo: 'Montaje de muebles de IKEA' })).toHaveLength(1);
+});
+
 describe('búsquedas juntas en temas', () => {
   const ideas = ['deco habitacion matrimonio', 'dormitorio matrimonio moderno', 'diseñador de baños', 'cocinas con isla', 'salones pequeños'].map((keyword, i) => ({ keyword, volume: 1000 - i * 100 }));
   const paginas = [{ url: '/islas', title: 'Islas que enamoran', h1: null, mainQuery: null }];
@@ -68,15 +75,22 @@ describe('búsquedas juntas en temas', () => {
   ] };
   it('cada búsqueda en un tema y solo en uno; la que se deja la IA no se pierde', () => {
     const t = validaTemas(raw, ideas, paginas);
-    expect(t.map((x) => [x.claves.length, x.url, x.encaja])).toEqual([[2, null, true], [1, null, false], [1, '/islas', true], [1, null, false]]);
+    expect(t.map((x) => [x.claves.length, x.url, x.encaja])).toEqual([[2, null, true], [1, null, false], [1, '/islas', true]]);
+    // Si se deja casi todas, no es una ordenación.
+    expect(validaTemas({ temas: raw.temas.slice(2) }, ideas, paginas)).toEqual([]);
     expect(validaTemas({ temas: 'no' }, ideas, paginas)).toEqual([]);
   });
   it('un artículo por tema: ni el que ya tiene página, ni el que no es para la web', () => {
     const g = { h: 'h', temas: validaTemas(raw, ideas, paginas) };
-    expect(temasSinPagina(ideas, paginas, g)).toEqual([{ keyword: 'deco habitacion matrimonio', volume: 1000, titulo: 'Ideas para decorar el dormitorio de matrimonio', otras: ['dormitorio matrimonio moderno'] }]);
+    expect(temasSinPagina(ideas, paginas, g)).toEqual([{ keyword: 'deco habitacion matrimonio', volume: 1000, titulo: 'Ideas para decorar el dormitorio de matrimonio', otras: ['dormitorio matrimonio moderno'] }, { keyword: 'salones pequeños', volume: 600, titulo: 'Salones pequeños', otras: [] }]);
+    // La página que puso ya no está: el tema vuelve a pedir una.
+    expect(temasSinPagina(ideas, [{ ...paginas[0], url: '/otra' }], g).map((t) => t.titulo)).toContain('Cocinas con isla');
+    // Una persona dice que sí es para la web.
+    expect(conCorrecciones(g, { [g.temas[1].claves[0]]: 'hoy' }).temas[1].encaja).toBe(true);
     // Descartada la principal, el tema sigue con la otra y no hace falta volver a preguntar.
     expect(temasSinPagina(ideas.slice(1), paginas, g)[0]).toMatchObject({ keyword: 'dormitorio matrimonio moderno', otras: [] });
-    expect(faltaAgrupar(g, 'h', ideas.slice(1))).toBe(false);
+    expect(faltaAgrupar(g, 'h', ideas.slice(1, 4))).toBe(false);
+    expect(faltaAgrupar(g, 'h', ideas)).toBe(true);
     expect(faltaAgrupar(g, 'h', [...ideas, { keyword: 'sofás cama', volume: 10 }])).toBe(true);
     expect(faltaAgrupar(g, 'otra', ideas)).toBe(true);
   });
@@ -104,6 +118,11 @@ describe('ideas', () => {
     expect(tiene('cocina moderna')).toBe(p);
     expect(tiene('cocinas modernas con isla')).toBeUndefined();
     expect(buscaPagina([])('cocina')).toBeUndefined();
+    // En un negocio de servicios, un artículo no responde a quien quiere contratar.
+    const art = { title: 'Cuánto cuesta reformar un baño en Reus', h1: null, mainQuery: null, pageType: 'articulo' };
+    expect(buscaPagina([art], false)('reformar baño reus')).toBeUndefined();
+    expect(buscaPagina([art], false)('cuanto cuesta reformar baño reus')).toBe(art);
+    expect(buscaPagina([art])('reformar baño reus')).toBe(art);
   });
   it('tema más parecido y demanda sin página', () => {
     expect(closestTopic('reforma cocina sabadell', [{ topicKey: 't1', queries: ['reformas de cocina sabadell'] }, { topicKey: 't2', queries: ['baños'] }])).toBe('t1');

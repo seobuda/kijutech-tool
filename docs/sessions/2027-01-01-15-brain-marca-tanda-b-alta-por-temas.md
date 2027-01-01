@@ -35,6 +35,15 @@ Se guarda en el expediente, en un campo que no se enseña: sin tabla nueva. Si l
 
 **Hipótesis por comprobar:** que la agrupación acierta con las 97 búsquedas reales de DecoranWo.
 
+## Revisión de la primera entrega (230da7d2)
+`revisor-codigo` (Sonnet 5.6) y `auditor-ux` (Fable 5.2): aprobar con cambios. Arreglado:
+- Las búsquedas que Brain no ha ordenado siguen contando una a una. Una respuesta que deja fuera más del 30 % se descarta.
+- Se vuelve a ordenar cuando aparecen o desaparecen páginas, y una página que ya no está no cubre nada.
+- En un negocio de servicios, un artículo no responde a quien quiere contratar.
+- Una cadena no se filtra si el cliente trabaja con ella.
+- Teléfonos, perfiles y direcciones se suman: confirmar uno no suelta otro.
+- El panel va por temas, con «Sí es para esta web» para corregir a Brain y «Deshacer» al descartar.
+
 ## Qué verificar manualmente
 - Palabras y temas → Demanda: grupos «Ya tienen página» y «No son para esta web».
 - Estrategia: un artículo por tema, con título en castellano correcto.

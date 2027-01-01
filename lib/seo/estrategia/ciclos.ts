@@ -21,6 +21,7 @@ import { approvePlanItem } from '@/lib/seo/plan/plan';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { briefToTask, requestBrief } from '@/lib/seo/contenido/briefs';
 import { keywordKey } from '@/lib/seo/demanda/rules';
+import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { temasGuardados } from '@/lib/seo/demanda/agrupar';
 import { temasSinPagina } from '@/lib/seo/demanda/agrupar-rules';
 import { FOUNDATIONS } from '@/lib/seo/estrategia/caso-rules';
@@ -79,7 +80,7 @@ export async function eligibilityContext(tenantId: string, projectId: string, no
     linkTargetsOf(tenantId, projectId),
     contacts28(tenantId, p.clientId, now)
   ]);
-  const demanda = temasSinPagina(await ideasConDemanda(tenantId, projectId), pages, await temasGuardados(tenantId, projectId)).length;
+  const demanda = temasSinPagina(await ideasConDemanda(tenantId, projectId), pages, await temasGuardados(tenantId, projectId), await vaPorTemas(projectId)).length;
   const count = (k: string) => f.filter((x) => x.kind === k).length;
   // Lo que ya no se vende no necesita página, aunque siga escrito en la ficha.
   const noVende = guardado.contexto?.vigente?.noVende.map((x) => x.texto) ?? [];

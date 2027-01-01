@@ -7,6 +7,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { findings, seoArticles, seoBriefs, seoContentPages, seoCycles, seoCycleSlots, seoDemand, seoLinkSnapshots, seoLinkSuggestions, seoPlanItems, seoTopics } from '@/lib/db/schema';
 import { keywordKey } from '@/lib/seo/demanda/rules';
+import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { temasGuardados } from '@/lib/seo/demanda/agrupar';
 import { temasSinPagina } from '@/lib/seo/demanda/agrupar-rules';
 import { getLocalView } from '@/lib/seo/local/view';
@@ -94,7 +95,7 @@ export async function loadPools(tenantId: string, projectId: string, i: PoolInpu
     linkTargetsOf(tenantId, projectId),
     db.select({ gap: seoLinkSnapshots.gap }).from(seoLinkSnapshots).where(and(eq(seoLinkSnapshots.tenantId, tenantId), eq(seoLinkSnapshots.projectId, projectId), eq(seoLinkSnapshots.isClient, true))).orderBy(desc(seoLinkSnapshots.month)).limit(1)
   ]);
-  const [ideas, agrupadas] = await Promise.all([ideasConDemanda(tenantId, projectId), temasGuardados(tenantId, projectId)]);
+  const [ideas, agrupadas, porTemas] = await Promise.all([ideasConDemanda(tenantId, projectId), temasGuardados(tenantId, projectId), vaPorTemas(projectId)]);
   const volume = new Map(demand.map((d) => [d.key, d.volume]));
   const busy = reserved.filter((r) => !(i.carryLines ?? []).includes(r.lineId) || ['encargado', 'hecho'].includes(r.status));
   // Ocupado: búsquedas por su clave y páginas por su dirección.
@@ -139,7 +140,7 @@ export async function loadPools(tenantId: string, projectId: string, i: PoolInpu
   const contenido = [
     ...articles.filter((a) => a.decision === 'propuesta' && a.kind === 'nuevo').map((a) => make({ key: `articulo:${a.dedupeKey}`, title: a.title, keyword: a.keyword, topicKey: a.topicKey, why: a.why, volume: vol(a.keyword) })),
     ...topics.filter((t) => !(t.metrics as Record<string, unknown>).esMarca).map((t) => make({ key: `tema:${t.topicKey}`, title: capital(t.name), keyword: t.name, topicKey: t.topicKey, why: num(t.metrics.impresiones) ? `${nf(num(t.metrics.impresiones)!)} apariciones en 90 días y ninguna página propia.` : `Nadie en la web responde a esto.${volWhy(t.name)}`, volume: vol(t.name) ?? num(t.metrics.volumen) })),
-    ...temasSinPagina(ideas, pages, agrupadas).slice(0, 40).map((d) => make({ key: `idea:${keywordKey(d.keyword)}`.slice(0, 300), title: d.titulo, keyword: d.keyword, why: `Se busca ${nf(d.volume ?? 0)} veces al mes y ninguna página lo responde.${d.otras.length ? ` También lo buscan como ${d.otras.slice(0, 3).map((o) => `«${o}»`).join(', ')}.` : ''}`, volume: d.volume }))
+    ...temasSinPagina(ideas, pages, agrupadas, porTemas).slice(0, 40).map((d) => make({ key: `idea:${keywordKey(d.keyword)}`.slice(0, 300), title: d.titulo, keyword: d.keyword, why: `Se busca ${nf(d.volume ?? 0)} veces al mes y ninguna página lo responde.${d.otras.length ? ` También lo buscan como ${d.otras.slice(0, 3).map((o) => `«${o}»`).join(', ')}.` : ''}`, volume: d.volume }))
   ].filter((t) => {
     const k = keywordKey(t.keyword!);
     return !seen.has(k) && Boolean(seen.add(k));

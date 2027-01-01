@@ -12,7 +12,7 @@ import { publicError } from '@/lib/errors';
 import { isBusinessType } from '@/lib/core/business-types';
 import { updateCoreClient } from '@/lib/core/clients';
 import { enqueueDossier } from '@/lib/seo/expediente/collect';
-import { ATENCION_OPTIONS, DOSSIER_FIELD_SET, normPhone } from '@/lib/seo/expediente/rules';
+import { ATENCION_OPTIONS, DOSSIER_FIELD_SET, factKey, normPhone } from '@/lib/seo/expediente/rules';
 import { cortaServicios, recomponeServicios } from '@/lib/seo/expediente/servicios-rules';
 import { enqueueProposal } from '@/lib/seo/alta/alta';
 
@@ -40,13 +40,16 @@ export async function collectDossierAction(projectId: string): Promise<Ok> {
   }
 }
 
+/** Datos que se suman: dos fuentes confirmadas con valores distintos son dos datos buenos. */
+const SE_SUMAN = new Set(['telefono', 'telefonos_antiguos', 'perfiles', 'direccion']);
 /** De un mismo dato solo vale una versión: al confirmar una, la que decía otra cosa vuelve a estar por confirmar. */
 async function soltarContrarios(tenantId: string, projectId: string, field: string, valeId: string): Promise<void> {
+  if (SE_SUMAN.has(field)) return;
   const filas = await db
     .select({ id: seoDossierFacts.id, value: seoDossierFacts.value })
     .from(seoDossierFacts)
     .where(and(eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.tenantId, tenantId), eq(seoDossierFacts.field, field), or(eq(seoDossierFacts.status, 'confirmado'), eq(seoDossierFacts.id, valeId))));
-  const igual = (v: unknown) => JSON.stringify(v).trim().toLowerCase();
+  const igual = (v: unknown) => factKey(field, v);
   const vale = filas.find((f) => f.id === valeId);
   const sobran = vale ? filas.filter((f) => f.id !== valeId && igual(f.value) !== igual(vale.value)).map((f) => f.id) : [];
   if (sobran.length) await db.update(seoDossierFacts).set({ status: 'provisional', decidedBy: null, decidedAt: null, updatedAt: new Date() }).where(inArray(seoDossierFacts.id, sobran));

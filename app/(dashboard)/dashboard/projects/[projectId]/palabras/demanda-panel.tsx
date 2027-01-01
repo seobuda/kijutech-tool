@@ -8,16 +8,30 @@ import { Check, ChevronDown, ChevronRight, Lightbulb, Loader2, RefreshCw, X } fr
 import { Button } from '@/components/ui/button';
 import { Badge, Section } from '@/components/ui/page';
 import type { DemandView, IdeaView } from '@/lib/seo/demanda/demanda';
-import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
+import { esParaEstaWebAction, generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 
 const INTENT: Record<string, string> = { local: 'Local (mapa)', transaccional: 'Contratar / comprar', informacional: 'Informarse', mixta: 'Mixta' };
 const fmt = (n: number | null) => (n == null ? '—' : n.toLocaleString('es-ES'));
+const nBusquedas = (n: number) => `${n} búsqueda${n === 1 ? '' : 's'}`;
+type Tema = { key: string; titulo: string | null; url: string | null; motivo: string | null; list: IdeaView[] };
+/** Las búsquedas que se responden con la misma página, juntas y por orden de volumen. */
+function porTema(list: IdeaView[]): Tema[] {
+  const temas = new Map<string, Tema>();
+  for (const i of list) {
+    const key = i.topicName ?? i.id;
+    const t = temas.get(key) ?? { key, titulo: i.topicName, url: i.topicUrl, motivo: i.noEncaja, list: [] };
+    t.list.push(i);
+    temas.set(key, t);
+  }
+  const vol = (t: Tema) => t.list.reduce((s, i) => s + (i.volume ?? 0), 0);
+  return [...temas.values()].sort((a, b) => vol(b) - vol(a));
+}
 const rutaDe = (u: string) => u.replace(/^https?:\/\/[^/]+/, '') || '/';
 
 export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; view: DemandView; canEdit: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const [msg, setMsg] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ type: 'ok' | 'error'; text: string; deshacer?: string } | null>(null);
   const [open, setOpen] = useState<string | null>('sin');
   const act = (fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>) =>
     start(async () => {
@@ -26,12 +40,19 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
       router.refresh();
     });
 
+  const descartar = (i: IdeaView) =>
+    start(async () => {
+      const r = await setIdeaStatusAction(projectId, i.id, 'descartada');
+      setMsg(r.ok ? { type: 'ok', text: `«${i.keyword}» descartada.`, deshacer: i.id } : { type: 'error', text: r.error });
+      router.refresh();
+    });
+
   const followed = view.ideas.filter((i) => i.status === 'seguida');
   const fresh = view.ideas.filter((i) => i.status === 'nueva');
   const groups: { key: string; title: string; hint: string; list: IdeaView[] }[] = [
-    { key: 'sin', title: view.conMapa ? 'Sin página en la web' : 'Búsquedas encontradas', hint: view.conMapa ? 'Ninguna página las responde en su título: candidatas a página nueva.' : 'Falta rastrear la web para saber cuáles tienen página.', list: fresh.filter((i) => !i.topicUrl && !i.noEncaja) },
+    { key: 'sin', title: view.conMapa ? 'Sin página en la web' : 'Búsquedas encontradas', hint: view.conMapa ? 'Ninguna página las responde. Cada tema, una página nueva.' : 'Falta rastrear la web para saber cuáles tienen página.', list: fresh.filter((i) => !i.topicUrl && !i.noEncaja) },
     { key: 'con', title: 'Ya tienen página', hint: 'Se pueden trabajar reforzando esa página.', list: fresh.filter((i) => i.topicUrl && !i.noEncaja) },
-    ...(fresh.some((i) => i.noEncaja) ? [{ key: 'no', title: 'No son para esta web', hint: 'Quien las busca quiere algo que esta web no ofrece.', list: fresh.filter((i) => i.noEncaja) }] : []),
+    ...(fresh.some((i) => i.noEncaja) ? [{ key: 'no', title: 'No son para esta web', hint: 'Las ha apartado Brain. Si se equivoca, corrígelo.', list: fresh.filter((i) => i.noEncaja) }] : []),
     { key: 'seguidas', title: 'Seguidas en Posiciones', hint: 'Se comprueba su posición cada semana.', list: followed }
   ];
   const intents = Object.entries(view.intents).sort((a, b) => b[1] - a[1]);
@@ -39,7 +60,7 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
   return (
     <Section
       title="Demanda"
-      description="Lo que se busca en Google (volumen de Google Ads de las 3 búsquedas principales de cada tema: el total real es mayor) y la intención real de cada tema según los resultados de Google. Las ideas salen de sus servicios o temas confirmados: decide cuáles seguir."
+      description="Lo que se busca en Google sobre sus servicios o temas. El volumen es de Google Ads."
       actions={
         canEdit ? (
           <div className="flex flex-wrap gap-2">
@@ -55,7 +76,13 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
         ) : undefined
       }
     >
-      {msg && <p role="status" className={msg.type === 'ok' ? 'mb-2 text-sm text-success' : 'mb-2 text-sm text-destructive'}>{msg.text}</p>}
+      {msg && (
+        <p role="status" className={msg.type === 'ok' ? 'mb-2 text-sm text-success' : 'mb-2 text-sm text-destructive'}>
+          {msg.text}
+          {msg.deshacer && <Button size="sm" variant="link" className="h-8 px-2" disabled={pending} onClick={() => act(() => setIdeaStatusAction(projectId, msg.deshacer!, 'nueva'))}>Deshacer</Button>}
+        </p>
+      )}
+      {view.ordenando && <p role="status" className="mb-2 text-sm text-muted-foreground">Brain las está juntando por temas. Vuelve en un minuto.</p>}
       <dl className="mb-4 grid gap-3 text-sm sm:grid-cols-3">
         <div className="rounded-md border px-3 py-2">
           <dt className="text-muted-foreground">Búsquedas con volumen</dt>
@@ -74,6 +101,7 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
         <div className="flex flex-col gap-2">
           {groups.map((g) => {
             const isOpen = open === g.key;
+            const temas = porTema(g.list);
             const vol = g.list.reduce((s, i) => s + (i.volume ?? 0), 0);
             return (
               <div key={g.key} className="rounded-md border">
@@ -81,39 +109,53 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
                   {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                   <span className="font-medium">{g.title}</span>
                   <span className="text-muted-foreground">
-                    {g.list.length} búsqueda{g.list.length === 1 ? '' : 's'} · {fmt(vol)} al mes
+                    {temas.length < g.list.length ? `${temas.length} tema${temas.length === 1 ? '' : 's'} · ` : ''}{nBusquedas(g.list.length)} · {fmt(vol)} al mes
                   </span>
                 </button>
                 {isOpen && (
                   <div className="border-t px-3 py-2">
-                    <p className="mb-2 text-xs text-muted-foreground">{g.hint}</p>
+                    <p className="mb-2 text-sm text-muted-foreground">{g.hint}</p>
                     {g.list.length ? (
                       <ul className="divide-y text-sm">
-                        {g.list.slice(0, 50).map((i) => (
-                          <li key={i.id} className="flex flex-wrap items-center gap-2 py-1.5">
-                            <span className="min-w-0 flex-1 font-medium">{i.keyword}</span>
-                            <span className="text-muted-foreground">{fmt(i.volume)}/mes</span>
-                            {i.intent && <Badge tone="outline">{INTENT[i.intent] ?? i.intent}</Badge>}
-                            {i.noEncaja ? <span className="text-xs text-muted-foreground">{i.noEncaja}</span> : i.topicName && <span className="max-w-[14rem] truncate text-xs text-muted-foreground" title={i.topicName}>tema: {i.topicName}</span>}
-                            {i.topicUrl && <a href={i.topicUrl} target="_blank" rel="noreferrer" className="max-w-[18rem] truncate text-xs text-muted-foreground underline underline-offset-2" title={i.topicUrl}>{rutaDe(i.topicUrl)}</a>}
-                            {canEdit && i.status === 'nueva' && (
-                              <>
-                                <Button size="sm" variant="outline" className="h-7" disabled={pending} onClick={() => act(() => setIdeaStatusAction(projectId, i.id, 'seguida'))}>
-                                  <Check className="size-3.5" />
-                                  Seguir
-                                </Button>
-                                <Button size="icon" variant="ghost" className="size-7" aria-label="Descartar idea" disabled={pending} onClick={() => act(() => setIdeaStatusAction(projectId, i.id, 'descartada'))}>
-                                  <X className="size-3.5" />
-                                </Button>
-                              </>
+                        {temas.slice(0, 40).map((t) => (
+                          <li key={t.key} className="py-2">
+                            {(t.titulo || t.url) && (
+                              <div className="flex flex-wrap items-center gap-x-3">
+                                {t.titulo && <span className="font-medium">{t.titulo}</span>}
+                                {t.url && <a href={t.url} target="_blank" rel="noreferrer" className="max-w-72 truncate text-muted-foreground underline underline-offset-2" title={t.url}>{rutaDe(t.url)}</a>}
+                                {t.motivo && <span className="text-muted-foreground">Según Brain: {t.motivo}</span>}
+                                {t.motivo && canEdit && <Button size="sm" variant="outline" className="ml-auto" disabled={pending} onClick={() => act(() => esParaEstaWebAction(projectId, t.list[0].id))}>Sí es para esta web</Button>}
+                              </div>
                             )}
+                            <ul className={t.titulo ? 'pl-3' : undefined}>
+                              {t.list.map((i) => (
+                                <li key={i.id} className="flex flex-wrap items-center gap-x-2">
+                                  <span className={`min-w-0 basis-full sm:flex-1 sm:basis-0 ${t.titulo ? '' : 'font-medium'}`}>{i.keyword}</span>
+                                  <span className="text-muted-foreground">{fmt(i.volume)}/mes</span>
+                                  {i.intent && <Badge tone="outline">{INTENT[i.intent] ?? i.intent}</Badge>}
+                                  {canEdit && i.status === 'nueva' && (
+                                    <span className="ml-auto flex items-center gap-1 sm:ml-0">
+                                      {!i.noEncaja && (
+                                        <Button size="sm" variant="ghost" disabled={pending} onClick={() => act(() => setIdeaStatusAction(projectId, i.id, 'seguida'))}>
+                                          <Check className="size-3.5" />
+                                          Seguir
+                                        </Button>
+                                      )}
+                                      <Button size="icon" variant="ghost" className="size-8" aria-label={`Descartar «${i.keyword}»`} disabled={pending} onClick={() => descartar(i)}>
+                                        <X className="size-3.5" />
+                                      </Button>
+                                    </span>
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
                           </li>
                         ))}
                       </ul>
                     ) : (
                       <p className="text-sm text-muted-foreground">Nada aquí.</p>
                     )}
-                    {g.list.length > 50 && <p className="mt-1 text-xs text-muted-foreground">Y {g.list.length - 50} más, de menos volumen.</p>}
+                    {temas.length > 40 && <p className="mt-1 text-sm text-muted-foreground">Y {temas.length - 40} temas más, de menos volumen.</p>}
                   </div>
                 )}
               </div>
@@ -121,7 +163,7 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
           })}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Aún no hay ideas. Con «Buscar ideas» se piden a Google Ads a partir de sus servicios o temas confirmados (hace falta tenerlos en el Expediente).</p>
+        <p className="text-sm text-muted-foreground">Aún no hay ideas. Confirma sus servicios o temas en el Expediente y pulsa «Buscar ideas».</p>
       )}
     </Section>
   );
