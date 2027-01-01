@@ -50,8 +50,10 @@ export async function vuelta(tenantId: string, projectId: string): Promise<{ ped
   const abiertas = (await listTasks(tenantId, { projectId, status: ['pendiente'] })).filter((t) => !conBrain(t));
   let motivo: string | null = null;
   let intentos = 0;
+  // Una receta apagada o que el plugin no sabe hacer da lo mismo en todas sus tareas.
+  const fuera = new Set<string>();
   for (const t of abiertas) {
-    const r = await pedirABrain(tenantId, t.id, { name: PILOTO, userId: u.id }, { piloto: true });
+    const r = await pedirABrain(tenantId, t.id, { name: PILOTO, userId: u.id }, { piloto: true, fuera });
     if (r.ok) {
       await anota(projectId, null);
       return { pedida: t.id };

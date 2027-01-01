@@ -20,7 +20,7 @@ export const categoria: Receta = {
   key: 'categoria',
   area: 'tienda',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'alto',
   accion: 'Escribir la descripción de la categoría',

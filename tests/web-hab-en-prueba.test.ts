@@ -10,10 +10,10 @@ import { banco } from './web-hab-banco';
 const b = banco('webhab-prueba-test');
 beforeAll(b.montar);
 afterAll(b.limpiar);
-const NUEVAS = ['categoria', 'ficha_producto', 'agotados', 'bloque'];
+const NUEVAS = ['bloque'];
 // Hechas, miradas y deshechas en las webs de pruebas (docs/web/habilidades/ESTADO.md). Las tres primeras de cada web se ven antes.
 const PROBADAS = ['traducir', 'seccion', 'cadenas', 'canonical', 'menu', 'migas', 'medir_contactos', 'imagenes', 'actualizar', 'nombres', 'recuperar', 'respuesta', 'unir', 'pagina_servicio', 'pagina_zona', 'aterrizaje',
-  'salientes', 'llamada', 'telefono', 'negocio', 'producto', 'servicio', 'anclas', 'hreflang', 'contacto', 'equipo_casos', 'pie', 'imagen_principal', 'indexacion', 'soft404'];
+  'salientes', 'llamada', 'telefono', 'negocio', 'producto', 'servicio', 'anclas', 'hreflang', 'contacto', 'equipo_casos', 'pie', 'imagen_principal', 'indexacion', 'soft404', 'categoria', 'ficha_producto', 'agotados'];
 const mira = (recipe: string, webUrl = 'https://ejemplo.test') => disponible(b.tenantId, { projectId: '11111111-1111-4111-8111-111111111111', clientId: null, webUrl, recipe });
 const pon = (v: Partial<typeof webSites.$inferInsert>) => db.update(webSites).set(v).where(eq(webSites.id, b.site.id));
 

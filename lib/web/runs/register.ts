@@ -81,7 +81,10 @@ export function registerWebRuns(): void {
     request: async (tenantId, r) => {
       const d = await disponible(tenantId, { projectId: r.projectId, clientId: r.clientId, webUrl: r.webUrl, recipe: r.recipe }, {});
       // Un tipo de trabajo apagado en la web no impide los demás.
-      if (!d.ok) return { ok: false, error: d.message, parar: d.reason !== 'no_sabe' && !d.site?.recipesOff.includes(r.recipe) };
+      if (!d.ok) {
+        const deLaReceta = d.reason === 'no_sabe' || Boolean(d.site?.recipesOff.includes(r.recipe));
+        return { ok: false, error: d.message, parar: !deLaReceta, deLaReceta };
+      }
       const crear = () => crearRun(tenantId, { siteId: d.siteId, projectId: r.projectId, clientId: r.clientId, recipe: r.recipe, title: r.title, origin: r.origin, input: r.input, by: r.by, runAt: r.runAt, revertAt: r.revertAt });
       try {
         if (r.input.piloto !== true) return { ok: true, id: (await crear()).id };

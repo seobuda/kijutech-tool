@@ -49,7 +49,7 @@ export const agotados: Receta = {
   key: 'agotados',
   area: 'tienda',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Proponer otros productos en los agotados',

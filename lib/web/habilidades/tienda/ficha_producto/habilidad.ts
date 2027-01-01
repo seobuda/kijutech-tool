@@ -14,7 +14,7 @@ export const ficha_producto: Receta = {
   key: 'ficha_producto',
   area: 'tienda',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'alto',
   accion: 'Mejorar la ficha del producto',

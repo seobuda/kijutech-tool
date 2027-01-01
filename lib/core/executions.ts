@@ -30,7 +30,7 @@ export type ExecCounts = { total: number; hechos: number; dudosos: number; omiti
 export type ExecSummary = { id: string; state: ExecState; recipe: string; title: string; counts: ExecCounts; error: string | null; updatedAt: string };
 
 /** `parar`: no es por este trabajo (la web está ocupada, no queda presupuesto): pedir otro ahora daría lo mismo. */
-export type ExecRequested = { ok: true; id: string } | { ok: false; error: string; parar?: boolean };
+export type ExecRequested = { ok: true; id: string } | { ok: false; error: string; parar?: boolean; /** Pasará igual con cualquier encargo de ese tipo. */ deLaReceta?: boolean };
 export type ExecProvider = {
   availability: (tenantId: string, q: { projectId: string; clientId: string | null; webUrl: string | null; recipe: string }) => Promise<ExecAvailability>;
   request: (tenantId: string, r: ExecRequest) => Promise<ExecRequested>;

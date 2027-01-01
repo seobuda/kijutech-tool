@@ -11,7 +11,7 @@ import { registerSeoEjecuciones } from '@/lib/seo/tareas/ejecucion';
 const SLUG = 'seopiloto-test';
 let tenantId: string, projectId: string, by: { userId: number; name: string };
 let pedidos: ExecRequest[] = [];
-let respuesta: { ok: true; id: string } | { ok: false; error: string; parar?: boolean };
+let respuesta: { ok: true; id: string } | { ok: false; error: string; parar?: boolean; deLaReceta?: boolean };
 const RUN = '22222222-2222-4222-8222-222222222222';
 const limpiar = async () => {
   const [t] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, SLUG));
@@ -131,6 +131,12 @@ describe('el piloto', () => {
     await Promise.all(Array.from({ length: 50 }, () => tarea('velocidad', { priority: 1 })));
     const t = await tarea('titulo_reescrito', { priority: 3 });
     expect(await vuelta(tenantId, projectId)).toEqual({ pedida: t.id });
+  });
+  it('un tipo de trabajo apagado en la web se intenta una sola vez por vuelta', async () => {
+    for (let i = 0; i < 20; i++) await tarea();
+    respuesta = { ok: false, error: 'Este tipo de trabajo está apagado en esta web.', deLaReceta: true };
+    expect(await vuelta(tenantId, projectId)).toMatchObject({ nada: expect.stringContaining('apagado') });
+    expect(pedidos).toHaveLength(1);
   });
   it('la huella no depende del orden ni del contexto', () => {
     expect(huellaDe('meta', { a: 1, b: { c: 2, d: 3 }, contexto: 'x' })).toBe(huellaDe('meta', { b: { d: 3, c: 2 }, a: 1, piloto: true }));
