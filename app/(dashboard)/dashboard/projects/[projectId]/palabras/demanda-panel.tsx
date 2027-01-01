@@ -26,6 +26,8 @@ function porTema(list: IdeaView[]): Tema[] {
   const vol = (t: Tema) => t.list.reduce((s, i) => s + (i.volume ?? 0), 0);
   return [...temas.values()].sort((a, b) => vol(b) - vol(a));
 }
+/** Detrás de dos puntos: minúscula inicial, salvo siglas y marcas, y sin punto final. */
+const enFrase = (s: string) => (/^[A-ZÁÉÍÓÚ][a-záéíóú ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s).replace(/\.$/, '');
 const rutaDe = (u: string) => u.replace(/^https?:\/\/[^/]+/, '') || '/';
 
 export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; view: DemandView; canEdit: boolean }) {
@@ -123,7 +125,7 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
                               <div className="flex flex-wrap items-center gap-x-3">
                                 {t.titulo && <span className="font-medium">{t.titulo}</span>}
                                 {t.url && <a href={t.url} target="_blank" rel="noreferrer" className="max-w-72 truncate text-muted-foreground underline underline-offset-2" title={t.url}>{rutaDe(t.url)}</a>}
-                                {t.motivo && <span className="text-muted-foreground">Según Brain: {t.motivo}</span>}
+                                {t.motivo && <span className="text-muted-foreground">Según Brain: {enFrase(t.motivo)}</span>}
                                 {t.motivo && canEdit && <Button size="sm" variant="outline" className="ml-auto" disabled={pending} onClick={() => act(() => esParaEstaWebAction(projectId, t.list[0].id))}>Sí es para esta web</Button>}
                               </div>
                             )}

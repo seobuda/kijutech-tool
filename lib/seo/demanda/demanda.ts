@@ -188,7 +188,7 @@ export async function generateIdeas(tenantId: string, projectId: string): Promis
   const existing = await db.select({ key: seoDemand.keywordKey, origin: seoDemand.origin }).from(seoDemand).where(eq(seoDemand.projectId, projectId));
   // Lo que el cliente no quiere (memoria del cliente, «restricción»), como en el mapa.
   const ctx = await valueContext(tenantId, projectId, p.clientId, null);
-  const kept = filterIdeas(r.ideas, { competitorTokens, avoid: ctx.avoid, known: new Set(existing.map((e) => e.key)), suyo: [...seeds, p.offerings, p.business, contexto?.texto].filter(Boolean).join(' ') });
+  const kept = filterIdeas(r.ideas, { competitorTokens, avoid: ctx.avoid, known: new Set(existing.map((e) => e.key)), suyo: [...seeds, p.offerings, p.business, ...(contexto?.vigente?.vende.map((x) => x.texto) ?? [])].filter(Boolean).join(' ') });
   const topics = await activeTopics(projectId);
   const monthlyOf = new Map(r.ideas.map((i) => [i.keyword, i.monthly]));
   for (const i of kept) {
@@ -252,12 +252,12 @@ export async function getDemandView(tenantId: string, projectId: string): Promis
   const porClave = new Map(ideas.map((r) => [r.keywordKey, r]));
   const temas = new Map((await temasGuardados(tenantId, projectId))?.temas.flatMap((t) => {
     const principal = t.claves.flatMap((k) => porClave.get(k) ?? []).filter((r) => r.status !== 'descartada').sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0))[0];
-    const url = t.url && urls.has(t.url) ? t.url : principal ? (tiene(principal.keyword)?.url ?? null) : null;
+    const url = t.url && urls.has(t.url) ? t.url : ((principal && tiene(principal.keyword)?.url) ?? t.claves.map((k) => tk.get(porClave.get(k)?.topicKey ?? '')?.url).find(Boolean) ?? null);
     return t.claves.map((k) => [k, { ...t, url }] as const);
   }) ?? []);
   const delTema = (r: (typeof ideas)[number], t?: { titulo: string; url: string | null; encaja: boolean; motivo: string }) => {
     const delMapa = r.topicKey ? tk.get(r.topicKey) : undefined;
-    if (t) return { noEncaja: t.encaja ? null : t.motivo || 'no encaja con sus temas', topicName: t.titulo, topicUrl: t.url ?? delMapa?.url ?? null };
+    if (t) return { noEncaja: t.encaja ? null : t.motivo || 'no encaja con sus temas', topicName: t.titulo, topicUrl: t.url };
     return { noEncaja: null, topicName: delMapa?.name ?? null, topicUrl: delMapa?.url ?? tiene(r.keyword)?.url ?? null };
   };
   const intents: Record<string, number> = {};

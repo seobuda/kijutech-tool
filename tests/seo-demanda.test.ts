@@ -63,6 +63,7 @@ it('una cadena ajena no es demanda suya, salvo que trabaje con ella', () => {
   const o = { competitorTokens: [], avoid: [], known: new Set<string>() };
   expect(filterIdeas(ideas, o)).toEqual([]);
   expect(filterIdeas(ideas, { ...o, suyo: 'Montaje de muebles de IKEA' })).toHaveLength(1);
+  expect(filterIdeas([{ ...ideas[0], keyword: 'perfumes primor' }], { ...o, suyo: 'Productos primordiales' })).toEqual([]);
 });
 
 describe('búsquedas juntas en temas', () => {
@@ -91,6 +92,8 @@ describe('búsquedas juntas en temas', () => {
     expect(temasSinPagina(ideas.slice(1), paginas, g)[0]).toMatchObject({ keyword: 'dormitorio matrimonio moderno', otras: [] });
     expect(faltaAgrupar(g, 'h', ideas.slice(1, 4))).toBe(false);
     expect(faltaAgrupar(g, 'h', ideas)).toBe(true);
+    // La que Brain ya vio y dejó fuera no se vuelve a pagar.
+    expect(faltaAgrupar({ ...g, vistas: ideas.map((i) => keywordKey(i.keyword)) }, 'h', ideas)).toBe(false);
     expect(faltaAgrupar(g, 'h', [...ideas, { keyword: 'sofás cama', volume: 10 }])).toBe(true);
     expect(faltaAgrupar(g, 'otra', ideas)).toBe(true);
   });

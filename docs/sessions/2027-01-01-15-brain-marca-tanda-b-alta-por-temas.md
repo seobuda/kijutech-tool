@@ -44,6 +44,10 @@ Se guarda en el expediente, en un campo que no se enseña: sin tabla nueva. Si l
 - Teléfonos, perfiles y direcciones se suman: confirmar uno no suelta otro.
 - El panel va por temas, con «Sí es para esta web» para corregir a Brain y «Deshacer» al descartar.
 
+Segunda vuelta (da8158ab): diseño, aprobar; código, aprobar con cambios. Arreglado: no se vuelve a pagar por búsquedas ya vistas ni porque cambien las páginas más visitadas. Queda a propósito que, si la IA asigna un artículo a una búsqueda de contratar, vale su criterio.
+
+Mapa Visual actualizado y comprobado.
+
 ## Qué verificar manualmente
 - Palabras y temas → Demanda: grupos «Ya tienen página» y «No son para esta web».
 - Estrategia: un artículo por tema, con título en castellano correcto.

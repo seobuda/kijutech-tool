@@ -68,7 +68,7 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Datos del negocio | MuyNoni | Bien como empresa. Con local a la calle, sin probar |
 | Año del pie | DecoranWo | Bien, en dos pies a la vez; uno estaba atrasado de verdad |
 
-**Sin probar en una web real:** tienda (fichas, categorías y agotados). Hace falta instalar WooCommerce.
+**Tienda:** fichas, categorías y agotados, probadas en la tienda de ensayo de decoranwo.com.
 
 ### Tienda de ensayo
 1 ene 2027, en decoranwo.com con WooCommerce. Doce productos ficticios con fallos puestos a propósito, fuera de Google, sin formas de pago y con aviso de tienda de pruebas.

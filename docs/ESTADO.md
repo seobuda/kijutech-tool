@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Brain lleva una marca: alta por temas](sessions/2027-01-01-15-brain-marca-tanda-b-alta-por-temas.md).** Rama `feature/marca-b-alta`, sin migración; el registro de Brain indica si está desplegada. Las búsquedas que se responden con la misma página se juntan en un tema (trabajo `seo.temas_demanda`, prompt `seo_temas_demanda`, Opus 5.6). Se guarda en el expediente, campo interno `demanda_temas`. Tienda: ficha, categoría y agotados, probadas.
+>
 > **1 ene 2027 · [Brain lleva una marca: el piloto](sessions/2027-01-01-13-brain-marca-tanda-a-piloto.md).** Rama `feature/marca-a-piloto`, con la migración aditiva `0129_piloto.sql`; el registro de Brain indica si está desplegada. Brain encarga solo las tareas que sabe hacer y las deja para aprobar. Detalle en §6.140.
 >
 > **31 dic 2026 · [Brain: cierre de las pruebas reales](sessions/2026-12-31-23-brain-habilidades-tanda-7.md).** Sin migración; el registro de Brain indica si está desplegada. Plugin 2.1.4 y sección nueva, probada. Detalle en §6.139.

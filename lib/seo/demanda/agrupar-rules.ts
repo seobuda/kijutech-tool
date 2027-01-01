@@ -5,7 +5,7 @@ import { buscaPagina, keywordKey } from '@/lib/seo/demanda/rules';
 
 export type Busqueda = { keyword: string; volume: number | null };
 export type TemaIdeas = { titulo: string; /** Claves (`keywordKey`) de sus búsquedas. */ claves: string[]; /** La página que ya lo responde. */ url: string | null; encaja: boolean; motivo: string };
-export type TemasGuardados = { /** Huella de lo que se contó del cliente. */ h: string; temas: TemaIdeas[] };
+export type TemasGuardados = { /** Huella de lo que se contó del cliente. */ h: string; temas: TemaIdeas[]; /** Búsquedas que ya se le enseñaron, también las que dejó fuera: no se vuelve a pagar por ellas. */ vistas?: string[] };
 export type TemaNuevo = Busqueda & { titulo: string; otras: string[] };
 type Pagina = { url: string; title: string | null; h1: string | null; mainQuery: string | null; pageType?: string };
 /** Menos que esto no es una ordenación: se descarta entera y se vuelve a pedir. */
@@ -64,7 +64,7 @@ export function validaTemas(raw: unknown, ideas: Busqueda[], paginas: Pagina[]):
 /** ¿Hay búsquedas que no se han mirado, o han cambiado las páginas o lo que se sabe del cliente? Descartar una no obliga a mirar otra vez. */
 export function faltaAgrupar(g: TemasGuardados | null, h: string, ideas: Busqueda[]): boolean {
   if (!g || g.h !== h) return true;
-  const vistas = new Set(g.temas.flatMap((t) => t.claves));
+  const vistas = new Set([...g.temas.flatMap((t) => t.claves), ...(g.vistas ?? [])]);
   return ideas.some((i) => !vistas.has(keywordKey(i.keyword)));
 }
 

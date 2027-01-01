@@ -127,7 +127,7 @@ export function filterIdeas(ideas: Idea[], opts: { competitorTokens: string[][];
     .filter((i) => {
       const n = normText(i.keyword);
       const cadena = n.match(CADENAS)?.[0];
-      if (cadena && !suyo.includes(cadena)) return false;
+      if (cadena && !` ${suyo} `.includes(` ${cadena} `)) return false;
       if (avoid.some((a) => n.includes(a))) return false;
       if (opts.competitorTokens.some((toks) => toks.length > 0 && toks.every((t) => n.includes(t)))) return false;
       const k = keywordKey(i.keyword);

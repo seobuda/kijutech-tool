@@ -9,6 +9,7 @@ import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects, seoDossierFacts } from '@/lib/db/schema';
 import { conCorrecciones, faltaAgrupar, MAX_IDEAS, MAX_PAGINAS, PROMPT_TEMAS, TEMAS_JOB, textoTemas, validaTemas, type TemasGuardados } from '@/lib/seo/demanda/agrupar-rules';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { contentPages, ideasConDemanda } from '@/lib/seo/estrategia/temas';
 import { semillas, vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { valueContext } from '@/lib/seo/mapa/mapa';
@@ -54,9 +55,10 @@ export async function agruparIdeas(tenantId: string, projectId: string, opts: { 
     temas: porTemas ? semilla : [],
     contexto: c ? [c.resumen, c.noVende.length && `No vende: ${c.noVende.map((x) => x.texto).join('; ')}`].filter(Boolean).join(' ').slice(0, 900) : null
   };
-  const paginas = (await contentPages(tenantId, projectId)).filter((x) => x.indexable).slice(0, MAX_PAGINAS);
-  // Con las direcciones, no con los títulos, que cambian a menudo: una página nueva puede responder ya a un tema.
-  const h = huellaDe(JSON.stringify([cliente, paginas.map((x) => x.url).sort()]));
+  const todas = (await contentPages(tenantId, projectId)).filter((x) => x.indexable);
+  const paginas = todas.slice(0, MAX_PAGINAS);
+  // Con las direcciones de todas, no con los títulos ni con las más vistas, que cambian a menudo: una página nueva puede responder ya a un tema.
+  const h = huellaDe(JSON.stringify([cliente, todas.map((x) => x.url).sort()]));
   if (!faltaAgrupar(guardado, h, ideas)) return null;
   const prompt = await getPrompt(PROMPT_TEMAS.key);
   const res = await callAI({
@@ -65,7 +67,7 @@ export async function agruparIdeas(tenantId: string, projectId: string, opts: { 
   });
   const temas = validaTemas(extractJsonFromLLMResponse(res.content), ideas, paginas);
   if (!temas.length) throw new Error('El modelo no devolvió temas válidos');
-  await guardar(db, { tenantId, projectId, field: CAMPO_TEMAS, source: 'ia', value: { h, temas } satisfies TemasGuardados });
+  await guardar(db, { tenantId, projectId, field: CAMPO_TEMAS, source: 'ia', value: { h, temas, vistas: ideas.map((i) => keywordKey(i.keyword)) } satisfies TemasGuardados });
   return temas.length;
 }
 
