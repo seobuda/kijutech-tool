@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [¿Llegan los contactos? Plugin 2.3](sessions/2027-01-01-29-brain-marca-llegan-los-contactos.md).** Rama `feature/marca-n-formularios`, sin migración; el registro de Brain indica si está desplegada. Cada semana pide a la web un correo de prueba y espera a verlo. Detecta avisos de formularios que fallan o van a una dirección que no sirve.
+>
 > **1 ene 2027 · [Portada y categoría, afinadas](sessions/2027-01-01-28-brain-marca-portada-afinada.md).** Rama `feature/marca-m-portada-despues`, sin migración; el registro de Brain indica si está desplegada. Busca fotos también por lo que repite el texto.
 >
 > **1 ene 2027 · [Portada y tablas: plugin 2.2](sessions/2027-01-01-27-brain-marca-portada-y-tablas.md).** Rama `feature/marca-l-portada`, sin migración; el registro de Brain indica si está desplegada. Al publicar un artículo se elige la portada entre las fotos de la web. También se ve su categoría y se puede cambiar. Las tablas llegan como tablas.
