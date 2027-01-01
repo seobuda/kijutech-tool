@@ -52,8 +52,23 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Imagen principal, llamada, pie, teléfono, soft 404, indexación, enlaces a otras webs | varias | No hacía falta, y lo dijo | no tocó nada |
 | Equipo y reseñas | una cada una | Solo preparadas: eran datos inventados para la prueba | no se publicó |
 
-**Sin probar en una web real**, porque ninguna de las dos lo tiene: cambiar el teléfono, tienda (fichas y agotados), varios idiomas,
-datos del negocio y de servicio (falta la ficha del cliente) y enlaces con «nofollow».
+### Tercera ronda, creando los casos
+1 ene 2027, con el plugin 2.1.4. Enric dio permiso para crear y cambiar cosas en las dos webs. Se hicieron páginas de prueba con los fallos puestos a propósito, con datos ficticios, y al terminar fueron a la papelera. Cada trabajo se publicó, se miró y se deshizo.
+
+| Trabajo | Web | Resultado |
+|---|---|---|
+| Encabezados, nofollow y direcciones rotas | DecoranWo | Bien. Estaban activadas sin haberlas visto cambiar nada |
+| Enlaces rotos a otras webs, teléfono pulsable, teléfono bueno, imagen principal | DecoranWo | Bien. Los teléfonos, solo en una página; en la cabecera y el pie, no |
+| Página vacía | DecoranWo | Bien, respondiendo «retirar». Llevarla a otra página, sin probar |
+| Oculta a Google | DecoranWo | Bien. Se paró porque la página estaba abierta en el editor, con un mensaje confuso: corregido. Con «Seguir», terminó |
+| Textos de enlace | DecoranWo | A medias: resolvió dos de cuatro. No supo con «pulsa aquí» en una frase cerrada, ni veía «esto»: lo segundo, corregido |
+| Llamada a la acción, equipo | DecoranWo | Bien, y se leen |
+| Reseñas | DecoranWo | Bien. Sigue apagada: falta de dónde sacarlas y la duda legal |
+| Datos de servicio y de producto, unir idiomas | DecoranWo | Bien. El producto era una página normal, no una tienda |
+| Datos del negocio | MuyNoni | Bien como empresa. Con local a la calle, sin probar |
+| Año del pie | DecoranWo | Bien, en dos pies a la vez; uno estaba atrasado de verdad |
+
+**Sin probar en una web real:** tienda (fichas, categorías y agotados). Hace falta instalar WooCommerce.
 
 ## Coste real por página
 Lo que gastó la IA en los ensayos de las dos webs. Lo que no sale aquí va sin IA.

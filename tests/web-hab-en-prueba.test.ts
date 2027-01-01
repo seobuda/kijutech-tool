@@ -10,9 +10,10 @@ import { banco } from './web-hab-banco';
 const b = banco('webhab-prueba-test');
 beforeAll(b.montar);
 afterAll(b.limpiar);
-const NUEVAS = ['indexacion', 'soft404', 'salientes', 'anclas', 'hreflang', 'categoria', 'ficha_producto'];
+const NUEVAS = ['categoria', 'ficha_producto', 'agotados', 'bloque'];
 // Hechas, miradas y deshechas en las webs de pruebas (docs/web/habilidades/ESTADO.md). Las tres primeras de cada web se ven antes.
-const PROBADAS = ['traducir', 'seccion', 'cadenas', 'canonical', 'menu', 'migas', 'medir_contactos', 'imagenes', 'actualizar', 'nombres', 'recuperar', 'respuesta', 'unir', 'pagina_servicio', 'pagina_zona', 'aterrizaje'];
+const PROBADAS = ['traducir', 'seccion', 'cadenas', 'canonical', 'menu', 'migas', 'medir_contactos', 'imagenes', 'actualizar', 'nombres', 'recuperar', 'respuesta', 'unir', 'pagina_servicio', 'pagina_zona', 'aterrizaje',
+  'salientes', 'llamada', 'telefono', 'negocio', 'producto', 'servicio', 'anclas', 'hreflang', 'contacto', 'equipo_casos', 'pie', 'imagen_principal', 'indexacion', 'soft404'];
 const mira = (recipe: string, webUrl = 'https://ejemplo.test') => disponible(b.tenantId, { projectId: '11111111-1111-4111-8111-111111111111', clientId: null, webUrl, recipe });
 const pon = (v: Partial<typeof webSites.$inferInsert>) => db.update(webSites).set(v).where(eq(webSites.id, b.site.id));
 
@@ -26,7 +27,7 @@ describe('habilidades en prueba', () => {
     expect(await mira(key)).toMatchObject({ ok: true, antes: true });
   });
   it.each(NUEVAS)('%s: en un cliente, a mano; en una web de pruebas, sí', async (key) => {
-    await pon({ testSite: false, checkedAt: new Date(), env: { capacidades: ['enlace.editar', 'meta', 'texto.sustituir', 'redireccion.crear', 'contenido.estado', 'copia.crear', 'menu.anadir', 'menu.editar', 'migas.poner', 'hreflang', 'medicion.contactos', 'termino.campos', 'producto.campos'] } });
+    await pon({ testSite: false, checkedAt: new Date(), env: { capacidades: ['enlace.editar', 'meta', 'texto.sustituir', 'redireccion.crear', 'contenido.estado', 'copia.crear', 'menu.anadir', 'menu.editar', 'migas.poner', 'hreflang', 'medicion.contactos', 'termino.campos', 'producto.campos', 'seccion.insertar'] } });
     expect(await mira(key)).toMatchObject({ ok: false, message: expect.stringContaining('a mano') });
     await pon({ connectorSecret: null, checkedAt: null });
     expect(await mira(key)).toMatchObject({ ok: false, message: expect.stringContaining('a mano') });

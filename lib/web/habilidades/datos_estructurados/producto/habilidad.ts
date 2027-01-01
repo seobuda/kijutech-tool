@@ -21,7 +21,7 @@ export const producto: Receta = {
   key: 'producto',
   area: 'datos_estructurados',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Poner los datos de los productos',

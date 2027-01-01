@@ -10,7 +10,7 @@ export const imagen_principal: Receta = {
   key: 'imagen_principal',
   area: 'rendimiento',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Cargar antes la imagen principal',

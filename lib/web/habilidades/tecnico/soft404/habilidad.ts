@@ -17,7 +17,7 @@ export const soft404: Receta = {
   key: 'soft404',
   area: 'tecnico',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Arreglar páginas vacías que parecen buenas',

@@ -46,11 +46,11 @@ const pide = async (technique: string, hs: H[], urls: string[] = []) => {
 };
 
 describe('mientras aprende', () => {
-  it('nacen en prueba y de estreno', () => expect(NUEVAS.map((k) => HABILIDADES.find((h) => h.key === k)).map((h) => [h?.fase, h?.estreno])).toEqual(NUEVAS.map(() => ['en_prueba', true])));
-  it.each(NUEVAS)('%s: en un cliente, a mano; en una web de pruebas, sí', async (recipe) => {
+  it('probadas y de estreno', () => expect(NUEVAS.map((k) => HABILIDADES.find((h) => h.key === k)).map((h) => [h?.fase, h?.estreno])).toEqual(NUEVAS.map(() => ['probada', true])));
+  it.each(NUEVAS)('%s: en un cliente, sí y se ve antes; en una web de pruebas, también', async (recipe) => {
     await pon({ testSite: false, checkedAt: new Date(), env: { capacidades: todo } });
     const mira = () => disponible(b.tenantId, { projectId, clientId, webUrl: O, recipe });
-    expect(await mira()).toMatchObject({ ok: false, message: expect.stringContaining('a mano') });
+    expect(await mira()).toMatchObject({ ok: true, antes: true });
     await pon({ testSite: true });
     expect(await mira()).toMatchObject({ ok: true, antes: true });
   });

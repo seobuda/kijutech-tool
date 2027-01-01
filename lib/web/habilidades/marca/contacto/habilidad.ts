@@ -27,7 +27,7 @@ export const contacto: Receta = {
   key: 'contacto',
   area: 'marca',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Poner el teléfono bueno',

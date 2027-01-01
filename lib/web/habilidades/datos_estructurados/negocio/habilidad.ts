@@ -21,7 +21,7 @@ export const negocio: Receta = {
   key: 'negocio',
   area: 'datos_estructurados',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Poner los datos del negocio',

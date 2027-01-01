@@ -24,7 +24,7 @@ export const equipo_casos: Receta = {
   key: 'equipo_casos',
   area: 'marca',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'medio',
   accion: 'Enseñar el equipo o los trabajos',

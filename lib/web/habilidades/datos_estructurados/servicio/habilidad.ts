@@ -11,7 +11,7 @@ export const servicio: Receta = {
   key: 'servicio',
   area: 'datos_estructurados',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Poner los datos de los servicios',

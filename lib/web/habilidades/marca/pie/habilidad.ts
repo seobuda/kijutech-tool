@@ -12,7 +12,7 @@ export const pie: Receta = {
   key: 'pie',
   area: 'marca',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Poner al día el año del pie',

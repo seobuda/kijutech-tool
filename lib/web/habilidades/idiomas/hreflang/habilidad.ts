@@ -17,7 +17,7 @@ export const hreflang: Receta = {
   key: 'hreflang',
   area: 'idiomas',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Unir las versiones en cada idioma',

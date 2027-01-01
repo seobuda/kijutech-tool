@@ -25,7 +25,7 @@ export const salientes: Receta = {
   key: 'salientes',
   area: 'autoridad',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Arreglar los enlaces a otras webs',

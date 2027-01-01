@@ -13,7 +13,7 @@ export const telefono: Receta = {
   key: 'telefono',
   area: 'conversion',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Hacer pulsables los teléfonos',

@@ -42,7 +42,7 @@ export const anclas: Receta = {
   key: 'anclas',
   area: 'enlaces_internos',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'medio',
   accion: 'Decir adónde lleva cada enlace',
