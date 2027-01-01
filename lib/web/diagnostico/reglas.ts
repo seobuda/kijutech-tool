@@ -4,7 +4,7 @@ import { parse } from 'parse5';
 import type { Severity } from '@/lib/core/findings';
 import type { FindingInput } from '@/lib/core/findings-rules';
 import { extractPage } from '@/lib/core/crawl-extract';
-import { flota, llamables } from '@/lib/web/habilidades/comun/telefonos';
+import { flota, llamables, visiblesDe } from '@/lib/web/habilidades/comun/telefonos';
 import { existencias, llevaAviso } from '@/lib/web/habilidades/tienda/agotados/estado';
 import { idiomasSueltos, paresDeIdioma, sinTraducir, yaResponde, type Busqueda, type EnlaceIdioma, type FilaIdioma, type Mapa } from './sitio';
 
@@ -47,7 +47,7 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.fuera_del_menu', area: 'estructura', severity: 'info', title: 'Servicio fuera del menú', explain: 'Casi todos los servicios están en el menú y alguno se ha quedado fuera. Cuesta encontrarlo.' },
   { kind: 'web.sin_migas', area: 'estructura', severity: 'info', title: 'Sin migas de pan', explain: 'En las páginas interiores no se ve en qué parte de la web se está. En una web grande ayuda a no perderse.' },
   { kind: 'web.contactos_sin_medir', area: 'medicion', severity: 'aviso', title: 'No se cuentan los contactos', explain: 'Hay Tag Manager, pero no cuenta llamadas, WhatsApp ni formularios. No se sabe qué páginas traen clientes.' },
-  { kind: 'web.sin_boton_contacto', area: 'conversion', severity: 'info', title: 'Sin botón para llamar en el móvil', explain: 'El teléfono está en la web, pero en el móvil hay que buscarlo. Un botón siempre a la vista lo deja a un toque.' },
+  { kind: 'web.sin_boton_contacto', area: 'conversion', severity: 'info', title: 'Sin botón de contacto en el móvil', explain: 'El teléfono está en la web, pero en el móvil hay que buscarlo. Un botón siempre a la vista lo deja a un toque.' },
   { kind: 'web.categoria_sin_texto', area: 'tienda', severity: 'info', title: 'Categoría sin presentación', explain: 'La categoría de la tienda enseña productos y no dice qué son ni cómo elegir.' },
   { kind: 'web.producto_sin_texto', area: 'tienda', severity: 'aviso', title: 'Producto casi sin descripción', explain: 'La ficha del producto no explica lo que se vende. Quien duda se va, y Google no sabe de qué va.' },
   { kind: 'web.contacto_vacio', area: 'conversion', severity: 'importante', title: 'Página de contacto sin forma de contactar', explain: 'En la página de contacto no se ve formulario, correo ni teléfono. Quien quiere escribir no puede.' },
@@ -269,7 +269,7 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
     if ((mas.filas ?? []).filter((f) => f.statusCode === 200).length >= 15 && interiores.length >= 3 && vistas.every((x) => !x.v.migas)) out.push(h('web.sin_migas', null, { pagina: interiores[0].url }));
     if (mas.contactos === false) out.push(h('web.contactos_sin_medir', null));
     // Solo donde el teléfono es la forma de contactar: sale en media web o más. Una tienda o un blog no lo necesitan.
-    const suyos = vistas.map((x) => new Set([...llamables(x.html), ...x.v.telefonos.map(cifras)]));
+    const suyos = vistas.map((x) => new Set([...llamables(x.html), ...visiblesDe(x.html)]));
     const numero = [...new Set(suyos.flatMap((s) => [...s]))].find((t) => suyos.filter((s) => s.has(t)).length * 2 >= vistas.length);
     if (numero && vistas.length >= 3 && !esBlog && vistas.every((x) => x.v.producto === null && x.v.categoria === null && !flota(x.html))) out.push(h('web.sin_boton_contacto', null, { telefono: numero }));
     // En enero aún es normal ver el año anterior.

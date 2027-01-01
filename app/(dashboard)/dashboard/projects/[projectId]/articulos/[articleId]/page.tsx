@@ -110,7 +110,7 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
 const SIN_CONTROL: ArticleStep[] = ['enlaces', 'imagenes', 'control'];
 function Pasos({ actual, controlado }: { actual: ArticleStep; controlado: boolean }) {
   const k = ARTICLE_STEPS.indexOf(actual);
-  const hecho = (s: ArticleStep, i: number) => i < k && (controlado || !SIN_CONTROL.includes(s));
+  const hecho = (s: ArticleStep, i: number) => i < k && (controlado || !['borrador', 'medicion'].includes(actual) || !SIN_CONTROL.includes(s));
   return (
     <ol aria-label="Pasos del artículo" className="grid grid-cols-4 gap-x-2 gap-y-3 lg:grid-cols-8">
       {ARTICLE_STEPS.map((s, i) => (
@@ -137,8 +137,8 @@ function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEd
     if (canPublish && a.wpPlugin && !a.pages.target) {
       const pega = a.wpPlugin.pega;
       return (
-        <Caja tono={pega ? 'duda' : 'foco'} className="space-y-4">
-          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : a.checkedAt ? <><strong>El borrador está en WordPress.</strong> Revísalo allí, cierra el editor y publícalo.</> : <><strong>El borrador no lleva enlaces internos ni ha pasado el control.</strong> Para tenerlos, bórralo en WordPress y pulsa «Publicar en la web»: Brain preparará otro.</>}</p>
+        <Caja tono={pega || !a.checkedAt ? 'duda' : 'foco'} className="space-y-4">
+          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : a.checkedAt ? <><strong>El borrador está en WordPress.</strong> Revísalo allí, cierra el editor y publícalo.</> : <><strong>El borrador no lleva enlaces internos ni ha pasado el control.</strong> Puedes publicarlo así. Si los quieres, bórralo antes en WordPress y pulsa «Publicar en la web»: Brain los prepara y podrás crear otro.</>}</p>
           <div className="flex flex-wrap items-start gap-2">
             <PublicarEnWeb id={a.id} publicado={Boolean(pega)} />
             {url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir en WordPress</a>}

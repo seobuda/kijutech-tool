@@ -558,11 +558,11 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Confirma con el cliente a qué número hay que llamar.',
       'Mira si el tema o un plugin ya tienen un botón fijo.',
-      'Ponlo abajo a la derecha, solo en el móvil.',
+      'Si no, usa un plugin como Joinchat: abajo a la derecha y solo en el móvil.',
       'Ábrelo en un móvil y comprueba que no tapa nada.',
-      'Púlsalo y mira que marca el número correcto.'
+      'Púlsalo y mira que llama o escribe al número correcto.'
     ],
-    bien: 'En el móvil se ve siempre y llama al negocio.',
+    bien: 'En el móvil se ve siempre y lleva al teléfono o al WhatsApp del negocio.',
     error: 'Que tape el aviso de cookies o el botón de comprar.'
   },
   categoria_presentada: {

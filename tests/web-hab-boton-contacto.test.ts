@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { webSites } from '@/lib/db/schema';
 import { diagnosticar } from '@/lib/web/diagnostico/reglas';
-import { flota, llamables, whatsappDe } from '@/lib/web/habilidades/comun/telefonos';
+import { flota, llamables, visiblesDe, whatsappDe } from '@/lib/web/habilidades/comun/telefonos';
 import { encargoDeWeb } from '@/lib/seo/tareas/web-brain';
 import { banco, O, relleno } from './web-hab-banco';
 
@@ -64,6 +64,11 @@ describe('reglas', () => {
     expect(whatsappDe(`${WA}<a href="https://api.whatsapp.com/send?text=a&amp;phone=%2B34622333444">x</a>`)).toEqual(['611222333', '622333444']);
     expect(flota('<div class="ht-ctc ht-ctc-chat">')).toBe(true);
     expect(flota(TEL)).toBe(false);
+    expect(flota('<p>Sin fastidios</p>')).toBe(false);
+    expect(visiblesDe('<head><title>a</title></head><p>Fax: 977 12 34 57</p><footer><p>Tel. <b>977 12 34 56</b></p></footer><script>x="611222333"</script>')).toEqual(['977123456']);
+    // Visto en muynoni.com: es una regla de Divi, no un botón.
+    expect(flota('<style>.et_pb_image_sticky_phone{margin:0}.joinchat{}</style><i class="et_pb_image_sticky_phone">')).toBe(false);
+    expect(flota('<a class="sticky-phone">')).toBe(true);
   });
   const pag = (n: number, html: string) => ({ url: `${O}/${n ? `p${n}/` : ''}`, vende: true, html: `<html><body><main><h1>Hola</h1>${html}</main></body></html>` });
   const sale = (ps: ReturnType<typeof pag>[]) => diagnosticar(ps, null, new Date('2027-01-01')).filter((f) => f.kind === 'web.sin_boton_contacto');

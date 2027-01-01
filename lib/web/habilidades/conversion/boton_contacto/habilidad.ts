@@ -1,10 +1,9 @@
 import 'server-only';
 
 import { txt, web } from '@/lib/web/habilidades/comun';
-import { cifras, flota, llamables, telefonosDe, whatsappDe } from '@/lib/web/habilidades/comun/telefonos';
+import { cifras, flota, llamables, telefonosDe, visiblesDe, whatsappDe } from '@/lib/web/habilidades/comun/telefonos';
 import { enlacesVistos } from '@/lib/web/habilidades/comun/vista';
 import type { Receta } from '@/lib/web/habilidades/tipos';
-import { mirarPagina } from '@/lib/web/diagnostico/reglas';
 import { llamar } from '@/lib/web/runs/protocolo';
 
 const ESPANOL = /^[6789]\d{8}$/;
@@ -35,19 +34,19 @@ export const boton_contacto: Receta = {
     const pedido = { telefono: String(e.datos.telefono ?? ''), whatsapp: String(e.datos.whatsapp ?? '') };
     if ((pedido.telefono && !ESPANOL.test(pedido.telefono)) || (pedido.whatsapp && !ESPANOL.test(pedido.whatsapp))) return { tipo: 'manual', motivo: 'Ese número no es un teléfono de España.' };
     const ficha = telefonosDe(`${ctx.conocido} ${ctx.nota ?? ''}`);
-    const enWeb = [...new Set([...llamables(html), ...mirarPagina(html).telefonos.map(cifras)])];
+    const enWeb = [...new Set([...llamables(html), ...visiblesDe(html)])];
     // Con ficha, tiene que ser el suyo. Sin ella, solo si no hay duda.
     const suyo = (xs: string[]) => xs.find((t) => ficha.has(t)) ?? (!ficha.size && xs.length === 1 ? xs[0] : null);
     const telefono = pedido.whatsapp ? null : pedido.telefono || suyo(enWeb);
     const whatsapp = pedido.whatsapp || (telefono || enWeb.length ? null : suyo(whatsappDe(html)));
     const n = telefono ?? whatsapp;
-    if (!n) return { tipo: 'manual', motivo: enWeb.length ? 'No está claro a qué teléfono tiene que llamar: ponlo en la ficha del cliente.' : 'En la web no se ve ningún teléfono ni WhatsApp.' };
+    if (!n) return { tipo: 'manual', motivo: enWeb.length ? 'No está claro a qué teléfono tiene que llamar: ponlo en la ficha del cliente.' : 'En la web no se ve ningún teléfono ni WhatsApp: pon primero el del negocio en la página de contacto.' };
     const url = telefono ? `tel:+34${n}` : `https://wa.me/34${n}`;
     const texto = telefono ? 'Llamar' : 'WhatsApp';
     return {
       tipo: 'cambiar',
       peticiones: [{ objeto: null, ops: [{ op: 'boton_fijo', hash: hay.hash, activo: true, texto, url, ambito: 'movil' }] }],
-      vista: [{ etiqueta: 'En el móvil, abajo a la derecha', antes: null, despues: texto, contexto: telefono ? `Al pulsarlo llama al +34 ${n}` : `Al pulsarlo abre WhatsApp con el +34 ${n}` }],
+      vista: [{ etiqueta: 'En el móvil, abajo a la derecha', antes: null, despues: texto, contexto: `Al pulsarlo ${telefono ? 'llama al' : 'abre WhatsApp con el'} +34 ${n.replace(/(\d{3})(?=\d)/g, '$1 ')}` }],
       dudoso: ESQUINA.test(html) ? 'La web ya puede tener algo en esa esquina, como la flecha de subir. Mira en el móvil que no se tapen.' : null,
       espera: { url }
     };
