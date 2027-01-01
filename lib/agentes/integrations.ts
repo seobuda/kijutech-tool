@@ -252,10 +252,13 @@ export async function dataForSeoSerp(tenantId: string, keyword: string, location
 export async function dataForSeoSerpResult(tenantId: string, q: { keyword: string; location: string; language: string; depth?: number }): Promise<SerpResult> {
   const creds = await dfsAuth(tenantId);
   type Item = { type: string; rank_absolute: number; rank_group?: number; title?: string; description?: string; url?: string; domain?: string; rating?: { value?: number; votes_count?: number } | null; items?: Item[] };
-  const r = await dfs<{ cost?: number; tasks?: { result?: { items?: Item[] }[] }[] }>(creds, '/serp/google/organic/live/advanced', [
+  const r = await dfs<{ cost?: number; tasks?: { status_code?: number; status_message?: string; result?: { items?: Item[] }[] }[] }>(creds, '/serp/google/organic/live/advanced', [
     { keyword: q.keyword.slice(0, 200), location_name: q.location, language_code: q.language, depth: Math.min(q.depth ?? 20, 50) }
   ]);
-  const items = r.tasks?.[0]?.result?.[0]?.items ?? [];
+  // Una búsqueda que falla no es una búsqueda sin resultados.
+  const t = r.tasks?.[0];
+  if (t?.status_code && t.status_code >= 40000) throw new Error(`DataForSEO: ${t.status_code} ${t.status_message ?? ''}`.slice(0, 300));
+  const items = t?.result?.[0]?.items ?? [];
   await markIntegration(tenantId, 'dataforseo', true);
   const host = (u: string | undefined) => {
     try {

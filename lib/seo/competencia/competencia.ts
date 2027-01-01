@@ -8,7 +8,7 @@ import { and, asc, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, clientLocations, clients, crawlPages, crawlRuns, projects, seoTopics } from '@/lib/db/schema';
 import { lastCrawl, startCrawl } from '@/lib/core/crawler';
-import { serpSource } from '@/lib/core/capabilities';
+import { serpSource, type SerpResult } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
@@ -16,7 +16,7 @@ import { host } from '@/lib/seo/expediente/rules';
 import { semillas, vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { ideasConDemanda } from '@/lib/seo/estrategia/temas';
 import { parseServices } from '@/lib/seo/local/rules';
-import { busquedasDeTemas, rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
+import { busquedasDeTemas, masVistos, porLotes, rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
 import {
   COMPETITOR_PAGES,
   MAX_CRAWLED_COMPETITORS,
@@ -30,6 +30,8 @@ import {
 } from '@/lib/seo/competencia/compare';
 
 const MAX_SEARCHES = 15;
+/** Cada búsqueda en vivo tarda de 5 a 20 segundos: de una en una no cabían en el tiempo del trabajo. */
+const A_LA_VEZ = 5;
 
 /** Coste estimado de una búsqueda en vivo de DataForSEO cuando el proveedor no lo devuelve [NV]. */
 const SERP_COST_ESTIMATE_USD = 0.002;
@@ -40,7 +42,7 @@ export class CompetenciaError extends Error {
   }
 }
 
-export async function findCompetitors(tenantId: string, projectId: string): Promise<{ searches: number; candidates: number; created: number; costUsd: number; clienteSale: number }> {
+export async function findCompetitors(tenantId: string, projectId: string): Promise<{ searches: number; candidates: number; created: number; costUsd: number; clienteSale: number; masVistos?: string[] }> {
   const src = serpSource();
   if (!src || !(await src.isConnected(tenantId))) throw new CompetenciaError('DataForSEO no está conectado (Agentes → Integraciones): hace falta para ver quién sale en Google.');
   const [p] = await db
@@ -75,14 +77,14 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
   // Tope de gasto en datos del proyecto (parte 0): unos 0,002 $ por búsqueda en vivo [NV precio de DataForSEO].
   const budget = await canSpend(projectId, seeds.length * SERP_COST_ESTIMATE_USD);
   if (!budget.ok) throw new CompetenciaError(`Este proyecto ya ha gastado ${budget.spent.toFixed(2)} $ de ${budget.budget} $ en datos este mes: la búsqueda de competencia espera al mes que viene (o sube el tope en Configuración SEO).`);
-  const results = [];
+  const results: { query: string; serp: SerpResult }[] = [];
   let cost = 0;
   try {
-    for (const q of seeds) {
+    await porLotes(seeds, A_LA_VEZ, async (q) => {
       const serp = await src.search(tenantId, { keyword: q, location: 'Spain', language: 'es', depth: 20 });
       cost += serp.costUsd ?? SERP_COST_ESTIMATE_USD;
-      results.push({ query: q, serp });
-    }
+      return { query: q, serp };
+    }, results);
   } finally {
     await recordDataSpend(tenantId, projectId, 'serp', 'competencia: búsquedas en Google', cost).catch((e) => console.error('[seo] gasto de datos:', e instanceof Error ? e.message : e));
   }
@@ -115,7 +117,7 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
     }
   }
   const ownSeen = Object.values(ownPos).filter((x) => x != null).length;
-  return { searches: results.length, candidates: candidates.length, created, costUsd: Math.round(cost * 1000) / 1000, clienteSale: ownSeen };
+  return { searches: results.length, candidates: candidates.length, created, costUsd: Math.round(cost * 1000) / 1000, clienteSale: ownSeen, ...(candidates.length ? {} : { masVistos: masVistos(results, own) }) };
 }
 
 /** Competidores que se comparan: los confirmados y directos (no directorios), con dominio; los que más salen primero. */

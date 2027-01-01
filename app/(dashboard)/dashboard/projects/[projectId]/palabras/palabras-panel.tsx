@@ -285,6 +285,7 @@ function CompetitorsSection({
   const order: Record<string, number> = { propuesto: 0, confirmado: 1, descartado: 2 };
   const list = [...competitors].sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3));
   const r = job?.result ?? null;
+  const vistos = Array.isArray(r?.masVistos) ? r.masVistos.map(String) : [];
   return (
     <Section
       title="Competencia en Google"
@@ -299,9 +300,14 @@ function CompetitorsSection({
       }
     >
       {job?.status === 'fallido' && <p className="mb-3 text-sm text-destructive">{job.error?.slice(0, 240) ?? 'La búsqueda falló'}</p>}
+      {job?.status === 'hecho' && r?.candidates === 0 && (
+        <p className="mb-3 text-sm text-muted-foreground">
+          Ninguna web se repite en estas búsquedas.{vistos.length > 0 ? ` Las que más salen: ${vistos.join(', ')}.` : ''} Añade su competencia en la ficha del cliente.
+        </p>
+      )}
       {!hasTopics && <p className="mb-3 text-sm text-muted-foreground">Sin mapa de palabras: se busca con los servicios o temas confirmados.</p>}
       {list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Sin competidores todavía.{canEdit ? ' Pulsa «Buscar competencia».' : ''}</p>
+        r || running ? null : <p className="text-sm text-muted-foreground">Sin competidores todavía.{canEdit ? ' Pulsa «Buscar competencia».' : ''}</p>
       ) : (
         <ul className="divide-y">
           {list.map((c) => {

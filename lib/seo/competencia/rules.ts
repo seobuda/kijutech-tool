@@ -70,8 +70,7 @@ export function rankCompetitors(results: { query: string; serp: SerpResult }[], 
       if (l.reviews != null) x.reviews = l.reviews;
     }
   }
-  const min = minAppearances ?? (results.length >= 6 ? 3 : 2);
-  return [...by.entries()]
+  const todos = [...by.entries()]
     .map(([domain, x]) => ({
       domain,
       kind: (isAggregator(domain) ? 'agregador' : 'directo') as CompetitorCandidate['kind'],
@@ -83,9 +82,18 @@ export function rankCompetitors(results: { query: string; serp: SerpResult }[], 
       rating: x.rating,
       reviews: x.reviews
     }))
-    .filter((c) => c.appearances >= min || c.inLocalPack >= 2)
-    .sort((a, b) => b.appearances - a.appearances || (a.avgPosition ?? 99) - (b.avgPosition ?? 99))
-    .slice(0, 25);
+    .sort((a, b) => b.appearances - a.appearances || (a.avgPosition ?? 99) - (b.avgPosition ?? 99));
+  const con = (min: number) => todos.filter((c) => c.appearances >= min || c.inLocalPack >= 2);
+  if (minAppearances || results.length < 6) return con(minAppearances ?? 2).slice(0, 25);
+  // Con temas muy distintos entre sí casi nadie sale en tres búsquedas: si quedan pocos directos, valen dos.
+  const firmes = con(3);
+  return (firmes.filter((c) => c.kind === 'directo').length >= MIN_DIRECTOS ? firmes : con(2)).slice(0, 25);
+}
+/** Con menos competidores que estos no hay con quién comparar. */
+const MIN_DIRECTOS = 3;
+/** Las webs que más salen, sin filtro: lo que se enseña cuando ninguna se repite lo bastante. */
+export function masVistos(results: { query: string; serp: SerpResult }[], own: string[], max = 5): string[] {
+  return rankCompetitors(results, own, 1, { sinMapa: true }).slice(0, max).map((c) => c.domain);
 }
 
 /**
@@ -117,4 +125,20 @@ export function seedQueries(input: { topics: { name: string; isBrand: boolean; i
     add(t.name);
   }
   return out.slice(0, max);
+}
+
+/** Varias búsquedas a la vez. Un fallo suelto no tira el resto; con menos de la mitad, la lista engañaría («no sale» sería «no se miró»). */
+export async function porLotes<T, R>(todas: T[], aLaVez: number, hacer: (x: T) => Promise<R>, out: R[] = []): Promise<R[]> {
+  let fallo: { error: unknown } | null = null;
+  for (let i = 0; i < todas.length; i += aLaVez) {
+    const lote = await Promise.allSettled(todas.slice(i, i + aLaVez).map(hacer));
+    for (const r of lote) {
+      if (r.status === 'fulfilled') out.push(r.value);
+      else fallo = { error: r.reason };
+    }
+    // Falla el lote entero: el proveedor no responde y no se insiste.
+    if (lote.every((r) => r.status === 'rejected')) break;
+  }
+  if (fallo && out.length * 2 < todas.length) throw fallo.error;
+  return out;
 }

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { anonymousShare, buildTopics, cannibalization, lexicalGroups, queryStats, type QueryPageRow, type WeekRow } from '@/lib/seo/mapa/rules';
 import { buildPlan } from '@/lib/seo/plan/rules';
 import { brandTokens } from '@/lib/seo/expediente/rules';
-import { busquedasDeTemas, isAggregator, rankCompetitors, seedQueries } from '@/lib/seo/competencia/rules';
+import { busquedasDeTemas, isAggregator, masVistos, porLotes, rankCompetitors, seedQueries } from '@/lib/seo/competencia/rules';
 
 const row = (query: string, page: string, impressions: number, pos = 5, clicks = 1, recent = 0, prev = 0): QueryPageRow => ({ query, page, impressions, clicks, posSum: pos * impressions, clicksRecent: recent, clicksPrev: prev });
 
@@ -139,6 +139,15 @@ describe('Competencia: reglas', () => {
     expect(rankCompetitors(results, [], undefined, { sinMapa: true }).map((x) => x.domain)).toEqual(['revista.es']);
   });
 
+  it('con temas muy distintos valen dos búsquedas; si no se repite nadie, se dice quién sale más', () => {
+    const por = (webs: string[][]) => webs.map((w, i) => ({ query: `q${i}`, serp: serp(w) }));
+    const seis = por([['a.es', 'b.es'], ['a.es'], ['b.es'], ['c.es'], ['d.es'], ['e.es']]);
+    expect(rankCompetitors(seis, []).map((x) => x.domain)).toEqual(['a.es', 'b.es']);
+    const firmes = por([['a.es', 'b.es', 'c.es', 'd.es'], ['a.es', 'b.es', 'c.es', 'd.es'], ['a.es', 'b.es', 'c.es'], ['x.es'], ['y.es'], ['z.es']]);
+    expect(rankCompetitors(firmes, []).map((x) => x.domain)).toEqual(['a.es', 'b.es', 'c.es']);
+    expect(masVistos(por([['a.es'], ['b.es'], ['google.com']]), ['b.es'])).toEqual(['a.es']);
+  });
+
   it('una web de temas busca lo que la gente escribe de cada tema, por turnos', () => {
     const v = (keyword: string, volume: number) => ({ keyword, volume });
     expect(busquedasDeTemas(['Cocinas modernas', 'Jardines'], [v('cocinas', 9000), v('cocinas modernas blancas', 900), v('cocinas pequeñas', 800), v('decorar un jardín', 100)], 3)).toEqual(['cocinas modernas blancas', 'decorar un jardín', 'cocinas pequeñas']);
@@ -151,5 +160,13 @@ describe('Competencia: reglas', () => {
     expect(isAggregator('reformasgarcia.es')).toBe(false);
     const seeds = seedQueries({ topics: [{ name: 'cm iberica', isBrand: true, impressions: 900 }, { name: 'reforma oficinas', isBrand: false, impressions: 300 }, { name: 'Reformas de oficinas Madrid', isBrand: false, impressions: 10 }], services: ['Reformas de oficinas'], city: 'Madrid' });
     expect(seeds).toEqual(['Reformas de oficinas Madrid', 'reforma oficinas']);
+  });
+  it('un fallo suelto no tira la búsqueda; con menos de la mitad o sin respuesta, sí', async () => {
+    const hacer = (malas: number[]) => async (n: number) => { if (malas.includes(n)) throw new Error('no responde'); return n; };
+    expect(await porLotes([1, 2, 3, 4], 2, hacer([2]))).toEqual([1, 3, 4]);
+    await expect(porLotes([1, 2, 3, 4, 5], 2, hacer([1, 3, 5]))).rejects.toThrow('no responde');
+    const vistas: number[] = [];
+    await expect(porLotes([1, 2, 3, 4], 2, async (n) => { vistas.push(n); throw new Error('no responde'); })).rejects.toThrow();
+    expect(vistas).toEqual([1, 2]);
   });
 });
