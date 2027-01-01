@@ -207,7 +207,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     when: 'A mano (botón «Preparar brief»; trabajo «seo.brief.build» en la cola). El contenido que pierde tráfico, con los detectores (cada 7 días).',
     ai: 'El brief, por reglas. «Redactar artículo con IA» (27 nov): Opus 5.6 (prompt seo_redactar_articulo) escribe el artículo completo (título con gancho, meta, slug y cuerpo sin imágenes); sin datos inventados ([verificar: …]); HTML limpiado con lista blanca; unos 0,10-0,16 $.',
     prompts: ['seo_redactar_articulo'],
-    code: 'Top 10 guardado (demanda) o una SERP en directo (0,002 $, con el tope). Como mucho 5 webs legibles, sin directorios, redes ni la web del cliente, respetando su robots.txt. Contenido principal con extractMain del núcleo (sin menú, pie, barra lateral ni cookies). Subtemas: encabezados sin las palabras de la búsqueda, Jaccard ≥ 0,5. Nota: subtemas presentes en el texto (70 %), búsqueda en título y H1 (30 %); las palabras solo restan si quedan por debajo de la mitad. Enlazado: sin legales, etiquetas ni paginación; los enlaces de menú no cuentan como «ya enlaza»; texto variado. Decay (lib/seo/contenido/decay.ts): 30+ clics previos, −30 % a 90 días y frente al año anterior si hay; causa probable (posición, CTR o demanda). WordPress (parte 9b, 27 nov): «Crear borrador en WordPress» crea una entrada NUEVA en borrador con el esqueleto escapado (conexión del núcleo, usuario Colaborador, idempotente con wp_post_id); una vez al día, los borradores ya publicados pasan a «usado» con su URL y se mide.',
+    code: 'Top 10 guardado (demanda) o una SERP en directo (0,002 $, con el tope); si no acaba en 90 segundos, por la cola del proveedor. Como mucho 5 webs legibles, sin directorios, redes ni la web del cliente, respetando su robots.txt. Contenido principal con extractMain del núcleo (sin menú, pie, barra lateral ni cookies). Subtemas: encabezados sin las palabras de la búsqueda, Jaccard ≥ 0,5. Nota: subtemas presentes en el texto (70 %), búsqueda en título y H1 (30 %); las palabras solo restan si quedan por debajo de la mitad. Enlazado: sin legales, etiquetas ni paginación; los enlaces de menú no cuentan como «ya enlaza»; texto variado. Decay (lib/seo/contenido/decay.ts): 30+ clics previos, −30 % a 90 días y frente al año anterior si hay; causa probable (posición, CTR o demanda). WordPress (parte 9b, 27 nov): «Crear borrador en WordPress» crea una entrada NUEVA en borrador con el esqueleto escapado (conexión del núcleo, usuario Colaborador, idempotente con wp_post_id); una vez al día, los borradores ya publicados pasan a «usado» con su URL y se mide.',
     tables: ['seo_briefs', 'seo_demand', 'seo_topics', 'seo_topic_queries', 'crawl_pages', 'crawl_links', 'seo_dossier_facts', 'interventions', 'gsc_daily', 'seo_data_spend']
   },
   {
@@ -708,9 +708,9 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     description: 'Un artículo aprobado pasa por preparación, redacción, enlaces, imágenes y control, y llega como borrador a la web. Publicar lo hace siempre una persona.',
     status: 'built',
     file: 'lib/seo/articulos/articulos.ts',
-    when: 'Cada 10 minutos si hay artículos aprobados a medias («seo: avanzar los artículos aprobados»).',
+    when: 'Al terminar de redactar y cada 10 minutos si hay artículos aprobados a medias («seo: avanzar los artículos aprobados»).',
     ai: 'La redacción usa el mismo prompt que los briefs. Las imágenes, Gemini, solo si el proyecto lo activa y tiene tope.',
-    code: 'Control antes del borrador: enlaces ajenos, datos sin confirmar, parecido con otra página y texto alternativo. El gasto de imágenes se reserva antes de pedirlas.',
+    code: 'Enlaza con el pilar, el servicio y los artículos del mismo tema; sin mapa, con las páginas que tratan algo cercano (cuenta más la palabra que sale en pocas páginas). Control antes del borrador: enlaces ajenos, datos sin confirmar, parecido con otra página y texto alternativo. El gasto de imágenes se reserva antes de pedirlas.',
     tables: ['seo_articles', 'seo_article_images', 'seo_briefs', 'seo_project_settings', 'seo_data_spend']
   },
   {
