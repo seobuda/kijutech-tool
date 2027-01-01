@@ -88,6 +88,7 @@ const RECIPES: Record<string, Recipe> = {
   menu_web: { technique: 'menu_web', title: () => 'Arreglar el menú de la web', how: 'En Apariencia → Menús, quita o cambia los enlaces que dan error y añade los servicios que faltan.', minutesPerUrl: 0, baseHours: 0.5, metric: 'clics', windowDays: 56 },
   migas_web: { technique: 'migas_web', title: () => 'Poner migas de pan en la web', how: 'Actívalas en el plugin de SEO y comprueba que se ven arriba en las páginas interiores.', minutesPerUrl: 0, baseHours: 0.5, metric: 'clics', windowDays: 56 },
   contactos_medidos: { technique: 'contactos_medidos', title: () => 'Contar los contactos que llegan desde la web', how: 'En Tag Manager, crea un activador para cada llamada, WhatsApp, correo y formulario enviado.', minutesPerUrl: 0, baseHours: 1, metric: 'clics', windowDays: 56 },
+  boton_contacto: { technique: 'boton_contacto', title: () => 'Poner un botón de contacto en el móvil', how: 'Un botón fijo para llamar o escribir por WhatsApp, que no tape nada.', minutesPerUrl: 0, baseHours: 1, metric: 'clics', windowDays: 56 },
   categoria_presentada: { technique: 'categoria_presentada', title: (n) => `Presentar ${n} categoría(s) de la tienda`, how: 'Escribe dos párrafos: qué hay en la categoría y cómo elegir. Solo con lo que consta en los productos.', minutesPerUrl: 15, baseHours: 0.25, metric: 'impresiones', windowDays: 56 },
   producto_agotado: { technique: 'producto_agotado', title: (n) => (n === 1 ? 'Poner al día un producto agotado' : `Poner al día ${n} productos agotados`), how: 'Si sigue agotado, enlaza en su descripción corta otros parecidos que se puedan comprar. Si vuelve a haber, quita el aviso.', minutesPerUrl: 10, baseHours: 0.25, metric: 'clics', windowDays: 56 },
   producto_descrito: { technique: 'producto_descrito', title: (n) => `Describir ${n} producto(s) de la tienda`, how: 'Explica qué es, para quién y sus características. Solo con datos del producto o del cliente.', minutesPerUrl: 15, baseHours: 0.25, metric: 'impresiones', windowDays: 56 },
@@ -264,6 +265,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'web.fuera_del_menu': 'menu_web',
   'web.sin_migas': 'migas_web',
   'web.contactos_sin_medir': 'contactos_medidos',
+  'web.sin_boton_contacto': 'boton_contacto',
   'web.contacto_vacio': 'formulario_arreglado',
   'web.formulario_roto': 'formulario_arreglado',
   'web.mapa_roto': 'sitemap_corregido',
@@ -289,7 +291,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado']);
+const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);

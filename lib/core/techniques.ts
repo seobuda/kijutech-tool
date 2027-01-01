@@ -89,6 +89,7 @@ export const TECHNIQUES: Technique[] = [
   { key: 'menu_web', domain: 'seo', label: 'Arreglar el menú', metric: 'clics', windowDays: 56 },
   { key: 'migas_web', domain: 'seo', label: 'Poner migas de pan', metric: 'clics', windowDays: 56 },
   { key: 'contactos_medidos', domain: 'seo', label: 'Contar los contactos', metric: 'clics', windowDays: 56 },
+  { key: 'boton_contacto', domain: 'seo', label: 'Poner un botón de contacto en el móvil', metric: 'clics', windowDays: 56 },
   { key: 'categoria_presentada', domain: 'seo', label: 'Presentar una categoría de la tienda', metric: 'impresiones', windowDays: 56 },
   { key: 'producto_descrito', domain: 'seo', label: 'Describir un producto', metric: 'impresiones', windowDays: 56 },
   { key: 'producto_agotado', domain: 'seo', label: 'Proponer otros productos en los agotados', metric: 'clics', windowDays: 56 },

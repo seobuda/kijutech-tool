@@ -30,6 +30,7 @@ const EJEMPLOS: Record<string, (w: string) => object> = {
   migas: (w) => ({ url: `${w}/pagina/` }),
   pie: (w) => ({ url: `${w}/` }),
   medir_contactos: (w) => ({ url: `${w}/` }),
+  boton_contacto: (w) => ({ url: `${w}/` }),
   actualizar: (w) => ({ url: `${w}/`, plugins: [{ nombre: 'Nombre del plugin' }] })
 };
 export const ejemploDe = (trabajo: string, dominio: string): string => JSON.stringify((Object.hasOwn(EJEMPLOS, trabajo) ? EJEMPLOS[trabajo] : pagina)(`https://${dominio}`), null, 2);

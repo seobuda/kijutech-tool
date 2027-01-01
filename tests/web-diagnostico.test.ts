@@ -21,7 +21,7 @@ describe('Diagnóstico de la web', () => {
   });
   it('un teléfono de la cabecera es un solo fallo de toda la web', () => {
     const p = ['/', '/a/', '/b/'].map((r) => ({ url: `https://a.es${r}`, vende: true, html: pag(BIEN).replace('<header>', '<header>977 12 34 56 ') }));
-    expect(diagnosticar(p, null, HOY)).toMatchObject([{ kind: 'web.telefono_sin_enlace', url: null }]);
+    expect(diagnosticar(p, null, HOY)).toMatchObject([{ kind: 'web.telefono_sin_enlace', url: null }, { kind: 'web.sin_boton_contacto', evidence: { telefono: '977123456' } }]);
   });
   it('contactar: el menú no cuenta; un formulario, un WhatsApp o un botón sí; y solo en las que venden', () => {
     expect(ver('<h1>Servicio</h1><p>Hacemos reformas.</p>')).toEqual(['web.sin_llamada']);
@@ -71,7 +71,7 @@ describe('Diagnóstico de la web', () => {
       expect(con(['/a'], { filas })).toEqual([]);
     });
     it('un teléfono, otra web o una dirección con «?» en la cabecera no son un menú roto', () => {
-      expect(con(['tel:977123456', 'https://instagram.com/x', '/a/'], { filas: [{ url: 'https://a.es/?p=12', statusCode: 301 }, { url: 'https://a.es/?s=x', statusCode: 404 }] })).toEqual([]);
+      expect(con(['tel:977123456', 'https://instagram.com/x', '/a/'], { filas: [{ url: 'https://a.es/?p=12', statusCode: 301 }, { url: 'https://a.es/?s=x', statusCode: 404 }] }).map((f) => f.kind)).toEqual(['web.sin_boton_contacto']);
     });
     it('fuera del menú: solo si casi todos los demás están', () => {
       const venden = URLS.slice(1);

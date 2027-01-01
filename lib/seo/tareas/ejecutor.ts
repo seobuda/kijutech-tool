@@ -68,6 +68,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   menu_web: brain('menu'),
   migas_web: brain('migas'),
   contactos_medidos: brain('medir_contactos'),
+  boton_contacto: brain('boton_contacto'),
   categoria_presentada: brain('categoria'),
   producto_descrito: brain('ficha_producto'),
   producto_agotado: brain('agotados'),

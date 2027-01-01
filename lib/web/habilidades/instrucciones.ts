@@ -30,6 +30,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  boton_contacto: {
+    descripcion: "Pone en el móvil un botón siempre a la vista para llamar o escribir por WhatsApp.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   cadenas: {
     descripcion: "Cambia los enlaces de los textos que pasan por una redirección para que vayan directos a su página. Sin IA.",
     huella: 'e3b0c44298fc',

@@ -32,6 +32,7 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   menu_web: 'estructura',
   migas_web: 'estructura',
   contactos_medidos: 'otro',
+  boton_contacto: 'otro',
   categoria_presentada: 'contenido',
   producto_descrito: 'contenido',
   producto_agotado: 'contenido',
@@ -548,6 +549,21 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Al pulsar el teléfono, Analytics lo apunta en tiempo real.',
     error: 'Contar cada pulsación dos veces porque ya había otra etiqueta.'
+  },
+  boton_contacto: {
+    para: 'Para que llamar cueste un toque.',
+    que: 'El teléfono está en la web, pero en el móvil hay que buscarlo.',
+    gana: 'Más llamadas de quien ya ha entrado. No trae más visitas.',
+    concepto: ['¿Qué es un botón fijo?', 'Uno que se queda a la vista mientras se baja por la página.'],
+    pasos: [
+      'Confirma con el cliente a qué número hay que llamar.',
+      'Mira si el tema o un plugin ya tienen un botón fijo.',
+      'Ponlo abajo a la derecha, solo en el móvil.',
+      'Ábrelo en un móvil y comprueba que no tapa nada.',
+      'Púlsalo y mira que marca el número correcto.'
+    ],
+    bien: 'En el móvil se ve siempre y llama al negocio.',
+    error: 'Que tape el aviso de cookies o el botón de comprar.'
   },
   categoria_presentada: {
     para: 'Para que la categoría explique lo que vende.',
