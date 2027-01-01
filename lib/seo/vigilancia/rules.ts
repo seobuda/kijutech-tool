@@ -1,6 +1,7 @@
 // SEO · Vigilancia continua: reglas puras (parte 0, 26 nov 2026; docs/DISENO-SEO-PARTE0.md). Sin base de datos ni red:
 // se prueban en tests/seo-vigilancia.test.ts. Trasladan la lógica buena de Estrategia (vigilancia crítica, velocidad y
 // páginas en caída) al módulo SEO por proyecto, sin importar Estrategia.
+import { INDEXACION_SOURCE } from '@/lib/seo/indexacion/rules';
 import { parseRobots } from '@/lib/core/robots';
 import type { FindingInput } from '@/lib/core/findings-rules';
 
@@ -8,14 +9,15 @@ export const VIGILANCIA_SOURCE = 'seo.vigilancia:web';
 export const VELOCIDAD_SOURCE = 'seo.velocidad:crux';
 export const DETECTORES_SOURCE = 'seo.detectores:gsc';
 /** Fuentes de la vigilancia continua (se ven en Salud y entran en el plan de mejora). */
-export const VIGILANCIA_SOURCES = [VIGILANCIA_SOURCE, VELOCIDAD_SOURCE, DETECTORES_SOURCE];
+export const VIGILANCIA_SOURCES = [VIGILANCIA_SOURCE, VELOCIDAD_SOURCE, DETECTORES_SOURCE, INDEXACION_SOURCE];
 
 /** Frecuencias que se pueden elegir por proceso (minutos) y la de por defecto. */
 export const SEO_PROCESSES = {
   'seo.vigilancia': { label: 'Vigilancia de la web (caída, noindex, robots, SSL)', every: 60, options: [60, 360, 1440] },
   'seo.auditoria': { label: 'Auditoría completa (rastreo de hasta 500 páginas)', every: 30 * 1440, options: [7 * 1440, 14 * 1440, 30 * 1440, 90 * 1440] },
   'seo.velocidad': { label: 'Velocidad real de los usuarios (Core Web Vitals)', every: 30 * 1440, options: [7 * 1440, 14 * 1440, 30 * 1440] },
-  'seo.detectores': { label: 'Mapa de palabras, páginas en caída e indexación', every: 7 * 1440, options: [3 * 1440, 7 * 1440, 14 * 1440, 30 * 1440] },
+  'seo.detectores': { label: 'Mapa de palabras y páginas en caída', every: 7 * 1440, options: [3 * 1440, 7 * 1440, 14 * 1440, 30 * 1440] },
+  'seo.indexacion': { label: 'Qué páginas están en Google y por qué no las demás', every: 1440, options: [1440, 7 * 1440] },
   'seo.posiciones': { label: 'Posiciones en Google (búsquedas que se siguen, mapa e IA)', every: 7 * 1440, options: [7 * 1440, 14 * 1440, 30 * 1440] },
   'seo.local': { label: 'Ficha de Google y reseñas (cliente y competencia)', every: 7 * 1440, options: [7 * 1440, 14 * 1440, 30 * 1440] },
   'seo.geogrid': { label: 'Mapa por zonas (geo-grid de Google Maps)', every: 30 * 1440, options: [14 * 1440, 30 * 1440, 60 * 1440] },

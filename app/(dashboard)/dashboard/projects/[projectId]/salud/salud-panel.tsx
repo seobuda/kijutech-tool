@@ -146,6 +146,7 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
               </Link>
             </>
           )}
+          {view.indexacion && <EnGoogle r={view.indexacion} />}
         </div>
       </Section>
 
@@ -246,6 +247,35 @@ function KindRow({ kind, items, projectId, canEdit }: { kind: string; items: Sal
         </ul>
       )}
     </li>
+  );
+}
+
+/** Cuántas de las páginas que deben salir están en Google, y el motivo de cada una de las demás. */
+function EnGoogle({ r }: { r: NonNullable<SaludView['indexacion']> }) {
+  const faltan = r.total - r.miradas;
+  return (
+    <div className="mt-2">
+      <p>
+        En Google: <span className="font-medium text-foreground">{r.dentro} de {r.miradas} páginas miradas</span>
+        {faltan > 0 && <> · {faltan === 1 ? 'falta 1 por mirar' : `faltan ${faltan} por mirar`}</>}
+      </p>
+      {r.fuera.length > 0 && (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-brand">{r.fuera.length === 1 ? 'Ver la que no sale' : `Ver las ${r.fuera.length} que no salen`}</summary>
+          <ul className="mt-2 divide-y rounded-md border">
+            {r.fuera.slice(0, 100).map((p) => (
+              <li key={p.url} className="px-3 py-2">
+                <a href={p.url} target="_blank" rel="noreferrer" className="block break-all font-mono text-xs hover:underline">
+                  {path(p.url)}<span className="sr-only"> (se abre en otra pestaña)</span>
+                </a>
+                <p className="text-xs">{p.motivo} · mirada el {new Date(p.miradaEl).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid' })}</p>
+              </li>
+            ))}
+          </ul>
+          {r.fuera.length > 100 && <p className="mt-1 text-xs">Se enseñan las 100 primeras.</p>}
+        </details>
+      )}
+    </div>
   );
 }
 

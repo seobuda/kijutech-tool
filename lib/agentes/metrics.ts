@@ -165,7 +165,7 @@ async function search(tenantId: string, source: string, property: string, q: Sea
   return rows.map((r) => ({ keys: r.keys ?? [], clicks: r.clicks, impressions: r.impressions, ctr: r.ctr, position: r.position }));
 }
 
-type InspectResp = { inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; indexingState?: string; robotsTxtState?: string; lastCrawlTime?: string; googleCanonical?: string } } };
+type InspectResp = { inspectionResult?: { indexStatusResult?: { verdict?: string; coverageState?: string; indexingState?: string; robotsTxtState?: string; lastCrawlTime?: string; googleCanonical?: string; userCanonical?: string; pageFetchState?: string }; richResultsResult?: { detectedItems?: { richResultType?: string; items?: { issues?: { issueMessage?: string; severity?: string }[] }[] }[] } } };
 
 /** Inspección de URL de Search Console: último rastreo e indexación (cuota de Google: unas 2.000 al día por propiedad). */
 async function inspectUrl(tenantId: string, source: string, property: string, url: string): Promise<UrlInspection | null> {
@@ -179,7 +179,14 @@ async function inspectUrl(tenantId: string, source: string, property: string, ur
     coverage: s.coverageState ?? null,
     indexing: s.indexingState ?? null,
     robots: s.robotsTxtState ?? null,
-    canonical: s.googleCanonical ?? null
+    canonical: s.googleCanonical ?? null,
+    fetch: s.pageFetchState ?? null,
+    userCanonical: s.userCanonical ?? null,
+    rich: r.inspectionResult?.richResultsResult?.detectedItems?.slice(0, 20).map((d) => {
+      const fallos = (d.items ?? []).flatMap((i) => i.issues ?? []);
+      const de = (sev: string) => [...new Set(fallos.filter((f) => f.severity === sev).map((f) => (f.issueMessage ?? '').slice(0, 200)))].slice(0, 10);
+      return { tipo: (d.richResultType ?? '').slice(0, 80), errores: de('ERROR'), avisos: de('WARNING') };
+    }) ?? null
   };
 }
 

@@ -12,6 +12,8 @@ import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { latestProjectCrawl, projectWebUrl } from '@/lib/seo/salud/audit';
 import type { JsonLdOutput } from '@/lib/seo/salud/jsonld';
 import { DE_LA_WEB, DE_SEO } from '@/lib/seo/salud/origenes';
+import { resumenIndexacion } from '@/lib/seo/indexacion/indexacion';
+import type { Resumen as ResumenIndexacion } from '@/lib/seo/indexacion/rules';
 import { datosNegocio } from '@/lib/seo/salud/negocio';
 
 export type SaludFinding = {
@@ -48,6 +50,8 @@ export type SaludView = {
   open: SaludFinding[];
   decided: SaludFinding[];
   gsc: { siteUrl: string; status: string; firstDate: string | null; lastDate: string | null; lastError: string | null }[];
+  /** Qué dice Google de las páginas que deben salir. Null: aún no se ha mirado. */
+  indexacion: ResumenIndexacion | null;
   jsonld: JsonLdOutput;
   /** Tecnología detectada en el último rastreo (indicio: solo lo que deja huella en el HTML, CSS o JS). */
   tech: (Tech & { seoPluginLabels: string[] }) | null;
@@ -85,14 +89,15 @@ export async function getSaludView(tenantId: string, projectId: string, override
     .limit(1);
   if (!p) return null;
 
-  const [web, crawl, counts, deSeo, deLaWeb, gscProps] = await Promise.all([
+  const [web, crawl, counts, deSeo, deLaWeb, gscProps, indexacion] = await Promise.all([
     projectWebUrl(tenantId, projectId),
     latestProjectCrawl(projectId),
     openFindingCounts(tenantId, projectId),
     listFindings(tenantId, projectId, { status: ['abierto', 'descartado', 'aceptado'], sources: DE_SEO, limit: 3000 }),
     // Aparte: una tienda grande no puede esconder lo demás.
     listFindings(tenantId, projectId, { status: ['abierto', 'descartado', 'aceptado'], sources: [DE_LA_WEB], limit: 2000 }),
-    gscPropertiesForProject(tenantId, projectId)
+    gscPropertiesForProject(tenantId, projectId),
+    resumenIndexacion(tenantId, projectId)
   ]);
   const mine = [...deSeo, ...deLaWeb];
   // Estado real de la auditoría en la cola (antes se suponían 4 minutos tras el rastreo).
@@ -139,6 +144,7 @@ export async function getSaludView(tenantId: string, projectId: string, override
     open: mine.filter((f) => f.status === 'abierto').map((f) => toFinding(f, planOf)),
     decided: mine.filter((f) => f.status !== 'abierto').map((f) => toFinding(f)),
     gsc: gscProps.map((g) => ({ siteUrl: g.siteUrl, status: g.status, firstDate: g.firstDate, lastDate: g.lastDate, lastError: g.lastError })),
+    indexacion,
     jsonld
   };
 }

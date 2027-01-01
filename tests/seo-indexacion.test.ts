@@ -1,0 +1,155 @@
+// SEO · Qué dice Google de cada página (1 ene 2027): motivo, rotación, avisos y el proceso entero con Google simulado.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { db } from '@/lib/db/drizzle';
+import { clientAssets, clients, findings, gscInspections, gscProperties, projectAssets, projects, seoContentPages, tenants, users } from '@/lib/db/schema';
+import { registerMetricSource, type UrlInspection } from '@/lib/core/capabilities';
+import { registerFindingKind, syncFindings } from '@/lib/core/findings';
+import { SEO_KINDS, VIGILANCIA_KINDS } from '@/lib/seo/salud/kinds';
+import { resumenIndexacion, runIndexacion } from '@/lib/seo/indexacion/indexacion';
+import { avisosDe, cupo, ESPERA, motivoDe, paraHoy, resumenDe, type Candidata, type Contexto, type Mirada, type Motivo } from '@/lib/seo/indexacion/rules';
+
+const U = 'https://web.example/servicio/';
+const r = (x: Partial<UrlInspection>): UrlInspection => ({ lastCrawl: '2026-12-20', verdict: 'NEUTRAL', coverage: null, indexing: 'INDEXING_ALLOWED', robots: 'ALLOWED', canonical: null, fetch: 'SUCCESSFUL', ...x });
+const AHORA = new Date('2027-01-01T10:00:00Z');
+const hace = (d: number) => new Date(AHORA.getTime() - d * 86_400_000);
+
+describe('motivo de cada página', () => {
+  it.each<[string, Partial<UrlInspection>, Motivo]>([
+    ['está en Google', { verdict: 'PASS' }, 'indexada'],
+    ['noindex', { indexing: 'BLOCKED_BY_META_TAG' }, 'noindex'],
+    ['noindex en la cabecera', { indexing: 'BLOCKED_BY_HTTP_HEADER' }, 'noindex'],
+    ['robots.txt', { robots: 'DISALLOWED', lastCrawl: null }, 'robots'],
+    ['falso 404', { fetch: 'SOFT_404' }, 'falso_404'],
+    ['error', { verdict: 'FAIL', fetch: 'SERVER_ERROR' }, 'error'],
+    ['leída y no guardada', {}, 'sin_indexar'],
+    ['desconocida', { lastCrawl: null, fetch: 'PAGE_FETCH_STATE_UNSPECIFIED' }, 'sin_rastrear'],
+    ['otra dirección', { canonical: 'https://web.example/otra/' }, 'otra'],
+    ['duplicada sin decir cuál', { coverage: 'Duplicada: el usuario no ha indicado ninguna versión canónica' }, 'otra'],
+    ['redirige', { coverage: 'Página con redirección' }, 'redirige'],
+    ['sin aclarar', { verdict: 'VERDICT_UNSPECIFIED' }, 'otro']
+  ])('%s', (_n, x, m) => expect(motivoDe(U, r(x))).toBe(m));
+  it('www, barra final y protocolo no hacen otra dirección', () => {
+    expect(motivoDe(U, r({ canonical: 'http://www.web.example/servicio' }))).toBe('sin_indexar');
+  });
+});
+
+const c = (hash: string, x: Partial<Candidata> = {}): Candidata => ({ url: `https://web.example/${hash}/`, hash, importante: false, publicada: null, ...x });
+const m = (hash: string, motivo: Motivo, x: Partial<Mirada> = {}): Mirada => ({ hash, motivo, miradaEl: hace(1), malDesde: null, ultimoRastreo: '2026-12-20', ...x });
+
+describe('qué se mira hoy', () => {
+  it('primero las nunca miradas, con las importantes y las recién publicadas delante; luego las que toca repetir', () => {
+    const todas = [c('bien'), c('mal'), c('nueva'), c('articulo', { publicada: '2026-12-30' }), c('portada', { importante: true }), c('bienvieja')];
+    const miradas = new Map([m('bien', 'indexada', { miradaEl: hace(20) }), m('mal', 'sin_indexar', { miradaEl: hace(15) }), m('bienvieja', 'indexada', { miradaEl: hace(40) })].map((x) => [x.hash, x]));
+    expect(paraHoy(todas, miradas, AHORA).map((x) => x.hash)).toEqual(['portada', 'articulo', 'nueva', 'bienvieja', 'mal']);
+    expect(paraHoy(todas, miradas, AHORA, 2)).toHaveLength(2);
+  });
+  it('el cupo da la vuelta a la web en menos de un mes, sin pasar de 200', () => {
+    expect([cupo(10), cupo(600), cupo(2000), cupo(50_000)]).toEqual([30, 30, 100, 200]);
+  });
+});
+
+describe('avisos', () => {
+  const x = (p: Partial<Contexto> = {}): Contexto => ({ ahora: AHORA, leidaEl: '2026-12-15', mejoradas: new Map(), conContenido: new Set(), conEnlaces: new Set(), ...p });
+  const uno = (motivo: Motivo, mm: Partial<Mirada> = {}, cc: Partial<Candidata> = {}, p: Partial<Contexto> = {}) => avisosDe([{ c: c('a', cc), m: m('a', motivo, mm) }], x(p)).map((f) => f.kind);
+  const vieja = { malDesde: hace(ESPERA) };
+
+  it('leída y sin guardar va a contenido; sin leer, a enlaces; y antes de tres semanas no se avisa', () => {
+    expect(uno('sin_indexar', vieja)).toEqual(['seo.google_sin_indexar']);
+    expect(uno('sin_rastrear', { ...vieja, ultimoRastreo: null })).toEqual(['seo.google_sin_rastrear']);
+    expect(uno('sin_indexar', { malDesde: hace(ESPERA - 1) })).toEqual([]);
+    expect(uno('sin_indexar', { malDesde: hace(1) }, { importante: true })).toEqual(['seo.google_sin_indexar']);
+  });
+  it('lo que está bien así no avisa', () => {
+    for (const k of ['indexada', 'otra', 'redirige', 'otro'] as Motivo[]) expect(uno(k, vieja, { importante: true })).toEqual([]);
+  });
+  it('un bloqueo solo cuenta si Google pasó después que Brain', () => {
+    expect(uno('noindex')).toEqual(['seo.not_indexed']);
+    expect(uno('noindex', { ultimoRastreo: '2026-12-01' })).toEqual([]);
+    expect(uno('error', {}, {}, { leidaEl: null })).toEqual([]);
+  });
+  it('no repite un trabajo abierto ni mete prisa tras una mejora', () => {
+    const k = 'web.example/a';
+    expect(uno('sin_indexar', vieja, {}, { conContenido: new Set([k]) })).toEqual([]);
+    expect(uno('sin_indexar', vieja, {}, { conEnlaces: new Set([k]) })).toHaveLength(1);
+    expect(uno('sin_indexar', vieja, {}, { mejoradas: new Map([[k, '2026-12-25']]) })).toEqual([]);
+    expect(uno('sin_indexar', vieja, {}, { mejoradas: new Map([[k, '2026-12-01']]) })).toHaveLength(1);
+  });
+  it('el resumen solo cuenta lo mirado en 30 días', () => {
+    const miradas = new Map([m('a', 'indexada'), m('b', 'otra'), m('d', 'indexada', { miradaEl: hace(31) })].map((z) => [z.hash, z]));
+    expect(resumenDe([c('a'), c('b'), c('d'), c('e')], miradas, AHORA)).toMatchObject({ total: 4, miradas: 2, dentro: 1, fuera: [{ motivo: 'Google prefiere otra dirección' }] });
+  });
+});
+
+describe('el proceso entero (base de datos, Google simulado)', () => {
+  const T = crypto.randomUUID();
+  const P = crypto.randomUUID();
+  const W = 'https://indexacion-prueba.example';
+  const sha = (u: string) => createHash('sha1').update(u).digest('hex');
+  let google: (url: string) => UrlInspection | null = () => r({ verdict: 'PASS' });
+  let prop = 0;
+  const pedidas: string[] = [];
+  const abiertos = async () => (await db.select().from(findings).where(and(eq(findings.projectId, P), eq(findings.status, 'abierto')))).map((f) => `${f.kind} ${new URL(f.url!).pathname}`).sort();
+
+  beforeAll(async () => {
+    [...SEO_KINDS, ...VIGILANCIA_KINDS].forEach(registerFindingKind);
+    registerMetricSource({
+      provider: 'aaa-prueba-indexacion',
+      kinds: [{ assetKind: 'search_console', source: 'gsc', label: 'GSC', historyDays: 486, lagDays: 2, chunkDays: 120, monthlyTop: false }],
+      isConnected: async () => true,
+      normalize: (_s, v) => v,
+      fetchDaily: async () => [],
+      inspectUrl: async (_t, _s, _p, u) => {
+        pedidas.push(new URL(u).pathname);
+        return google(u);
+      }
+    });
+    await db.insert(tenants).values({ id: T, name: 'Prueba indexación', slug: `idx-${T.slice(0, 8)}` });
+    const [cl] = await db.insert(clients).values({ tenantId: T, name: 'Cliente' }).returning();
+    const [us] = await db.insert(users).values({ tenantId: T, email: `idx-${T}@prueba.local`, passwordHash: 'x', role: 'admin' }).returning();
+    await db.insert(projects).values({ id: P, createdBy: us.id, tenantId: T, name: 'SEO', clientId: cl.id, service: 'seo', status: 'active' });
+    const [a] = await db.insert(clientAssets).values({ tenantId: T, clientId: cl.id, kind: 'search_console', value: 'sc-domain:indexacion-prueba.example' }).returning();
+    await db.insert(projectAssets).values({ projectId: P, clientAssetId: a.id });
+    const [g] = await db.insert(gscProperties).values({ tenantId: T, clientAssetId: a.id, siteUrl: 'sc-domain:indexacion-prueba.example', kind: 'dominio', lastDate: '2026-12-30' }).returning();
+    prop = g.id;
+    const pagina = (ruta: string, d: object = {}) => ({ tenantId: T, projectId: P, url: `${W}${ruta}`, urlHash: sha(`${W}${ruta}`), ...d });
+    await db.insert(seoContentPages).values([pagina('/'), pagina('/reformas/'), pagina('/aviso-legal/'), pagina('/oculta/', { indexable: false }), pagina('/tag/x/'), pagina('/ida/', { active: false })]);
+  });
+  afterAll(async () => {
+    await db.delete(projects).where(eq(projects.id, P));
+    await db.delete(users).where(eq(users.tenantId, T));
+    await db.delete(tenants).where(eq(tenants.id, T));
+  });
+
+  it('mira solo lo que debe salir, guarda el motivo y avisa de la portada', async () => {
+    google = () => r({ rich: [{ tipo: 'Breadcrumbs', errores: [], avisos: [] }] });
+    expect((await runIndexacion(T, P, undefined, AHORA)).summary).toContain('0 de las 2 miradas');
+    expect(pedidas.sort()).toEqual(['/', '/reformas/']);
+    expect(await abiertos()).toEqual(['seo.google_sin_indexar /']);
+    expect((await db.select().from(gscInspections).where(eq(gscInspections.propertyId, prop)))[0]).toMatchObject({ reason: 'sin_indexar', lastCrawl: '2026-12-20', badSince: AHORA });
+    // El mismo día no se vuelve a preguntar.
+    pedidas.length = 0;
+    await runIndexacion(T, P, undefined, AHORA);
+    expect(pedidas).toEqual([]);
+  });
+  it('un fallo de Google no guarda ni cierra nada', async () => {
+    google = () => null;
+    const r1 = await runIndexacion(T, P, undefined, new Date(AHORA.getTime() + 15 * 86_400_000));
+    expect(r1).toMatchObject({ status: 'aviso' });
+    expect(await abiertos()).toEqual(['seo.google_sin_indexar /']);
+  });
+  it('tras la espera avisa del resto; y al entrar en Google se cierra solo', async () => {
+    const luego = new Date(AHORA.getTime() + 22 * 86_400_000);
+    google = (u) => r(new URL(u).pathname === '/' ? { verdict: 'PASS' } : {});
+    await runIndexacion(T, P, undefined, luego);
+    expect(await abiertos()).toEqual(['seo.google_sin_indexar /reformas/']);
+    expect((await db.select().from(gscInspections).where(eq(gscInspections.urlHash, sha(`${W}/reformas/`))))[0].badSince).toEqual(AHORA);
+    expect(await resumenIndexacion(T, P)).toMatchObject({ total: 2, dentro: 1 });
+  });
+  it('si SEO ya tiene el trabajo de esa página, no abre otro', async () => {
+    await syncFindings(T, P, 'seo.salud:rastreo', [{ kind: 'seo.thin_content', dedupeKey: 'thin:reformas', url: `${W}/reformas/` }]);
+    await runIndexacion(T, P, undefined, new Date(AHORA.getTime() + 23 * 86_400_000));
+    expect(await abiertos()).toEqual(['seo.thin_content /reformas/']);
+  });
+});

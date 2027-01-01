@@ -10,7 +10,8 @@ import { AUTORIDAD_KEY, runAutoridad } from '@/lib/seo/autoridad/autoridad';
 //   - seo.auditoria (cada 30 días): rastreo completo + reglas (salud/audit.ts).
 //   - seo.velocidad (cada 30 días): Core Web Vitals reales (Chrome UX Report, por el núcleo: speedSource).
 //   - seo.detectores (cada 7 días): rehace el mapa de palabras (al alcance, CTR bajo, canibalización, temas sin página),
-//     páginas que pierden clics (detalle de Search Console del núcleo, sin la API) e indexación de las más importantes.
+//     páginas que pierden clics (detalle de Search Console del núcleo, sin la API).
+//   - seo.indexacion (cada día): pregunta a Google por unas pocas páginas y guarda por qué salen o no (indexacion/).
 // Las frecuencias se editan y se pausan por proyecto (pestaña Salud). Un proyecto SEO activo con web se da de alta solo.
 import tls from 'node:tls';
 import { randomUUID } from 'node:crypto';
@@ -18,7 +19,7 @@ import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { projects, seoSpeedChecks } from '@/lib/db/schema';
 import { disableSchedule, enqueueJob, ensureScheduleIfMissing, listSchedulesForScope, pauseSchedule, registerJobKind, registerProcess, stableOffsetMinutes } from '@/lib/core/jobs';
-import { emitProjectAlert, metricSources, registerScheduled, speedSource, telegramOutbound, type SpeedLab } from '@/lib/core/capabilities';
+import { emitProjectAlert, registerScheduled, speedSource, telegramOutbound, type SpeedLab } from '@/lib/core/capabilities';
 import { findingKind, listFindings, syncFindings } from '@/lib/core/findings';
 import { fetchPublic, resolvesPublic } from '@/lib/core/net';
 import { extractPage } from '@/lib/core/crawl-extract';
@@ -33,6 +34,7 @@ import { runHackeo } from '@/lib/seo/vigilancia/hackeo';
 import { registerDineroConfirm, runDinero } from '@/lib/seo/cambios/dinero';
 import { purgeChangeLog } from '@/lib/seo/cambios/registro';
 import { runDemanda } from '@/lib/seo/demanda/demanda';
+import { runIndexacion } from '@/lib/seo/indexacion/indexacion';
 import { runDiagnostico } from '@/lib/seo/medir/diagnostico';
 import { computeDecay } from '@/lib/seo/contenido/decay';
 import {
@@ -295,20 +297,6 @@ export async function runDetectores(tenantId: string, projectId: string): Promis
     const drops = pageDropFindings(c, pv, yoy);
     found.push(...drops);
     parts.push(`${drops.length} página(s) perdiendo clics${yoy ? '' : ' (sin año anterior para comparar temporada)'}`);
-    // Indexación de la portada y las páginas con más clics (cuota de Google: pocas por pasada).
-    const src = metricSources().find((s) => s.inspectUrl && s.kinds.some((k) => k.source === 'gsc'));
-    if (src?.inspectUrl && (await src.isConnected(tenantId).catch(() => false))) {
-      const home = await projectWebUrl(tenantId, projectId);
-      const urls = [...new Set([...(home ? [home] : []), ...[...c].sort((a, b) => b[1] - a[1]).slice(0, 7).map(([u]) => u)])].slice(0, 8);
-      let inspected = 0;
-      for (const u of urls) {
-        const r = await src.inspectUrl(tenantId, 'gsc', prop.siteUrl, u).catch(() => null);
-        if (!r) continue;
-        inspected++;
-        if (r.verdict && r.verdict !== 'PASS') found.push({ kind: 'seo.not_indexed', dedupeKey: `seo.not_indexed:${u}`, url: u, evidence: { verdict: r.verdict, coverage: r.coverage, robots: r.robots, canonical: r.canonical, lastCrawl: r.lastCrawl } });
-      }
-      parts.push(`${inspected} página(s) inspeccionada(s) en Search Console`);
-    }
     // Parte 9a: contenido que pierde tráfico (90 días); se calcula siempre, aunque haya «página en caída» (corto plazo).
     const decay = await computeDecay(prop).catch((e) => {
       console.error('[seo] detectores: contenido que pierde tráfico:', e instanceof Error ? e.message : e);
@@ -318,7 +306,7 @@ export async function runDetectores(tenantId: string, projectId: string): Promis
       found.push(...decay);
       parts.push(`${decay.length} página(s) perdiendo tráfico a 90 días`);
     }
-    await syncFindings(tenantId, projectId, DETECTORES_SOURCE, found, decay ? ['seo.page_drop', 'seo.not_indexed', 'seo.content_decay'] : ['seo.page_drop', 'seo.not_indexed']);
+    await syncFindings(tenantId, projectId, DETECTORES_SOURCE, found, decay ? ['seo.page_drop', 'seo.content_decay'] : ['seo.page_drop']);
     // Parte 6: señales de web hackeada (fuente propia; un fallo aquí no tumba el resto de detectores).
     const h = await runHackeo(tenantId, projectId, prop).catch((e) => {
       console.error('[seo] detectores: hackeo:', e instanceof Error ? e.message : e);
@@ -387,6 +375,7 @@ export function registerVigilancia(): void {
   run('seo.auditoria', runAuditoriaProgramada, 60);
   run('seo.velocidad', runVelocidad, 600);
   run('seo.detectores', runDetectores, 240);
+  run('seo.indexacion', runIndexacion, 900);
   run('seo.posiciones', runPositions, 300);
   run('seo.local', (t, p) => runLocal(t, p, false), 300);
   run('seo.geogrid', (t, p) => runGeogrid(t, p), 300);

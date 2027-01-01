@@ -4554,6 +4554,34 @@ export const gscPages = pgTable(
   (table) => [unique('gsc_pages_hash_unique').on(table.propertyId, table.urlHash)]
 );
 
+// Lo último que dijo Google de cada página (inspección de URL, 1 ene 2027). Una fila por dirección, sin historia.
+export const gscInspections = pgTable(
+  'gsc_inspections',
+  {
+    propertyId: integer('property_id')
+      .notNull()
+      .references(() => gscProperties.id, { onDelete: 'cascade' }),
+    urlHash: varchar('url_hash', { length: 40 }).notNull(),
+    url: text('url').notNull(),
+    // indexada | sin_rastrear | sin_indexar | noindex | robots | falso_404 | error | otra | redirige | otro
+    reason: varchar('reason', { length: 20 }).notNull(),
+    verdict: varchar('verdict', { length: 24 }),
+    coverage: varchar('coverage', { length: 200 }),
+    robots: varchar('robots', { length: 40 }),
+    indexing: varchar('indexing', { length: 40 }),
+    fetchState: varchar('fetch_state', { length: 40 }),
+    googleCanonical: text('google_canonical'),
+    userCanonical: text('user_canonical'),
+    lastCrawl: date('last_crawl', { mode: 'string' }),
+    // Resultados enriquecidos que Google ha leído: [{ tipo, errores, avisos }].
+    rich: jsonb('rich').$type<{ tipo: string; errores: string[]; avisos: string[] }[]>(),
+    badSince: timestamp('bad_since'),
+    checkedAt: timestamp('checked_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ name: 'gsc_inspections_pk', columns: [table.propertyId, table.urlHash] })]
+);
+export type GscInspection = typeof gscInspections.$inferSelect;
+
 // Detalle diario (tabla PARTICIONADA por mes en la migración 0060; aquí solo para tipos y consultas).
 // device: 1 móvil, 2 ordenador, 3 tableta. searchType: 1 web, 2 imágenes, 3 vídeo, 4 news, 5 discover, 6 googleNews.
 // pos_sum = posición × impresiones (para agregar bien: posición = pos_sum / impresiones).

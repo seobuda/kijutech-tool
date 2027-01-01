@@ -49,7 +49,7 @@ export const PLATAFORMA_PROCESS_MAP: ProcessStep[] = [
     when: 'Proceso «gsc.sync» cada 6 horas por propiedad (los 4 últimos días, que Google corrige, y un tramo de 14 días del histórico hasta completar 16 meses). Retención semanal.',
     ai: 'Nada.',
     code: 'Diccionarios de consultas y URLs (huella SHA-1) para no repetir textos. Detalle diario en una tabla particionada por mes; se guarda 24 meses (se borra la partición entera). Tope de 100.000 filas por día (si se llega, se marca «truncado»: convendría la exportación a BigQuery). Reintento ante límites de Google. El núcleo no habla con Google: usa la fuente de métricas de Agentes.',
-    tables: ['gsc_properties', 'gsc_queries', 'gsc_pages', 'gsc_daily', 'gsc_daily_totals', 'gsc_daily_country', 'gsc_monthly']
+    tables: ['gsc_properties', 'gsc_queries', 'gsc_pages', 'gsc_daily', 'gsc_daily_totals', 'gsc_daily_country', 'gsc_monthly', 'gsc_inspections']
   },
   {
     id: 'plt-rastreo',

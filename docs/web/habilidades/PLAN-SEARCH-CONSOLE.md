@@ -21,28 +21,34 @@ Cada página que debe salir en Google tiene su estado, su motivo y su fecha, de 
 | Exportar el informe de cobertura | La API no lo da. Habría que usar un navegador con sesión: no |
 | **Inspección rotatoria guardada** | Una tabla y un trabajo diario pequeño. Da motivo, fecha e historia |
 
-## Hipótesis
-1. **Tabla `gsc_inspecciones`** (núcleo, migración aditiva): propiedad, dirección, estado (`verdict`), motivo normalizado, robots, canonical de Google y de la página, último rastreo, resultados enriquecidos y fecha. Una fila por dirección, la última.
-2. **Qué se mira:** páginas del último rastreo que abren bien (200) y se pueden indexar, más las del sitemap. Nunca filtros, búsquedas ni parámetros.
-3. **Orden:** primero las que nunca se han mirado y son importantes (páginas de dinero, artículos publicados por Brain en los últimos 30 días), luego las que están mal, luego las más antiguas. Hasta 50 al día por web, tope de 600 al mes.
-4. **Motivo normalizado por código**, pidiendo la respuesta en inglés y mirando antes los campos con valores fijos (`robotsTxtState`, `indexingState`, `pageFetchState`). Un texto desconocido es «otro» y no abre trabajo.
-5. **Cada motivo, su trabajo:**
+## Decisión
+Auditada por Fable 5.2 el 1 ene 2027: **seguir con cambios**. Lo que cambió:
+- **Un solo dueño del aviso.** Los detectores dejan de mirar la indexación. Si los dos la llevaran, uno cerraría lo que abre el otro.
+- **Un fallo de Google no guarda ni cierra nada.**
+- **Solo avisa un motivo conocido.** Redirecciones, duplicadas y textos sin aclarar se guardan y callan.
+- **Cada motivo va a una técnica que ya existe**, y calla si esa página ya tiene su trabajo abierto.
+- **Las fechas mandan.** Un bloqueo que Google vio antes que Brain solo significa que Google aún no ha vuelto.
+- **El texto de Google sigue en castellano** y no decide: el motivo sale de los campos con valores fijos.
 
 | Motivo | Trabajo | Quién |
 |---|---|---|
-| Rastreada, sin indexar | Ampliar el contenido, o unir si otra trata lo mismo | Brain |
-| Descubierta, sin indexar / desconocida para Google | Enlazarla desde otras páginas | Brain |
-| `noindex` en una página que vende | Revisar si debe salir | Persona decide, Brain lo quita |
-| Google elige otra canonical | Decidir cuál manda | Persona decide, Brain une |
-| Bloqueada por robots.txt | Corregir robots | Persona |
-| 404 o error del servidor que la web no da | Nada si ya abre bien: solo se anota | — |
-| Falso 404 | El trabajo que ya existe | Brain |
-| Resultado enriquecido con errores | Corregir datos estructurados | Brain o persona |
+| Leída y no guardada | Ampliar el contenido | Brain |
+| Aún no leída | Enlazarla desde otras páginas | Brain |
+| «noindex», robots, error o falso 404 visto después que Brain | Revisar si puede salir | Persona decide, Brain lo quita |
+| Google prefiere otra dirección | Se enseña, sin trabajo | — |
 
-6. **Espera:** una página de menos de 21 días no avisa. «Sin indexar» tiene que salir en dos miradas con 14 días de diferencia.
-7. **Sitemaps:** se lee su estado en Google (enviado, último día leído, errores). Si no hay ninguno enviado o da errores, un aviso. Enviarlo es de una persona: pide permiso de escritura y cambia su cuenta.
-8. **Dónde se ve:** en Salud web, una línea con el resumen («412 de 430 páginas están en Google; 12 por arreglar; 6 no deben salir») y los avisos de siempre. Sin pantalla nueva.
-9. Sustituye a las 8 de los detectores. `seo.not_indexed` sigue siendo el aviso de las importantes.
+- **Tabla** `gsc_inspections`: una fila por dirección, con motivo, fecha y desde cuándo está mal.
+- **Qué se mira:** las páginas del inventario que se pueden guardar. Sin legales, listados ni parámetros.
+- **Ritmo:** cada día, entre 30 y 200. Lo que está mal se repite a los 14 días; lo que está bien, a los 27.
+- **Espera:** 21 días antes de avisar, salvo la portada y las 7 con más clics.
+- **Dónde se ve:** una línea en Salud web, con la lista de las que no salen y su motivo.
+
+### Tandas
+1. Hecha en `feature/marca-d-search-console`: todo lo de arriba.
+2. Canonical distinta: que una persona decida cuál manda.
+3. Sitemaps y errores de resultados enriquecidos (ya se guardan; falta avisar).
+
+Límite: una web de más de unas 5.000 páginas no da la vuelta en un mes. El resumen dice cuántas faltan por mirar.
 
 ## Tres preguntas
 1. **¿Cumple el objetivo?** Sí: une lo que Google ve con un trabajo que Brain ya sabe hacer.

@@ -904,6 +904,13 @@
       "when": 1800061140000,
       "tag": "0130_capturas",
       "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1800061200000,
+      "tag": "0131_gsc_inspecciones",
+      "breakpoints": true
     }
   ]
 }

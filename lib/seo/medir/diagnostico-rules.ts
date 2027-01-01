@@ -34,7 +34,7 @@ export type LayerInput = {
 };
 const pctTxt = (x: number) => `${x > 0 ? '+' : ''}${Math.round(x * 100)} %`;
 const TECH = ['seo.site_down', 'seo.home_error', 'seo.home_noindex', 'seo.robots_block_all', 'seo.money_page_changed', 'seo.page_regressed', 'seo.hacked_queries', 'seo.hacked_pages', 'seo.ssl_expiring', 'seo.http_5xx'];
-const INDEX = ['seo.not_indexed', 'seo.noindex_in_sitemap', 'seo.canonical_other'];
+const INDEX = ['seo.not_indexed', 'seo.google_sin_indexar', 'seo.noindex_in_sitemap', 'seo.canonical_other'];
 const RANK = ['seo.rank_drop', 'seo.lost_local_pack', 'seo.geogrid_drop'];
 
 /** Capas con evidencia, en orden (la demanda primero). */

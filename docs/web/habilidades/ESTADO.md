@@ -79,6 +79,7 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Ficha de producto | Bien en dos. En la tercera no había datos y los pidió en vez de inventarlos |
 | Agotados | Bien en dos: propone lo que sí se vende en su categoría. La tercera se podía comprar y no la tocó |
 | Categoría | Bien. Con la plantilla de WooCommerce el texto se ve encima de los productos |
+| La tienda entera, desde los avisos | 9 fichas y 5 categorías de DecoranWo publicadas y dadas por buenas. Otras 5 fichas casi vacías: pide los datos. Las tareas marcan solas lo arreglado |
 | Datos del producto | No hizo falta: los pone la tienda |
 
 Aprendido: una tienda en «Próximamente» se ve normal desde WordPress, pero nadie de fuera entra. Brain decía «no hay nada que se pueda comprar». Tiene que avisar de eso (tanda F). También que dos medidas de una ficha se contradicen (10 m y 5 m): ahora copia las dos.

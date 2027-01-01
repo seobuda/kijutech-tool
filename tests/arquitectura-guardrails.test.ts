@@ -409,6 +409,8 @@ const CORE_TABLES = new Set([
   // Cimientos de la plataforma (23 nov 2026, migración 0060, aprobados por Enric): los usan SEO y después Ads.
   'project_assets', 'client_contact_subscriptions', 'client_messages', 'jobs', 'job_schedules',
   'gsc_properties', 'gsc_queries', 'gsc_pages', 'gsc_daily', 'gsc_daily_totals', 'gsc_daily_country', 'gsc_monthly',
+  // Lo último que dijo Google de cada página (1 ene 2027): dato de la propiedad, lo leen SEO y Web.
+  'gsc_inspections',
   'crawl_runs', 'crawl_pages', 'crawl_links', 'findings',
   // Hito 1 SEO (23 nov 2026, migración 0061, aprobado por Enric): registro de intervenciones (técnica + hipótesis de cada
   // encargo), común a SEO, Estrategia y Ads. La bitácora de I+D va en kb_ (familia de la base de conocimiento).

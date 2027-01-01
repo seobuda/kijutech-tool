@@ -80,14 +80,26 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
   {
     id: 'vigilancia-detectores',
     lane: 'Vigilancia continua',
-    name: 'Detectores: mapa de palabras, páginas en caída e indexación',
-    description: 'Rehace el mapa de palabras (al alcance, CTR bajo, canibalización y temas sin página), busca las páginas que pierden clics (4 semanas frente a las 4 anteriores, mínimo 30 clics y −30 %) e inspecciona en Search Console la portada y las 7 páginas con más clics. Parte 6: señales de web hackeada (búsquedas basura NUEVAS, sin impresiones en los 92 días anteriores; y páginas basura con impresiones o rastreadas).',
+    name: 'Detectores: mapa de palabras y páginas en caída',
+    description: 'Rehace el mapa de palabras (al alcance, CTR bajo, canibalización y temas sin página), busca las páginas que pierden clics (4 semanas frente a las 4 anteriores, mínimo 30 clics y −30 %). Parte 6: señales de web hackeada (búsquedas basura NUEVAS, sin impresiones en los 92 días anteriores; y páginas basura con impresiones o rastreadas).',
     status: 'built',
     file: 'lib/seo/vigilancia/vigilancia.ts',
     when: 'Cada 7 días por defecto (editable: 3, 7, 14 o 30).',
     ai: 'Nada (el mapa de palabras usa embeddings en su propio trabajo).',
     code: 'Sobre el detalle de Search Console del núcleo, no la API en directo; una sola propiedad (la de dominio si la hay) para no contar dos veces. El año anterior solo se usa si el histórico llega: si entonces también cayó, es temporada (informativo). Fuente «seo.detectores:gsc»; «Recuperar una página que pierde clics» y «indexación» entran en el plan. Hackeo (`lib/seo/vigilancia/hackeo.ts`, fuente «seo.vigilancia:hackeo»): solo con 120 días de histórico de Search Console; lista estrecha con límites de palabra (fármacos de marca, réplicas, apuestas) y escritura japonesa o china si la web no está en ese idioma; 3+ búsquedas o 50+ impresiones; crítico si sus URLs no son de la web conocida, si no aviso (p. ej. una farmacia). El cloaking puede ocultar la basura al rastreo: por eso se mira lo que Google ya muestra.',
     tables: ['findings', 'gsc_daily', 'gsc_pages', 'gsc_queries', 'gsc_properties', 'crawl_pages', 'jobs']
+  },
+  {
+    id: 'indexacion',
+    lane: 'Vigilancia continua',
+    name: 'Qué páginas están en Google y por qué no las demás',
+    description: 'Pregunta a Search Console por unas pocas páginas al día y guarda el motivo y la fecha. Las que Google ha leído y no guarda van a ampliar contenido; las que no ha leído, a enlaces; las bloqueadas, a revisar. Salud web enseña el resumen.',
+    status: 'built',
+    file: 'lib/seo/indexacion/indexacion.ts',
+    when: 'Cada día (editable: 1 o 7). Entre 30 y 200 páginas, para que todas tengan menos de 30 días.',
+    ai: 'Nada.',
+    code: 'Inspección de URL de Search Console, solo lectura (2.000 al día por propiedad). Mira las páginas del inventario que se pueden guardar, sin legales, listados ni parámetros. El motivo sale de los campos con valores fijos. Espera 21 días antes de avisar, salvo en la portada y las de más clics. Calla si ya hay trabajo abierto, si se acaba de mejorar o si Google no ha vuelto. Un fallo de Google no guarda ni cierra nada. Fuente «seo.indexacion:gsc».',
+    tables: ['gsc_inspections', 'gsc_properties', 'seo_content_pages', 'findings', 'interventions', 'crawl_runs']
   },
   {
     id: 'posiciones',

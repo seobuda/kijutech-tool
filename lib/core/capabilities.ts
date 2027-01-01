@@ -432,7 +432,9 @@ export type SearchQuery = {
   dataState?: 'final' | 'all';
 };
 export type SearchRow = { keys: string[]; clicks: number; impressions: number; ctr: number; position: number };
-export type UrlInspection = { lastCrawl: string | null; verdict: string | null; coverage: string | null; indexing: string | null; robots: string | null; canonical: string | null };
+export type UrlInspection = { lastCrawl: string | null; verdict: string | null; coverage: string | null; indexing: string | null; robots: string | null; canonical: string | null;
+  /** Cómo le fue a Google al abrirla (SUCCESSFUL, SOFT_404, NOT_FOUND…). */ fetch?: string | null; userCanonical?: string | null;
+  /** Resultados enriquecidos que ha leído. */ rich?: { tipo: string; errores: string[]; avisos: string[] }[] | null };
 const GM = globalThis as unknown as { __kijuMetricSources?: Map<string, MetricSource>; __kijuReportSections?: Map<string, ReportSection>; __kijuHealthChecks?: Map<string, ModuleHealthCheck> };
 
 export function registerMetricSource(s: MetricSource): void {
