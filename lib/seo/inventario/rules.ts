@@ -626,6 +626,8 @@ export type ProposalInput = {
   /** Claves (keywordKey) con brief o con un artículo ya decidido, y direcciones (urlKey) con brief abierto. */
   taken: Set<string>;
   takenUrls: Set<string>;
+  /** Búsqueda y título de cada artículo nuevo aprobado. */
+  enMarcha?: string[];
   /** Artículos que conviene reescribir (qué hacer con cada página), con su motivo. */
   reescribir?: Map<string, string>;
   /** Páginas que sobran: no cuentan como artículos del tema. */
@@ -636,17 +638,30 @@ const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 const logScale = (n: number) => Math.min(1, Math.log10(Math.max(0, n) + 1) / 3.3);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Quien busca «ideas habitación bebé» quiere la página de la habitación del bebé. Con una sola palabra detrás, el tema es muy ancho. */
+const RELLENO = new Set(['ideas', 'idea', 'consejos', 'consejo', 'fotos', 'foto', 'imagenes', 'imagen', 'inspiracion']);
+function palabrasDe(keyword: string, zones: string[]): string[] {
+  const zone = new Set(zones.flatMap((z) => [...tokens(z)]));
+  const todas = [...tokens(keyword)].filter((t) => !zone.has(t));
+  const tema = todas.filter((t) => !RELLENO.has(t));
+  return (tema.length >= 2 ? tema : todas).map((w) => w.slice(0, 5));
+}
+const loNombra = (words: string[], texto: string): boolean => {
+  const have = new Set([...tokens(texto)].map((w) => w.slice(0, 5)));
+  return words.length > 0 && words.filter((w) => have.has(w)).length / words.length >= 0.85;
+};
+/** Un artículo aprobado o recién publicado ya lleva ese tema, aunque el rastreo no lo haya leído. */
+export const yaEnMarcha = (keyword: string, enMarcha: string[], zones: string[] = []): boolean => { const w = palabrasDe(keyword, zones); return enMarcha.some((t) => loNombra(w, t)); };
+
 /** ¿Alguna página publicada responde ya a esta búsqueda? Por sus búsquedas reales o porque su título la nombra entera. */
 export function coveredBy(keyword: string, pages: Page[], zones: string[] = []): Page | null {
   const key = keywordKey(keyword);
-  const zone = new Set(zones.flatMap((z) => [...tokens(z)]));
-  const words = [...tokens(keyword)].filter((t) => !zone.has(t)).map((w) => w.slice(0, 5));
+  const words = palabrasDe(keyword, zones);
   for (const p of pages) {
     if (p.utility || !p.indexable) continue;
     if (p.queries.some((q) => q.impressions >= MIN_QUERY_IMPRESSIONS && (q.position ?? 99) <= 20 && keywordKey(q.query) === key)) return p;
     if (!words.length || p.isHome) continue;
-    const have = new Set([...tokens(`${subjectOf(p)} ${decodeSlug(p.url)}`)].map((w) => w.slice(0, 5)));
-    if (words.filter((w) => have.has(w)).length / words.length >= 0.85) return p;
+    if (loNombra(words, `${subjectOf(p)} ${decodeSlug(p.url)}`)) return p;
   }
   return null;
 }
@@ -795,7 +810,7 @@ export function proposeArticles(i: ProposalInput): Proposal[] {
     .sort((a, b) => b.score - a.score || a.keyword.localeCompare(b.keyword));
   for (const c of scored) {
     if (fresh >= 20) break;
-    if (coveredBy(c.keyword, i.pages, i.zones)) continue;
+    if (coveredBy(c.keyword, i.pages, i.zones) || yaEnMarcha(c.keyword, i.enMarcha ?? [], i.zones)) continue;
     const s = support(c.service);
     if (
       push({
@@ -825,9 +840,9 @@ export function proposeArticles(i: ProposalInput): Proposal[] {
 }
 
 /** Una propuesta sin decidir que ya no tiene sentido: algo la cubre, tiene brief o su página ya no está. */
-export function staleProposal(p: { kind: string; keyword: string; dedupeKey: string; target: string | null; merge: string | null }, ctx: { pages: Page[]; zones: string[]; taken: Set<string>; mergeable: Set<string> }): boolean {
+export function staleProposal(p: { kind: string; keyword: string; dedupeKey: string; target: string | null; merge: string | null }, ctx: { pages: Page[]; zones: string[]; taken: Set<string>; enMarcha?: string[]; mergeable: Set<string> }): boolean {
   if (ctx.taken.has(p.dedupeKey)) return true;
-  if (p.kind === 'nuevo') return Boolean(coveredBy(p.keyword, ctx.pages, ctx.zones));
+  if (p.kind === 'nuevo') return Boolean(coveredBy(p.keyword, ctx.pages, ctx.zones)) || yaEnMarcha(p.keyword, ctx.enMarcha ?? [], ctx.zones);
   const alive = (h: string | null) => Boolean(h && ctx.pages.some((x) => x.urlHash === h && x.indexable));
   if (p.kind === 'actualizar') return !alive(p.target);
   return !alive(p.target) || !alive(p.merge) || !ctx.mergeable.has([p.target, p.merge].sort().join('|'));

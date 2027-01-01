@@ -286,6 +286,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     const urlOfId = (id: string | null) => rowById.get(id ?? '')?.url;
     const decided = articles.filter((a) => a.decision === 'aprobada' || (a.decision === 'descartada' && a.decidedAt) || a.briefId);
     const taken = new Set([...briefs.map((b) => keywordKey(b.keyword)), ...decided.map((a) => a.dedupeKey)]);
+    const enMarcha = decided.filter((a) => a.decision === 'aprobada' && a.kind === 'nuevo').map((a) => `${a.keyword} ${a.title}`);
     const takenUrls = new Set([...briefs.filter((b) => b.status !== 'usado').map((b) => b.targetUrl), ...decided.filter((a) => a.decision === 'aprobada').flatMap((a) => [urlOfId(a.targetPageId), urlOfId(a.mergePageId)])].filter((u): u is string => Boolean(u)).map(urlKey));
     // Encargadas para quitar: siguen fuera hasta que un repaso deje de verlas (un mes de margen tras darse por hechas).
     const encargadas = new Set(orders.filter((o) => QUITAN.has(o.technique) && (o.status === 'aprobada' || now.getTime() - o.updatedAt.getTime() < 30 * DAY)).flatMap((o) => o.urls.map(urlKey)));
@@ -485,6 +486,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       brand,
       zones,
       taken,
+      enMarcha,
       takenUrls: new Set([...takenUrls, ...pages.filter((x) => fuera.has(x.urlHash)).map((x) => urlKey(x.url))]),
       reescribir,
       fuera
@@ -498,7 +500,7 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
     }
     const produced = new Set(proposals.map((x) => x.dedupeKey));
     const mergeable = new Set(undecided.map((o) => [o.a, o.b].sort().join('|')));
-    const retired = articles.filter((a) => a.decision === 'propuesta' && !a.briefId && !produced.has(a.dedupeKey) && staleProposal({ kind: a.kind, keyword: a.keyword, dedupeKey: a.dedupeKey, target: hashOf.get(a.targetPageId ?? '') ?? null, merge: hashOf.get(a.mergePageId ?? '') ?? null }, { pages, zones, taken, mergeable }));
+    const retired = articles.filter((a) => a.decision === 'propuesta' && !a.briefId && !produced.has(a.dedupeKey) && staleProposal({ kind: a.kind, keyword: a.keyword, dedupeKey: a.dedupeKey, target: hashOf.get(a.targetPageId ?? '') ?? null, merge: hashOf.get(a.mergePageId ?? '') ?? null }, { pages, zones, taken, enMarcha, mergeable }));
     if (retired.length) await tx.update(seoArticles).set({ decision: 'descartada', decidedBy: SYSTEM, updatedAt: now }).where(inArray(seoArticles.id, retired.map((a) => a.id)));
 
     return {
