@@ -65,7 +65,12 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
   if (!topics.length) {
     if (!(await semillas(projectId)).length) return { status: 'omitido', summary: 'Faltan Search Console o confirmar sus servicios o temas.' };
     const [reciente] = await db.select({ id: seoDemand.id }).from(seoDemand).where(and(eq(seoDemand.projectId, projectId), eq(seoDemand.origin, 'idea'), gte(seoDemand.updatedAt, new Date(Date.now() - DAYS30)))).limit(1);
-    if (!reciente) ideasNuevas = await generateIdeas(tenantId, projectId);
+    try {
+      if (!reciente) ideasNuevas = await generateIdeas(tenantId, projectId);
+    } catch (e) {
+      if (e instanceof DemandaError) return { status: 'omitido', summary: e.message };
+      throw e;
+    }
   }
   const loc = await projectLocation(tenantId, await zona(projectId));
   const parts: string[] = ideasNuevas ? [`${ideasNuevas} ideas de búsquedas`] : [];

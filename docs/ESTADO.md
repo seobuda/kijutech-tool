@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Brain lleva una marca: el piloto](sessions/2027-01-01-13-brain-marca-tanda-a-piloto.md).** Rama `feature/marca-a-piloto`, con la migración aditiva `0129_piloto.sql`; el registro de Brain indica si está desplegada. Brain encarga solo las tareas que sabe hacer y las deja para aprobar. Detalle en §6.140.
+>
 > **31 dic 2026 · [Brain: cierre de las pruebas reales](sessions/2026-12-31-23-brain-habilidades-tanda-7.md).** Sin migración; el registro de Brain indica si está desplegada. Plugin 2.1.4 y sección nueva, probada. Detalle en §6.139.
 >
 > **31 dic 2026 · [Brain: secciones que se leen en cualquier web de Elementor](sessions/2026-12-31-23-brain-habilidades-tanda-6.md).** Sin migración; el registro de Brain indica si está desplegada. Plugin 2.1.3 y traducir, probada. Detalle en §6.139.
@@ -3879,6 +3881,16 @@ Plan: [PLAN](web/habilidades/PLAN.md). Cómo se hace una: [guía](web/habilidade
 - **Lo que sabe el plugin** (`lib/web/runs/entorno.ts`): versión y permisos se vuelven a preguntar cada seis horas y antes de decir que una web no puede.
 - **Plugin 2.1**: menús, plantillas, secciones, estilos, imágenes, medición, copias y actualizaciones. Contrato en [PROTOCOLO 2.1](web/PROTOCOLO-CONECTOR-2-1.md).
 
+### 6.140 Brain lleva una marca: el piloto (1 ene 2027, migración aditiva 0129)
+Plan: [PLAN-MARCA-ENTERA](web/habilidades/PLAN-MARCA-ENTERA.md).
+- **Piloto** (`lib/seo/piloto/`): por cliente, apagado al nacer, lo enciende un administrador en «Qué hacer». En cada pasada de SEO (30 min) pide una tarea de las que Brain sabe hacer, siempre para ver antes. Publicar es de una persona.
+- **Frenos**: 8 esperando, 5 al día, una por web a la vez, nunca sobre una página que ya espera otro cambio, 4 $ al día y 35 $ al mes. Se apaga si quien lo encendió pierde el permiso. Lo cancelado o deshecho no se repite; lo que nadie mira en 7 días caduca y se prepara una vez más.
+- **«Brain te espera»**: en Mi día y en «Qué hacer», lo que falta aprobar, lo hecho por mirar y lo parado.
+- **Webs por temas**: un blog confirma temas en vez de servicios, y no se le pide zona ni ficha. Con ellos se buscan competencia y demanda.
+- **Estrategia sin Search Console**: con tres búsquedas con demanda o más, caso `en_frio`, a tres meses.
+- **Solape decidido**: si alguien elige unir, lo prepara Brain. Separar dos páginas sigue siendo de una persona.
+- «De estreno» se cuenta en cada web, no sumando todos los clientes.
+
 ## 7. Panel de Automatizaciones: todos los valores
 
 Los valores por defecto viven en el código (`lib/operaciones/automations.ts`); la tabla `ops_automations` solo guarda lo que se cambia (restaurar = borrar la fila). Caché de 10 s. Textos en formato de Telegram (`<b>`, `<i>`, `<u>`, `<code>`, `<a href>`) con huecos validados; una línea con un hueco opcional vacío desaparece.
@@ -3952,6 +3964,8 @@ Construido en agosto de 2026 (Fases A–D). Detalle y auditoría completa en `do
 
 ## 10. Base de datos
 
+> **0129 (1 ene 2027), aditiva.** `seo_project_settings.pilot_*` y `seo_tasks.exec_tries`: ver §6.140.
+>
 > **0128 (31 dic), aditiva.** `web_skill_notes`; `web_sites.test_site` y `web_runs.skill_hash`: ver §6.139.
 
 > **0127 (31 dic), aditiva.** `web_runs` y `web_run_items`; columnas en `web_sites` y `seo_tasks`; rol `responsable_seo`: ver §6.138.

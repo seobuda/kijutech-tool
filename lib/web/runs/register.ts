@@ -1,7 +1,7 @@
 import 'server-only';
 
 // Módulo Web · ejecuciones en el núcleo (30 dic 2026): el trabajo de la cola, la pasada y el puerto por el que otros módulos piden.
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { webSites, type WebSite } from '@/lib/db/schema';
 import { registerExecutionProvider, type ExecAvailability, type ExecState } from '@/lib/core/executions';
@@ -47,7 +47,7 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   if (!site || !site.connectorSecret || !site.checkedAt) return { ok: false, reason: 'sin_conectar', message: 'Conecta la web para que lo haga Brain.', href: `/dashboard/webs/conectar?proyecto=${q.projectId}` };
   if (site.clientId && q.clientId && site.clientId !== q.clientId) return { ok: false, reason: 'sin_web', message: 'Esa web está asignada a otro cliente en Webs.' };
   const no = await webLista(tenantId, site, q.recipe);
-  if (no) return { ok: false, reason: 'pausada', message: no };
+  if (no) return { ok: false, reason: 'pausada', message: no, site };
   if (alEncargar && !sabe(capacidadesDe(site), receta.necesita)) site = await refrescar(tenantId, site, alEncargar.http);
   if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin no puede hacer esto en esta web. Mira en WordPress, en Ajustes → Kijutech, si está al día y con ese permiso. Si lo está, puede que su tema o su editor no lo admitan: hazlo a mano.' };
   return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, site.id, receta)), pruebas: site.testSite, site };
@@ -80,12 +80,17 @@ export function registerWebRuns(): void {
     },
     request: async (tenantId, r) => {
       const d = await disponible(tenantId, { projectId: r.projectId, clientId: r.clientId, webUrl: r.webUrl, recipe: r.recipe }, {});
-      if (!d.ok) return { ok: false, error: d.message, parar: d.reason !== 'no_sabe' };
-      const no = r.input.piloto === true ? await huecoPiloto(tenantId, d.siteId, r.recipe, r.input) : null;
-      if (no) return { ok: false, ...no };
+      // Un tipo de trabajo apagado en la web no impide los demás.
+      if (!d.ok) return { ok: false, error: d.message, parar: d.reason !== 'no_sabe' && !d.site?.recipesOff.includes(r.recipe) };
+      const crear = () => crearRun(tenantId, { siteId: d.siteId, projectId: r.projectId, clientId: r.clientId, recipe: r.recipe, title: r.title, origin: r.origin, input: r.input, by: r.by, runAt: r.runAt, revertAt: r.revertAt });
       try {
-        const run = await crearRun(tenantId, { siteId: d.siteId, projectId: r.projectId, clientId: r.clientId, recipe: r.recipe, title: r.title, origin: r.origin, input: r.input, by: r.by, runAt: r.runAt, revertAt: r.revertAt });
-        return { ok: true, id: run.id };
+        if (r.input.piloto !== true) return { ok: true, id: (await crear()).id };
+        // Mirar si hay hueco y crear, sin que otra vuelta se cuele en medio.
+        return await db.transaction(async (tx) => {
+          const [c] = (await tx.execute(sql`SELECT pg_try_advisory_xact_lock(hashtext('web_piloto'), hashtext(${d.siteId})) AS libre`)) as unknown as { libre: boolean }[];
+          const no = c.libre ? await huecoPiloto(tenantId, d.siteId, r.recipe, r.input) : { error: 'Brain ya está eligiendo un trabajo para esta web.', parar: true };
+          return no ? { ok: false as const, ...no } : { ok: true as const, id: (await crear()).id };
+        });
       } catch (e) {
         if (e instanceof WebError) return { ok: false, error: e.userMessage };
         throw e;

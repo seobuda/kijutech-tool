@@ -27,20 +27,30 @@ SEO, conversión y diseño, marca y cliente, tienda e IA. Leído en código por 
 | **Brain prepara solo y enseña; publicar espera un sí** | Elegida. Usa lo que ya existe: cada trabajo admite «ver antes» |
 
 Cómo funciona:
-- Interruptor por proyecto, **apagado al nacer**. Lo enciende un administrador y los trabajos salen a su nombre.
+- Interruptor por proyecto, **apagado al nacer**. Lo enciende un administrador. Si pierde el permiso, se apaga solo.
 - En cada pasada coge las tareas abiertas que Brain sabe hacer, por prioridad y fecha, y las pide siempre con «ver antes».
-- Una por web a la vez. Como mucho 5 al día, y se para si hay 8 esperando a Jesús: preparar más no ayuda.
+- Una por web a la vez, y nunca sobre una página que ya espera otro cambio. Como mucho 5 al día, y se para si hay 8 esperando a Jesús.
+- Lo que nadie aprueba en siete días caduca: la página ya puede ser otra. Se prepara una vez más.
 - Lo descartado o deshecho por una persona no se vuelve a pedir solo.
-- Rigen los topes de gasto de siempre. Si un tope salta, la tarea queda como está.
+- Tiene su propia reserva de IA, 4 $ al día y 35 $ al mes, dentro de los topes de siempre. Así no deja sin IA a quien pulsa el botón.
+- No pide todavía `redirigir`, `retirar`, `unir` ni `actualizar` (hay que volver a mirar justo antes de publicar), ni menú, pie, migas y llamada hasta ver su aspecto (tanda C).
 - Jesús tiene una sola bandeja con lo que espera su sí y lo que se ha hecho.
+
+## Lo que cambió la auditoría
+Fable 5.2, 1 ene 2027: seguir, con cambios. Aceptados todos.
+- El fin del atasco del alta y la estrategia en frío pasan a la tanda A: sin ellos el piloto no tendría qué encargar.
+- La tanda C va antes de abrir el piloto a cambios de diseño.
+- El día en que se enciende el piloto queda fijo: es la línea de salida para contar qué ha mejorado en cada cliente.
+- Medir contactos va con la tanda B; «no funcionó abre repaso», después de la D.
+- Antes de la tienda, un paso propio: conectar jlrled.com solo para leer y diagnosticar. Lo decide Enric.
 
 ## Tandas
 Cada una: rama, pruebas, dos revisiones, publicar, usarla de verdad en las dos webs, reparar y repetir.
 
 | Tanda | Qué lleva | Terminada cuando |
 |---|---|---|
-| A · Piloto | Piloto por proyecto, bandeja, solape decidido pasa a «unir», avisos menores de la tanda 8 | Con la estrategia aprobada, los trabajos llegan a «por aprobar» sin un clic |
-| B · Alta | Tipo de negocio (servicios, blog, tienda), fin del atasco, un botón hasta la estrategia, estrategia en frío con demanda y competencia | Un blog y una tienda llegan a estrategia con apuestas, sin Search Console |
+| A · Piloto | Piloto por proyecto, bandeja, trabajo por temas en webs sin servicios, estrategia sin Search Console, solape decidido pasa a «unir», avisos menores de la tanda 8 | Con la estrategia aprobada, los trabajos llegan a «por aprobar» sin un clic |
+| B · Alta | Tipo de negocio (servicios, blog, tienda), un botón hasta la estrategia, medir contactos desde el primer día | Un blog y una tienda llegan a estrategia con apuestas, sin Search Console |
 | C · Ver | Captura de antes y después, velocidad medida antes y después, avisos de contraste y accesibilidad | El caso del título en blanco se ve en la captura |
 | D · Search Console | Inspección rotatoria con motivo por dirección, mapas del sitio, resultados enriquecidos; cada motivo abre su trabajo | Cada dirección tiene motivo y fecha de menos de 30 días |
 | E · Plugin 2.2 | Leer catálogo, prueba de formularios, enviar contactos a GA4, completar el producto que ya pone la tienda, enseñar el texto de categoría en Elementor | Pasa las pruebas en las cuatro combinaciones de WordPress y en las dos webs |

@@ -6,7 +6,7 @@ probado sin su prueba.
 | Tanda | Qué lleva | Estado |
 |---|---|---|
 | 1 | Base: Opus 5.6 con esfuerzo por habilidad, segunda pasada, contexto completo, topes, notas de las personas, webs de prueba, copia previa y los 9 trabajos en su carpeta | `761e8dea`: batería 5.811 bien y 0 fallos, revisión de código y de diseño aprobadas. **En producción** (127 migraciones). MuyNoni y DecoranWo marcadas como webs de prueba; tope duro encendido en 150 $ al mes y 12 $ al día |
-| 2 | Plugin 2.1: menús, plantillas, secciones, estilos, imágenes, medición, copias, actualizaciones | Construido y probado en WordPress local (6.4 y actual, PHP 7.4 y 8.3). La 2.1.4, firmada; las webs de prueba tienen la 2.1.2 o la 2.1.3 |
+| 2 | Plugin 2.1: menús, plantillas, secciones, estilos, imágenes, medición, copias, actualizaciones | Construido y probado en WordPress local (6.4 y actual, PHP 7.4 y 8.3). La 2.1.4, firmada e instalada en las dos webs de prueba |
 | 3 | Habilidades técnicas y de enlaces: cadenas, canonical, indexación, soft 404, enlaces rotos a otras webs, textos de enlace y reforzar páginas | Construidas, con pruebas simuladas. En real, ver la tabla de abajo |
 | 4 | Páginas nuevas (servicio, zona, campaña, respuesta), unir dos páginas y datos para Google | Páginas, respuesta y unir: probadas en real. Los datos para Google, sin probar en una web real |
 | 5 | Diagnóstico semanal de las webs conectadas: 32 avisos que nadie miraba, sin IA | Construido. Los 16 primeros, probados leyendo tres webs reales; los demás, solo con webs simuladas |

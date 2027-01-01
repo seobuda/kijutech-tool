@@ -6,6 +6,7 @@ import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { teamPeople } from '@/lib/seo/equipo/equipo';
+import { lleno, MAX_ESPERANDO } from '@/lib/seo/piloto/rules';
 import { estadoPiloto } from '@/lib/seo/piloto/piloto';
 import { brainEspera } from '@/lib/seo/tareas/ejecucion';
 import { ABIERTAS, listTasks, madridToday, recentDone } from '@/lib/seo/tareas/tareas';
@@ -37,7 +38,7 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
       <ProjectSeoNav projectId={projectId} active="tareas" />
       <Titulo acciones={canEdit && !historial ? <ActualizarTareas projectId={projectId} /> : undefined}>Qué hacer</Titulo>
       <Vistas etiqueta="Vistas de las tareas" activa={historial ? 'historial' : 'tareas'} items={[{ key: 'tareas', label: 'Tareas', href: base }, { key: 'historial', label: 'Historial', href: `${base}?parte=historial` }]} />
-      {!historial && <><Piloto projectId={projectId} estado={piloto} puede={esAdmin} /><BrainEspera filas={espera} /></>}
+      {!historial && <><Piloto projectId={projectId} estado={piloto.on && espera.length >= MAX_ESPERANDO ? { ...piloto, nota: lleno(espera.length) } : piloto} puede={esAdmin} /><BrainEspera filas={espera} /></>}
       {historial ? <Historial c={{ ...comun, q: { parte: 'historial', quien: q.quien, tipo: q.tipo, texto: q.texto, pagina: q.pagina } }} /> : <Abiertas c={comun} repartir={q.repartir === '1'} />}
     </Pantalla>
   );

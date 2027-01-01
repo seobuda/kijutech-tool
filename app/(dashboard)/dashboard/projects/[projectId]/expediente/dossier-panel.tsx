@@ -72,6 +72,7 @@ export function DossierPanel({ view, canEdit, businessTypes, questions }: { view
   }
 
   const any = view.fields.some((f) => f.facts.length);
+  const conServicios = view.fields.some((f) => f.field === 'servicios' && f.facts.length);
   const collectBtn = canEdit && (
     <Button size="sm" variant="outline" disabled={pending || view.collecting} onClick={() => run(() => collectDossierAction(view.project.id), 'Recogiendo datos: tarda menos de un minuto.')}>
       {view.collecting ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
@@ -132,7 +133,7 @@ export function DossierPanel({ view, canEdit, businessTypes, questions }: { view
           <Section title="Datos del negocio" description="Ordenados por confianza. «Confirmar» fija el dato; si cambia en su origen, vuelve a revisión.">
             <div className="divide-y">
               {view.fields
-                .filter((f) => f.facts.length || (canEdit && EDITABLE.has(f.field)))
+                .filter((f) => f.facts.length || (canEdit && EDITABLE.has(f.field) && (f.field !== 'temas' || !conServicios)))
                 .map((f) => (
                   <FieldRow key={f.field} projectId={view.project.id} field={f} canEdit={canEdit} pending={pending} run={run} businessTypes={businessTypes} />
                 ))}

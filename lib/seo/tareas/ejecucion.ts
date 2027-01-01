@@ -11,7 +11,7 @@ import { destinosDelTexto } from '@/lib/seo/paginas/rules';
 import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
-import { huellaDe, LO_PIDE_EL_PILOTO, trasCaducar } from '@/lib/seo/piloto/rules';
+import { LO_PIDE_EL_PILOTO, loDecidioAlguien, pedidoDe, trasCaducar, yaPedido } from '@/lib/seo/piloto/rules';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
 import { enlacesParaReforzar, loQueTenian, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
 import { DE_WEB, encargoDeWeb } from '@/lib/seo/tareas/web-brain';
@@ -170,14 +170,14 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
 }
 
 /** `piloto`: lo pide el piloto automático. Solo lo de su lista, lo que nadie ha pedido ya y siempre para ver antes. */
-export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy, opts: { piloto?: boolean } = {}): Promise<{ ok: true; id: string; projectId: string } | { ok: false; error: string; /** No merece la pena probar con otra tarea. */ parar?: boolean }> {
+export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy, opts: { piloto?: boolean } = {}): Promise<{ ok: true; id: string; projectId: string } | { ok: false; error: string; /** No merece la pena probar con otra tarea. */ parar?: boolean; /** Lo dice la web, no la tarea: merece la pena contarlo. */ motivo?: string }> {
   const t = await filaDe(tenantId, taskId);
   if (!t || !['pendiente', 'esperando'].includes(t.status)) return { ok: false, error: 'La tarea ya no está abierta. Recarga la página.' };
   if (await conBrainAhora(t)) return { ok: false, error: 'Brain ya está con esta tarea.' };
   const w = await trabajoDe(t);
   if (!w) return { ok: false, error: 'No queda nada que Brain pueda hacer en esta tarea.' };
-  const huella = huellaDe(w.receta, w.input);
-  if (opts.piloto && (!LO_PIDE_EL_PILOTO.has(w.receta) || t.execTries.includes(huella))) return { ok: false, error: 'Esto lo decide una persona.' };
+  const pedido = pedidoDe(w.receta, w.input);
+  if (opts.piloto && (!LO_PIDE_EL_PILOTO.has(w.receta) || loDecidioAlguien(t) || yaPedido(t.execTries, pedido))) return { ok: false, error: 'Esto lo decide una persona.' };
   if (w.soloPruebas) {
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     if (!d.ok || !d.pruebas) return { ok: false, error: d.ok ? APRENDE : d.message };
@@ -186,8 +186,8 @@ export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy, 
   const urls = [w.input.pages, w.input.links, w.input.pairs, ...((w.input.grupos as { paginas: unknown }[] | undefined) ?? []).map((g) => g.paginas)].flatMap((x) => (Array.isArray(x) ? (x as { url?: unknown }[]).map((y) => y.url) : [])).filter((u): u is string => typeof u === 'string');
   const contexto = await contextoBrain(tenantId, t.projectId, urls);
   const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: { ...w.input, contexto, ...(w.soloPruebas ? { soloPruebas: true } : {}), ...(opts.piloto ? { verAntes: true, piloto: true } : {}) }, by });
-  if (!r.ok) return r;
-  await db.update(seoTasks).set({ execTries: [...t.execTries.filter((h) => h !== huella), huella].slice(-20) }).where(eq(seoTasks.id, t.id));
+  if (!r.ok) return { ...r, motivo: r.error };
+  await db.update(seoTasks).set({ execTries: [...t.execTries.filter((h) => h !== pedido), pedido].slice(-20) }).where(eq(seoTasks.id, t.id));
   return { ok: true, id: r.id, projectId: t.projectId };
 }
 
