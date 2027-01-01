@@ -263,7 +263,7 @@ export const FICHAS: Record<string, Ficha> = {
       'En WordPress, abre el formulario y mira a quién avisa.',
       'Revisa el plugin de envío, por ejemplo WP Mail SMTP. La cuenta la da el cliente.',
       'Envía un formulario de prueba y pide al cliente que confirme que le llega.',
-      'En Brain, en Webs, pulsa «Probar el correo». Si no sale, enciende «Correo» en los ajustes del plugin.'
+      'En Brain, en Webs, pulsa «Probar el correo». Si no sale, enciende «Correo» en el plugin de Kijutech.'
     ],
     bien: 'El cliente recibe la prueba y Brain dice que el correo llega.',
     error: 'Cambiar la dirección sin preguntar al cliente.'

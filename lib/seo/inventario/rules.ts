@@ -97,7 +97,7 @@ const pct = (x: number) => Math.round(x * 100);
 
 const UTILITY =
   /\/(aviso-legal|avis-legal|legal|privacidad|privacy|politica[\w-]*|cookies?|galetes|terminos[\w-]*|condiciones[\w-]*|contacto|contacta[\w-]*|contact|gracias|thank-you|carrito|cart|checkout|mi-cuenta|my-account|login|acceso|wp-[\w-]+|search|buscar|mapa-web|sitemap|trabaja-con-nosotros|sobre-nosotros|quienes-somos|equipo)(\/|$|\.)/i;
-const LISTING = /\/(tag|etiqueta|category|categoria|author|autor|page)\/|\/(blog|noticias|news|articulos|actualidad)\/?$/i;
+const LISTING = /\/(tag|etiqueta|category|categoria|author|autor|page)\/|^\/(19|20)\d\d(\/\d\d?){0,2}\/?$|\/(blog|noticias|news|articulos|actualidad)\/?$/i;
 const COMMERCIAL_PATH = /\/(servicios?|serveis|productos?|producto|tienda|shop|tratamientos?|soluciones)\//i;
 const ARTICLE_SCHEMA = /^(Article|BlogPosting|NewsArticle|TechArticle|HowTo)$/;
 const SALE_SCHEMA = /^(Service|Product|Offer|ProductGroup|MedicalProcedure|Course)$/;

@@ -37,7 +37,8 @@ describe('Mapa de contenidos: tipo, intención y fecha', () => {
     expect(type(raw('/implantes-dentales', 'Implantes dentales | Clínica'))).toMatchObject({ pageType: 'transaccional', service: 'Implantes dentales', intent: 'transaccional' });
     expect(type(raw('/blog/dolor-implante', 'Dolor después de un implante'))).toMatchObject({ pageType: 'articulo', service: 'Implantes dentales' });
     expect(type(raw('/', 'Clínica'))).toMatchObject({ pageType: 'otra', utility: false });
-    for (const path of ['/aviso-legal', '/contacto/', '/blog/', '/category/implantes/']) expect(type(raw(path, 'Implantes dentales')), path).toMatchObject({ pageType: 'otra', utility: true });
+    for (const path of ['/aviso-legal', '/contacto/', '/blog/', '/category/implantes/', '/2024/05/03/', '/2024/05/']) expect(type(raw(path, 'Implantes dentales')), path).toMatchObject({ pageType: 'otra', utility: true });
+    expect(type(raw('/2024/05/03/como-cuidar-un-implante/', 'Cómo cuidar un implante', { schemaTypes: ['Article'] })).pageType).toBe('articulo');
     for (const p of [raw('/x', 'Algo'), raw('/implantes-dentales', 'Implantes dentales'), raw('/', 'Inicio')]) expect(type(p).reasons.length).toBeGreaterThan(0);
   });
   it('una dirección larga no convierte en artículo a una página de servicio; los datos estructurados sí deciden', () => {

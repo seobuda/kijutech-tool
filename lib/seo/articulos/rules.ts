@@ -190,9 +190,13 @@ const CERCA = 0.6;
  * de exterior le salían tres de escaleras de caracol, solo por «exterior».
  */
 function afinesPorContenido(a: { keyword: string; title: string; texto: string }, pages: (InventoryPage & { clicks?: number | null })[]): InventoryPage[] {
+  // Un lateral de «Novedades» repite los mismos titulares en toda la web: «habitación» parecía estar en todas las páginas.
+  const veces = new Map<string, number>();
+  for (const p of pages) for (const h of new Set((p.headings ?? []).map(fold))) veces.set(h, (veces.get(h) ?? 0) + 1);
+  const propio = (h: string) => veces.get(fold(h))! <= Math.max(2, pages.length / 10);
   const suyas = pages.map((p) => {
     const titulo = raices([p.h1, cleanTitle(p.title), p.mainQuery].filter(Boolean).join(' '));
-    return { p, titulo, dentro: raices((p.headings ?? []).join(' ')) };
+    return { p, titulo, dentro: raices((p.headings ?? []).filter(propio).join(' ')) };
   });
   const pide = new Map([...repetidas(a.texto)].map(([w, n]) => [w, Math.log(1 + n)]));
   for (const w of raices(a.keyword)) pide.set(w, Math.max(pide.get(w) ?? 0, 2.5));

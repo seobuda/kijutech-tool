@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, projectAssets, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoDataSpend, seoProjectSettings, tenants, users, webSettings, webSites } from '@/lib/db/schema';
+import { clientAssets, clients, crawlRuns, projectAssets, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoDataSpend, seoProjectSettings, tenants, users, webSettings, webSites } from '@/lib/db/schema';
 import { wpUserProblem, WP_MEDIA_ENABLED } from '@/lib/core/connections-rules';
 import { uploadWordPressMedia } from '@/lib/core/connections';
 import { sha1 } from '@/lib/core/crawl-extract';
@@ -75,6 +75,9 @@ describe('artículo: páginas afines sin mapa', () => {
     // Una sin apartados que habla de lo mismo también entra.
     expect(paginasAfines({ keyword: 'maceteros exterior', title: 'Maceteros de exterior', texto }, sitio).map((p) => p.id)).toContain('sin');
     expect(paginasAfines({ keyword: 'seguro de coche', title: 'Seguro de coche', texto: 'Seguro, coche, póliza. '.repeat(4) }, sitio)).toEqual([]);
+    // Un lateral con los mismos titulares en toda la web no cuenta: ni tapa lo que trata cada página ni une a las demás.
+    const lateral = sin.map((p) => ({ ...p, headings: [...p.headings, 'Novedades', 'Terraza y jardín: plantas de exterior', 'Maceteros y materiales'] }));
+    expect(paginasAfines({ keyword: 'maceteros exterior', title: 'Maceteros de exterior', texto }, lateral).map((p) => p.id).sort()).toEqual(['ext', 'ter']);
   });
   it('si la búsqueda no sale en ninguna página, une por lo que el texto repite, con dos palabras en común', () => {
     const gim = ['Cómo ganar masa muscular en casa', 'Cremas para piel seca', 'El ejercicio de fuerza prolonga la juventud', 'Antes de elegir champú: lo que conviene', 'Maquillaje de noche', 'Dieta sin gluten', 'Cuidar las uñas', 'Peinados fáciles', 'Aceites para el pelo', 'Dormir mejor', 'Rutina de manos', 'Ropa de verano'].map((h, i) => page(`g${i}`, `${SITE}/g${i}`, '', { h1: h, mainQuery: null }));
@@ -279,6 +282,25 @@ describe('artículos contra la base', () => {
     expect(await imageSpentThisMonth(A.project)).toBe(0);
   });
 
+  it('lo que Brain acaba de publicar ya se enlaza, hasta que un rastreo posterior no lo encuentra', async () => {
+    await ajustes(B, 'ninguno', '0');
+    const url = `${WEB}/limpieza-de-implantes/`;
+    const otras = ['Ortodoncia en adultos', 'Blanqueamiento en casa', 'Caries infantiles', 'Encías que sangran', 'Cepillos eléctricos', 'Carillas de porcelana', 'Férulas de noche', 'Muelas del juicio'];
+    await db.insert(seoContentPages).values(otras.map((t, i) => ({ tenantId: B.t, projectId: B.project, url: `${WEB}/o${i}`, urlHash: sha1(`${WEB}/o${i}`), title: t, pageType: 'articulo', role: 'suelta' })));
+    const [b] = await db.insert(seoBriefs).values({ tenantId: B.t, projectId: B.project, keyword: 'limpieza de implantes', status: 'usado', publishedUrl: url, data: { article: { title: 'Limpieza de implantes dentales', meta: 'm', slug: 'l', html: '<h2>Cuánto dura el implante limpio</h2><p>x</p>', words: 600, at: 'v1' } } }).returning();
+    const enlaza = async () => {
+      const { id } = await conTexto(B, `<h2>La limpieza</h2>${'<p>La limpieza de un implante se hace en la clínica, con calma y cada pocos meses, para que dure muchos años sano.</p>'.repeat(25)}`);
+      await advanceArticle(B.t, id);
+      return ((await getArticle(B.t, id))!.links as { url: string }[]).some((l) => l.url === url);
+    };
+    expect(await enlaza()).toBe(true);
+    const [run] = await db.insert(crawlRuns).values({ tenantId: B.t, projectId: B.project, target: 'propio', rootUrl: WEB, status: 'hecho', createdAt: new Date(Date.now() + 60_000) }).returning();
+    expect(await enlaza()).toBe(false);
+    await db.delete(crawlRuns).where(eq(crawlRuns.id, run.id));
+    await db.delete(seoBriefs).where(eq(seoBriefs.id, b.id));
+    await db.delete(seoContentPages).where(and(eq(seoContentPages.projectId, B.project), inArray(seoContentPages.title, otras)));
+  });
+
   it('dos a la vez no superan el tope, y borrar el artículo no lo libera', async () => {
     await ajustes(A, 'gemini', '0.10'); // cabe una de 0,06
     const { id } = await conTexto(A);
@@ -390,6 +412,8 @@ describe('artículos contra la base', () => {
     beforeEach(async () => {
       web = new WebFalsa(O);
       registerEntradasWeb(entradas({ http: web.http, fetcher: web.fetcher, espera: 1, publico: async (u) => (u.includes('/categories') ? (typeof cats === 'function' ? cats(u) : cats) : [{ slug: 'guia', categories: [7] }]) }));
+      // Cada prueba publica el mismo texto: lo de la anterior no cuenta como otra página.
+      await db.update(seoBriefs).set({ publishedUrl: null }).where(and(eq(seoBriefs.tenantId, A.t), eq(seoBriefs.status, 'usado')));
       cats = [{ id: 7, name: 'Deporte &amp; salud' }, { id: 9, name: 'Fitness' }, { id: 'x' }];
       await ajustes(A, 'ninguno', '0');
       art = await conTexto(A);

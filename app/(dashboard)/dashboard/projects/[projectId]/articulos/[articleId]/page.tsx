@@ -58,7 +58,7 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
       >
         {a.title}
       </Titulo>
-      <Pasos actual={a.step} />
+      <Pasos actual={a.step} controlado={Boolean(a.checkedAt)} />
       <Siguiente a={a} canEdit={canEdit} canPublish={canPublish} faltan={faltan} />
       {a.kind !== 'nuevo' && a.pages.target && a.step !== 'medicion' && (
         <Aviso titulo={`Va en la página actual: ${ruta(a.pages.target)}.`}>Copia el texto allí; no publiques una segunda página.{a.pages.merge ? ` Después, redirige ${ruta(a.pages.merge)} a ella.` : ''}</Aviso>
@@ -106,14 +106,17 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
   );
 }
 
-function Pasos({ actual }: { actual: ArticleStep }) {
+/** Un borrador pedido a mano puede saltarse estos pasos: no se dan por hechos. */
+const SIN_CONTROL: ArticleStep[] = ['enlaces', 'imagenes', 'control'];
+function Pasos({ actual, controlado }: { actual: ArticleStep; controlado: boolean }) {
   const k = ARTICLE_STEPS.indexOf(actual);
+  const hecho = (s: ArticleStep, i: number) => i < k && (controlado || !SIN_CONTROL.includes(s));
   return (
     <ol aria-label="Pasos del artículo" className="grid grid-cols-4 gap-x-2 gap-y-3 lg:grid-cols-8">
       {ARTICLE_STEPS.map((s, i) => (
-        <li key={s} aria-current={i === k ? 'step' : undefined} className={cn('min-w-0 space-y-1.5 text-sm', i === k ? 'font-semibold' : i < k ? '' : 'text-muted-foreground')}>
-          <span aria-hidden className={cn('block h-1 rounded-full', i === k ? 'bg-brand' : i < k ? 'bg-success' : 'bg-border')} />
-          <span className="flex items-center gap-1">{i < k && <Check className="size-3.5 shrink-0 text-success" aria-label="Hecho" />}<span className="truncate">{STEP_LABEL[s]}</span></span>
+        <li key={s} aria-current={i === k ? 'step' : undefined} className={cn('min-w-0 space-y-1.5 text-sm', i === k ? 'font-semibold' : hecho(s, i) ? '' : 'text-muted-foreground')}>
+          <span aria-hidden className={cn('block h-1 rounded-full', i === k ? 'bg-brand' : hecho(s, i) ? 'bg-success' : 'bg-border')} />
+          <span className="flex items-center gap-1">{hecho(s, i) && <Check className="size-3.5 shrink-0 text-success" aria-label="Hecho" />}<span className="truncate">{STEP_LABEL[s]}</span></span>
         </li>
       ))}
     </ol>
@@ -135,7 +138,7 @@ function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEd
       const pega = a.wpPlugin.pega;
       return (
         <Caja tono={pega ? 'duda' : 'foco'} className="space-y-4">
-          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : <><strong>El borrador está en WordPress.</strong> Revísalo allí, cierra el editor y publícalo.</>}</p>
+          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : a.checkedAt ? <><strong>El borrador está en WordPress.</strong> Revísalo allí, cierra el editor y publícalo.</> : <><strong>El borrador no lleva enlaces internos ni ha pasado el control.</strong> Para tenerlos, bórralo en WordPress y pulsa «Publicar en la web»: Brain preparará otro.</>}</p>
           <div className="flex flex-wrap items-start gap-2">
             <PublicarEnWeb id={a.id} publicado={Boolean(pega)} />
             {url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir en WordPress</a>}

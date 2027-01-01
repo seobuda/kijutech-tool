@@ -3,7 +3,7 @@ import 'server-only';
 // SEO v2 · del artículo aprobado al borrador (26 dic 2026; docs/seo/SEO-V2-ESPECIFICACION.md D3-D5 y §6).
 // Amplía el brief, uno a uno: el texto vive en seo_briefs.data.article y aquí solo está lo que se le añade. El paso se calcula.
 // Publicar lo hace siempre una persona en WordPress. Lo que cuesta dinero se pide una vez; si falla, lo repite una persona.
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, crawlPages, crawlRuns, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoCycleSlots, seoProjectSettings, type SeoArticle, type SeoContentPage } from '@/lib/db/schema';
 import { registerScheduled } from '@/lib/core/capabilities';
@@ -13,11 +13,12 @@ import { countWords, sanitizeArticleHtml, type Article } from '@/lib/seo/conteni
 import { antesDePublicar, BriefError, briefToWordPress, conPlugin, despublicar, publicarBorrador, dropBrief, expireBriefs, markBriefUsed, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { keywordKey } from '@/lib/seo/demanda/rules';
+import { urlKey } from '@/lib/seo/inventario/rules';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import type { AlPublicar } from '@/lib/core/entradas';
 import { expireImages, generateImage, imageProviderFor, imageSpentThisMonth } from '@/lib/seo/articulos/imagenes';
-import { ALT_MAX, WRITING_MS, articleChecks, articleStep, blockers, composeArticle, linkTargets, paginasAfines, plainText, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
+import { ALT_MAX, WRITING_MS, articleChecks, articleStep, blockers, composeArticle, headingsOf, linkTargets, paginasAfines, plainText, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
 
 /** Error con texto para la persona (el mismo tipo que los briefs, para que la acción lo enseñe tal cual). */
 const fail = (msg: string) => new BriefError(msg);
@@ -49,13 +50,23 @@ const open = (b: Row['b']) => Boolean(b && ['borrador', 'listo'].includes(b.stat
 
 // --- Inventario -------------------------------------------------------------------------------------------------------------
 
-type Inventory = { site: string | null; urls: Set<string>; pages: SeoContentPage[] };
+/** `apartados`: los de lo publicado desde Brain que el rastreo aún no ha leído. */
+type Inventory = { site: string | null; urls: Set<string>; pages: SeoContentPage[]; apartados: Map<string, string[]> };
 async function inventoryOf(tenantId: string, projectId: string): Promise<Inventory> {
-  const [site, pages] = await Promise.all([
+  const [site, leidas, publicados, [rastreo]] = await Promise.all([
     projectWebUrl(tenantId, projectId),
-    db.select().from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true))).limit(3000)
+    db.select().from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true))).limit(3000),
+    db.select().from(seoBriefs).where(and(eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.projectId, projectId), eq(seoBriefs.status, 'usado'), isNotNull(seoBriefs.publishedUrl), isNull(seoBriefs.targetUrl))).orderBy(desc(seoBriefs.updatedAt)).limit(200),
+    db.select({ at: crawlRuns.createdAt }).from(crawlRuns).where(and(eq(crawlRuns.projectId, projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'))).orderBy(desc(crawlRuns.createdAt)).limit(1)
   ]);
-  return { site, pages, urls: new Set(pages.filter((p) => p.indexable).map((p) => p.url)) };
+  // Lo que se acaba de publicar ya se puede enlazar. Si el rastreo pasó después y no la tiene, es que ya no está.
+  const hay = new Set(leidas.map((p) => urlKey(p.url)));
+  const nuevos = publicados.filter((b) => !hay.has(urlKey(b.publishedUrl!)) && (!rastreo || b.updatedAt > rastreo.at));
+  const pages = [
+    ...leidas,
+    ...nuevos.map((b) => ({ id: b.id, url: b.publishedUrl!, title: bodyOf(b).article?.title ?? b.keyword, h1: null, mainQuery: b.keyword, topic: null, service: null, pageType: 'articulo', indexable: true, parentId: null, clicks: null }) as unknown as SeoContentPage)
+  ];
+  return { site, pages, urls: new Set(pages.filter((p) => p.indexable).map((p) => p.url)), apartados: new Map(nuevos.map((b) => [b.publishedUrl!, headingsOf(bodyOf(b).article?.html ?? '')])) };
 }
 const asPage = (p: SeoContentPage | undefined): InventoryPage | null => (p ? { id: p.id, url: p.url, title: p.title, h1: p.h1, mainQuery: p.mainQuery, topic: p.topic, service: p.service } : null);
 
@@ -165,7 +176,7 @@ async function compose(tenantId: string, r: Row): Promise<boolean> {
   const exclude = [r.a.targetPageId, r.a.mergePageId].map((id) => byId.get(id ?? '')?.url).filter((x): x is string => Boolean(x));
   const portada = new URL(inv.site ?? 'https://x.invalid').pathname;
   const candidatas = inv.pages.filter((p) => p.indexable && ['articulo', 'transaccional'].includes(p.pageType) && !exclude.includes(p.url) && URL.canParse(p.url) && new URL(p.url).pathname !== portada);
-  const afines = paginasAfines({ keyword: r.a.keyword, title: art.title, texto: plainText(art.html) }, candidatas.map((p) => ({ ...asPage(p)!, clicks: p.clicks, headings: heads.get(p.url) ?? [] })));
+  const afines = paginasAfines({ keyword: r.a.keyword, title: art.title, texto: plainText(art.html) }, candidatas.map((p) => ({ ...asPage(p)!, clicks: p.clicks, headings: heads.get(p.url) ?? inv.apartados.get(p.url) ?? [] })));
   const targets = linkTargets({ pillar: asPage(pillar), service: asPage(byId.get(r.a.servicePageId ?? '')), siblings: siblings.map((p) => asPage(p)!), afines, exclude });
   const out = composeArticle({ html: art.html, targets, inventory: inv.urls, site: inv.site });
   const done = await db.update(seoArticles).set({ finalHtml: out.html, links: out.links, checks: [], checkedAt: null, updatedAt: new Date() }).where(and(eq(seoArticles.id, r.a.id), sameText(r.b.id, art.at))).returning({ id: seoArticles.id });
@@ -204,7 +215,7 @@ export async function recheck(tenantId: string, articleId: string, opts: { relin
   const art = bodyOf(r.b).article;
   if (!r.b || !art || !r.a.finalHtml) throw fail('El texto acaba de cambiar: prueba otra vez.');
   const [inv, heads, images] = await Promise.all([inventoryOf(tenantId, r.a.projectId), headingsByUrl(r.a.projectId), imagesOfArticle(tenantId, articleId)]);
-  const skip = new Set([r.a.targetPageId, r.a.mergePageId]);
+  const skip = new Set([r.a.targetPageId, r.a.mergePageId, r.b?.id]);
   const words = Number(bodyOf(r.b).words);
   const checks = articleChecks({
     title: art.title,
@@ -213,7 +224,7 @@ export async function recheck(tenantId: string, articleId: string, opts: { relin
     briefWords: words > 0 ? words : null,
     inventory: inv.urls,
     site: inv.site,
-    others: inv.pages.filter((p) => !skip.has(p.id)).map((p) => ({ url: p.url, title: p.title, h1: p.h1, headings: heads.get(p.url) ?? [] })),
+    others: inv.pages.filter((p) => !skip.has(p.id)).map((p) => ({ url: p.url, title: p.title, h1: p.h1, headings: heads.get(p.url) ?? inv.apartados.get(p.url) ?? [] })),
     images: images.map((i) => ({ slot: i.slot, status: i.status, alt: i.alt }))
   });
   const saved = await db.update(seoArticles).set({ checks, checkedAt: new Date(), updatedAt: new Date() }).where(and(eq(seoArticles.id, articleId), eq(seoArticles.finalHtml, r.a.finalHtml), sameText(r.b.id, art.at))).returning({ id: seoArticles.id });
