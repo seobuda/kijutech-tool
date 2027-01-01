@@ -1,7 +1,7 @@
 # Repasar lo que no ha ido bien, y lo que Google marca con error
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-h-repaso  
-**Commit:** d6c506947bcd53bb29898873116f3f28644ba99f
+**Commit:** 021602484cac152174afd4452717c8200b5807c9
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, tanda H (primera parte) y resto de D, base `299995ce`. Construye Opus 5.6.
@@ -24,6 +24,8 @@ Primera vuelta sobre `89bf1342`, 1 ene 2027:
 - `revisor-codigo` (Sonnet 5.6): aprobar con cambios. Cuatro medios, todos avisos que se cerraban sin estar arreglados. Corregidos, con prueba en base de datos.
 - `auditor-ux` (Fable 5.2): con cambios. Un medio: en Salud web se cortaba lo que dice Google. Corregido, y cuatro de los bajos.
 
+Segunda vuelta sobre `256f9a50`: `auditor-ux` aprueba. `revisor-codigo`, con un medio: la tarea no enseñaba todas las páginas afectadas. Corregido: un punto por página.
+
 ## Decisiones técnicas tomadas en auto mode
 - **El repaso espera a los 56 días** y pide una medición válida y sin otros cambios a la vez. A los 28 días puede ser el vaivén normal.
 - **Repasado es repasado, cambio a cambio:** medir otra vez a los 90 días no lo reabre, y un repaso no cierra los demás.
@@ -40,4 +42,4 @@ Primera vuelta sobre `89bf1342`, 1 ene 2027:
 - Sin ver con datos reales: las webs de prueba no tienen Search Console conectado, y un repaso necesita 63 días desde el cambio.
 - Sin verificar si el permiso actual de Google deja leer los mapas. Si no deja, no avisa de nada y queda en los registros.
 - Los avisos de indexación anteriores a la migración no guardan su motivo: esperan a que Google tenga la página.
-- Siguen en la tanda H la mudanza de direcciones y la publicación detectada sola.
+- Siguen en la tanda H la publicación detectada sola y la mudanza de direcciones: [decisión y auditoría](../web/habilidades/PLAN-MUDANZA-Y-PUBLICACION.md).
