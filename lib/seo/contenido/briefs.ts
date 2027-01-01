@@ -284,7 +284,7 @@ export async function markBriefUsed(tenantId: string, projectId: string, id: str
 }
 
 /** El borrador se hizo con el plugin de Brain: lo que había al crearlo y, si se publicó y no se ve bien, qué le pasa. */
-type ConPlugin = { huella: string | null; /** En qué web: el número de la entrada solo vale allí. */ web?: string | null; pega?: string | null };
+type ConPlugin = { huella: string | null; /** En qué web: el número de la entrada solo vale allí. */ web?: string | null; pega?: string | null; /** Dónde se vio publicada esa entrada. */ publicada?: string | null };
 export const conPlugin = (data: unknown): ConPlugin | null => (data as { wpPlugin?: ConPlugin } | null)?.wpPlugin ?? null;
 const guardaPlugin = (id: string, p: ConPlugin) => db.update(seoBriefs).set({ data: sql`${seoBriefs.data} || ${JSON.stringify({ wpPlugin: p })}::jsonb`, updatedAt: new Date() }).where(eq(seoBriefs.id, id));
 const dicho = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -348,7 +348,7 @@ export async function publicarBorrador(tenantId: string, projectId: string, id: 
   const e = await dicho(() => web.estado(tenantId, donde, postId));
   if (e.estado === 'borrador') sinConfirmar(e.texto);
   const r = await dicho(() => web.publicar(tenantId, donde, postId, huella, by, con));
-  await guardaPlugin(id, { ...plugin, pega: r.pega });
+  await guardaPlugin(id, { ...plugin, pega: r.pega, publicada: r.url.slice(0, 2000) });
   return { ...r, measured: r.pega ? false : await markBriefUsed(tenantId, projectId, id, r.url, by) };
 }
 async function dejarDeMedir(tenantId: string, id: string): Promise<void> {
@@ -538,28 +538,46 @@ async function estadoConPlugin(tenantId: string, projectId: string, clientId: st
   const e = host(webUrl) === plugin.web ? await entradasWeb()?.estado(tenantId, { projectId, clientId, webUrl }, postId) : null;
   return e ? { status: e.estado === 'borrada' ? 'borrado' : e.estado, url: e.url, titulo: e.titulo } : null;
 }
-/** Publicado con Brain y devuelto a borrador en WordPress: ya no hay página que medir y vuelve a estar por publicar. */
-async function volvieronABorrador(tenantId: string, projectId?: string): Promise<void> {
+/** Una web que no contesta se deja para la próxima pasada: no se espera por cada uno de sus artículos. */
+function conPaciencia() {
+  const fallos = new Map<string, number>();
+  return async <T>(projectId: string, fn: () => Promise<T>): Promise<T | null> => {
+    if ((fallos.get(projectId) ?? 0) >= 2) return null;
+    return fn().catch(() => (fallos.set(projectId, (fallos.get(projectId) ?? 0) + 1), null));
+  };
+}
+type Mira = ReturnType<typeof conPaciencia>;
+/**
+ * Publicado y devuelto a borrador en WordPress: ya no hay página que medir y vuelve a estar por publicar. Solo si lo que se
+ * mide es esa entrada: el texto pudo pasarse a mano a otra página, y entonces su borrador sigue ahí sin publicar.
+ */
+async function volvieronABorrador(tenantId: string, projectId: string | undefined, mira: Mira): Promise<number> {
   const rows = await db
-    .select({ id: seoBriefs.id, projectId: seoBriefs.projectId, postId: seoBriefs.wpPostId, data: seoBriefs.data, clientId: projects.clientId })
+    .select({ id: seoBriefs.id, projectId: seoBriefs.projectId, postId: seoBriefs.wpPostId, data: seoBriefs.data, publishedUrl: seoBriefs.publishedUrl, clientId: projects.clientId })
     .from(seoBriefs)
     .innerJoin(projects, eq(projects.id, seoBriefs.projectId))
     .where(and(eq(seoBriefs.tenantId, tenantId), projectId ? eq(seoBriefs.projectId, projectId) : undefined, gt(seoBriefs.wpPostId, 0), eq(seoBriefs.status, 'usado'), sql`${seoBriefs.data} ? 'wpPlugin'`, sql`${seoBriefs.updatedAt} > now() - interval '120 days'`))
     .orderBy(desc(seoBriefs.updatedAt))
     .limit(50);
+  let n = 0;
   for (const r of rows) {
     const plugin = conPlugin(r.data);
-    if (!r.clientId || !r.postId || !plugin) continue;
-    const st = await estadoConPlugin(tenantId, r.projectId, r.clientId, r.postId, plugin).catch(() => null);
-    if (st?.status === 'borrador') await dejarDeMedir(tenantId, r.id);
+    const { clientId, postId } = r;
+    if (!clientId || !postId || !plugin || !r.publishedUrl) continue;
+    const st = await mira(r.projectId, () => estadoConPlugin(tenantId, r.projectId, clientId, postId, plugin));
+    if (st?.status === 'borrador' && plugin.publicada === r.publishedUrl) {
+      await dejarDeMedir(tenantId, r.id);
+      n++;
+    } else if (st?.url && plugin.publicada !== st.url) await guardaPlugin(r.id, { ...plugin, publicada: st.url });
   }
+  return n;
 }
 /**
  * Cierre del ciclo (auditoría): una vez al día, y al acabar de revisar la web, los borradores ya publicados pasan a
  * «usado» con su URL (y se mide).
  */
-export async function checkWordPressDrafts(tenantId: string, projectId?: string): Promise<{ checked: number; published: number }> {
-  if ((await demoMode(tenantId)) !== 'real') return { checked: 0, published: 0 }; // los borradores de la DEMO no existen
+export async function checkWordPressDrafts(tenantId: string, projectId?: string): Promise<{ checked: number; published: number; back: number }> {
+  if ((await demoMode(tenantId)) !== 'real') return { checked: 0, published: 0, back: 0 }; // los borradores de la DEMO no existen
   const rows = await db
     .select({ id: seoBriefs.id, projectId: seoBriefs.projectId, postId: seoBriefs.wpPostId, data: seoBriefs.data, clientId: projects.clientId })
     .from(seoBriefs)
@@ -567,15 +585,17 @@ export async function checkWordPressDrafts(tenantId: string, projectId?: string)
     .where(and(eq(seoBriefs.tenantId, tenantId), projectId ? eq(seoBriefs.projectId, projectId) : undefined, gt(seoBriefs.wpPostId, 0), inArray(seoBriefs.status, ['borrador', 'listo'])))
     .limit(100);
   let published = 0;
+  const mira = conPaciencia();
   for (const r of rows) {
-    if (!r.clientId || !r.postId) continue;
+    const { clientId, postId } = r;
+    if (!clientId || !postId) continue;
     const plugin = conPlugin(r.data);
-    const st: { status: string; url: string | null; titulo?: string | null } | null = plugin ? await estadoConPlugin(tenantId, r.projectId, r.clientId, r.postId, plugin).catch(() => null) : await wordPressPostState(tenantId, r.clientId, r.postId).catch(() => null);
+    const st: { status: string; url: string | null; titulo?: string | null } | null = await mira<{ status: string; url: string | null; titulo?: string | null } | null>(r.projectId, () => (plugin ? estadoConPlugin(tenantId, r.projectId, clientId, postId, plugin) : wordPressPostState(tenantId, clientId, postId)));
     if (!st) continue;
     if (plugin && st.url) {
       // Publicado, pero no se ve bien: se dice en el artículo y no se mide.
       const pega = await entradasWeb()!.mirar(st.url, st.titulo ?? null);
-      if (pega !== (plugin.pega ?? null)) await guardaPlugin(r.id, { ...plugin, pega });
+      if (pega !== (plugin.pega ?? null) || plugin.publicada !== st.url) await guardaPlugin(r.id, { ...plugin, pega, publicada: st.url });
       if (pega) continue;
     }
     if (st.status === 'borrado') {
@@ -589,8 +609,7 @@ export async function checkWordPressDrafts(tenantId: string, projectId?: string)
       }
     }
   }
-  await volvieronABorrador(tenantId, projectId);
-  return { checked: rows.length, published };
+  return { checked: rows.length, published, back: await volvieronABorrador(tenantId, projectId, mira) };
 }
 
 /** Por qué se salta un hueco de la estrategia cuando falla su guion. Al volver a prepararlo, el hueco vuelve. */

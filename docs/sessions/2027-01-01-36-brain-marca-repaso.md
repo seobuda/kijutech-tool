@@ -29,6 +29,8 @@ Segunda vuelta sobre `256f9a50`: `auditor-ux` aprueba. `revisor-codigo`, con un 
 
 Tercera vuelta sobre `6cb7321f`: `revisor-codigo` aprueba. `auditor-ux`, con un medio: el mensaje se repetía en cada página y la cifra del conjunto parecía de cada una. Corregido: se dice una vez, en la primera.
 
+Cuarta vuelta sobre `866615ff`: `auditor-ux` aprueba. `revisor-codigo` bloquea: si el texto se pasaba a una página que ya existía, el borrador sobrante hacía que dejara de medirse. Corregido: solo cuenta si lo que se mide es esa misma entrada, vista publicada antes. Además, una web que no contesta ya no retrasa las tareas.
+
 ## Decisiones técnicas tomadas en auto mode
 - **El repaso espera a los 56 días** y pide una medición válida y sin otros cambios a la vez. A los 28 días puede ser el vaivén normal.
 - **Repasado es repasado, cambio a cambio:** medir otra vez a los 90 días no lo reabre, y un repaso no cierra los demás.

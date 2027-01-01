@@ -362,9 +362,10 @@ function content(d: TaskDraft, cur?: SeoTask) {
 export async function trasRevision(tenantId: string, projectId: string): Promise<void> {
   const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId), eq(projects.service, 'seo'), eq(projects.status, 'active'))).limit(1);
   if (!p) return;
-  // Un artículo publicado a mano en WordPress deja de estar pendiente, también aquí.
-  await checkWordPressDrafts(tenantId, projectId).catch((e) => console.error('[seo] artículos publicados:', projectId, e instanceof Error ? e.message : e));
   await syncTasks(tenantId, projectId);
+  // Después, los artículos publicados a mano en WordPress: si su web no contesta, lo demás ya está al día.
+  const a = await checkWordPressDrafts(tenantId, projectId);
+  if (a.published || a.back) await syncTasks(tenantId, projectId);
 }
 /** Pasada de toda la cuenta (planificador). Un proyecto que falla no para a los demás. */
 export async function syncAllTasks(tenantId: string): Promise<{ projects: number; created: number; moved: number; failed: number }> {

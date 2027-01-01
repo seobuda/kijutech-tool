@@ -559,6 +559,25 @@ describe('artículos contra la base', () => {
       expect(await plan()).toMatchObject({ step: 'borrador', publishedUrl: null });
       expect(await publica()).toMatchObject({ pega: null, measured: true });
     });
+    it('si el texto se pasó a una página que ya existía, el borrador que sobra no la deja sin medir', async () => {
+      await createDraft(A.t, art.id);
+      await markBriefUsed(A.t, A.project, art.briefId, `${WEB}/servicios/`, 'Jesus');
+      for (const _ of [1, 2]) await checkWordPressDrafts(A.t, A.project);
+      expect(entrada().estado).toBe('draft');
+      expect(await plan()).toMatchObject({ step: 'medicion', publishedUrl: `${WEB}/servicios/` });
+    });
+    it('publicado con Brain y devuelto a borrador en WordPress antes de la pasada: también se ve', async () => {
+      await createDraft(A.t, art.id);
+      await publica();
+      entrada().estado = 'draft';
+      // Con la web caída no se sabe: se sigue midiendo.
+      web.cortaTras = (r) => r === '/leer';
+      await checkWordPressDrafts(A.t, A.project);
+      expect(await plan()).toMatchObject({ step: 'medicion' });
+      web.cortaTras = null;
+      await checkWordPressDrafts(A.t, A.project);
+      expect(await plan()).toMatchObject({ step: 'borrador', publishedUrl: null });
+    });
     it('un corte al crear no deja dos borradores; si lo borran en WordPress, se puede crear otro', async () => {
       web.cortaTras = (r) => r === '/operar';
       await expect(createDraft(A.t, art.id)).rejects.toThrow();
