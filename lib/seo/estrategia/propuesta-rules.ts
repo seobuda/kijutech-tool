@@ -151,7 +151,7 @@ const FACT: Partial<Record<PlaybookKey, Fact>> = {
   cimientos: { one: 'trabajo de base por hacer', many: 'trabajos de base por hacer', source: 'Estado del proyecto' },
   paginas_servicio: { one: 'servicio sin página propia', many: 'servicios sin página propia', source: 'Mapa de contenidos' },
   paginas_servicio_zona: { one: 'búsqueda de la zona sin página que responda', many: 'búsquedas de la zona sin página que responda', source: 'Search Console y demanda' },
-  contenido_cadencia: { one: 'búsqueda sin página propia', many: 'búsquedas sin página propia', source: 'Mapa de palabras' },
+  contenido_cadencia: { one: 'tema sin página propia', many: 'temas sin página propia', source: 'Búsquedas de Google' },
   refuerzo_al_alcance: { one: 'página cerca de los primeros puestos', many: 'páginas cerca de los primeros puestos', source: 'Search Console' },
   recuperacion_contenido: { one: 'página que pierde visitas', many: 'páginas que pierden visitas', source: 'Search Console' },
   local_ficha_resenas: { one: 'mejora pendiente en la ficha', many: 'mejoras pendientes en la ficha', source: 'Última lectura de la ficha' },

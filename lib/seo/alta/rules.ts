@@ -9,7 +9,7 @@ export type AltaPage = { url: string; title: string | null; h1: string[]; h2: st
 export const NOT_SERVICE = /\/(aviso-legal|legal|privacidad|privacy|politica|cookies?|terminos|condiciones|blog|noticias|news|tag|etiqueta|category|categoria|author|autor|page|feed|carrito|cart|checkout|mi-cuenta|my-account|wp-json|search|buscar)(\/|$|-)/i;
 
 const SECCION = /\/(category|categoria|categorias|tema|temas|seccion|topics?)\/(?:[^/]+\/)*([^/]+)\/?$/i;
-const NO_TEMA = /^(inicio|home|blog|noticias|news|contacto|contactar|contact|sobre.*|nosotros|quienes somos|about.*|sin categoria|uncategorized|general|otros|varios|todos?|menu|leer mas|ver mas|tienda|shop|portada|presupuesto|consejos|tendencias|novedades|actualidad|articulos|destacados?)$/;
+const NO_TEMA = /^(inicio|home|blog|noticias|news|contacto|contactar|contact|sobre.*|nosotros|quienes somos|about.*|sin categoria|uncategorized|general|otros|varios|todos?|menu|leer mas|ver mas|tienda|shop|portada|presupuesto|consejos|tendencias|novedades|actualidad|articulos|productos|servicios|destacados?)$/;
 /**
  * De qué habla una web sin servicios (un blog, una revista), sin IA: sus categorías o, si no las hay, lo que enlaza toda la
  * web desde el menú. Como mucho ocho, primero las más enlazadas.

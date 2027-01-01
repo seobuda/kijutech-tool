@@ -3,6 +3,7 @@ import 'server-only';
 // Estrategia SEO · la propuesta (26 dic 2026; docs/seo/ESTRATEGIA-ESPECIFICACION.md). Todo por reglas, sin IA ni gasto: mira
 // las 11 áreas, reconoce el caso, elige temas reales y reparte las horas del contrato. Proponer no encarga nada.
 import { and, avg, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { agruparIdeas } from '@/lib/seo/demanda/agrupar';
 import { db } from '@/lib/db/drizzle';
 import { aiJobs, findings, projects, seoCycles, seoJefeProposals, seoMasterPlanItems, seoMasterPlans, seoStrategyProposals, type SeoStrategyProposal, type StrategyBet, type StrategyDoc, type StrategyTopic } from '@/lib/db/schema';
 import { latestProjectCrawl } from '@/lib/seo/salud/audit';
@@ -282,6 +283,8 @@ export async function proposeStrategy(tenantId: string, projectId: string, by: s
   const active = await activeCycleOf(tenantId, projectId);
   const running = active && active.endsOn >= ymd(now);
   if (running && !opts.kind && (Date.parse(active.endsOn) - now.getTime()) / 86_400_000 > ASK_DAYS) throw new StrategyError(`La estrategia actual va hasta el ${new Date(`${active.endsOn}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' })}. La siguiente se puede preparar en sus últimas cuatro semanas.`);
+  // Antes de apostar por artículos, las búsquedas que se responden con la misma página van juntas.
+  await agruparIdeas(tenantId, projectId).catch((e) => console.error('[seo] temas de la demanda:', projectId, e instanceof Error ? e.message : e));
   const doc = await buildStrategy(tenantId, projectId, { ...opts, now });
   return db.transaction(async (tx) => {
     await lockProject(tx, projectId);

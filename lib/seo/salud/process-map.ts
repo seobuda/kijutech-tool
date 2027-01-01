@@ -181,7 +181,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     status: 'built',
     file: 'lib/seo/demanda/demanda.ts',
     when: 'Cada 30 días por defecto (proceso «seo.demanda», editable: 30, 60 o 90) o «Volumen e intención»; ideas, a mano.',
-    ai: 'Nada.',
+    ai: 'Opus 5.6, una llamada cuando hay búsquedas nuevas (proceso «seo.temas_demanda»): junta las que se responden con la misma página, dice si la web ya la tiene y si encajan con ella. El código comprueba cada número; si falla, van una a una.',
     code: 'DataForSEO por el núcleo (serpSource.volumes, search y keywordIdeas, que registra Agentes): volumen 0,09 $ por llamada, SERP unos 0,002 $ cada una, ideas 0,09 $ (keywords_for_keywords de Google Ads, sin socios de búsqueda), todo con el tope de gasto. Directorios, redes y la web del cliente no cuentan al comparar SERP. No avisa si ya hay canibalización o tema sin página clara en esas URLs, ni si las dos están en el top 3. Las ideas sin volumen, largas, con marcas de la competencia o ya conocidas se descartan solas. El mapa de palabras lee el volumen y la intención de seo_demand. Fuente «seo.demanda:serp». Proveedor en pausa (2 dic 2026): si DataForSEO se queda sin saldo, la pasada para en la primera búsqueda (antes seguía con las 40 y anotaba 40 errores) y lo dice en el resumen; se retoma en la próxima. Las búsquedas que Google Ads no admite se limpian antes de pedir el volumen, y «sin dato» se guarda vacío, no como 0.',
     tables: ['seo_demand', 'seo_topics', 'seo_topic_queries', 'seo_rank_keywords', 'seo_data_spend', 'findings', 'client_competitors']
   },

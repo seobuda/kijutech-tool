@@ -1,6 +1,7 @@
 // SEO parte 7 (demanda): reglas puras.
 import { describe, expect, it } from 'vitest';
 import { buscaPagina, closestTopic, demandWithoutPage, filterIdeas, isNoise, keywordKey, sameIntentPairs, serpIntent, topicVolume, urlType } from '@/lib/seo/demanda/rules';
+import { faltaAgrupar, temasSinPagina, validaTemas } from '@/lib/seo/demanda/agrupar-rules';
 import { SEO_KINDS } from '@/lib/seo/salud/kinds';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { TECHNIQUE_BY_KEY } from '@/lib/core/techniques';
@@ -54,6 +55,30 @@ describe('validación de temas con la SERP', () => {
     // Las dos en el top 3, o con canibalización abierta: no.
     expect(sameIntentPairs(t.map((x) => ({ ...x, position: 2 })), 'w.es', new Set())).toHaveLength(0);
     expect(sameIntentPairs(t, 'w.es', new Set(['https://w.es/cocinas']))).toHaveLength(0);
+  });
+});
+
+describe('búsquedas juntas en temas', () => {
+  const ideas = ['deco habitacion matrimonio', 'dormitorio matrimonio moderno', 'diseñador de baños', 'cocinas con isla', 'salones pequeños'].map((keyword, i) => ({ keyword, volume: 1000 - i * 100 }));
+  const paginas = [{ url: '/islas', title: 'Islas que enamoran', h1: null, mainQuery: null }];
+  const raw = { temas: [
+    { titulo: 'Ideas para decorar el dormitorio de matrimonio', busquedas: [2, 1, 99], pagina: 0, encaja: true, motivo: 'x' },
+    { titulo: 'Diseñadores de baños', busquedas: [3, 1], pagina: 0, encaja: false, motivo: 'Busca un profesional' },
+    { titulo: 'Cocinas con isla', busquedas: [4], pagina: 1, encaja: true }
+  ] };
+  it('cada búsqueda en un tema y solo en uno; la que se deja la IA no se pierde', () => {
+    const t = validaTemas(raw, ideas, paginas);
+    expect(t.map((x) => [x.claves.length, x.url, x.encaja])).toEqual([[2, null, true], [1, null, false], [1, '/islas', true], [1, null, false]]);
+    expect(validaTemas({ temas: 'no' }, ideas, paginas)).toEqual([]);
+  });
+  it('un artículo por tema: ni el que ya tiene página, ni el que no es para la web', () => {
+    const g = { h: 'h', temas: validaTemas(raw, ideas, paginas) };
+    expect(temasSinPagina(ideas, paginas, g)).toEqual([{ keyword: 'deco habitacion matrimonio', volume: 1000, titulo: 'Ideas para decorar el dormitorio de matrimonio', otras: ['dormitorio matrimonio moderno'] }]);
+    // Descartada la principal, el tema sigue con la otra y no hace falta volver a preguntar.
+    expect(temasSinPagina(ideas.slice(1), paginas, g)[0]).toMatchObject({ keyword: 'dormitorio matrimonio moderno', otras: [] });
+    expect(faltaAgrupar(g, 'h', ideas.slice(1))).toBe(false);
+    expect(faltaAgrupar(g, 'h', [...ideas, { keyword: 'sofás cama', volume: 10 }])).toBe(true);
+    expect(faltaAgrupar(g, 'otra', ideas)).toBe(true);
   });
 });
 

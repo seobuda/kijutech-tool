@@ -36,6 +36,7 @@ import { registerSeoAgentTools } from '@/lib/seo/agente-tool';
 import { registerReportSection } from '@/lib/core/capabilities';
 import { registerSeoGoalSteps } from '@/lib/seo/goal-steps';
 import { registerInventarioJobs } from '@/lib/seo/inventario/inventario';
+import { registerTemasDemanda } from '@/lib/seo/demanda/agrupar';
 import { registerPaginasJobs } from '@/lib/seo/paginas/paginas';
 import { registerPreparaJobs } from '@/lib/seo/prepara/prepara';
 import { registerArticleJobs } from '@/lib/seo/articulos/articulos';
@@ -87,6 +88,7 @@ export function registerSeoCapabilities(): void {
   });
   // SEO v2 (26 dic 2026, docs/seo/SEO-V2-ESPECIFICACION.md): mapa de contenidos, artículos y tareas explicadas.
   registerInventarioJobs();
+  registerTemasDemanda(); // búsquedas sueltas juntas en temas (1 ene 2027)
   registerPaginasJobs(); // contexto del proyecto y qué hacer con cada artículo (30 dic 2026)
   registerArticleJobs();
   registerPreparaJobs(); // textos para copiar e informe mensual solo (31 dic 2026)

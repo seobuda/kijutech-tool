@@ -43,7 +43,7 @@ import { clientAssets, clients, estObjectives, findings, gscDaily, gscDailyTotal
 import { reviewAreas, type AreaInput } from '@/lib/seo/estrategia/areas-rules';
 import { approveStrategy, editProposal, rejectStrategy, requestChanges, startWaiting } from '@/lib/seo/estrategia/aprobar';
 import { BRAIN_OUT, handoverOf, withHandover } from '@/lib/seo/estrategia/cambio-rules';
-import { demandaSinPagina } from '@/lib/seo/estrategia/temas';
+import { temasSinPagina } from '@/lib/seo/demanda/agrupar-rules';
 import { recognizeCase, type CaseInput } from '@/lib/seo/estrategia/caso-rules';
 import { approvePending, cancelCycle, cycleAlerts, materialize, moveTopic, setTopic } from '@/lib/seo/estrategia/ciclos';
 import { searchTraffic, strategyFigures } from '@/lib/seo/estrategia/cifras';
@@ -103,7 +103,7 @@ describe('caso', () => {
     expect(recognizeCase(frio).order.slice(0, 3)).toEqual(['cimientos', 'paginas_servicio', 'contenido_cadencia']);
     expect(recognizeCase({ ...frio, demanda: 2 }).key).toBe('sin_datos');
     expect(recognizeCase({ ...frio, hasWeb: false }).key).toBe('sin_datos');
-    expect(demandaSinPagina([{ keyword: 'decorar salón pequeño', volume: 900 }, { keyword: 'cortinas de lino', volume: 300 }], [{ title: 'Cómo decorar un salón pequeño', h1: null, mainQuery: null }]).map((d) => d.keyword)).toEqual(['cortinas de lino']);
+    expect(temasSinPagina([{ keyword: 'decorar salón pequeño', volume: 900 }, { keyword: 'cortinas de lino', volume: 300 }], [{ url: '/salon', title: 'Cómo decorar un salón pequeño', h1: null, mainQuery: null }], null).map((d) => d.keyword)).toEqual(['cortinas de lino']);
   });
   it('sin web o sin Search Console, un mes de cimientos', () => {
     for (const x of [{ hasWeb: false }, { hasSearchConsole: false, clicks: null }, { clicks: null }]) expect(recognizeCase({ ...calm, ...x })).toMatchObject({ key: 'sin_datos', months: 1 });
@@ -218,7 +218,7 @@ describe('reparto', () => {
     const page = (position: number | null, impressions90: number | null) => topic(`p${position}`, { position, impressions90 });
     expect(betEvidence({ playbook: 'refuerzo_al_alcance', topics: [page(5.2, 1500), page(9, 1800), page(14.1, 2400)] })).toEqual([{ text: '3 páginas entre los puestos 5 y 14, 1.900 apariciones al mes.', source: 'Search Console' }]);
     expect(betEvidence({ playbook: 'refuerzo_al_alcance', topics: [page(5, 1500), page(null, null)] })[0].text).toBe('2 páginas cerca de los primeros puestos.');
-    expect(betEvidence({ playbook: 'contenido_cadencia', topics: [topic('a', { volume: 90 }), topic('b', { volume: 110 })] }).map((e) => e.text)).toEqual(['2 búsquedas sin página propia.', '200 búsquedas al mes entre todos los temas.']);
+    expect(betEvidence({ playbook: 'contenido_cadencia', topics: [topic('a', { volume: 90 }), topic('b', { volume: 110 })] }).map((e) => e.text)).toEqual(['2 temas sin página propia.', '200 búsquedas al mes entre todos los temas.']);
     expect(betEvidence({ playbook: 'datos_estructurados', topics: topics(2) })).toEqual([]);
   });
   it('una búsqueda va una sola vez aunque salga en varias apuestas', () => {

@@ -21,6 +21,8 @@ import { approvePlanItem } from '@/lib/seo/plan/plan';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
 import { briefToTask, requestBrief } from '@/lib/seo/contenido/briefs';
 import { keywordKey } from '@/lib/seo/demanda/rules';
+import { temasGuardados } from '@/lib/seo/demanda/agrupar';
+import { temasSinPagina } from '@/lib/seo/demanda/agrupar-rules';
 import { FOUNDATIONS } from '@/lib/seo/estrategia/caso-rules';
 import { contacts28 } from '@/lib/seo/estrategia/cifras';
 import type { AlertInput } from '@/lib/seo/estrategia/avisos';
@@ -29,7 +31,7 @@ import { weekWithin } from '@/lib/seo/estrategia/propuesta-rules';
 import { urlKey } from '@/lib/seo/inventario/rules';
 import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
 import { nombraAlguna } from '@/lib/seo/paginas/rules';
-import { contentPages, demandaSinPagina, ideasConDemanda, linkTargetsOf, servicePages, servicesMissing } from '@/lib/seo/estrategia/temas';
+import { contentPages, ideasConDemanda, linkTargetsOf, servicePages, servicesMissing } from '@/lib/seo/estrategia/temas';
 import { closeForStrategy, looseLinkTask } from '@/lib/seo/tareas/tareas';
 import { addVersion, currentDoc, docOfCycle } from '@/lib/seo/estrategia/versiones';
 import { CONTENT_PLAYBOOKS as CONTENT, mondayOf, PLAYBOOKS, type EligibilityContext, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
@@ -77,7 +79,7 @@ export async function eligibilityContext(tenantId: string, projectId: string, no
     linkTargetsOf(tenantId, projectId),
     contacts28(tenantId, p.clientId, now)
   ]);
-  const demanda = demandaSinPagina(await ideasConDemanda(tenantId, projectId), pages).length;
+  const demanda = temasSinPagina(await ideasConDemanda(tenantId, projectId), pages, await temasGuardados(tenantId, projectId)).length;
   const count = (k: string) => f.filter((x) => x.kind === k).length;
   // Lo que ya no se vende no necesita página, aunque siga escrito en la ficha.
   const noVende = guardado.contexto?.vigente?.noVende.map((x) => x.texto) ?? [];

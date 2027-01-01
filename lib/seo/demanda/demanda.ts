@@ -8,6 +8,7 @@ import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, findings, projects, seoContentPages, seoDemand, seoDossierFacts, seoRankKeywords, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { serpSource } from '@/lib/core/capabilities';
+import { enqueueJob } from '@/lib/core/jobs';
 import { syncFindings } from '@/lib/core/findings';
 import { semillas } from '@/lib/seo/expediente/semillas';
 import { brandTokens, host, normText } from '@/lib/seo/expediente/rules';
@@ -16,6 +17,8 @@ import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { projectLocation } from '@/lib/seo/posiciones/posiciones';
 import { kwKey, MAX_KEYWORDS } from '@/lib/seo/posiciones/rules';
 import { enqueueKeywordMap, valueContext } from '@/lib/seo/mapa/mapa';
+import { temasGuardados } from '@/lib/seo/demanda/agrupar';
+import { TEMAS_JOB } from '@/lib/seo/demanda/agrupar-rules';
 import { buscaPagina, closestTopic, DEMANDA_KINDS, DEMANDA_SOURCE, demandWithoutPage, filterIdeas, keywordKey, sameIntentPairs, serpIntent } from '@/lib/seo/demanda/rules';
 import { isProviderUnavailable } from '@/lib/core/provider-errors';
 
@@ -144,9 +147,11 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
   const topicByKey = new Map(topics.map((t) => [t.topicKey, t]));
   const ideas = all.filter((d) => d.origin === 'idea' && (d.status === 'nueva' || d.status === 'seguida'));
   const tiene = buscaPagina(await paginasDelMapa(projectId));
+  // Ni lo que ya tiene página ni lo que no es para esta web es un hallazgo.
+  const temas = new Set((await temasGuardados(tenantId, projectId))?.temas.filter((t) => t.url || !t.encaja).flatMap((t) => t.claves) ?? []);
   const found = [
     ...sameIntentPairs(topicSerps, clientHost, blocked),
-    ...demandWithoutPage(ideas.map((i) => ({ keyword: i.keyword, volume: i.volume, topicHasPage: Boolean(i.topicKey && topicByKey.get(i.topicKey)?.url) || Boolean(tiene(i.keyword)), intent: i.intent })))
+    ...demandWithoutPage(ideas.map((i) => ({ keyword: i.keyword, volume: i.volume, topicHasPage: Boolean(i.topicKey && topicByKey.get(i.topicKey)?.url) || Boolean(tiene(i.keyword)) || temas.has(i.keywordKey), intent: i.intent })))
   ];
   await syncFindings(tenantId, projectId, DEMANDA_SOURCE, found, DEMANDA_KINDS);
   // El mapa toma el volumen y la intención en su próxima pasada: se rehace ahora (usa la caché de embeddings).
@@ -192,6 +197,7 @@ export async function generateIdeas(tenantId: string, projectId: string): Promis
       { origin: 'idea', status: 'nueva', topicKey: closestTopic(i.keyword, topics) }
     );
   }
+  if (kept.length) await enqueueJob({ tenantId, kind: TEMAS_JOB, payload: { projectId }, scopeType: 'proyecto', scopeId: projectId, priority: 4, dedupeKey: `${TEMAS_JOB}:${projectId}` });
   return kept.length;
 }
 
@@ -221,7 +227,7 @@ export async function setIdeaStatus(tenantId: string, projectId: string, id: str
   return { ok: true };
 }
 
-export type IdeaView = { id: string; keyword: string; volume: number | null; cpc: number | null; competition: string | null; status: string; intent: string | null; topicName: string | null; topicUrl: string | null; monthly: { month: string; volume: number }[] | null };
+export type IdeaView = { id: string; keyword: string; volume: number | null; cpc: number | null; competition: string | null; status: string; intent: string | null; /** Por qué no es para esta web. */ noEncaja: string | null; topicName: string | null; topicUrl: string | null; monthly: { month: string; volume: number }[] | null };
 const paginasDelMapa = (projectId: string) =>
   db.select({ url: seoContentPages.url, title: seoContentPages.title, h1: seoContentPages.h1, mainQuery: seoContentPages.mainQuery }).from(seoContentPages).where(and(eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true)));
 
@@ -232,12 +238,13 @@ export async function getDemandView(tenantId: string, projectId: string): Promis
   const tk = new Map(topics.map((t) => [t.topicKey, t]));
   const paginas = await paginasDelMapa(projectId);
   const tiene = buscaPagina(paginas);
+  const temas = new Map((await temasGuardados(tenantId, projectId))?.temas.flatMap((t) => t.claves.map((k) => [k, t] as const)) ?? []);
   const ideas = rows.filter((r) => r.origin === 'idea');
   const intents: Record<string, number> = {};
   for (const r of rows) if (r.intent) intents[r.intent] = (intents[r.intent] ?? 0) + 1;
   return {
     conMapa: paginas.length > 0,
-    ideas: ideas.filter((r) => r.status !== 'descartada').slice(0, 200).map((r) => ({ id: r.id, keyword: r.keyword, volume: r.volume, cpc: r.cpc, competition: r.competition, status: r.status, intent: r.intent, topicName: r.topicKey ? (tk.get(r.topicKey)?.name ?? null) : null, topicUrl: (r.topicKey ? tk.get(r.topicKey)?.url : null) ?? tiene(r.keyword)?.url ?? null, monthly: r.monthly ?? null })),
+    ideas: ideas.filter((r) => r.status !== 'descartada').slice(0, 200).map((r) => ({ id: r.id, keyword: r.keyword, volume: r.volume, cpc: r.cpc, competition: r.competition, status: r.status, intent: r.intent, noEncaja: temas.get(r.keywordKey)?.encaja === false ? temas.get(r.keywordKey)!.motivo || 'No encaja con sus temas.' : null, topicName: (r.topicKey ? tk.get(r.topicKey)?.name : null) ?? temas.get(r.keywordKey)?.titulo ?? null, topicUrl: (r.topicKey ? tk.get(r.topicKey)?.url : null) ?? temas.get(r.keywordKey)?.url ?? tiene(r.keyword)?.url ?? null, monthly: r.monthly ?? null })),
     lastIdeasAt: ideas.map((i) => i.createdAt).sort((a, b) => b.getTime() - a.getTime())[0]?.toISOString() ?? null,
     volumes: rows.filter((r) => r.volume != null).length,
     serps: rows.filter((r) => r.serpAt).length,

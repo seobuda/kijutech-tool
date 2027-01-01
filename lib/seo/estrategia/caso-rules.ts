@@ -38,7 +38,7 @@ export function recognizeCase(i: CaseInput): CaseResult {
 
   if (!i.hasWeb) return make('sin_datos', 'El proyecto no tiene web: sin ella no hay nada que posicionar.', 1, [], [{ title: 'Contenido y enlaces', reason: 'Primero hace falta la web.' }]);
   // Con demanda y competencia conocidas se puede apostar ya, mientras se consigue Search Console: es lo que haría una persona.
-  if ((!i.hasSearchConsole || i.clicks == null) && (i.demanda ?? 0) >= 3) return make('en_frio', `Aún no se ve qué trae Google, pero hay ${nf(i.demanda!)} búsquedas con demanda a las que la web no responde.`, 3, without(first('cimientos', 'paginas_servicio', 'contenido_cadencia', 'enlazado_interno'), 'autoridad_enlaces', 'conversion'), [{ title: 'Enlaces externos', reason: 'Antes hacen falta páginas que merezcan el enlace.' }]);
+  if ((!i.hasSearchConsole || i.clicks == null) && (i.demanda ?? 0) >= 3) return make('en_frio', `Aún no se ve qué trae Google, pero hay ${nf(i.demanda!)} temas que se buscan y a los que la web no responde.`, 3, without(first('cimientos', 'paginas_servicio', 'contenido_cadencia', 'enlazado_interno'), 'autoridad_enlaces', 'conversion'), [{ title: 'Enlaces externos', reason: 'Antes hacen falta páginas que merezcan el enlace.' }]);
   if (!i.hasSearchConsole || i.clicks == null) return make('sin_datos', i.hasSearchConsole ? 'Search Console no tiene datos recientes: no se puede saber qué funciona.' : 'Sin Search Console no se puede saber qué funciona.', 1, [], [{ title: 'Contenido y enlaces', reason: 'Sin datos sería trabajar a ciegas. Un mes de cimientos y se decide.' }]);
 
   const trend = i.prevClicks != null && i.prevClicks >= 50 ? (i.clicks - i.prevClicks) / i.prevClicks : null;

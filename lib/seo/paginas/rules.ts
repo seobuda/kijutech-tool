@@ -10,7 +10,8 @@ export const JUICIOS_JOB = 'seo.paginas';
 export const CAMPO_CONTEXTO = 'contexto_proyecto';
 export const CAMPO_JUICIOS = 'paginas_juicio';
 export const CAMPO_VEREDICTOS = 'paginas_veredicto';
-export const CAMPOS_INTERNOS: ReadonlySet<string> = new Set([CAMPO_CONTEXTO, CAMPO_JUICIOS, CAMPO_VEREDICTOS]);
+export const CAMPO_TEMAS = 'demanda_temas';
+export const CAMPOS_INTERNOS: ReadonlySet<string> = new Set([CAMPO_CONTEXTO, CAMPO_JUICIOS, CAMPO_VEREDICTOS, CAMPO_TEMAS]);
 
 // --- Contexto ----------------------------------------------------------------------------------------------------------
 export const MAX_CONTEXTO = 12_000;

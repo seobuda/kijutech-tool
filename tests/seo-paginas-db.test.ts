@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, crawlPages, crawlRuns, findings, gscPages, gscProperties, gscQueries, interventions, jobs, projectAssets, projects, seoContentPages, seoDossierFacts, seoLinkSuggestions, seoMoneyPages, seoPlanItems, seoTasks, tenants, users } from '@/lib/db/schema';
+import { clientAssets, clients, crawlPages, crawlRuns, findings, gscPages, gscProperties, gscQueries, interventions, jobs, projectAssets, projects, seoContentPages, seoDemand, seoDossierFacts, seoLinkSuggestions, seoMoneyPages, seoPlanItems, seoTasks, tenants, users } from '@/lib/db/schema';
 import { registerWorkSource, workSource, type NewTaskInput, type WorkSource } from '@/lib/core/capabilities';
 import { syncInterventionStatus } from '@/lib/core/interventions';
 import { NOT_MEASURABLE } from '@/lib/core/measure-rules';
@@ -13,6 +13,9 @@ import { refreshMoneyList } from '@/lib/seo/cambios/dinero';
 import { sha1 } from '@/lib/core/crawl-extract';
 import type { Fetcher } from '@/lib/core/crawler';
 import { ensureGscPartition } from '@/lib/core/gsc';
+import { agruparIdeas } from '@/lib/seo/demanda/agrupar';
+import { getDemandView } from '@/lib/seo/demanda/demanda';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { buildInventory } from '@/lib/seo/inventario/inventario';
 import { getDossierView } from '@/lib/seo/expediente/view';
 import { decideDossierFactAction } from '@/lib/seo/expediente-actions';
@@ -45,6 +48,7 @@ vi.mock('@/lib/ai/gateway', async (orig) => ({ ...(await orig<object>()), callAI
   h.llamadas.push({ function: i.function, texto });
   if (h.falla) throw new Error('sin saldo');
   if (i.function === 'seo_contexto_proyecto') return { content: JSON.stringify({ resumen: 'Fabrica escaleras.', vende: [{ texto: 'Escaleras', cita: 'Fabricamos escaleras' }], no_vende: [{ texto: 'puertas pivotantes', cita: 'Ya no vendemos puertas pivotantes' }], evitar: [{ apuesta: 'paginas_servicio_zona', cita: 'no queremos más' }] }) };
+  if (i.function === 'seo_temas_demanda') return { content: JSON.stringify({ temas: [{ titulo: 'Cómo limpiar una escalera', busquedas: [1, 2], pagina: 0, encaja: true, motivo: '' }, { titulo: 'Instaladores', busquedas: [3], pagina: 0, encaja: false, motivo: 'Pide un instalador' }] }) };
   const paginas = [...texto.matchAll(/^(\d+)\. (.+)$/gm)].map((m) => ({ n: Number(m[1]), juicio: Object.entries(JUICIO).find(([k]) => m[2].toLowerCase().includes(k))?.[1] ?? 'directo', motivo: 'Motivo de prueba' }));
   return { content: JSON.stringify({ paginas }) };
 } }));
@@ -151,6 +155,23 @@ describe('Contexto del proyecto', () => {
     for (const id of [ficha, web, ia]) expect((await decideDossierFactAction(P, id, 'confirmado')).ok).toBe(true);
     expect(await estados()).toEqual({ ficha: 'provisional', web: 'confirmado', ia: 'confirmado' });
     await db.delete(seoDossierFacts).where(and(eq(seoDossierFacts.projectId, P), eq(seoDossierFacts.field, 'publico')));
+  });
+});
+
+describe('Búsquedas juntas en temas', () => {
+  it('pregunta una vez, guarda los temas fuera del expediente y la demanda los enseña', async () => {
+    const claves = ['zzz limpiar escalera', 'zzz limpieza escalera', 'zzz instalador escaleras'];
+    await db.insert(seoDemand).values(claves.map((keyword, i) => ({ tenantId: T, projectId: P, keyword, keywordKey: keywordKey(keyword), volume: 900 - i, origin: 'idea', status: 'nueva' })));
+    h.llamadas.length = 0;
+    expect(await agruparIdeas(T, P)).toBe(2);
+    expect(await agruparIdeas(T, P)).toBeNull();
+    expect(h.llamadas.filter((l) => l.function === 'seo_temas_demanda')).toHaveLength(1);
+    const v = await getDemandView(T, P);
+    expect(v.ideas.find((i) => i.keyword === claves[1])).toMatchObject({ topicName: 'Cómo limpiar una escalera', noEncaja: null });
+    expect(v.ideas.find((i) => i.keyword === claves[2])).toMatchObject({ noEncaja: 'Pide un instalador' });
+    expect((await getDossierView(T, P))!.fields.some((f) => f.field === 'demanda_temas')).toBe(false);
+    await db.delete(seoDemand).where(eq(seoDemand.projectId, P));
+    h.llamadas.length = 0;
   });
 });
 

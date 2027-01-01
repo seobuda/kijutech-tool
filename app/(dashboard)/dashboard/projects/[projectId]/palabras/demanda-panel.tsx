@@ -29,8 +29,9 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
   const followed = view.ideas.filter((i) => i.status === 'seguida');
   const fresh = view.ideas.filter((i) => i.status === 'nueva');
   const groups: { key: string; title: string; hint: string; list: IdeaView[] }[] = [
-    { key: 'sin', title: view.conMapa ? 'Sin página en la web' : 'Búsquedas encontradas', hint: view.conMapa ? 'Ninguna página las responde en su título: candidatas a página nueva.' : 'Falta rastrear la web para saber cuáles tienen página.', list: fresh.filter((i) => !i.topicUrl) },
-    { key: 'con', title: 'Ya tienen página', hint: 'Se pueden trabajar reforzando esa página.', list: fresh.filter((i) => i.topicUrl) },
+    { key: 'sin', title: view.conMapa ? 'Sin página en la web' : 'Búsquedas encontradas', hint: view.conMapa ? 'Ninguna página las responde en su título: candidatas a página nueva.' : 'Falta rastrear la web para saber cuáles tienen página.', list: fresh.filter((i) => !i.topicUrl && !i.noEncaja) },
+    { key: 'con', title: 'Ya tienen página', hint: 'Se pueden trabajar reforzando esa página.', list: fresh.filter((i) => i.topicUrl && !i.noEncaja) },
+    ...(fresh.some((i) => i.noEncaja) ? [{ key: 'no', title: 'No son para esta web', hint: 'Quien las busca quiere algo que esta web no ofrece.', list: fresh.filter((i) => i.noEncaja) }] : []),
     { key: 'seguidas', title: 'Seguidas en Posiciones', hint: 'Se comprueba su posición cada semana.', list: followed }
   ];
   const intents = Object.entries(view.intents).sort((a, b) => b[1] - a[1]);
@@ -93,8 +94,8 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
                             <span className="min-w-0 flex-1 font-medium">{i.keyword}</span>
                             <span className="text-muted-foreground">{fmt(i.volume)}/mes</span>
                             {i.intent && <Badge tone="outline">{INTENT[i.intent] ?? i.intent}</Badge>}
-                            {i.topicName && <span className="max-w-[14rem] truncate text-xs text-muted-foreground" title={i.topicName}>tema: {i.topicName}</span>}
-                            {!i.topicName && i.topicUrl && <a href={i.topicUrl} target="_blank" rel="noreferrer" className="max-w-[18rem] truncate text-xs text-muted-foreground underline underline-offset-2" title={i.topicUrl}>{rutaDe(i.topicUrl)}</a>}
+                            {i.noEncaja ? <span className="text-xs text-muted-foreground">{i.noEncaja}</span> : i.topicName && <span className="max-w-[14rem] truncate text-xs text-muted-foreground" title={i.topicName}>tema: {i.topicName}</span>}
+                            {i.topicUrl && <a href={i.topicUrl} target="_blank" rel="noreferrer" className="max-w-[18rem] truncate text-xs text-muted-foreground underline underline-offset-2" title={i.topicUrl}>{rutaDe(i.topicUrl)}</a>}
                             {canEdit && i.status === 'nueva' && (
                               <>
                                 <Button size="sm" variant="outline" className="h-7" disabled={pending} onClick={() => act(() => setIdeaStatusAction(projectId, i.id, 'seguida'))}>
