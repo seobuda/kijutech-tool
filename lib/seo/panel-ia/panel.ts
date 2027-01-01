@@ -8,15 +8,19 @@ import 'server-only';
 //   cada petición, apunta el coste estimado ANTES de enviar y corrige al alza con el real. Una fila «enviando» de más de
 //   1 h pasa a «fallida» y no se reenvía (un reintento nunca paga dos veces).
 // - Detección sin IA (rules.ts). Hallazgo «seo.ai_competitor_only» con margen: dos meses con cuota 0 y competencia > 50 %.
-import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, asc, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientCompetitors, projects, seoAiChecks, seoAiQuestions, seoTopics } from '@/lib/db/schema';
+import { clientCompetitors, interventions, projects, seoAiChecks, seoAiQuestions, seoContentPages, seoDemand, seoTopics } from '@/lib/db/schema';
 import { serpSource, type AiAnswerAssistant } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { syncFindings } from '@/lib/core/findings';
+import { gscPropertiesForProject } from '@/lib/core/gsc';
+import { urlVariants } from '@/lib/core/measure';
+import { buscaPagina } from '@/lib/seo/demanda/rules';
+import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { canSpendOn, numberSetting, recordDataSpend, refundDataSpend } from '@/lib/seo/gasto';
 import { confirmedFacts, projectBasics, projectLocation } from '@/lib/seo/posiciones/posiciones';
-import { AI_ASSISTANTS, AI_COST, DEFAULT_AI_PANEL_BUDGET_USD, excerpt, lostToCompetitionMonths, MAX_AI_QUESTIONS, proposeQuestions, questionKey, readAnswer, sampleOfDay } from '@/lib/seo/panel-ia/rules';
+import { AI_ASSISTANTS, AI_COST, DEFAULT_AI_PANEL_BUDGET_USD, deQueTrata, esInformativa, excerpt, huecoDe, lostToCompetitionMonths, masCitadas, MAX_AI_QUESTIONS, MAX_HUECOS, otherSources, proposeQuestions, questionKey, readAnswer, sampleOfDay } from '@/lib/seo/panel-ia/rules';
 
 export const PANEL_IA_SOURCE = 'seo.panel_ia:respuestas';
 export const PANEL_IA_OP = 'panel IA';
@@ -33,6 +37,23 @@ export async function aiPanelBudget(): Promise<number> {
   return numberSetting('ai_panel_budget_usd', DEFAULT_AI_PANEL_BUDGET_USD);
 }
 
+/** Lo que la gente pregunta de verdad: en Search Console (su web ya sale) y en la demanda de Google. */
+async function preguntasReales(tenantId: string, projectId: string): Promise<string[]> {
+  const props = (await gscPropertiesForProject(tenantId, projectId).catch(() => [])).filter((p) => p.lastDate).map((p) => p.id);
+  const vistas = props.length ? ((await db.execute(sql`
+    SELECT q.query, sum(d.impressions)::int AS n FROM gsc_daily d JOIN gsc_queries q ON q.id = d.query_id
+    WHERE d.property_id IN (${sql.join(props.map((x) => sql`${x}`), sql`, `)}) AND d.search_type = 1 AND d.date >= current_date - 93
+      AND q.query ~* '^¿?(c[oó]mo?|qu[eéè]|cu[aá]nt|cu[aá]l|quant|quin|p[oe]r qu|para qu) ?'
+    GROUP BY q.query HAVING sum(d.impressions) >= 30 ORDER BY 2 DESC LIMIT 40`)) as unknown as { query: string }[]) : [];
+  const buscadas = await db.select({ q: seoDemand.keyword }).from(seoDemand).where(and(eq(seoDemand.tenantId, tenantId), eq(seoDemand.projectId, projectId), sql`${seoDemand.status} <> 'descartada'`, sql`${seoDemand.volume} >= 20`)).orderBy(desc(seoDemand.volume)).limit(300);
+  return [...vistas.map((r) => r.query), ...buscadas.map((r) => r.q)].filter(esInformativa);
+}
+/** Las categorías de su tienda, por el nombre que llevan en la web. */
+async function categoriasDe(projectId: string): Promise<string[]> {
+  const rows = await db.select({ h1: seoContentPages.h1, title: seoContentPages.title }).from(seoContentPages).where(and(eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true), sql`${seoContentPages.url} ~* '/(categoria-producto|product-category|categoria-de-producto)/' AND ${seoContentPages.url} !~* '/page/'`)).orderBy(sql`${seoContentPages.impressions} desc nulls last`, asc(seoContentPages.url)).limit(20);
+  return [...new Set(rows.map((r) => (r.h1 || r.title || '').split(/ [|–-] /)[0].trim()).filter((n) => n && n.length <= 60))];
+}
+
 /** Propone preguntas (solo añade; lo quitado no vuelve). Devuelve cuántas añadió. */
 export async function proposeAiQuestions(tenantId: string, projectId: string, by: string | null = null): Promise<number> {
   const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
@@ -44,7 +65,8 @@ export async function proposeAiQuestions(tenantId: string, projectId: string, by
   const topics = await db.select({ name: seoTopics.name, metrics: seoTopics.metrics }).from(seoTopics).where(and(eq(seoTopics.projectId, projectId), eq(seoTopics.status, 'activo')));
   const score = (m: Record<string, unknown>) => (Number(m.valor) || 1) * (Number(m.impresiones) || 0);
   const best = topics.filter((t) => !(t.metrics as Record<string, unknown>).esMarca).sort((a, b) => score(b.metrics as Record<string, unknown>) - score(a.metrics as Record<string, unknown>)).map((t) => t.name);
-  const list = proposeQuestions({ services: facts.services, zona: facts.zona, topics: best, existing: existing.map((e) => e.question) }, MAX_AI_QUESTIONS - live);
+  const [porTemas, reales, categorias, basics] = await Promise.all([vaPorTemas(projectId), preguntasReales(tenantId, projectId), categoriasDe(projectId), projectBasics(tenantId, projectId)]);
+  const list = proposeQuestions({ services: facts.services, zona: facts.zona, topics: best, existing: existing.map((e) => e.question), temas: porTemas ? facts.temas : [], categorias, reales, marca: basics?.brand ?? null }, MAX_AI_QUESTIONS - live);
   if (!list.length) return 0;
   const rows = await db
     .insert(seoAiQuestions)
@@ -171,7 +193,49 @@ export async function syncAiFindings(tenantId: string, projectId: string): Promi
       out.push({ kind: 'seo.ai_competitor_only', dedupeKey: `seo.ai_competitor_only:${id}`, query: q.question.slice(0, 200), evidence: { competidores: names, meses: months } });
     }
   }
-  await syncFindings(tenantId, projectId, PANEL_IA_SOURCE, out, ['seo.ai_competitor_only']);
+  // Una página que ya lo trata y que nadie cita: Brain puede ponerle la respuesta arriba. Pocas a la vez, las más vistas primero.
+  const huecos = (await huecosDe(tenantId, projectId)).flatMap((h) => (h.informativa && h.pagina && !h.hecha ? [{ ...h, pagina: h.pagina }] : [])).sort((a, b) => b.vistas - a.vistas);
+  const una = new Set<string>();
+  for (const h of huecos) {
+    if (una.size >= MAX_HUECOS || una.has(h.pagina)) continue;
+    una.add(h.pagina);
+    out.push({ kind: 'seo.ai_question_gap', dedupeKey: `seo.ai_question_gap:${h.id}`, url: h.pagina, query: h.question.slice(0, 200), evidence: { citan: h.webs, respuestas: h.n } });
+  }
+  await syncFindings(tenantId, projectId, PANEL_IA_SOURCE, out, ['seo.ai_competitor_only', 'seo.ai_question_gap']);
+}
+
+export type Hueco = { id: string; question: string; /** Respuestas miradas. */ n: number; /** Webs parecidas que sí citan. */ webs: string[]; /** La página de la web que ya lo trata. */ pagina: string | null; vistas: number; /** Se contesta explicando. Si pide que recomienden a alguien, no la arregla la propia web. */ informativa: boolean; /** Ya se le puso la respuesta hace menos de tres meses: toca esperar. */ hecha: boolean };
+/** Las preguntas activas en las que el cliente no sale nunca y otras webs sí. */
+export async function huecosDe(tenantId: string, projectId: string): Promise<Hueco[]> {
+  const hace = new Date(Date.now() - 90 * 86_400_000);
+  const rows = await db
+    .select({ id: seoAiQuestions.id, question: seoAiQuestions.question, cited: seoAiChecks.clientCited, named: seoAiChecks.clientNamed, sources: seoAiChecks.sources, at: seoAiChecks.updatedAt })
+    .from(seoAiChecks)
+    .innerJoin(seoAiQuestions, eq(seoAiQuestions.id, seoAiChecks.questionId))
+    .where(and(eq(seoAiChecks.tenantId, tenantId), eq(seoAiChecks.projectId, projectId), eq(seoAiQuestions.status, 'activa'), eq(seoAiChecks.status, 'hecha'), gte(seoAiChecks.updatedAt, hace)));
+  if (!rows.length) return [];
+  const [basics, porTemas, paginas] = await Promise.all([
+    projectBasics(tenantId, projectId),
+    vaPorTemas(projectId),
+    db.select({ url: seoContentPages.url, title: seoContentPages.title, h1: seoContentPages.h1, mainQuery: seoContentPages.mainQuery, pageType: seoContentPages.pageType, impressions: seoContentPages.impressions }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true))).orderBy(sql`${seoContentPages.impressions} desc nulls last`, asc(seoContentPages.url))
+  ]);
+  const tiene = buscaPagina(paginas, porTemas);
+  const por = new Map<string, typeof rows>();
+  for (const r of rows) por.set(r.id, [...(por.get(r.id) ?? []), r]);
+  const out: Hueco[] = [];
+  for (const [id, rs] of por) {
+    const h = huecoDe(rs.map((r) => ({ dia: r.at.toISOString().slice(0, 10), sale: Boolean(r.cited || r.named), webs: otherSources(r.sources, basics?.domain ?? null) })));
+    if (!h) continue;
+    const informativa = esInformativa(rs[0].question);
+    const trata = deQueTrata(rs[0].question);
+    // Quien pregunta «qué» o «cómo» se informa: vale un artículo, también en una web que vende.
+    const pagina = informativa && trata ? tiene(`como ${trata}`) ?? tiene(trata) : undefined;
+    out.push({ id, question: rs[0].question, n: rs.length, webs: h.webs, pagina: pagina?.url ?? null, vistas: pagina?.impressions ?? 0, informativa, hecha: false });
+  }
+  const urls = out.flatMap((h) => (h.pagina ? urlVariants(h.pagina) : []));
+  if (!urls.length) return out;
+  const hechas = new Set((await db.select({ urls: interventions.urls }).from(interventions).where(and(eq(interventions.tenantId, tenantId), eq(interventions.projectId, projectId), eq(interventions.technique, 'respuesta_directa'), eq(interventions.status, 'hecha'), gte(interventions.doneAt, hace), arrayOverlaps(interventions.urls, urls)))).flatMap((i) => i.urls));
+  return out.map((h) => ({ ...h, hecha: Boolean(h.pagina && urlVariants(h.pagina).some((u) => hechas.has(u))) }));
 }
 
 export type AiPanelView = {
@@ -182,16 +246,22 @@ export type AiPanelView = {
   /** Por pregunta y mes: por asistente, cuántas respuestas y en cuántas sale el cliente; y quién sale. */
   grid: Record<string, Record<string, Record<string, { n: number; client: number; competitors: string[] }>>>;
   /** La última respuesta hecha por pregunta y asistente (recorte y fuentes). */
+  /** Preguntas en las que no sale nunca y otras webs sí. */
+  huecos: Record<string, Hueco>;
+  /** Webs que citan en dos preguntas o más, sin directorios ni la suya. */
+  citadas: { web: string; n: number }[];
   last: Record<string, Record<string, { excerpt: string | null; sources: string[]; cited: boolean; named: boolean; at: string }>>;
   pending: number;
 };
 
 export async function getAiPanelView(tenantId: string, projectId: string): Promise<AiPanelView> {
-  const [questions, checks, spent, budget] = await Promise.all([
+  const [questions, checks, spent, budget, huecos, basics] = await Promise.all([
     db.select({ id: seoAiQuestions.id, question: seoAiQuestions.question, status: seoAiQuestions.status, origin: seoAiQuestions.origin }).from(seoAiQuestions).where(and(eq(seoAiQuestions.projectId, projectId), eq(seoAiQuestions.tenantId, tenantId), inArray(seoAiQuestions.status, ['propuesta', 'activa']))).orderBy(asc(seoAiQuestions.createdAt)),
     db.select().from(seoAiChecks).where(and(eq(seoAiChecks.projectId, projectId), eq(seoAiChecks.tenantId, tenantId), sql`${seoAiChecks.runMonth} >= (date_trunc('month', now()) - interval '5 months')::date`)).orderBy(asc(seoAiChecks.updatedAt)),
     canSpendOn(projectId, PANEL_IA_OP, 0, Number.MAX_SAFE_INTEGER),
-    aiPanelBudget()
+    aiPanelBudget(),
+    huecosDe(tenantId, projectId),
+    projectBasics(tenantId, projectId)
   ]);
   const grid: AiPanelView['grid'] = {};
   const last: AiPanelView['last'] = {};
@@ -208,7 +278,11 @@ export async function getAiPanelView(tenantId: string, projectId: string): Promi
     for (const x of c.competitors) if (!cell.competitors.includes(x.name)) cell.competitors.push(x.name);
     (last[c.questionId] ??= {})[c.assistant] = { excerpt: c.excerpt, sources: c.sources, cited: Boolean(c.clientCited), named: Boolean(c.clientNamed), at: c.updatedAt.toISOString() };
   }
-  return { budget, spentOp: spent.spentOp, questions, months: [...months].sort().reverse(), grid, last, pending };
+  const vivas = new Set(questions.filter((q) => q.status === 'activa').map((q) => q.id));
+  const fuentes = new Map<string, string[]>();
+  for (const c of checks) if (c.status === 'hecha' && vivas.has(c.questionId)) fuentes.set(c.questionId, [...(fuentes.get(c.questionId) ?? []), ...otherSources(c.sources, basics?.domain ?? null)]);
+  const citadas = masCitadas([...fuentes.values()]).filter((x) => x.n >= 2).slice(0, 10);
+  return { huecos: Object.fromEntries(huecos.map((h) => [h.id, h])), citadas, budget, spentOp: spent.spentOp, questions, months: [...months].sort().reverse(), grid, last, pending };
 }
 
 export function registerAiPanelJobs(): void {

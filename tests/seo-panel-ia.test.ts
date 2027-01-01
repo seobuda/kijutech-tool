@@ -1,7 +1,7 @@
 // SEO parte 11 · panel de IA mensual (27 nov 2026; docs/DISENO-SEO-CIERRE.md §A): preguntas por plantilla, detección
 // de citas y nombres sin IA, recorte y aviso con margen.
 import { describe, expect, it } from 'vitest';
-import { brandPhrases, distinctiveNames, domainCited, excerpt, lostToCompetitionMonths, lostToCompetitionState, otherSources, presenceShare, proposeQuestions, readAnswer, sampleOfDay, textNames } from '@/lib/seo/panel-ia/rules';
+import { brandPhrases, deQueTrata, esInformativa, huecoDe, masCitadas, distinctiveNames, domainCited, excerpt, lostToCompetitionMonths, lostToCompetitionState, otherSources, presenceShare, proposeQuestions, readAnswer, sampleOfDay, textNames } from '@/lib/seo/panel-ia/rules';
 import { readAiResult } from '@/lib/agentes/integrations';
 
 describe('panel de IA: preguntas', () => {
@@ -86,5 +86,39 @@ describe('panel de IA: recorte y aviso', () => {
     expect(lostToCompetitionState([{ month: '2026-11', clientAny: false, competitorAny: true }])).toBe(false);
     expect(lostToCompetitionState([{ month: '2026-10', clientAny: false, competitorAny: true }, { month: '2026-11', clientAny: false, competitorAny: true }])).toBe(true);
     expect(lostToCompetitionState([{ month: '2026-10', clientAny: true, competitorAny: true }, { month: '2026-11', clientAny: false, competitorAny: true }])).toBe(false);
+  });
+});
+
+describe('panel de IA: tiendas y webs que informan', () => {
+  const nada = { services: [], zona: null, topics: [], existing: [] };
+  it('una tienda pregunta por sus categorías y una revista por sus temas, sin servicios', () => {
+    expect(proposeQuestions({ ...nada, categorias: ['Jarrones'] })).toEqual(['¿Dónde puedo comprar jarrones online?', '¿Qué jarrones me recomiendas?']);
+    expect(proposeQuestions({ ...nada, temas: ['Body pump'], marca: 'MuyNoni' })).toEqual(['¿Qué hay que saber sobre body pump?', '¿Qué es MuyNoni?']);
+  });
+  it('las preguntas reales van primero y tal como se buscan; la marca sola no basta', () => {
+    expect(proposeQuestions({ ...nada, reales: ['como limpiar parquet', 'cómo llegar a la tienda', 'mejor sofá'], temas: ['sofás'] })[0]).toBe('¿Como limpiar parquet?');
+    expect(proposeQuestions({ ...nada, marca: 'X' })).toEqual([]);
+  });
+  it('distingue lo que se contesta explicando de lo que pide una recomendación', () => {
+    expect(esInformativa('¿Cuánto dura una clase de body pump?')).toBe(true);
+    for (const q of ['¿Cuál es el mejor taller de Rubí?', '¿Qué jarrones me recomiendas?', '¿Dónde puedo comprar jarrones online?', 'horario tienda', 'componentes del tatami']) expect(esInformativa(q)).toBe(false);
+    expect(deQueTrata('¿Qué hay que saber sobre body pump?')).toBe('body pump');
+  });
+});
+
+describe('panel de IA: cuándo hay hueco', () => {
+  const m = (dia: string, webs: string[], sale = false) => ({ dia, sale, webs });
+  const ocho = [...Array(4)].flatMap(() => [m('2027-01-05', ['a.es', 'b.es']), m('2027-01-15', ['a.es'])]);
+  it('ocho respuestas de dos días sin salir y otra web citada en más de la mitad', () => {
+    expect(huecoDe(ocho)).toEqual({ webs: ['a.es', 'b.es'] });
+  });
+  it('con menos no: pocas respuestas, un solo día, sale una vez o nadie parecido', () => {
+    expect(huecoDe(ocho.slice(1))).toBeNull();
+    expect(huecoDe(ocho.map((x) => ({ ...x, dia: '2027-01-05' })))).toBeNull();
+    expect(huecoDe([...ocho, m('2027-01-25', [], true)])).toBeNull();
+    expect(huecoDe(ocho.map((x, i) => (i < 4 ? { ...x, webs: [] } : x)))).toBeNull();
+  });
+  it('cuenta cada web una vez por pregunta', () => {
+    expect(masCitadas([['a.es', 'a.es'], ['a.es', 'b.es']])).toEqual([{ web: 'a.es', n: 2 }, { web: 'b.es', n: 1 }]);
   });
 });

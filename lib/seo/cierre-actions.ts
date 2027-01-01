@@ -30,7 +30,7 @@ export async function proposeAiQuestionsAction(projectId: string): Promise<Ok> {
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const n = await proposeAiQuestions(user.tenantId, projectId, user.name ?? user.email);
     revalidatePath(`/dashboard/projects/${projectId}/ia`);
-    return { ok: true, message: n ? `${n} pregunta(s) propuesta(s).` : 'No hay preguntas nuevas que proponer (faltan servicios y zona confirmados en el Expediente, o ya están todas).' };
+    return { ok: true, message: n ? `${n} pregunta(s) propuesta(s).` : 'No hay preguntas nuevas. Confirma en el Expediente qué vende el cliente o de qué habla su web, y vuelve a probar.' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo completar la acción') };
   }

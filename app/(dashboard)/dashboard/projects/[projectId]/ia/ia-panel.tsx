@@ -3,14 +3,16 @@
 // Proyecto → IA: preguntas (proponer, añadir, activar, quitar), «Preguntar ahora» y la tabla pregunta × asistente con la
 // presencia del cliente del último mes, quién sale en su lugar y la última respuesta (texto plano: nunca HTML ajeno).
 import { Fragment, useEffect, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Bot, Check, Loader2, Plus, RefreshCw, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
-import type { AiPanelView } from '@/lib/seo/panel-ia/panel';
+import type { AiPanelView, Hueco } from '@/lib/seo/panel-ia/panel';
 import { AI_ASSISTANTS, ASSISTANT_LABEL, MAX_AI_QUESTIONS } from '@/lib/seo/panel-ia/rules';
 import { addAiQuestionAction, proposeAiQuestionsAction, runAiPanelNowAction, setAiQuestionStatusAction } from '@/lib/seo/cierre-actions';
+import { requestBriefAction } from '@/lib/seo/contenido-actions';
 
 type Res = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -21,6 +23,34 @@ function Cell({ c }: { c?: { n: number; client: number; competitors: string[] } 
     <div className="flex flex-col gap-0.5">
       <Badge tone={tone}>{c.client > 0 ? `Sale ${c.client}/${c.n}` : `No sale (0/${c.n})`}</Badge>
       {c.competitors.length > 0 && <span className="text-xs text-muted-foreground">{c.competitors.slice(0, 2).join(', ')}</span>}
+    </div>
+  );
+}
+
+const ruta = (u: string) => (URL.canParse(u) ? decodeURI(new URL(u).pathname) : u);
+
+/** Qué se hace con una pregunta en la que no sale nunca. */
+function QueHacer({ h, projectId, canEdit, pending, encargar }: { h: Hueco; projectId: string; canEdit: boolean; pending: boolean; encargar: () => void }) {
+  return (
+    <div className="mb-3 flex flex-col items-start gap-2 text-sm">
+      <p>
+        <strong>No sale en ninguna de {h.n} respuestas.</strong> Citan a {h.webs.slice(0, 3).join(', ')}.
+      </p>
+      {!h.informativa ? (
+        <p>Pide una recomendación: cuenta más aparecer en esas webs que cambiar la propia.</p>
+      ) : h.pagina && h.hecha ? (
+        <p>La respuesta ya está puesta en {ruta(h.pagina)}. Toca esperar.</p>
+      ) : h.pagina ? (
+        <p>
+          Brain puede poner la respuesta en {ruta(h.pagina)}. Estos trabajos llegan de dos en dos a{' '}
+          <Link href={`/dashboard/projects/${projectId}/plan`} className="underline">Arreglos</Link>.
+        </p>
+      ) : (
+        <>
+          <p>La web no tiene ninguna página sobre esto.</p>
+          {canEdit && <Button size="sm" variant="outline" disabled={pending} onClick={encargar}>Encargar un artículo</Button>}
+        </>
+      )}
     </div>
   );
 }
@@ -72,7 +102,7 @@ export function IaPanel({ projectId, view, canEdit }: { projectId: string; view:
         <EmptyState
           icon={Bot}
           title="Aún no hay preguntas"
-          description="Propón las preguntas a partir de sus servicios y su zona (confirmados en el Expediente) y de los temas con más valor, o escribe las tuyas. Hasta que actives alguna no se gasta nada."
+          description="Brain las saca de lo que vende o trata la web y de lo que la gente busca. Hasta que actives alguna no se gasta nada."
           action={
             canEdit ? (
               <Button size="sm" disabled={pending} onClick={() => act(() => proposeAiQuestionsAction(projectId))}>
@@ -112,6 +142,7 @@ export function IaPanel({ projectId, view, canEdit }: { projectId: string; view:
                             <button type="button" className="text-left hover:underline" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>
                               {x.question}
                             </button>
+                            {view.huecos[x.id] && <span className="mt-1 block"><Badge tone="warning">Se puede ganar</Badge></span>}
                           </td>
                           {AI_ASSISTANTS.map((a) => (
                             <td key={a} className="py-2 pr-3">
@@ -122,6 +153,7 @@ export function IaPanel({ projectId, view, canEdit }: { projectId: string; view:
                         {open === x.id && (
                           <tr className="border-b bg-muted/40">
                             <td colSpan={AI_ASSISTANTS.length + 1} className="p-3">
+                              {view.huecos[x.id] && <QueHacer h={view.huecos[x.id]} projectId={projectId} canEdit={canEdit} pending={pending} encargar={() => act(() => requestBriefAction(projectId, x.question.replace(/[¿?]/g, ''), null, null))} />}
                               <div className="grid gap-3 md:grid-cols-2">
                                 {AI_ASSISTANTS.map((a) => {
                                   const l = view.last[x.id]?.[a];
@@ -152,6 +184,16 @@ export function IaPanel({ projectId, view, canEdit }: { projectId: string; view:
               </div>
             )}
           </Section>
+
+          {view.citadas.length > 0 && (
+            <Section title="Webs que más citan" description="En cuántas preguntas sale cada una. Sin directorios ni redes.">
+              <ul className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                {view.citadas.map((c) => (
+                  <li key={c.web}>{c.web} <span className="text-muted-foreground">{c.n}</span></li>
+                ))}
+              </ul>
+            </Section>
+          )}
 
           <Section title={`Preguntas (${active.length} de ${MAX_AI_QUESTIONS} activas)`} description="Escríbelas como las haría un cliente. Solo se preguntan las activas.">
             <div className="flex flex-col gap-3">

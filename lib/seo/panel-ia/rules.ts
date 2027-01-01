@@ -6,6 +6,7 @@
 //   no dar por nombrado a «Centros DYM» cada vez que la respuesta dice «centros».
 import { host, normText } from '@/lib/seo/expediente/rules';
 import { zoneTowns } from '@/lib/seo/posiciones/rules';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 
 export const AI_ASSISTANTS = ['chatgpt', 'gemini', 'google_ai', 'perplexity'] as const;
 export type AiAssistant = (typeof AI_ASSISTANTS)[number];
@@ -17,8 +18,24 @@ export const AI_COST: Record<AiAssistant, number> = { chatgpt: 0.004, gemini: 0.
 
 export const questionKey = (q: string) => normText(q).slice(0, 150);
 
-/** Preguntas propuestas: «mejor {servicio} en {población}» y «¿dónde {tema} en {población}?». Sin repetir, como mucho `max`. */
-export function proposeQuestions(input: { services: string[]; zona: string | null; topics: string[]; existing: string[] }, max = MAX_AI_QUESTIONS): string[] {
+const PREGUNTA = /^(c[oó]mo|qu[eé]|cu[aá]nt[oa]s?|cu[aá]l(es)?|por qu[eé]|para qu[eé]|com|quants?|quant[ae]s|quin(a|s|es)?|per qu[eè]) /i;
+/** Quien busca esto quiere ir a un sitio, no una explicación. */
+const VA = /\b(llegar|contactar|tel[eé]fono|horario|login|entrar|cita|empleo)\b/i;
+/** Pide que le recomienden a alguien: la web del propio negocio no puede contestarla con honestidad. */
+const RECOMIENDA = /\b(mejor(es)?|millor(s)?|recom\w+|d[oó]nde|on puc|opini[oó]n(es)?)\b/i;
+const sinSignos = (q: string) => q.replace(/[¿?]/g, '').replace(/\s+/g, ' ').trim();
+/** ¿Es una búsqueda con forma de pregunta que se contesta explicando? */
+export const esInformativa = (q: string): boolean => { const s = sinSignos(q); return PREGUNTA.test(`${s} `) && !VA.test(s) && !RECOMIENDA.test(s); };
+/** «como limpiar parquet» → «¿Como limpiar parquet?». Se pregunta tal cual la busca la gente. */
+const comoPregunta = (q: string) => { const s = sinSignos(q); return `¿${s.charAt(0).toUpperCase()}${s.slice(1)}?`; };
+/** De qué trata una pregunta, sin las palabras de preguntar: para buscar la página que lo responde. */
+export const deQueTrata = (q: string): string => keywordKey(sinSignos(q)).split(' ').filter((w) => !/^(hay|saber|sobre|cual|cuale|cuanto|cuanta|es|son|significa|diferencia|cuesta|cuestan|vale|valen|sirve|puede|hacer|hace|porque|quant|quin|entre)$/.test(w)).join(' ');
+
+/** De dónde salen las preguntas. Solo con servicios y zona, es una empresa; `categorias`, una tienda; `temas`, una web que informa. */
+export type OrigenPreguntas = { services: string[]; zona: string | null; topics: string[]; existing: string[]; temas?: string[]; categorias?: string[]; /** Búsquedas reales con forma de pregunta, las más vistas primero. */ reales?: string[]; marca?: string | null };
+
+/** Preguntas propuestas, sin IA: las reales tal cual y plantillas por tipo de negocio. Sin repetir, como mucho `max`. */
+export function proposeQuestions(input: OrigenPreguntas, max = MAX_AI_QUESTIONS): string[] {
   const towns = zoneTowns(input.zona).slice(0, 3);
   const seen = new Set(input.existing.map(questionKey));
   const out: string[] = [];
@@ -29,6 +46,11 @@ export function proposeQuestions(input: { services: string[]; zona: string | nul
     seen.add(k);
     out.push(clean);
   };
+  for (const q of (input.reales ?? []).filter(esInformativa).slice(0, 6)) push(comoPregunta(q));
+  for (const c of (input.categorias ?? []).map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 3).slice(0, 4)) {
+    push(`¿Dónde puedo comprar ${c} online?`);
+    push(`¿Qué ${c} me recomiendas?`);
+  }
   const services = input.services.map((s) => s.trim().toLowerCase()).filter((s) => s.length >= 3).slice(0, 5);
   for (const s of services) {
     if (towns[0]) push(`¿Cuál es la mejor empresa de ${s} en ${towns[0]}?`);
@@ -36,8 +58,10 @@ export function proposeQuestions(input: { services: string[]; zona: string | nul
     if (!towns.length) push(`¿Qué empresa de ${s} me recomiendas?`);
   }
   for (const t of input.topics.map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 4).slice(0, 8)) {
-    push(towns[0] ? `¿Dónde puedo encontrar ${t} en ${towns[0]}?` : `¿Quién es el mejor en ${t}?`);
+    push(input.temas?.length || input.categorias?.length ? `¿Qué hay que saber sobre ${t}?` : towns[0] ? `¿Dónde puedo encontrar ${t} en ${towns[0]}?` : `¿Quién es el mejor en ${t}?`);
   }
+  for (const t of (input.temas ?? []).map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 4).slice(0, 8)) push(`¿Qué hay que saber sobre ${t}?`);
+  if (input.marca && out.length) push(`¿Qué es ${input.marca.trim()}?`);
   return out;
 }
 
@@ -146,3 +170,23 @@ export function lostToCompetitionMonths(months: { month: string; n: number; clie
   const last = [...months].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 2);
   return last.length === 2 && last.every((m) => m.n >= 3 && m.clientShare === 0 && m.competitorShare > 0.5);
 }
+
+export type Muestra = { /** Día en que respondió. */ dia: string; /** El cliente sale: nombrado o citado. */ sale: boolean; /** Webs que cita, sin directorios ni la del cliente. */ webs: string[] };
+/**
+ * Hueco: ocho respuestas o más, de dos días distintos, y el cliente no sale en ninguna. Y en más de la mitad se cita a alguna web
+ * parecida: es la prueba de que se puede ganar. Con menos, no salir es lo normal en un negocio pequeño y solo daría trabajo inútil.
+ */
+export function huecoDe(ms: Muestra[]): { webs: string[] } | null {
+  if (ms.length < 8 || new Set(ms.map((m) => m.dia)).size < 2 || ms.some((m) => m.sale)) return null;
+  const con = ms.filter((m) => m.webs.length);
+  if (con.length * 2 <= ms.length) return null;
+  return { webs: masCitadas(con.map((m) => m.webs)).slice(0, 5).map((x) => x.web) };
+}
+/** Las webs más citadas, cada una con cuántas veces sale. */
+export function masCitadas(listas: string[][]): { web: string; n: number }[] {
+  const n = new Map<string, number>();
+  for (const l of listas) for (const w of new Set(l)) n.set(w, (n.get(w) ?? 0) + 1);
+  return [...n].map(([web, v]) => ({ web, n: v })).sort((a, b) => b.n - a.n || a.web.localeCompare(b.web));
+}
+/** Cuántos trabajos puede tener abiertos a la vez un proyecto por lo que responden los asistentes. */
+export const MAX_HUECOS = 2;

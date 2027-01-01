@@ -240,6 +240,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.external_broken': 'enlaces_externos_corregidos',
   'seo.link_gap': 'enlaces_externos',
   'seo.ai_competitor_only': 'citaciones_locales',
+  'seo.ai_question_gap': 'respuesta_directa',
   'seo.page_regressed': 'error_servidor_corregido',
   'seo.viewport_missing': 'adaptar_movil',
   'seo.mixed_content': 'https',

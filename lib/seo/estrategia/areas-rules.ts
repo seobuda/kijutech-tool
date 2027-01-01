@@ -32,7 +32,7 @@ const TECHNICAL = ['http_5xx', 'http_4xx', 'page_4xx', 'fetch_error', 'site_down
 const SPEED = ['cwv_slow', 'cwv_average', 'slow_server', 'images_heavy', 'images_unsized', 'viewport_missing'];
 const SCHEMA = ['schema_org_missing', 'schema_fields_missing', 'schema_faq', 'schema_self_reviews', 'schema_inconsistent'];
 const LINKS = ['orphan_in_sitemap', 'deep_page', 'anchor_generic', 'link_to_redirect'];
-const GEO = ['ai_crawlers_blocked', 'ai_competitor_only'];
+const GEO = ['ai_crawlers_blocked', 'ai_competitor_only', 'ai_question_gap'];
 const BRAND = ['nap_name_mismatch', 'nap_address_mismatch', 'nap_phone_mismatch', 'nap_phone_missing', 'old_nap_found'];
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString('es-ES')} ${n === 1 ? one : many}`;
