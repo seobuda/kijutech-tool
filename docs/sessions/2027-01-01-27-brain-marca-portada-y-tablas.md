@@ -22,7 +22,7 @@ Ninguna.
 |---|---|
 | Datos del negocio | Publicados con nombre y redes. Antes hubo que completar la ficha (15 % a 62 %) y quitarle «(prueba)» al nombre |
 | 35 descripciones para Google | Publicadas. Cinco miradas: una sola por página y con el texto aprobado |
-| Enlaces rotos hacia otras webs, 17 páginas | Publicado. Los 23 destinos se abrieron antes desde fuera: todos rotos. Cinco páginas miradas: sin el enlace y con su texto |
+| Enlaces rotos hacia otras webs, 17 páginas | Publicado. Los 22 destinos se abrieron antes desde fuera: todos rotos. Cinco páginas miradas: sin el enlace y con su texto |
 
 ## Decisiones técnicas tomadas en auto mode
 - Protocolo de decisión y auditoría de Fable en [PLAN-PLUGIN-2-2](../web/habilidades/PLAN-PLUGIN-2-2.md).
