@@ -181,7 +181,7 @@ export function readiness(s: ReadyState): { items: ReadyItem[]; done: number; to
     { key: 'competencia', label: 'Competencia confirmada (3 o más)', ok: s.competencia >= 3, auto: false, hint: 'En Palabras → Competencia: buscar en Google y confirmar los competidores reales.' },
     { key: 'contacto', label: 'Contacto con correo para el informe', ok: s.contacto, auto: false, hint: 'En la ficha del cliente → Contactos: marca quién recibe los informes.' },
     ...(s.ficha === undefined || s.porTemas ? [] : [{ key: 'ficha', label: 'Ficha de Google confirmada', ok: s.ficha, auto: false, hint: 'En la pestaña Local: «Buscar su ficha» y confirmarla (o pegar su enlace de Maps).' }]),
-    ...(s.accesoWeb === undefined ? [] : [{ key: 'acceso', label: 'Acceso a la web (para hacer los encargos)', ok: s.accesoWeb, auto: false, hint: 'En la ficha del cliente → Activos: marca la web con acceso «sí» (y apunta dónde están los accesos).' }])
+    ...(s.accesoWeb === undefined ? [] : [{ key: 'acceso', label: 'Acceso a la web (para hacer los encargos)', ok: s.accesoWeb, auto: false, hint: 'Conéctala en Webs, o marca el acceso en la ficha del cliente → Activos.' }])
   ];
   return { items, done: items.filter((i) => i.ok).length, total: items.length };
 }

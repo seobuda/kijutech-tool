@@ -19,6 +19,7 @@ import { enqueueProposal } from '@/lib/seo/alta/alta';
 import { enqueueKeywordMap } from '@/lib/seo/mapa/mapa';
 import { enqueueCompetitors } from '@/lib/seo/competencia/competencia';
 import { canSpend } from '@/lib/seo/gasto';
+import { webConectada } from '@/lib/seo/estrategia/web-lista';
 import { trabajaPorTemas } from '@/lib/seo/expediente/rules';
 import { actionsFor, connections, evaluate, gscClass, gscStuck, MAX_ATTEMPTS, progress, SETTLED, SKIPPABLE, type Facts } from '@/lib/seo/arranque/rules';
 
@@ -52,6 +53,7 @@ export async function gatherFacts(tenantId: string, projectId: string, skipped: 
     // Plan de servicio del Jefe SEO (13 dic 2026): antes se fijaba «ninguno» y la etapa «plan» nunca salía hecha.
     db.select({ status: seoMasterPlans.status }).from(seoMasterPlans).where(and(eq(seoMasterPlans.projectId, projectId), eq(seoMasterPlans.tenantId, tenantId)))
   ]);
+  const conectada = await webConectada(tenantId, projectId);
   // Search Console: una propiedad por web (la de dominio si hay), con la descarga del histórico terminada.
   const prop = [...props].sort((a, b) => Number(b.kind === 'dominio') - Number(a.kind === 'dominio'))[0] ?? null;
   let firstImpressionDate: string | null = null;
@@ -80,7 +82,7 @@ export async function gatherFacts(tenantId: string, projectId: string, skipped: 
     analytics: (assets as { kind: string; access: string }[]).some((a) => a.kind === 'analytics' && a.access !== 'no'),
     isLocal,
     ficha: Number(places[0]?.n ?? 0) > 0,
-    accesoWeb: (assets as { kind: string; access: string }[]).some((a) => a.kind === 'web' && a.access === 'si'),
+    accesoWeb: conectada || (assets as { kind: string; access: string }[]).some((a) => a.kind === 'web' && a.access === 'si'),
     dataforseo: Boolean(dfs),
     budgetOk: (budget as { ok: boolean }).ok,
     wordpress: conn('wordpress') ? (conn('wordpress')!.status === 'ok' ? 'ok' : 'error') : 'falta',

@@ -15,6 +15,7 @@ import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { extractJsonFromLLMResponse } from '@/lib/ai/parsers/json-extractor';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
+import { webConectada } from '@/lib/seo/estrategia/web-lista';
 import { brandTokens, isBrandQuery, trabajaPorTemas } from '@/lib/seo/expediente/rules';
 import { candidatePages, promptBlocks, readiness, temasDeSecciones, validateProposal, webLanguages, type AltaInput, type AltaPage } from '@/lib/seo/alta/rules';
 
@@ -216,7 +217,7 @@ export async function projectReadiness(tenantId: string, projectId: string) {
     contacto: Number(subs[0]?.n ?? 0) > 0,
     competencia: Number(comps[0]?.n ?? 0),
     ficha: p.clientId ? (await db.select({ id: seoLocalPlaces.id }).from(seoLocalPlaces).where(and(eq(seoLocalPlaces.clientId, p.clientId), eq(seoLocalPlaces.role, 'cliente'), eq(seoLocalPlaces.status, 'confirmada'))).limit(1)).length > 0 : false,
-    accesoWeb: p.clientId ? (await db.select({ id: clientAssets.id }).from(clientAssets).where(and(eq(clientAssets.clientId, p.clientId), eq(clientAssets.kind, 'web'), eq(clientAssets.access, 'si'))).limit(1)).length > 0 : false
+    accesoWeb: (await webConectada(tenantId, projectId)) || (p.clientId ? (await db.select({ id: clientAssets.id }).from(clientAssets).where(and(eq(clientAssets.clientId, p.clientId), eq(clientAssets.kind, 'web'), eq(clientAssets.access, 'si'))).limit(1)).length > 0 : false)
   });
 }
 

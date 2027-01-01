@@ -6,6 +6,7 @@ import { emitExecution, registerExecutionProvider, type ExecEvent, type ExecRequ
 import { TECHNIQUES } from '@/lib/core/techniques';
 import { EJECUTOR, EJECUTOR_ORIGEN, ejecutorDe } from '@/lib/seo/tareas/ejecutor';
 import { ejecucionDe, pedirABrain, registerSeoEjecuciones, brainEspera } from '@/lib/seo/tareas/ejecucion';
+import { projectReadiness } from '@/lib/seo/alta/alta';
 import { overlapTask } from '@/lib/seo/tareas/rules';
 import { answerTask, startedIds } from '@/lib/seo/tareas/tareas';
 
@@ -78,6 +79,15 @@ describe('«Que lo haga Brain»', () => {
     expect(await pedirABrain(tenantId, t.id, by)).toMatchObject({ ok: true });
     expect(pedido).toMatchObject({ recipe: 'unir', input: { grupos: [{ paginas: [{ url: A }, { url: B }] }] } });
     expect(await ejecucionDe(tenantId, (await crea('diferenciar')).id, null)).toMatchObject({ tipo: 'persona' });
+  });
+  it('si Brain ya entra en la web, el acceso está hecho sin que nadie lo apunte', async () => {
+    const acceso = async () => (await projectReadiness(tenantId, projectId))!.items.find((i) => i.key === 'acceso')!.ok;
+    const antes = disponible;
+    disponible = { ok: true, siteId: 's', antes: false };
+    expect(await acceso()).toBe(true);
+    disponible = { ok: false, reason: 'sin_conectar', message: 'Conecta la web', href: '/x' };
+    expect(await acceso()).toBe(false);
+    disponible = antes;
   });
   it('sin web conectada dice qué falta y la tarea se puede hacer a mano', async () => {
     disponible = { ok: false, reason: 'sin_conectar', message: 'Conecta la web', href: '/x' };
