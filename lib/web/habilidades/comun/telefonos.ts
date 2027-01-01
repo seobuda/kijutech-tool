@@ -36,7 +36,7 @@ const unicos = (xs: string[]) => {
 /** Los teléfonos que la página ya deja pulsar, del que más sale al que menos. */
 export const llamables = (html: string): string[] => unicos([...html.matchAll(/\bhref=["']\s*tel:([^"']+)["']/gi)].map((m) => cifras(m[1].replace(/%20/g, ' '))));
 /** Los escritos sin enlace en toda la página. Un fax o una referencia no cuentan. */
-export const visiblesDe = (html: string): string[] => [...new Set(escritos(html.replace(/<(script|style|noscript|template|svg|head)\b[\s\S]*?<\/\1>/gi, ' ')).telefonos.map((t) => t.tel))];
+export const visiblesDe = (html: string): string[] => [...new Set(escritos(html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template|svg|head)\b[\s\S]*?<\/\1>/gi, ' ')).telefonos.map((t) => t.tel))];
 export const whatsappDe = (html: string): string[] => unicos([...html.matchAll(/(?:wa\.me\/|whatsapp\.com\/send\/?\?(?:[^"']*?(?:&|&amp;|&#0?38;))?phone=)(?:\+|%2B)?(\d{9,13})/gi)].map((m) => cifras(m[1])));
 /** Ya hay un botón de contacto o un chat flotando: otro lo taparía. En Divi, «_phone» es solo «en el móvil». */
 const FLOTA = /joinchat|ht-ctc|\bchaty\b|callnowbutton|call-now-button|wa__btn_popup|qlwapp|wptwa|(?<![a-z])(?:whatsapp|wa|call|llamar|phone)[-_]?(?:float|flotante|fixed|sticky)|(?<![a-z])(?:float|floating|flotante|sticky)[-_]?(?:whatsapp|wa|call|contact)\b|(?<![a-z_])(?:float|floating|flotante|sticky)-phone\b|tawk\.to|crisp\.chat|widget\.intercom|livechatinc|\btidio|kiju-boton-fijo/i;

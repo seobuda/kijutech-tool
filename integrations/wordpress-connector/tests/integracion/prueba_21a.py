@@ -535,6 +535,7 @@ def g_boton():
         p = publico(ORIGEN + '/')[1]
         ok(p.count('class="kiju-boton-fijo"') == 1 and 'Llámanos &amp; ya</a>' in p and 'min-width:768px' in p, 'botón: se ve', re.findall('<a class="kiju-boton.*', p))
         ok(ajustes()['boton_fijo']['texto'] == 'Llámanos & ya', 'botón: se lee', ajustes())
+        ok('body:has(.grecaptcha-badge[data-style="bottomright"]) .kiju-boton-fijo{bottom:88px}' in p, 'botón: no tapa el sello de reCAPTCHA')
     b['url'] = 'tel:+34900000000'
     ciclo('botón fijo', None, lambda: {**b, 'hash': h()}, visto)
     t0 = foto()

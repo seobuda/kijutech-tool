@@ -12,7 +12,7 @@ import { aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, corr
 import { porMotivo, primeraFilaDistinta } from '@/lib/web/runs/ver-rules';
 import { VIVO } from '../estados';
 
-type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[]; /** La página donde se ve, si no es la de la tarjeta. */ url?: string };
+type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[]; /** La página donde se ve, si no es la de la tarjeta. */ url?: string; /** Va fijo al pie de la pantalla: en la foto sale al final. */ alPie?: true };
 type Foto = { /** Null: se vio, pero la imagen ya no se guarda. */ src: string | null; ancho: number | null; alto: number | null; /** Si no, solo la primera pantalla. */ entera: boolean };
 type Aspecto = { mirando: boolean; /** Se intentó y no se pudo. */ sinVer: boolean; sinComparar: boolean; avisos: string[]; antes: Foto | null; despues: Foto | null };
 export type Cambio = { id: string; url: string | null; /** El borrador recién creado, en el editor de WordPress. */ edita: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean; /** Cómo se ve la página. Null: no se ha mirado. */ aspecto: Aspecto | null };
@@ -61,12 +61,13 @@ const puntos = (im: HTMLImageElement) => {
   return g?.getImageData(0, 0, MUESTRA, im.naturalHeight).data ?? null;
 };
 /** Una página en móvil mide decenas de pantallas: las dos capturas se abren donde empieza el cambio. */
-function alCambio(caja: HTMLElement) {
+function alCambio(caja: HTMLElement, alPie: boolean) {
   const [antes, despues] = [...caja.querySelectorAll('img')];
   if (!antes?.naturalHeight || !despues?.naturalHeight || !despues.clientHeight || antes.naturalWidth !== despues.naturalWidth || caja.dataset.puesta) return;
   caja.dataset.puesta = '1';
   // Quien ya se ha movido manda.
   if (antes.parentElement!.scrollTop > 0 || despues.parentElement!.scrollTop > 0) return;
+  if (alPie) { for (const im of [antes, despues]) im.parentElement!.scrollTop = im.parentElement!.scrollHeight; return; }
   const [a, b] = [puntos(antes), puntos(despues)];
   const fila = a && b && primeraFilaDistinta(a, b, MUESTRA);
   if (fila) for (const im of [antes, despues]) im.parentElement!.scrollTop = Math.max(0, fila - 40) * (im.clientHeight / im.naturalHeight);
@@ -75,7 +76,7 @@ function alCambio(caja: HTMLElement) {
 function AntesDespues({ c }: { c: Cambio }) {
   const fotosRef = useRef<HTMLDivElement>(null);
   // Es una ayuda: si el navegador no deja leer la imagen, se ve desde arriba.
-  const colocar = () => { try { if (fotosRef.current) alCambio(fotosRef.current); } catch { /* desde arriba */ } };
+  const colocar = () => { try { if (fotosRef.current) alCambio(fotosRef.current, c.vista.some((v) => v.alPie)); } catch { /* desde arriba */ } };
   // Una captura ya guardada en el navegador puede cargar antes de que esto escuche.
   useEffect(colocar, []);
   const a = c.aspecto;

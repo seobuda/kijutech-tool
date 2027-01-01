@@ -45,6 +45,12 @@ describe('boton_contacto', () => {
     expect((await pide({ telefono: '977 999 888' })).items[0]).toMatchObject({ status: 'preparado' });
     expect((await pide({ telefono: '123' })).items[0]).toMatchObject({ status: 'manual' });
   });
+  it('si la portada no lo lleva, lo busca en la página de contacto', async () => {
+    portada('Hola');
+    b.web.pagina('/contacto/', [relleno, { tipo: 'p', html: TEL }]);
+    await b.aprueba((await pide()).id);
+    expect(b.web.boton).toEqual({ texto: 'Llamar', url: 'tel:+34977123456' });
+  });
   it('si ya hay uno flotando, no pone otro', async () => {
     portada(`${TEL}<span class="joinchat">x</span>`);
     expect((await pide()).items[0]).toMatchObject({ status: 'comprobado', changes: [] });
@@ -65,7 +71,7 @@ describe('reglas', () => {
     expect(flota('<div class="ht-ctc ht-ctc-chat">')).toBe(true);
     expect(flota(TEL)).toBe(false);
     expect(flota('<p>Sin fastidios</p>')).toBe(false);
-    expect(visiblesDe('<head><title>a</title></head><p>Fax: 977 12 34 57</p><footer><p>Tel. <b>977 12 34 56</b></p></footer><script>x="611222333"</script>')).toEqual(['977123456']);
+    expect(visiblesDe('<head><title>a</title></head><p>Fax: 977 12 34 57</p><!-- <p>600 111 222</p> --><footer><p>Tel. <b>977 12 34 56</b></p></footer><script>x="611222333"</script>')).toEqual(['977123456']);
     // Visto en muynoni.com: es una regla de Divi, no un botón.
     expect(flota('<style>.et_pb_image_sticky_phone{margin:0}.joinchat{}</style><i class="et_pb_image_sticky_phone">')).toBe(false);
     expect(flota('<a class="sticky-phone">')).toBe(true);

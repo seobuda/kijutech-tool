@@ -215,7 +215,9 @@ class Kiju2_Estilos {
 			}
 		}
 		if ( function_exists( 'et_get_option' ) ) {
-			$out[] = array( et_get_option( 'accent_color', '#2ea3f2' ), null, null );
+			// El azul que Divi trae de fábrica no lo ha elegido nadie.
+			$divi  = et_get_option( 'accent_color', '' );
+			$out[] = array( is_string( $divi ) && '#2ea3f2' !== strtolower( $divi ) ? $divi : null, null, null );
 		}
 		$paletas = function_exists( 'wp_get_global_settings' ) ? wp_get_global_settings( array( 'color', 'palette' ) ) : array();
 		$colores = array();
@@ -430,6 +432,7 @@ class Kiju2_Estilos {
 		echo '<script type="application/ld+json" class="kijutech-migas">' . wp_json_encode( array( '@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $lista ), JSON_HEX_TAG | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . "</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 
+	/** Abajo a la derecha. Si la web lleva ahí el sello de reCAPTCHA, que Google obliga a enseñar, el botón sube. */
 	public static function pintar_boton() {
 		$b = self::valor( 'boton' );
 		if ( ! $b ) {
@@ -437,7 +440,7 @@ class Kiju2_Estilos {
 		}
 		list( $fondo, $letra ) = self::marca();
 		$fuera                 = 0 === stripos( $b['url'], 'https://wa.me/' ) ? ' target="_blank" rel="noopener"' : '';
-		echo '<style>.kiju-boton-fijo{position:fixed;right:16px;bottom:16px;z-index:99990;display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;font:inherit;font-weight:600;line-height:1.2;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}.kiju-boton-fijo,.kiju-boton-fijo:hover,.kiju-boton-fijo:visited{background:' . esc_attr( $fondo ) . ';color:' . esc_attr( $letra ) . '}.kiju-boton-fijo:focus-visible{outline:3px solid ' . esc_attr( $letra ) . ';outline-offset:-6px}@media print{.kiju-boton-fijo{display:none}}' . ( 'movil' === $b['ambito'] ? '@media (min-width:768px){.kiju-boton-fijo{display:none}}' : '' ) . '</style>';
+		echo '<style>.kiju-boton-fijo{position:fixed;right:16px;bottom:16px;z-index:99990;display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;font:inherit;font-weight:600;line-height:1.2;text-decoration:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}.kiju-boton-fijo,.kiju-boton-fijo:hover,.kiju-boton-fijo:visited{background:' . esc_attr( $fondo ) . ';color:' . esc_attr( $letra ) . '}.kiju-boton-fijo:focus-visible{outline:3px solid ' . esc_attr( $letra ) . ';outline-offset:-6px}body:has(.grecaptcha-badge[data-style="bottomright"]) .kiju-boton-fijo{bottom:88px}@media print{.kiju-boton-fijo{display:none}}' . ( 'movil' === $b['ambito'] ? '@media (min-width:768px){.kiju-boton-fijo{display:none}}' : '' ) . '</style>';
 		echo '<a class="kiju-boton-fijo" href="' . esc_url( $b['url'] ) . '"' . $fuera . '>' . esc_html( $b['texto'] ) . "</a>\n"; // phpcs:ignore WordPress.Security.EscapeOutput
 	}
 }
