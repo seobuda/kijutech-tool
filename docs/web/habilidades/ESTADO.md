@@ -67,6 +67,7 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Datos de servicio y de producto, unir idiomas | DecoranWo | Bien. El producto era una página normal, no una tienda |
 | Datos del negocio | MuyNoni | Bien como empresa. Con local a la calle, sin probar |
 | Año del pie | DecoranWo | Bien, en dos pies a la vez; uno estaba atrasado de verdad |
+| Botón de contacto en el móvil | las dos | Bien, sin número se niega. En DecoranWo tapaba el sello de reCAPTCHA: corregido en el plugin 2.3.1 |
 
 **Tienda:** fichas, categorías y agotados, probadas en la tienda de ensayo de decoranwo.com.
 

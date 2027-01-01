@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Botón de contacto, probado en real](sessions/2027-01-01-31-brain-marca-boton-probado.md).** Rama `feature/marca-p-conversion`, sin migración; el registro de Brain indica si está desplegada. Plugin 2.3.1. El botón pasa a probado y Brain ya no propone un artículo que está en marcha.
+>
 > **1 ene 2027 · [Botón de contacto en el móvil](sessions/2027-01-01-30-brain-marca-boton-contacto-y-enlaces.md).** Rama `feature/marca-o-contenido-y-movil`, sin migración; el registro de Brain indica si está desplegada. Habilidad nueva, en prueba: un botón fijo para llamar o escribir por WhatsApp. Los artículos vuelven a encontrar sus enlaces aunque la web repita un lateral.
 >
 > **1 ene 2027 · [¿Llegan los contactos? Plugin 2.3](sessions/2027-01-01-29-brain-marca-llegan-los-contactos.md).** Rama `feature/marca-n-formularios`, sin migración; el registro de Brain indica si está desplegada. Cada semana pide a la web un correo de prueba y espera a verlo. Detecta avisos de formularios que fallan o van a una dirección que no sirve.
