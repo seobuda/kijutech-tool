@@ -261,9 +261,9 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Pregunta al cliente qué dirección quiere usar.',
       'En WordPress, abre el formulario y mira a quién avisa.',
-      'Revisa el plugin de envío de correo. Si no hay ninguno, instala uno.',
+      'Revisa el plugin de envío de correo, por ejemplo WP Mail SMTP. Los datos de la cuenta los da el cliente.',
       'Envía un formulario de prueba y pide al cliente que confirme que le llega.',
-      'En Brain, en Webs, pulsa «Probar el correo».'
+      'En Brain, en Webs, pulsa «Probar el correo». Si no sale, enciende «Correo» en WordPress → Ajustes → Kijutech Connector.'
     ],
     bien: 'El cliente recibe la prueba y Brain dice que el correo llega.',
     error: 'Cambiar la dirección sin preguntar al cliente.'

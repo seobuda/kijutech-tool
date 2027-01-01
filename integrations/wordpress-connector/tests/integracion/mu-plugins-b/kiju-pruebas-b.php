@@ -141,6 +141,11 @@ add_action(
 			$m->Host    = '127.0.0.1';
 			$m->Port    = 1;
 			$m->Timeout = 2;
+		} elseif ( 'cuelga' === get_option( 'kiju_b_correo' ) ) {
+			// Un servidor que no contesta nunca (TEST-NET).
+			$m->isSMTP();
+			$m->Host = '192.0.2.1';
+			$m->Port = 25;
 		}
 	},
 	99

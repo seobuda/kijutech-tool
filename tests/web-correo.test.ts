@@ -92,6 +92,10 @@ describe('lo que cuenta el plugin de los avisos', () => {
     expect(ver({ ...s, correo: { plugin_smtp: null, sustituido: true, envios: null } })).toEqual([]);
   });
   it('lo que no se ha podido mirar no se da por arreglado', () => {
+    const conFallo = (ultimo_bien: string | null) => mirados(false, { correo: { envios: { bien_30: 0, mal_30: 0, ultimo_bien, ultimo_mal: hace(900), clase: 'clave' } } });
+    expect(conFallo(null)).not.toContain('web.avisos_fallan');
+    expect(conFallo(hace(1000))).not.toContain('web.avisos_fallan');
+    expect(conFallo(hace(800))).toContain('web.avisos_fallan');
     const viejo = mirados(false, { correo: { plugin_smtp: null }, formularios: [f({ destino: undefined })] });
     expect(viejo).not.toContain('web.avisos_fallan');
     expect(viejo).not.toContain('web.formulario_sin_destino');
@@ -116,9 +120,12 @@ describe('recorrido con la base de datos', { timeout: 60_000 }, () => {
   const antes = mailSender();
   const controles: { to: { email: string }[]; subject: string }[] = [];
   const pedidos: string[] = [];
+  let falla: { status: number; body: string } | null = null;
   let sale: { sale: boolean; clase: string | null } = { sale: true, clase: null };
   const http: HttpFn = async (q) => {
+    if (decodeURIComponent(q.url).endsWith('/sitio')) return { status: 200, body: JSON.stringify({ protocolo: 2 }) };
     expect(decodeURIComponent(q.url)).toContain('/kijutech/v2/correo');
+    if (falla) return falla;
     pedidos.push(JSON.parse(q.body!).codigo);
     return { status: 200, body: JSON.stringify(sale) };
   };
@@ -142,6 +149,7 @@ describe('recorrido con la base de datos', { timeout: 60_000 }, () => {
     await db.update(webSites).set({ env: { capacidades: ['correo.probar'], otra: 1 } }).where(eq(webSites.id, b.site.id));
     controles.length = pedidos.length = 0;
     sale = { sale: true, clase: null };
+    falla = null;
   });
   afterAll(async () => {
     if (antes) registerMailSender(antes);
@@ -190,6 +198,22 @@ describe('recorrido con la base de datos', { timeout: 60_000 }, () => {
     expect((await pasar(12)).fallan).toBe(1);
     expect(controles).toHaveLength(0);
     expect((await abierto()).e).toEqual({ motivo: 'la contraseña del correo no vale' });
+  });
+  it('si el correo se queda colgado y la web contesta a lo demás, es un fallo', async () => {
+    falla = { status: 504, body: '' };
+    await pasar(0);
+    expect(await correo()).toMatchObject({ intento: 1, clase: 'conexion' });
+    await pasar(6);
+    expect((await pasar(12)).fallan).toBe(1);
+    expect((await abierto()).e).toEqual({ motivo: 'la web no conecta con su servidor de correo' });
+  });
+  it('una prueba rechazada no estropea la que está en camino', async () => {
+    await pasar(0);
+    falla = { status: 409, body: JSON.stringify({ code: 'kiju_ocupada' }) };
+    for (let i = 0; i < 5; i++) await expect(enviarPrueba(b.site, http)).rejects.toThrow();
+    expect((await correo()).codigos).toEqual([pedidos[0]]);
+    await llega(pedidos[0]);
+    expect((await correo()).ultima?.ok).toBe(true);
   });
   it('una web que no contesta no cuenta como correo que falla', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);

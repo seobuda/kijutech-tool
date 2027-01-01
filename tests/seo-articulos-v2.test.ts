@@ -16,7 +16,7 @@ import { seal } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
 import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, language, linkTargets, paginasAfines, palabrasRepetidas, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
 import { geminiImageBytes, generateImage, ImageError, imageInfo, imageSpentThisMonth, placeholderPng, registerImageProvider, reserveImageSpend } from '@/lib/seo/articulos/imagenes';
-import { advanceArticle, advanceArticles, assignArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
+import { advanceArticle, advanceArticles, assignArticle, briefToArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
 
 const page = (id: string, url: string, q: string | null, extra: Partial<InventoryPage> = {}): InventoryPage => ({ id, url, title: null, h1: null, mainQuery: q, topic: null, service: null, ...extra });
 const SITE = 'https://www.clinica.example';
@@ -359,6 +359,20 @@ describe('artículos contra la base', () => {
     // Con el control pasado llega hasta la conexión del cliente, que aquí no existe.
     await advanceArticle(A.t, id);
     await expect(createDraft(A.t, id)).rejects.toThrow(/no tiene WordPress conectado/);
+  });
+
+  it('lo redactado desde Briefs pasa a Artículos una sola vez, y nunca entre cuentas', async () => {
+    const nuevo = async (over: Partial<typeof seoBriefs.$inferInsert> = {}) => (await db.insert(seoBriefs).values({ tenantId: A.t, projectId: A.project, keyword: `férula dental ${++n}`, status: 'borrador', data: { article: { title: 'Férula dental: cuándo hace falta', meta: 'm', slug: 's', html: TEXT, words: 600, at: 'v1' } }, ...over }).returning())[0];
+    const b = await nuevo();
+    const r = await briefToArticle(A.t, A.project, b.id, 'Jesús');
+    expect(r.ok).toBe(true);
+    const id = r.ok ? r.articleId : '';
+    expect(await getArticle(A.t, id, A.project)).toMatchObject({ title: 'Férula dental: cuándo hace falta' });
+    expect(await briefToArticle(A.t, A.project, b.id, 'Jesús')).toEqual({ ok: true, articleId: id });
+    expect((await briefToArticle(B.t, B.project, b.id, 'Otro')).ok).toBe(false);
+    expect((await briefToArticle(A.t, A.project, (await nuevo({ data: {} })).id, 'Jesús')).ok).toBe(false);
+    expect((await briefToArticle(A.t, A.project, (await nuevo({ targetUrl: `${WEB}/guia` })).id, 'Jesús')).ok).toBe(false);
+    expect((await briefToArticle(A.t, A.project, (await nuevo({ status: 'archivado' })).id, 'Jesús')).ok).toBe(false);
   });
 
   describe('con el plugin de Brain en la web', () => {

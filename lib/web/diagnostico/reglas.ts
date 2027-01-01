@@ -66,7 +66,7 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.correo_sin_configurar', area: 'mantenimiento', severity: 'aviso', title: 'Los formularios pueden no llegar', explain: 'La web tiene formularios y ningún plugin de correo. Muchos avisos acaban en correo no deseado.' },
   { kind: 'web.avisos_fallan', area: 'mantenimiento', severity: 'importante', title: 'Hay avisos de formularios que no salen', explain: 'Alguien ha rellenado un formulario y la web no ha podido mandar el aviso. Ese contacto puede haberse perdido.' },
   { kind: 'web.formulario_sin_destino', area: 'mantenimiento', severity: 'importante', title: 'Un formulario no avisa a nadie', explain: 'El formulario está hecho para mandar un correo y no dice a qué dirección.' },
-  { kind: 'web.destino_no_recibe', area: 'mantenimiento', severity: 'importante', title: 'Un formulario avisa a una dirección que no existe', explain: 'El dominio de esa dirección no recibe correo. Los avisos se pierden.' },
+  { kind: 'web.destino_no_recibe', area: 'mantenimiento', severity: 'importante', title: 'Un formulario avisa a un dominio que no recibe correo', explain: 'Ese dominio no acepta correo. Los avisos se pierden.' },
   { kind: 'web.correo_no_llega', area: 'mantenimiento', severity: 'importante', title: 'El correo de la web no llega', explain: 'Brain ha pedido dos correos de prueba a la web y no ha llegado ninguno. Los avisos de los formularios pueden perderse igual.' }
 ];
 
@@ -208,6 +208,8 @@ export function avisosFallan(e: NonNullable<NonNullable<Salud['correo']>['envios
   const loUltimo = !e.ultimo_bien || Date.parse(e.ultimo_mal) > Date.parse(e.ultimo_bien);
   return loUltimo || (e.mal_30 >= 3 && e.mal_30 / (e.mal_30 + e.bien_30) >= 0.2);
 }
+/** Que pasen 30 días sin que nadie escriba no arregla nada: hace falta un aviso que haya salido después del último fallo. */
+const avisosResueltos = (e: NonNullable<Salud['correo']>['envios']): boolean => Boolean(e && (!e.ultimo_mal || avisosFallan(e) || (e.ultimo_bien && Date.parse(e.ultimo_bien) > Date.parse(e.ultimo_mal))));
 function delCorreo(salud: Salud, mas: Ademas): FindingInput[] {
   const out: FindingInput[] = [];
   const forms = salud.formularios ?? [];
@@ -282,6 +284,6 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
 const DE_SALUD: Record<string, (s: Salud) => boolean> = {
   'web.wordpress_antiguo': (s) => Boolean(s.wp), 'web.plugins_antiguos': (s) => Array.isArray(s.plugins), 'web.sin_copias': (s) => Boolean(s.copias),
   'web.errores_a_la_vista': (s) => s.depuracion_visible !== undefined, 'web.tareas_atrasadas': (s) => s.tareas_atrasadas !== undefined, 'web.correo_sin_configurar': (s) => Boolean(s.formularios && s.correo),
-  'web.avisos_fallan': (s) => Boolean(s.correo?.envios), 'web.formulario_sin_destino': (s) => Boolean(s.formularios?.every((f) => f.destino)), 'web.destino_no_recibe': (s) => Boolean(s.formularios)
+  'web.avisos_fallan': (s) => avisosResueltos(s.correo?.envios), 'web.formulario_sin_destino': (s) => Boolean(s.formularios?.every((f) => f.destino)), 'web.destino_no_recibe': (s) => Boolean(s.formularios)
 };
 export const mirados = (hayPaginas: boolean, salud: Salud | null): string[] => TIPOS.filter((t) => (t.area === 'mantenimiento' ? Boolean(salud && DE_SALUD[t.kind]?.(salud)) : hayPaginas)).map((t) => t.kind);

@@ -11,7 +11,7 @@ import { syncFindings } from '@/lib/core/findings';
 import { registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { HttpFn } from '@/lib/web/http';
 import { connection, connectorFor, getSite, getWebSettings, WebError } from '@/lib/web/store';
-import { ConectorError, llamar, sabe } from '@/lib/web/runs/protocolo';
+import { ConectorError, leerSitio, llamar, sabe } from '@/lib/web/runs/protocolo';
 import { ASUNTO, BUZON, CADUCA_H, CLASES, codigoDe, esBuzon, esperando, queToca, type EstadoCorreo } from './reglas';
 
 export const CORREO = 'web.correo';
@@ -34,12 +34,22 @@ async function apuntar(site: Pick<WebSite, 'id' | 'tenantId' | 'projectId'>, mal
 export async function enviarPrueba(site: WebSite, http: HttpFn): Promise<{ sale: boolean; clase: string | null }> {
   const conn = connectorFor(site);
   if (!conn) throw new WebError('La web no está conectada.');
-  const c = correoDe(site);
   const codigo = randomBytes(16).toString('hex');
-  const intento = (esperando(c) ? (c.intento ?? 0) : 0) + 1;
   const ahora = new Date().toISOString();
-  await poner(site.id, { codigos: [...(c.codigos ?? []), codigo].slice(-4), pedida: ahora });
-  const r = await llamar<{ sale?: boolean; clase?: string | null }>(http, conn, '/correo', { codigo }, 60_000);
+  // Se añade en la propia base de datos: el botón y la pasada pueden coincidir y ninguno debe borrar el código del otro.
+  const lista = sql`coalesce(${webSites.env}->'correo'->'codigos', '[]'::jsonb)`;
+  const [fila] = await db.update(webSites).set({
+    env: sql`jsonb_set(coalesce(${webSites.env}, '{}'::jsonb), '{correo}', coalesce(${webSites.env}->'correo', '{}'::jsonb) || jsonb_build_object('pedida', ${ahora}::text, 'codigos', (CASE WHEN jsonb_array_length(${lista}) >= 4 THEN ${lista} - 0 ELSE ${lista} END) || to_jsonb(${codigo}::text)))`
+  }).where(eq(webSites.id, site.id)).returning();
+  if (!fila) throw new WebError('Esa web no existe.');
+  const c = correoDe(fila);
+  const intento = (esperando(c) ? (c.intento ?? 0) : 0) + 1;
+  const r = await llamar<{ sale?: boolean; clase?: string | null }>(http, conn, '/correo', { codigo }, 90_000).catch(async (e) => {
+    // La web contesta a lo demás: el que se ha quedado colgado es su correo, y eso también es no salir.
+    if (e instanceof ConectorError && e.red && (await leerSitio(http, conn).then(() => true, () => false))) return { sale: false, clase: 'conexion' };
+    if (e instanceof ConectorError && e.code) await db.update(webSites).set({ env: sql`jsonb_set(${webSites.env}, '{correo,codigos}', ${lista} - ${codigo}::text)` }).where(eq(webSites.id, site.id));
+    throw e;
+  });
   const clase = r.sale ? null : String(r.clase ?? 'otro').replace(/[^a-z]/g, '').slice(0, 20) || 'otro';
   // Si ya ha llegado mientras tanto, esa noticia manda.
   await poner(site.id, { enviada: ahora, intento, clase }, sql`coalesce(${webSites.env}->'correo'->'codigos', '[]'::jsonb) ? ${codigo}`);
@@ -79,10 +89,12 @@ export async function pasadaCorreo(tenantId: string, dep: { http?: HttpFn; ahora
   if (!dep.http && (!s.enabled || s.mode !== 'real')) return r;
   const http = dep.http ?? (await connection(tenantId)).http;
   const ahora = dep.ahora ?? new Date();
-  const sites = await db.select().from(webSites).where(and(eq(webSites.tenantId, tenantId), eq(webSites.kind, 'wordpress'), isNotNull(webSites.checkedAt), isNotNull(webSites.connectorSecret), sql`${webSites.status} <> 'pausada'`));
-  for (const site of sites) {
+  const sites = await db.select({ id: webSites.id }).from(webSites).where(and(eq(webSites.tenantId, tenantId), eq(webSites.kind, 'wordpress'), isNotNull(webSites.checkedAt), isNotNull(webSites.connectorSecret), sql`${webSites.status} <> 'pausada'`));
+  for (const { id } of sites) {
     if (dep.signal?.aborted || r.enviadas >= 20) break;
-    if (!puedeProbar(site)) continue;
+    // Se vuelve a leer: con varias webs, la prueba puede haber llegado o alguien haber pulsado el botón.
+    const site = await getSite(tenantId, id);
+    if (!site || !puedeProbar(site)) continue;
     await dep.latido?.();
     try {
       const c = correoDe(site);
@@ -115,7 +127,8 @@ export async function probarAhora(tenantId: string, siteId: string): Promise<str
   const r = await enviarPrueba(site, http).catch((e) => {
     throw e instanceof ConectorError ? new WebError(e.code === 'kiju_ocupada' ? 'Ya se ha enviado una prueba hace poco. Espera diez minutos.' : e.message) : e;
   });
-  return r.sale ? 'Prueba enviada. En unos minutos se sabrá si llega.' : `La prueba no ha salido: ${CLASES[r.clase ?? 'otro'] ?? CLASES.otro}.`;
+  if (!r.sale) throw new WebError(`La prueba no ha salido: ${CLASES[r.clase ?? 'otro'] ?? CLASES.otro}. Revisa el plugin de envío de correo en WordPress.`);
+  return 'Prueba enviada. Si llega, lo verás aquí en unos minutos. Si no, Brain lo dirá mañana.';
 }
 
 let hecho = false;

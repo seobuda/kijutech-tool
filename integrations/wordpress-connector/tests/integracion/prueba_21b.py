@@ -1206,6 +1206,11 @@ def g_correo():
     opcion('kiju_b_correo', 'bien')
     ok(v2('correo', {'codigo': c})[1] == {'sale': True, 'clase': None} and correo()['envios']['mal_30'] == 1 and correo()['envios']['bien_30'] == 1, 'correo: la prueba que sale no cuenta como aviso')
     php("delete_transient('kiju_correo_prueba');")
+    opcion('kiju_b_correo', 'cuelga')
+    t0 = time.time()
+    r = v2('correo', {'codigo': c})[1]
+    ok(r == {'sale': False, 'clase': 'conexion'} and time.time() - t0 < 50, 'correo: un servidor que no contesta no la deja colgada', (r, time.time() - t0))
+    php("delete_transient('kiju_correo_prueba');")
     opcion('kiju_connector_read_only', 1)
     ok(v2('correo', {'codigo': c})[1].get('code') == 'kiju_sin_capacidad', 'correo: en solo lectura no')
     opcion('kiju_connector_read_only', None)

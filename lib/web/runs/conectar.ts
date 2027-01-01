@@ -2,7 +2,7 @@ import 'server-only';
 
 // Módulo Web · conectar una web en tres pasos (30 dic 2026): instalar el plugin, pegar un código y comprobar. El código lleva la
 // clave; se enseña una vez y se guarda cifrada.
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { projects, webSites, type WebSite } from '@/lib/db/schema';
 import { normalizeDomain } from '@/lib/web/rules';
@@ -77,7 +77,8 @@ export async function comprobarConexion(tenantId: string, siteId: string, by: st
   }
   if (!(Number(e.protocolo) >= 2)) throw new WebError('El plugin de esa web es antiguo: instala el nuevo.');
   if (!e.capacidades?.length) throw new WebError('El plugin responde, pero tiene todos los permisos apagados en sus ajustes.');
-  await db.update(webSites).set({ domain: dominio, env: envDe(e), checkedAt: new Date(), lastError: null, status: site.status === 'pausada' ? 'pausada' : 'activa', updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
+  // Se funde: ahí vive también lo que Brain sabe de la web (su última prueba de correo, el diagnóstico).
+  await db.update(webSites).set({ domain: dominio, env: sql`coalesce(${webSites.env}, '{}'::jsonb) || ${JSON.stringify(envDe(e))}::jsonb`, checkedAt: new Date(), lastError: null, status: site.status === 'pausada' ? 'pausada' : 'activa', updatedAt: new Date() }).where(and(eq(webSites.id, site.id), eq(webSites.tenantId, tenantId)));
   await logOperation(tenantId, site.id, { kind: 'conectar', status: 'ok', summary: `Conectada: plugin ${e.version}, WordPress ${e.wp}.`, by });
   return e;
 }

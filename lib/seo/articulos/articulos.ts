@@ -139,6 +139,18 @@ export async function adoptBrief(tenantId: string, projectId: string, b: GuionLi
   return r;
 }
 
+/** El texto que alguien pidió desde Briefs pasa a Artículos, que es donde se revisa y se publica. */
+export async function briefToArticle(tenantId: string, projectId: string, briefId: string, by: string): Promise<{ ok: true; articleId: string } | { ok: false; reason: string }> {
+  const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, briefId), eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.projectId, projectId)));
+  const d = (b?.data ?? {}) as { article?: { title?: string } };
+  if (!b || !['borrador', 'listo'].includes(b.status)) return { ok: false, reason: 'Ese brief ya no está abierto' };
+  if (!d.article) return { ok: false, reason: 'Falta redactar el artículo' };
+  if (b.targetUrl) return { ok: false, reason: 'Mejora una página que ya existe: aplícalo desde la propia página' };
+  const [suyo] = await db.select({ id: seoArticles.id }).from(seoArticles).where(and(eq(seoArticles.tenantId, tenantId), eq(seoArticles.projectId, projectId), eq(seoArticles.briefId, b.id))).limit(1);
+  if (suyo) return { ok: true, articleId: suyo.id };
+  return adoptBrief(tenantId, projectId, b, { title: d.article.title || b.keyword, topicKey: b.topicKey, plannedOn: new Date().toISOString().slice(0, 10), by });
+}
+
 /** Condición de guardado: el texto sigue siendo el que se leyó. Si alguien lo cambió, no se escribe encima. */
 const sameText = (briefId: string, at: string | undefined) => sql`EXISTS (SELECT 1 FROM seo_briefs x WHERE x.id = ${briefId} AND coalesce(x.data->'article'->>'at', '') = ${at ?? ''})`;
 

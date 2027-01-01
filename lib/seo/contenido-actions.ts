@@ -7,6 +7,7 @@ import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
+import { briefToArticle } from '@/lib/seo/articulos/articulos';
 import { BriefError, briefToTask, briefToWordPress, requestArticle, markBriefUsed, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
 
 type Ok = { ok: true; message?: string } | { ok: false; error: string };
@@ -83,6 +84,20 @@ export async function briefToTaskAction(projectId: string, id: string): Promise<
   }
 }
 
+/** El artículo ya escrito sigue en Artículos: allí se revisa, se eligen enlaces y portada y se publica. Repetirlo lleva al mismo. */
+export async function briefToArticleAction(projectId: string, id: string): Promise<Ok & { articleId?: string }> {
+  try {
+    const user = await requirePermission('edit');
+    if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(id)) return { ok: false, error: 'Brief no encontrado' };
+    const r = await briefToArticle(user.tenantId, projectId, id, user.name || user.email);
+    revalidatePath(PATH(projectId));
+    return r.ok ? { ok: true, articleId: r.articleId } : { ok: false, error: `${r.reason}.` };
+  } catch (e) {
+    if (e instanceof BriefError) return { ok: false, error: e.userMessage };
+    return { ok: false, error: publicError(e, 'No se pudo abrir el artículo') };
+  }
+}
+
 /** Parte 9b: crear el borrador en el WordPress del cliente (entrada nueva, nunca publica). */
 export async function briefToWordPressAction(projectId: string, id: string): Promise<Ok & { editUrl?: string }> {
   try {
@@ -90,7 +105,7 @@ export async function briefToWordPressAction(projectId: string, id: string): Pro
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(id)) return { ok: false, error: 'Brief no encontrado' };
     const r = await briefToWordPress(user.tenantId, projectId, id);
     revalidatePath(PATH(projectId));
-    return { ok: true, message: r.created ? 'Borrador creado en WordPress. Ábrelo para escribirlo; publicarlo lo hace una persona.' : 'Ya tenía su borrador en WordPress.', editUrl: r.editUrl };
+    return { ok: true, message: r.created ? 'Borrador creado en WordPress. Publicarlo lo hace una persona.' : 'Ya tenía su borrador en WordPress.', editUrl: r.editUrl };
   } catch (e) {
     if (e instanceof BriefError) return { ok: false, error: e.userMessage };
     return { ok: false, error: publicError(e, 'No se pudo crear el borrador') };

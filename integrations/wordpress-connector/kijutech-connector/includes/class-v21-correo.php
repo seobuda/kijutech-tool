@@ -16,6 +16,8 @@ class Kiju2_Correo {
 
 	private static $probando = false;
 	private static $clase    = null;
+	/** WordPress espera cinco minutos a un servidor de correo que no contesta; Brain no espera tanto. */
+	const ESPERA = 20;
 
 	/** ¿Esta petición es alguien enviando un formulario? Se mira lo que manda cada plugin, no lo que ha escrito. */
 	private static function de_formulario() {
@@ -104,6 +106,10 @@ class Kiju2_Correo {
 		return array( 'sustituido' => false, 'envios' => array( 'bien_30' => $n[0], 'mal_30' => $n[1], 'ultimo_bien' => $f( $d['bien'] ), 'ultimo_mal' => $f( $d['mal'] ), 'clase' => $d['clase'] ) );
 	}
 
+	public static function con_prisa( $correo ) {
+		$correo->Timeout = min( self::ESPERA, intval( $correo->Timeout ) ? intval( $correo->Timeout ) : self::ESPERA ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName
+	}
+
 	/** Manda la prueba. Solo cambia el código, que pone Brain y vale una vez. */
 	public static function probar( $c ) {
 		if ( ! Kiju2_Alta::encendida( 'correo.probar' ) || get_option( 'kiju_connector_read_only', false ) ) {
@@ -118,6 +124,7 @@ class Kiju2_Correo {
 		set_transient( 'kiju_correo_prueba', 1, 10 * MINUTE_IN_SECONDS );
 		self::$probando = true;
 		self::$clase    = null;
+		add_action( 'phpmailer_init', array( __CLASS__, 'con_prisa' ), PHP_INT_MAX );
 		try {
 			$sale = (bool) wp_mail( self::BUZON, 'Kijutech: prueba de correo ' . $c['codigo'], 'Prueba automática para saber si los avisos de esta web salen. No hace falta contestar.', array( 'Auto-Submitted: auto-generated' ) );
 		} catch ( \Throwable $e ) {
@@ -125,6 +132,7 @@ class Kiju2_Correo {
 			self::$clase = self::clase( $e->getMessage() );
 		} finally {
 			self::$probando = false;
+			remove_action( 'phpmailer_init', array( __CLASS__, 'con_prisa' ), PHP_INT_MAX );
 		}
 		Kiju2_Operar::apuntar( 'correo', null, $sale ? 'ok' : 'error', array( 'clase' => self::$clase ) );
 		return array( 'sale' => $sale, 'clase' => $sale ? null : ( self::$clase ? self::$clase : 'otro' ) );

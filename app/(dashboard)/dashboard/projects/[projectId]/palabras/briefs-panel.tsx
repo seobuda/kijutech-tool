@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge, Section } from '@/components/ui/page';
 import type { BriefView } from '@/lib/seo/contenido/briefs';
-import { briefToTaskAction, briefToWordPressAction, requestArticleAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
+import { briefToArticleAction, briefToTaskAction, briefToWordPressAction, requestArticleAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { briefToText, type BriefData } from '@/lib/seo/contenido/brief-text';
 
 const STATUS: Record<string, { label: string; tone: 'neutral' | 'info' | 'success' | 'outline' | 'danger' | 'warning' }> = {
@@ -88,6 +88,12 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
       setMsg(r.ok ? (r.message ? { type: 'ok', text: r.message } : null) : { type: 'error', text: r.error });
       router.refresh();
     });
+  const seguir = (id: string) =>
+    start(async () => {
+      const r = await briefToArticleAction(projectId, id);
+      if (r.ok && r.articleId) router.push(`/dashboard/projects/${projectId}/articulos/${r.articleId}`);
+      else if (!r.ok) setMsg({ type: 'error', text: r.error });
+    });
   const visible = briefs.filter((b) => b.status !== 'archivado');
   const sel = topics.find((t) => t.topicKey === topic);
 
@@ -126,7 +132,8 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
         <div className="flex flex-col gap-2">
           {visible.map((b) => {
             const d = b.data as D;
-            const st = STATUS[b.status] ?? { label: b.status, tone: 'outline' as const };
+            const conTexto = Boolean((b.data as { article?: unknown }).article) && !b.targetUrl;
+            const st = b.status === 'listo' && b.wpEditUrl ? { label: 'Borrador en la web', tone: 'info' as const } : STATUS[b.status] ?? { label: b.status, tone: 'outline' as const };
             const isOpen = open === b.id;
             return (
               <div key={b.id} className="rounded-md border">
@@ -232,7 +239,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                               {ad.previousWpEditUrl && ad.article && !b.wpEditUrl && <p className="text-xs text-muted-foreground">Ya había un borrador anterior en WordPress: bórralo allí si ya no lo quieres.</p>}
                               {canEdit && (b.status === 'borrador' || b.status === 'listo') && (
                                 <div>
-                                  <Button size="sm" disabled={pending || state === 'redactando'} onClick={() => act(() => requestArticleAction(projectId, b.id))} title="Brain redacta el artículo completo (título, descripción, dirección y texto, sin imágenes) desde este brief y la ficha del cliente. Unos 0,10-0,16 $.">
+                                  <Button size="sm" variant={ad.article ? 'outline' : 'default'} disabled={pending || state === 'redactando'} onClick={() => act(() => requestArticleAction(projectId, b.id))} title="Brain redacta el artículo completo (título, descripción, dirección y texto, sin imágenes) desde este brief y la ficha del cliente. Unos 0,10-0,16 $.">
                                     {state === 'redactando' ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
                                     {state === 'redactando' ? 'Redactando… (2-3 min)' : ad.article ? 'Volver a redactar con IA' : 'Redactar artículo con IA'}
                                   </Button>
@@ -242,6 +249,11 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                           );
                         })()}
                         <div className="flex flex-wrap items-center gap-2">
+                          {canEdit && conTexto && (b.status === 'borrador' || b.status === 'listo') && !isWriting(b.data) && (
+                            <Button size="sm" disabled={pending} onClick={() => seguir(b.id)}>
+                              Revisar y publicar
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
@@ -262,7 +274,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                               Ver el encargo
                             </a>
                           )}
-                          {canEdit && (b.status === 'borrador' || b.status === 'listo') && !b.wpEditUrl && (
+                          {canEdit && (b.status === 'borrador' || b.status === 'listo') && !b.wpEditUrl && !conTexto && (
                             <Button size="sm" variant="outline" disabled={pending} onClick={() => act(() => briefToWordPressAction(projectId, b.id))} title="Crea una entrada NUEVA en borrador en el WordPress del cliente: con el artículo redactado si lo hay (si no, solo el esqueleto). Hace falta conectar WordPress en la ficha del cliente. Publicarla lo hace una persona.">
                               Crear borrador en WordPress
                             </Button>
