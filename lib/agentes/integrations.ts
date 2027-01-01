@@ -829,7 +829,7 @@ export async function pageSpeedLab(tenantId: string, url: string): Promise<impor
   return summarizeLighthouse(j.lighthouseResult);
 }
 
-type LhVer = { fullPageScreenshot?: { screenshot?: { data?: string; width?: number; height?: number } }; audits?: Record<string, { score?: number | null; numericValue?: number; details?: { data?: string; items?: { node?: { nodeLabel?: string; explanation?: string } }[] } }> };
+type LhVer = { fullPageScreenshot?: { screenshot?: { data?: string; width?: number; height?: number } }; audits?: Record<string, { score?: number | null; scoreDisplayMode?: string; numericValue?: number; details?: { data?: string; items?: { node?: { nodeLabel?: string; explanation?: string } }[] } }> };
 const MAX_CAPTURA = 2_097_152;
 const deDataUrl = (u?: string): { mime: 'image/webp' | 'image/png' | 'image/jpeg'; data: Buffer } | null => {
   const m = /^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(u ?? '');
@@ -848,8 +848,8 @@ export function leerVista(lh: LhVer): import('@/lib/core/capabilities').PaginaVi
   const num = (x?: { numericValue?: number }) => (typeof x?.numericValue === 'number' ? x.numericValue : null);
   return {
     imagen: entera ? { ...entera, ancho: todo?.width ?? null, alto: todo?.height ?? null, entera: true } : primera ? { ...primera, ancho: null, alto: null, entera: false } : null,
-    // Sin textos que mirar también viene sin nota: con nota 1 o sin fallos, todo se lee.
-    ilegibles: !c ? null : (c.details?.items ?? []).slice(0, 60).map((i) => ({
+    // Sin lista solo está bien si lo dice: con un fallo de Google tampoco la trae.
+    ilegibles: !c || (!c.details?.items && c.score !== 1 && c.scoreDisplayMode !== 'notApplicable') ? null : (c.details?.items ?? []).slice(0, 60).map((i) => ({
       texto: (i.node?.nodeLabel ?? '').replace(/\s+/g, ' ').trim().slice(0, 120),
       color: /foreground color: (#[0-9a-f]{3,8})/i.exec(i.node?.explanation ?? '')?.[1]?.toLowerCase() ?? '',
       fondo: /background color: (#[0-9a-f]{3,8})/i.exec(i.node?.explanation ?? '')?.[1]?.toLowerCase() ?? ''

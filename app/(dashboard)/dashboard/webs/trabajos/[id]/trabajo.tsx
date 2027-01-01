@@ -12,8 +12,8 @@ import { aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, corr
 import { VIVO } from '../estados';
 
 type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[]; /** La página donde se ve, si no es la de la tarjeta. */ url?: string };
-type Foto = { src: string; ancho: number | null; alto: number | null; /** Si no, solo la primera pantalla. */ entera: boolean };
-type Aspecto = { mirando: boolean; /** Se intentó y no se pudo. */ sinVer: boolean; avisos: string[]; antes: Foto | null; despues: Foto | null };
+type Foto = { /** Null: se vio, pero la imagen ya no se guarda. */ src: string | null; ancho: number | null; alto: number | null; /** Si no, solo la primera pantalla. */ entera: boolean };
+type Aspecto = { mirando: boolean; /** Se intentó y no se pudo. */ sinVer: boolean; sinComparar: boolean; avisos: string[]; antes: Foto | null; despues: Foto | null };
 export type Cambio = { id: string; url: string | null; /** El borrador recién creado, en el editor de WordPress. */ edita: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean; /** Cómo se ve la página. Null: no se ha mirado. */ aspecto: Aspecto | null };
 const CAMPO = 'w-full rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-brand';
 const SUAVE = 'inline-flex min-h-11 items-center px-2 text-sm font-medium underline underline-offset-2 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-brand';
@@ -59,20 +59,21 @@ function AntesDespues({ c }: { c: Cambio }) {
     <>
       {a.avisos.map((t) => <p key={t} className="text-sm font-medium">{t}</p>)}
       {a.sinVer && <p className="text-sm text-muted-foreground">Brain no ha podido ver cómo ha quedado. Abre la página.</p>}
-      {a.despues && (
+      {a.sinComparar && <p className="text-sm text-muted-foreground">Brain no ha podido comparar si se lee igual que antes. Compruébalo tú.</p>}
+      {(a.antes?.src || a.despues?.src) && (
         <details className="group/d" open={a.avisos.length > 0}>
           <summary className={PLIEGUE}><Flecha />Ver antes y después</summary>
-          <div className="grid max-w-2xl grid-cols-2 gap-3">
+          <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
             {fotos.map(([t, f]) => (
               <figure key={t} className="min-w-0 space-y-1">
-                <figcaption className="text-sm font-medium text-muted-foreground">{t}</figcaption>
-                {f ? (
+                <figcaption className="text-sm font-medium text-muted-foreground">{t}{f?.src && !f.entera && ' · solo la primera pantalla'}</figcaption>
+                {f?.src ? (
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <div tabIndex={0} role="group" aria-label={`${t}: ${c.pagina} en un móvil`} className="max-h-[32rem] overflow-y-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-brand"><img src={f.src} alt={`${c.pagina} en un móvil, ${t.toLowerCase()}`} width={f.ancho ?? undefined} height={f.alto ?? undefined} loading="lazy" className="h-auto w-full" /></div>
+                    <div tabIndex={0} role="group" aria-label={`${t}: ${c.pagina} en un móvil`} className="max-h-128 overflow-hidden rounded-lg sm:overflow-y-auto border focus-visible:outline-2 focus-visible:outline-brand"><img src={f.src} alt={`${c.pagina} en un móvil, ${t.toLowerCase()}`} width={f.ancho ?? undefined} height={f.alto ?? undefined} loading="lazy" className="h-auto w-full" /></div>
                     <a href={f.src} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2">Ampliar<ExternalLink className="size-4" aria-hidden /><span className="sr-only">{t.toLowerCase()} (pestaña nueva)</span></a>
                   </>
-                ) : <p className="text-sm text-muted-foreground">No se pudo ver.</p>}
+                ) : <p className="text-sm text-muted-foreground">{f ? 'Ya no se guarda la imagen.' : 'No se pudo ver.'}</p>}
               </figure>
             ))}
           </div>
@@ -112,6 +113,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
     <li className="space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 id={`p-${c.id}`} className="min-w-0 flex-1 basis-60 text-sm font-semibold [overflow-wrap:anywhere]">{c.pagina}</h3>
+        {c.aspecto && c.aspecto.avisos.length > 0 && <Chip tono="aviso">Míralo</Chip>}
         {c.movida && <Chip tono="aviso">Cambió después</Chip>}
         {url && <a href={url} target="_blank" rel="noreferrer" aria-describedby={`p-${c.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline underline-offset-2">{c.edita ? 'Abrir el borrador en WordPress' : !c.lleva ? 'Abrir la página' : c.tocada ? 'Probar la redirección' : 'Abrir el destino'}<ExternalLink className="size-4" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a>}
       </div>
@@ -160,7 +162,11 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
   const preparados = cambios.filter((c) => c.estado === 'preparado');
   const bien = cambios.filter((c) => ['comprobado', 'aceptado'].includes(c.estado));
   const mirar = revisa ? bien.filter((c) => c.dudoso || c.muestra).sort((x, y) => Number(y.dudoso) - Number(x.dudoso)) : [];
-  const resto = estado === 'lista' ? [] : bien.filter((c) => !mirar.includes(c));
+  // Parado porque algo no se ve bien: lo primero, esa página.
+  const paradas = estado === 'pausada' ? bien.filter((c) => c.tocada && (c.aspecto?.avisos.length ?? 0) > 0) : [];
+  const puestas = bien.filter((c) => c.tocada);
+  const miradas = puestas.filter((c) => c.aspecto && !c.aspecto.mirando && !c.aspecto.sinVer).length;
+  const resto = estado === 'lista' ? [] : bien.filter((c) => !mirar.includes(c) && !paradas.includes(c));
   const vueltas = cambios.filter((c) => c.estado === 'deshecho' && !c.tocada);
   const mano = cambios.filter((c) => !vueltas.includes(c) && ['falta', 'manual', 'deshecho'].includes(c.estado) || (!vivo && c.estado === 'aplicando'));
   const sin = cambios.filter((c) => ['omitido', 'descartado'].includes(c.estado));
@@ -192,6 +198,13 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
           <Lista>{preparados.map((c) => <Tarjeta key={c.id} runId={id} c={c} acciones={{ corregir: puede, destino }} casilla={puede && preparados.length > 1 && <Casilla marcada={!fuera.includes(c.id)} cambia={() => setFuera(pon(fuera, c.id))} texto={borrador ? 'Crear' : 'Publicar'} />} />)}</Lista>
         </section>
       )}
+      {paradas.length > 0 && (
+        <section className="space-y-3">
+          <TituloSeccion>Míralo antes de seguir</TituloSeccion>
+          <Lista>{paradas.map((c) => <Tarjeta key={c.id} runId={id} c={c} acciones={{ destino, deshacer: puede && c.tocada }} />)}</Lista>
+        </section>
+      )}
+      {revisa && !mirando && puestas.some((c) => c.aspecto) && miradas < puestas.length && <p className="text-sm text-muted-foreground tabular-nums">Brain ha mirado el aspecto de {miradas} de {puestas.length} {puestas.length === 1 ? 'página' : 'páginas'}.</p>}
       {mirar.length > 0 && (
         <section className="space-y-3">
           <TituloSeccion nota={resto.length > 0 ? 'Una muestra y lo que Brain no tiene claro.' : undefined}>{borrador ? 'Míralo en WordPress' : 'Míralo en la web'}</TituloSeccion>
@@ -227,7 +240,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
             {(revisa || estado === 'pausada') && tocadas && <button type="button" disabled={a.pendiente} aria-expanded={deshacer} onClick={() => setDeshacer(!deshacer)} className={boton('borde')}>Deshacer todo</button>}
             {(estado === 'lista' || (estado === 'pausada' && !tocadas)) && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => cancelarTrabajoAction(id))} className={boton('borde')}>Cancelar</button>}
             {estado === 'pausada' && tocadas && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => cancelarTrabajoAction(id))} className={boton()}>Dejarlo aquí y revisar</button>}
-            {faltan > 0 && <p id="faltan" className="text-sm text-muted-foreground">{faltan === 1 ? 'Queda 1 por mirar' : `Quedan ${faltan} por mirar`}</p>}
+            {(mirando || faltan > 0) && <p id="faltan" role="status" className="text-sm text-muted-foreground">{mirando ? 'Brain está mirando cómo ha quedado. Espera un momento.' : faltan === 1 ? 'Queda 1 por mirar' : `Quedan ${faltan} por mirar`}</p>}
           </div>
           {deshacer && <Confirmar texto="Todas las páginas vuelven a como estaban." si="Sí, deshacer" a={a} hace={() => deshacerTrabajoAction(id)} no={() => setDeshacer(false)} />}
         </Caja>

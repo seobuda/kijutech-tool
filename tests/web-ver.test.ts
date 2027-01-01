@@ -39,6 +39,8 @@ describe('lo que contesta Google', () => {
     const v = leerVista({ fullPageScreenshot: { screenshot: { data: grande } }, audits: { 'final-screenshot': { details: { data: webp.replace('webp', 'jpeg') } } } });
     expect(v.imagen).toMatchObject({ mime: 'image/jpeg', entera: false });
     expect(v.ilegibles).toBeNull();
+    expect(leerVista({ audits: { 'color-contrast': { score: null, scoreDisplayMode: 'error' } } }).ilegibles).toBeNull();
+    expect(leerVista({ audits: { 'color-contrast': { score: 1 } } }).ilegibles).toEqual([]);
     expect(leerVista({ fullPageScreenshot: { screenshot: { data: 'data:image/svg+xml;base64,AAAA' } } }).imagen).toBeNull();
   });
 });
@@ -110,7 +112,7 @@ describe('en un trabajo', () => {
     mira.mockResolvedValue(vista({ ilegibles: [blanco] }));
     await ver(tenantId, (await foto('despues')).id);
     const d = await foto('despues');
-    expect(await comoVan(run, await items())).toEqual({ mirando: false, malo: { id: d.id, texto: '«Pide cita» se confunde con el fondo.' } });
+    expect(await comoVan(run, await items())).toEqual({ mirando: false, malo: { id: d.id, texto: 'En /p0/: «Pide cita» se confunde con el fondo.' } });
     // Ya visto por una persona: no vuelve a parar por lo mismo.
     expect((await comoVan({ ...run, input: { capturasVistas: [d.id] } }, await items())).malo).toBeNull();
     expect(await imagenDe(tenantId, d.id)).toMatchObject({ mime: 'image/webp' });
@@ -142,6 +144,17 @@ describe('en un trabajo', () => {
     // Una que no llega a tiempo cuenta igual.
     await db.update(webRunShots).set({ status: 'pendiente', expiresAt: new Date(Date.now() - 1000) }).where(eq(webRunShots.id, (await foto('despues')).id));
     expect(vistaDe(await capturasDe(run.id), it0)).toMatchObject({ mirando: false, sinVer: true });
+  });
+  it('sin el antes se dice que no se ha podido comparar', async () => {
+    run = await nuevo('seccion', 1, 'por_revisar');
+    await pedirVista(run, (await items())[0], 'antes', 'https://ejemplo.test/');
+    mira.mockResolvedValueOnce(null);
+    await ver(tenantId, (await foto('antes')).id);
+    const it0 = await hecho(0);
+    await pedirVista(run, it0, 'despues', 'https://ejemplo.test/');
+    await ver(tenantId, (await foto('despues')).id);
+    expect(vistaDe(await capturasDe(run.id), it0)).toMatchObject({ sinVer: false, sinComparar: true, mirar: true, avisos: [] });
+    await expect(aceptar(tenantId, run.id, [], by)).rejects.toThrow('Queda un cambio por mirar.');
   });
   it('tira la foto si mientras tanto la página cambió', async () => {
     run = await nuevo('seccion', 2);

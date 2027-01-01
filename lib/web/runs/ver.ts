@@ -22,14 +22,18 @@ export const capturasDe = (runId: string): Promise<Captura[]> => db.select(SIN_I
 
 const esperando = (s: Captura | undefined, ahora: Date) => s?.status === 'pendiente' && s.expiresAt > ahora;
 const cifras = (s: Captura | undefined) => (s?.status === 'vista' ? (s.metrics as Cifras) : null);
-export type VistaDe = { antes?: Captura; despues?: Captura; mirando: boolean; /** Se intentó y no se pudo. */ sinVer: boolean; avisos: string[]; /** Textos que antes se leían y ahora no. */ ilegible: boolean };
+export type VistaDe = { antes?: Captura; despues?: Captura; mirando: boolean; /** Se intentó y no se pudo. */ sinVer: boolean; /** Se ve cómo está, pero no si ha empeorado. */ sinComparar: boolean; /** Tiene que verlo una persona. */ mirar: boolean; avisos: string[]; /** Textos que antes se leían y ahora no. */ ilegible: boolean };
 /** Lo que se sabe del aspecto de un cambio, en su último intento. */
 export function vistaDe(capturas: Captura[], it: Pick<WebRunItem, 'id' | 'attempts'>, ahora = new Date()): VistaDe | null {
   const suyas = capturas.filter((c) => c.itemId === it.id && c.attempt === it.attempts);
   if (!suyas.length) return null;
   const antes = suyas.find((c) => c.phase === 'antes');
   const despues = suyas.find((c) => c.phase === 'despues');
-  return { antes, despues, mirando: esperando(despues, ahora), sinVer: Boolean(despues) && despues!.status !== 'vista' && !esperando(despues, ahora), avisos: avisosDe(cifras(antes), cifras(despues)), ilegible: ilegiblesNuevos(cifras(antes), cifras(despues)).length > 0 };
+  const mirando = esperando(despues, ahora);
+  const sinVer = Boolean(despues) && despues!.status !== 'vista' && !mirando;
+  const sinComparar = despues?.status === 'vista' && !(cifras(antes)?.ilegibles && cifras(despues)?.ilegibles);
+  const avisos = avisosDe(cifras(antes), cifras(despues));
+  return { antes, despues, mirando, sinVer, sinComparar, avisos, mirar: sinVer || sinComparar || avisos.length > 0, ilegible: ilegiblesNuevos(cifras(antes), cifras(despues)).length > 0 };
 }
 
 /** Pide una captura. Solo en lo que cambia el aspecto de una página pública, y en las primeras de cada trabajo. */
@@ -51,11 +55,11 @@ export async function esperaAntes(run: Pick<WebRun, 'id'>, it: Pick<WebRunItem, 
 /** Antes de seguir con la página siguiente se mira cómo han quedado las hechas: un diseño que no se lee no se repite en las demás. */
 export async function comoVan(run: Pick<WebRun, 'id' | 'input'>, items: WebRunItem[]): Promise<{ mirando: boolean; malo: { id: string; texto: string } | null }> {
   const capturas = await capturasDe(run.id);
-  const hechas = items.filter((i) => i.status === 'comprobado' && i.changes.length).flatMap((i) => { const v = vistaDe(capturas, i); return v ? [v] : []; });
+  const hechas = items.filter((i) => i.status === 'comprobado' && i.changes.length).flatMap((i) => { const v = vistaDe(capturas, i); return v ? [{ ...v, url: i.url }] : []; });
   const yaVistos = Array.isArray(run.input.capturasVistas) ? (run.input.capturasVistas as string[]) : [];
   const malo = hechas.find((v) => v.ilegible && !yaVistos.includes(v.despues!.id));
   // Solo espera por la primera: con ella ya se sabe si el diseño funciona en esa web.
-  return { mirando: hechas.length === 1 && hechas[0].mirando, malo: malo ? { id: malo.despues!.id, texto: malo.avisos[0] } : null };
+  return { mirando: hechas.length === 1 && hechas[0].mirando, malo: malo ? { id: malo.despues!.id, texto: `${malo.url && URL.canParse(malo.url) ? `En ${new URL(malo.url).pathname}: ` : ''}${malo.avisos[0]}` } : null };
 }
 
 /** La tarea aparte: abre la página en Google y guarda lo que ve, si lo que ve sigue siendo lo que se quería ver. */

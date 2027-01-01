@@ -644,7 +644,7 @@ export async function aceptar(tenantId: string, id: string, vistos: string[], by
   const capturas = await capturasDe(run.id);
   const seVe = new Map(items.filter((i) => i.status === 'comprobado').map((i) => [i.id, vistaDe(capturas, i)]));
   if ([...seVe.values()].some((v) => v?.mirando)) throw new RunError('Brain todavía está mirando cómo ha quedado. Espera un momento.');
-  const obligatorios = [...new Set([...muestraDe(run, items), ...items.filter((i) => i.status === 'comprobado' && (i.doubtful || seVe.get(i.id)?.avisos.length)).map((i) => i.id)])];
+  const obligatorios = [...new Set([...muestraDe(run, items), ...items.filter((i) => i.status === 'comprobado' && (i.doubtful || seVe.get(i.id)?.mirar)).map((i) => i.id)])];
   const faltan = obligatorios.filter((x) => !vistos.includes(x)).length;
   if (faltan) throw new RunError(faltan === 1 ? 'Queda un cambio por mirar.' : `Quedan ${faltan} cambios por mirar.`);
   const quien = by.name.slice(0, 120);

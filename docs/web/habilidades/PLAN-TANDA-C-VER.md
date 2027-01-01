@@ -38,7 +38,7 @@ Cambios obligatorios:
 6. Velocidad: avisan el peso, los saltos y las imágenes sin tamaño. Los segundos solo informan.
 7. Método nuevo `ver()` en `SpeedSource`; un límite de Google no marca como rota la integración de SEO.
 8. El mismo parámetro contra la caché antes y después.
-9. Páginas: las que ya mira la persona más las dudosas. Si cambia toda la web, la portada y una por plantilla.
+9. Páginas: las tres primeras del trabajo, no la muestra. La muestra se elige al acabar, y el «antes» hay que pedirlo al empezar. Si cambia toda la web, la portada. Queda pendiente una por plantilla.
 10. Imagen por ruta propia, con cuenta y permiso. Fuera de las copias diarias. Se borra 7 días después de cerrar; quedan las cifras.
 11. Si otro cambio o un deshacer toca la página antes de la captura, se descarta.
 
