@@ -1,7 +1,7 @@
 # Por qué cada página sale o no sale en Google
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-d-search-console  
-**Commit:** 931065ca212f58a8d330675bdbabb0eae1b84638
+**Commit:** f20582002fcaa3966e90361fa797e446c5ece2ef
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, tanda D, base `ab6d17ae` (en producción). Construye Opus 5.6. Plan y decisión en [PLAN-SEARCH-CONSOLE.md](../web/habilidades/PLAN-SEARCH-CONSOLE.md).
@@ -9,7 +9,7 @@ Encargo BRAIN-MARCA, tanda D, base `ab6d17ae` (en producción). Construye Opus 5
 - **Proceso diario nuevo** (`lib/seo/indexacion/`): pregunta a Google por entre 30 y 200 páginas y guarda el motivo y la fecha. Antes se miraban 8 por semana y no se guardaba nada.
 - **Cada motivo, su trabajo:** leída y no guardada va a ampliar contenido; aún no leída, a enlaces; con un bloqueo, a revisarla.
 - **Calla** si ya hay trabajo abierto en esa página, si se acaba de mejorar, si Google aún no ha vuelto o si está bien así (redirección, duplicada).
-- **Salud web** (`salud-panel.tsx`): «En Google: N de M páginas miradas» y la lista de las que no salen, con su motivo.
+- **Salud web** (`salud-panel.tsx`): «N páginas están en Google y M no», y la lista de las que faltan, con su motivo y si ya tienen aviso.
 - `lib/agentes/metrics.ts`: la inspección trae también cómo abrió Google la página, su canonical y los resultados enriquecidos.
 - `vigilancia.ts`: los detectores semanales ya no miran la indexación.
 
@@ -40,6 +40,16 @@ CREATE TABLE IF NOT EXISTS "gsc_inspections" (
 -- Los avisos abiertos de indexación pasan a su nuevo proceso: los detectores semanales ya no los llevan.
 UPDATE "findings" SET "source" = 'seo.indexacion:gsc' WHERE "kind" = 'seo.not_indexed' AND "source" = 'seo.detectores:gsc';
 ```
+
+Si hay que volver al código anterior, los avisos movidos vuelven a su sitio con:
+```sql
+UPDATE "findings" SET "source" = 'seo.detectores:gsc' WHERE "kind" = 'seo.not_indexed' AND "source" = 'seo.indexacion:gsc';
+```
+
+## Revisiones
+Primera vuelta sobre `6eecd1b4`, 1 ene 2027:
+- `revisor-codigo` (Sonnet 5.6): bloquear. Un aviso abierto se cerraba al callarlo, y la tarea salía arreglada sin estarlo. Corregido: solo se cierra si Google dice otra cosa de la página. Dos bajos, corregidos.
+- `auditor-ux` (Fable 5.2): con cambios. La cifra se leía al revés y la lista mezclaba lo que está bien así. Corregidos los dos medios y los bajos.
 
 ## Decisiones técnicas tomadas en auto mode
 Protocolo de decisión con auditoría de Fable 5.2: seguir con cambios, todos aplicados.
