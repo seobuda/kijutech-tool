@@ -9,7 +9,8 @@ import { uploadWordPressMedia } from '@/lib/core/connections';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { DEMO_SLUG } from '@/lib/core/demo';
 import { sanitizeArticleHtml } from '@/lib/seo/contenido/article-rules';
-import { briefToWordPress, checkWordPressDrafts, requestArticle } from '@/lib/seo/contenido/briefs';
+import { briefToWordPress, checkWordPressDrafts, markBriefUsed, requestArticle } from '@/lib/seo/contenido/briefs';
+import { trasRevision } from '@/lib/seo/tareas/tareas';
 import { entradasWeb, registerEntradasWeb } from '@/lib/core/entradas';
 import { entradas } from '@/lib/web/entradas';
 import { seal } from '@/lib/web/store';
@@ -543,6 +544,20 @@ describe('artículos contra la base', () => {
       web.pinta = null;
       await checkWordPressDrafts(A.t);
       expect(await plan()).toMatchObject({ step: 'medicion' });
+    });
+    it('publicado a mano: se ve al revisar la web; si vuelve a borrador, deja de medirse y se puede publicar otra vez', async () => {
+      await createDraft(A.t, art.id);
+      entrada().estado = 'publish';
+      await trasRevision(A.t, A.project);
+      const visto = await plan();
+      expect(visto).toMatchObject({ step: 'medicion' });
+      // Alguien pulsa a la vez «Ya lo he publicado»: no es un error ni se mide dos veces.
+      expect(await markBriefUsed(A.t, A.project, art.briefId, visto!.publishedUrl!, 'Jesus')).toBe(true);
+      await expect(markBriefUsed(A.t, A.project, art.briefId, `${WEB}/otra/`, 'Jesus')).rejects.toThrow();
+      entrada().estado = 'draft';
+      await checkWordPressDrafts(A.t, A.project);
+      expect(await plan()).toMatchObject({ step: 'borrador', publishedUrl: null });
+      expect(await publica()).toMatchObject({ pega: null, measured: true });
     });
     it('un corte al crear no deja dos borradores; si lo borran en WordPress, se puede crear otro', async () => {
       web.cortaTras = (r) => r === '/operar';

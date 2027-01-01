@@ -168,11 +168,16 @@ const REVIEW = new Set(['canibalizacion_resuelta', 'unificar_o_diferenciar', 'ca
 const OWNER = new Set(['limpiar_hackeo', 'https', 'quitar_staging', 'denunciar_spam']);
 
 export type Detalle = { url: string | null; nombre?: string | null; detalle: string };
-/** Un aviso que toca varias páginas es un punto por página: hay que poder verlas todas. */
+/**
+ * Un aviso que toca varias páginas es un punto por página: hay que poder verlas todas. Lo que pasa se dice una vez, en la
+ * primera, y como cifra del conjunto: no es lo que le pasa a cada una.
+ */
 export function detallesDePaginas(url: string | null, e: { nombre?: unknown; corto?: unknown; urls?: unknown }): Detalle[] | null {
   if (typeof e.corto !== 'string') return null;
   const paginas = url ? [url] : (Array.isArray(e.urls) ? e.urls : []).filter((u): u is string => typeof u === 'string');
-  return paginas.map((u) => ({ url: u, detalle: typeof e.nombre === 'string' ? `${e.nombre}: ${e.corto}` : String(e.corto) }));
+  const nombre = typeof e.nombre === 'string' ? e.nombre : '';
+  const todo = [nombre, e.corto, paginas.length > 1 ? `Entre estas ${paginas.length} páginas` : ''].filter(Boolean).join('. ');
+  return paginas.map((u, i) => ({ url: u, detalle: i ? nombre : todo }));
 }
 function puntosDe(ds: Detalle[], tituloDe: TituloDe): SeoTaskPoint[] {
   const por = new Map<string, SeoTaskPoint>();

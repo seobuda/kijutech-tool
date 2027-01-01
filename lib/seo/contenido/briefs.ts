@@ -267,6 +267,8 @@ export async function dropBrief(tenantId: string, id: string): Promise<boolean> 
 /** Publicado: se registra la intervención (hecha hoy) para que la parte 8 mida si funcionó. */
 export async function markBriefUsed(tenantId: string, projectId: string, id: string, publishedUrl: string, by: string): Promise<boolean> {
   const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId))).limit(1);
+  // Lo ha visto antes la pasada, o dos personas a la vez: ya se está midiendo.
+  if (b?.status === 'usado' && b.publishedUrl === publishedUrl.slice(0, 2000)) return true;
   if (!b || !['borrador', 'listo'].includes(b.status)) throw new BriefError('Brief no encontrado o aún preparándose.');
   const home = await projectWebUrl(tenantId, projectId);
   if (!ownPage(publishedUrl, home)) throw new BriefError('La URL publicada tiene que ser de la web del proyecto.');
@@ -349,14 +351,15 @@ export async function publicarBorrador(tenantId: string, projectId: string, id: 
   await guardaPlugin(id, { ...plugin, pega: r.pega });
   return { ...r, measured: r.pega ? false : await markBriefUsed(tenantId, projectId, id, r.url, by) };
 }
+async function dejarDeMedir(tenantId: string, id: string): Promise<void> {
+  await reopenIntervention(tenantId, 'seo.brief', id);
+  await db.update(seoBriefs).set({ status: 'listo', publishedUrl: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.status, 'usado')));
+}
 /** Deshacer la publicación: vuelve a borrador en la web y deja de medirse. */
 export async function despublicar(tenantId: string, projectId: string, id: string, by: string): Promise<void> {
   const { b, postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
   await dicho(() => web.retirar(tenantId, donde, postId, by));
-  if (b.status === 'usado') {
-    await reopenIntervention(tenantId, 'seo.brief', id);
-    await db.update(seoBriefs).set({ status: 'listo', publishedUrl: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.status, 'usado')));
-  }
+  if (b.status === 'usado') await dejarDeMedir(tenantId, id);
   // Se conserva la huella del borrador: si lo corrigieron estando publicado, se dirá al volver a publicarlo.
   await guardaPlugin(id, { ...plugin, pega: null });
 }
@@ -535,14 +538,33 @@ async function estadoConPlugin(tenantId: string, projectId: string, clientId: st
   const e = host(webUrl) === plugin.web ? await entradasWeb()?.estado(tenantId, { projectId, clientId, webUrl }, postId) : null;
   return e ? { status: e.estado === 'borrada' ? 'borrado' : e.estado, url: e.url, titulo: e.titulo } : null;
 }
-/** Cierre del ciclo (auditoría): una vez al día, los borradores ya publicados pasan a «usado» con su URL (y se mide). */
-export async function checkWordPressDrafts(tenantId: string): Promise<{ checked: number; published: number }> {
+/** Publicado con Brain y devuelto a borrador en WordPress: ya no hay página que medir y vuelve a estar por publicar. */
+async function volvieronABorrador(tenantId: string, projectId?: string): Promise<void> {
+  const rows = await db
+    .select({ id: seoBriefs.id, projectId: seoBriefs.projectId, postId: seoBriefs.wpPostId, data: seoBriefs.data, clientId: projects.clientId })
+    .from(seoBriefs)
+    .innerJoin(projects, eq(projects.id, seoBriefs.projectId))
+    .where(and(eq(seoBriefs.tenantId, tenantId), projectId ? eq(seoBriefs.projectId, projectId) : undefined, gt(seoBriefs.wpPostId, 0), eq(seoBriefs.status, 'usado'), sql`${seoBriefs.data} ? 'wpPlugin'`, sql`${seoBriefs.updatedAt} > now() - interval '120 days'`))
+    .orderBy(desc(seoBriefs.updatedAt))
+    .limit(50);
+  for (const r of rows) {
+    const plugin = conPlugin(r.data);
+    if (!r.clientId || !r.postId || !plugin) continue;
+    const st = await estadoConPlugin(tenantId, r.projectId, r.clientId, r.postId, plugin).catch(() => null);
+    if (st?.status === 'borrador') await dejarDeMedir(tenantId, r.id);
+  }
+}
+/**
+ * Cierre del ciclo (auditoría): una vez al día, y al acabar de revisar la web, los borradores ya publicados pasan a
+ * «usado» con su URL (y se mide).
+ */
+export async function checkWordPressDrafts(tenantId: string, projectId?: string): Promise<{ checked: number; published: number }> {
   if ((await demoMode(tenantId)) !== 'real') return { checked: 0, published: 0 }; // los borradores de la DEMO no existen
   const rows = await db
     .select({ id: seoBriefs.id, projectId: seoBriefs.projectId, postId: seoBriefs.wpPostId, data: seoBriefs.data, clientId: projects.clientId })
     .from(seoBriefs)
     .innerJoin(projects, eq(projects.id, seoBriefs.projectId))
-    .where(and(eq(seoBriefs.tenantId, tenantId), gt(seoBriefs.wpPostId, 0), inArray(seoBriefs.status, ['borrador', 'listo'])))
+    .where(and(eq(seoBriefs.tenantId, tenantId), projectId ? eq(seoBriefs.projectId, projectId) : undefined, gt(seoBriefs.wpPostId, 0), inArray(seoBriefs.status, ['borrador', 'listo'])))
     .limit(100);
   let published = 0;
   for (const r of rows) {
@@ -567,6 +589,7 @@ export async function checkWordPressDrafts(tenantId: string): Promise<{ checked:
       }
     }
   }
+  await volvieronABorrador(tenantId, projectId);
   return { checked: rows.length, published };
 }
 

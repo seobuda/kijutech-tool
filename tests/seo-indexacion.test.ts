@@ -112,7 +112,8 @@ describe('datos con error y mapas del sitio', () => {
   it('la tarea lleva un punto por página, con lo que le pasa', () => {
     const malo = [{ tipo: 'Producto', errores: ['Falta el precio'], avisos: [] }];
     const [f] = erroresRicos([{ url: U, rich: malo }, { url: `${U}b/`, rich: malo }]);
-    expect(detallesDePaginas(null, f.evidence!)).toEqual([U, `${U}b/`].map((url) => ({ url, detalle: 'Producto: Google dice: Falta el precio' })));
+    expect(detallesDePaginas(null, f.evidence!)).toEqual([{ url: U, detalle: 'Producto. Google dice: Falta el precio. Entre estas 2 páginas' }, { url: `${U}b/`, detalle: 'Producto' }]);
+    expect(detallesDePaginas(U, f.evidence!)).toEqual([{ url: U, detalle: 'Producto. Google dice: Falta el precio' }]);
     expect(detallesDePaginas(U, { nombre: 'x', detalle: 'y' } as object)).toBeNull();
   });
   it('mapas: da errores o está olvidado; el recién enviado se espera', () => {

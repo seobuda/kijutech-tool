@@ -10,6 +10,7 @@ import { teamDirectory } from '@/lib/core/capabilities';
 import { EXEC_OPEN, executionState } from '@/lib/core/executions';
 import { techniquePerPage, techniqueRecipe } from '@/lib/seo/plan/rules';
 import { articleStep } from '@/lib/seo/articulos/rules';
+import { checkWordPressDrafts } from '@/lib/seo/contenido/briefs';
 import { projectSettings, responsibles, teamPeople } from '@/lib/seo/equipo/equipo';
 import type { TaskPurpose } from '@/lib/seo/estrategia/contrato';
 import { PLAYBOOKS, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
@@ -360,7 +361,10 @@ function content(d: TaskDraft, cur?: SeoTask) {
 /** Acaban de revisar la web: lo que ya está arreglado se marca ahora, no mañana. */
 export async function trasRevision(tenantId: string, projectId: string): Promise<void> {
   const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId), eq(projects.service, 'seo'), eq(projects.status, 'active'))).limit(1);
-  if (p) await syncTasks(tenantId, projectId);
+  if (!p) return;
+  // Un artículo publicado a mano en WordPress deja de estar pendiente, también aquí.
+  await checkWordPressDrafts(tenantId, projectId).catch((e) => console.error('[seo] artículos publicados:', projectId, e instanceof Error ? e.message : e));
+  await syncTasks(tenantId, projectId);
 }
 /** Pasada de toda la cuenta (planificador). Un proyecto que falla no para a los demás. */
 export async function syncAllTasks(tenantId: string): Promise<{ projects: number; created: number; moved: number; failed: number }> {
