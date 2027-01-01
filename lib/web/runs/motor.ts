@@ -35,7 +35,8 @@ export const TOPE_DIA_USD = 10;
 export const TOPE_MES_USD = 90;
 /** Trabajos aceptados hasta que una habilidad recién estrenada deja de enseñar antes lo que va a publicar. */
 export const ESTRENO = 3;
-const OCUPADA = 'Alguien puede tener la página abierta en WordPress. Ciérrala y pulsa «Seguir».';
+/** Puede ser el editor abierto u otro cambio en marcha: para los dos vale esperar y seguir. */
+const ocupada = (url: string | null) => `WordPress está ocupado con ${url && URL.canParse(url) ? `«${new URL(url).pathname}»` : 'esa página'}. Si alguien la tiene abierta, que la cierre. Después, pulsa «Seguir».`;
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
 export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion>; /** Lo que se esperaba en el intento anterior, si la persona pidió cambiarlo. */ previa?: Record<string, unknown>; /** Veces que se deshizo a medias: con la clave de antes el plugin contestaría sin escribir. */ vuelta?: number };
@@ -219,7 +220,7 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     return r;
   } catch (e) {
     if (e instanceof AIBudgetError) return parar(run, 'Se ha llegado al tope de gasto de IA. Sigue cuando se renueve.');
-    if (e instanceof ConectorError) return parar(run, e.message);
+    if (e instanceof ConectorError) return parar(run, e.code === 'kiju_ocupada' ? ocupada(null) : e.message);
     aviso(`ejecución ${runId}`)(e);
     return parar(run, 'Ha fallado algo dentro de Brain. Lo hecho está guardado.');
   } finally {
@@ -296,7 +297,7 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
       if (e.red || e.code === 'kiju_ocupada') {
         // La página queda como estaba: al volver se repite con la misma clave.
         await db.update(webRuns).set({ failures: ++seguidos }).where(eq(webRuns.id, run.id));
-        if (seguidos >= FALLOS_SEGUIDOS) return parar(run, e.code === 'kiju_ocupada' ? OCUPADA : `La web no contesta bien. ${e.message}`);
+        if (seguidos >= FALLOS_SEGUIDOS) return parar(run, e.code === 'kiju_ocupada' ? ocupada(it.url) : `La web no contesta bien. ${e.message}`);
         return { sigue: true, estado: 'reintento' };
       }
       await falloDePagina(it, e, veAntes(run));
@@ -501,7 +502,12 @@ async function tramoDeshacer(t: Turno, fin: number): Promise<{ sigue: boolean; e
   for (const it of pendientes) {
     if (Date.now() > fin) return { sigue: true, estado: 'deshaciendo' };
     if (!(await t.sigue())) return { sigue: false, estado: 'cortado' };
-    await deshacerItem(t, it, quien);
+    try {
+      await deshacerItem(t, it, quien);
+    } catch (e) {
+      if (e instanceof ConectorError && e.code === 'kiju_ocupada') return parar(run, ocupada(it.url));
+      throw e;
+    }
   }
   const items = await leerItems(run.id);
   const sinPoder = items.filter(porDeshacer).length;

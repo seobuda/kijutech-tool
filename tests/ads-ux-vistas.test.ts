@@ -33,6 +33,9 @@ import { ActividadView, EsperaView, HacerView, TecnicoView } from '@/app/(dashbo
 import { EstadoView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/estado-view';
 import { RevisionView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/revision-view';
 import { AccountHeaderView } from '@/app/(dashboard)/dashboard/ads/cuentas/[accountId]/account-header';
+import { mesAsentado } from './ads-reloj';
+
+mesAsentado();
 
 // Sin enrutador de Next: lo mínimo para pintar componentes de cliente en el servidor.
 vi.mock('next/navigation', () => ({

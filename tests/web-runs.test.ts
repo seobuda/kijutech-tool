@@ -288,6 +288,27 @@ describe('cuando algo se corta a medias', () => {
     expect((await hasta(run.id)).status).toBe('deshecha');
     expect(web.html('/p1/')).not.toContain('<a ');
   });
+  it('con la página abierta en WordPress, al hacer y al deshacer dice cuál es y se puede seguir', async () => {
+    const abierta = (donde: string) => (r: string) => (r === donde ? { status: 409, body: JSON.stringify({ code: 'kiju_ocupada', message: 'x' }) } : null);
+    conAncla(1);
+    const run = await nuevo('enlaces', enlaces(1));
+    web.averia = abierta('/operar');
+    const p = await hasta(run.id);
+    expect(p.status).toBe('pausada');
+    expect(p.error).toContain('WordPress está ocupado con «/p1/»');
+    web.averia = null;
+    await seguir(tenantId, run.id, by);
+    await hasta(run.id);
+    expect(web.html('/p1/')).toContain('<a ');
+    web.averia = abierta('/deshacer');
+    await deshacerTodo(tenantId, run.id, by);
+    const d = await hasta(run.id);
+    expect(d.status).toBe('pausada');
+    expect(d.error).toContain('WordPress está ocupado con «/p1/»');
+    web.averia = null;
+    await seguir(tenantId, run.id, by);
+    expect((await hasta(run.id)).status).toBe('deshecha');
+  });
   it('si queda algo a medias en la web, se para y lo dice', async () => {
     conAncla(3);
     const run = await nuevo('enlaces', enlaces(3));

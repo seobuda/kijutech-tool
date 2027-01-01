@@ -11,7 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsClientReports, adsDailyCoverage, adsForecasts, adsGoals, adsMonthCloses, clientMessages, clients, tenants } from '@/lib/db/schema';
-import { previousMonthMadrid, settledNow } from './ads-reloj';
+import { mesAsentado, previousMonthMadrid, settledNow } from './ads-reloj';
+
+mesAsentado();
 import {
   agreementCpl,
   agreementProblem,

@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { addDays, localToUtc, SOURCE_DELAY_HOURS, zonedParts } from '@/lib/ads/rules';
 
 const TZ = 'Europe/Madrid';
@@ -17,6 +18,17 @@ export function settledNow(real: Date = new Date()): Date {
   const p = zonedParts(real, TZ);
   if (p.hour >= SOURCE_DELAY_HOURS + 1) return real;
   return localToUtc(`${addDays(p.date, -1)} 22:00:00`, TZ) ?? real;
+}
+
+/**
+ * Los días 1 a 3 el mes anterior aún no está maduro y el mes en curso no tiene cifras: la herramienta enseña «previo» y
+ * menos cifras, que es lo correcto. Las pruebas que miran un mes ya cerrado se sitúan esos días en la víspera del mes.
+ * Solo se cambia la fecha: los temporizadores siguen siendo los de verdad.
+ */
+export function mesAsentado(real: Date = new Date()): void {
+  const p = zonedParts(real, TZ).date;
+  if (Number(p.slice(8)) > 3) return;
+  vi.useFakeTimers({ toFake: ['Date'], now: localToUtc(`${addDays(`${p.slice(0, 8)}01`, -1)} 22:00:00`, TZ) ?? real });
 }
 
 /** Primer día (YYYY-MM-01) del mes anterior al de `now` en Madrid. */

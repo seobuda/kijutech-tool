@@ -11,7 +11,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsOutcomes, adsPlanData, adsPlanItems, adsSimulationDaily, adsPlanReviews, adsSectorReference, aiJobs, tenants } from '@/lib/db/schema';
 import { betaPrior, budgetScenarios, cusumDrift, decomposeKpi, evaluateOutcome, fitPowerCurve, hierarchicalRate, learningMemory, marginalAllocation, sectorCells, seasonalIndex, splitHalves, wilson } from '@/lib/ads/plan-stats';
-import { budgetChangeEvidence, campaignCurves, handsOff, leadsMonth, leadsPerWeek, lowVolumeOff, marginTop, numericLeaf, regulatedSector, runPlan, scalingLights, textIssues, type PlanInput } from '@/lib/ads/plan-rules';
+import { budgetChangeEvidence, campaignCurves, fechaSinAnio, handsOff, leadsMonth, leadsPerWeek, lowVolumeOff, marginTop, numericLeaf, regulatedSector, runPlan, scalingLights, textIssues, type PlanInput } from '@/lib/ads/plan-rules';
 import { parseAudiences, parseSimulations, pickSimulations, PQ, type SimulationRow } from '@/lib/ads/plan-queries';
 import { checkDraft, parseDraft, simDraft } from '@/lib/ads/plan-ai';
 import { drafterEvalCases, gradeDraft } from '@/lib/ads/plan-evals';
@@ -286,6 +286,13 @@ describe('Google Ads · planificación: reglas puras', () => {
     const ex = items.find((i) => i.capability === 'PUJ-08')!;
     expect(ex).toMatchObject({ risk: 'R3', status: 'mal' });
     expect(ex.title).toContain(addDays(TODAY, -9));
+  });
+  it('«hasta el 31 de octubre» sin año: la fecha más cercana a hoy', () => {
+    expect(fechaSinAnio('31', 10, '2027-01-01')).toBe('2026-10-31');
+    expect(fechaSinAnio('5', 1, '2026-12-20')).toBe('2027-01-05');
+    expect(fechaSinAnio('31', 10, '2026-11-15')).toBe('2026-10-31');
+    expect(fechaSinAnio('29', 2, '2028-02-01')).toBe('2028-02-29');
+    expect(fechaSinAnio('45', 2, '2026-11-15')).toBe('2026-11-15');
   });
   it('anuncios: vetos del sector, superlativos, teléfono, «no ofrece» y oferta caducada', () => {
     expect(regulatedSector('Clínica dental')).toBe('sanidad');

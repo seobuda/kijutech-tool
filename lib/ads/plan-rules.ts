@@ -4,7 +4,7 @@
 // en Google Ads. Las capacidades «de volumen» van apagadas en cuentas con menos de `planLeadsMesMin` leads al mes (3, regla
 // 2) salvo que se enciendan por cuenta. Las propuestas R2 y R3 llevan su predicción previa (APR-01) con un efecto numérico
 // esperado para poder evaluarlas después (APR-02).
-import { addDays } from '@/lib/ads/rules';
+import { addDays, daysBetween, isYmd } from '@/lib/ads/rules';
 import { maturePeriod } from '@/lib/ads/periodo';
 import { normTerm } from '@/lib/ads/term-rules';
 import type { Prediction } from '@/lib/ads/audit-rules';
@@ -1097,6 +1097,14 @@ function compliance(a: PlanInput): PlanItemDraft[] {
 }
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+/** La fecha de «hasta el 31 de octubre», que no dice el año: la más cercana a hoy. En enero, octubre ya pasó; en diciembre, el 5 de enero no. */
+export function fechaSinAnio(dia: string, mes: number, hoy: string): string {
+  const y = Number(hoy.slice(0, 4));
+  const fechas = [y - 1, y, y + 1].map((a) => `${a}-${String(mes).padStart(2, '0')}-${dia.padStart(2, '0')}`).filter(isYmd);
+  const lejos = (f: string) => Math.abs(daysBetween(f, hoy));
+  return fechas.length ? fechas.reduce((a, b) => (lejos(b) < lejos(a) ? b : a)) : hoy;
+}
+
 /** ANU-07 · coherencia con el negocio (código; las faltas de ortografía necesitarían IA y no se miran). */
 function coherence(a: PlanInput): PlanItemDraft[] {
   const ads = need(a.data.anuncios, 'ANU-07', 'anuncios', 'anuncios');
@@ -1104,7 +1112,6 @@ function coherence(a: PlanInput): PlanItemDraft[] {
   if (!a.ficha) return [unchecked('ANU-07', 'anuncios', 'la cuenta no tiene ficha')];
   const phones = a.ficha.phones.map((p) => p.replace(/\D/g, '').slice(-9));
   const lines: string[] = [];
-  const year = Number(a.today.slice(0, 4));
   for (const r of ads.rows) {
     for (const txt of [...r.headlines, ...r.descriptions]) {
       const n = normTerm(txt);
@@ -1116,8 +1123,7 @@ function coherence(a: PlanInput): PlanItemDraft[] {
       for (const no of a.ficha.notOffered) if (no && n.includes(normTerm(no))) lines.push(`«${txt}» (${where}): nombra «${no}», que el cliente no ofrece.`);
       const m = n.match(/hasta el (\d{1,2}) de ([a-z]+)/);
       if (m && MONTHS.includes(m[2])) {
-        const dd = `${year}-${String(MONTHS.indexOf(m[2]) + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-        if (dd < a.today) lines.push(`«${txt}» (${where}): oferta caducada (${m[1]} de ${m[2]}).`);
+        if (fechaSinAnio(m[1], MONTHS.indexOf(m[2]) + 1, a.today) < a.today) lines.push(`«${txt}» (${where}): oferta caducada (${m[1]} de ${m[2]}).`);
       }
       if (/\b24 ?h(oras)?\b/.test(n) && a.ficha.hours && !/24/.test(a.ficha.hours)) lines.push(`«${txt}» (${where}): dice 24 horas y la ficha dice «${a.ficha.hours}».`);
     }

@@ -83,13 +83,18 @@ const ADS: Record<string, { g: number; h: string[]; d: string[] }[]> = {
   ],
   '3300002': [{ g: 1, h: ['Abogado accidente laboral', 'Abogados Laboral Sevilla', 'Reclama tu accidente', 'Consulta tu caso', 'Especialistas en laboral'], d: ['Accidentes laborales en Sevilla y provincia.', 'Te ayudamos a reclamar.'] }],
   '4400001': [
-    { g: 1, h: ['Reformas en Valencia', 'Reformas Integrales Levante', 'Oferta hasta el 31 de octubre', 'Presupuesto sin compromiso', 'Cocinas y baños'], d: ['Reformas de cocina y baño en Valencia.', 'Equipo propio y plazos cerrados.'] },
+    { g: 1, h: ['Reformas en Valencia', 'Reformas Integrales Levante', 'Solo hasta el {CADUCADA}', 'Presupuesto sin compromiso', 'Cocinas y baños'], d: ['Reformas de cocina y baño en Valencia.', 'Equipo propio y plazos cerrados.'] },
     { g: 2, h: ['Reforma de cocina en Valencia', 'Cocinas a medida', 'Reformas Integrales Levante', 'Pide presupuesto', 'Valencia y área metropolitana'], d: ['Tu cocina nueva en Valencia.', 'Diseño y obra con un solo equipo.'] }
   ],
   '5500001': [
     { g: 1, h: ['Academia de inglés en Zaragoza', 'Inglés para adultos y niños', 'Academia Centro', 'Prueba de nivel', 'Grupos reducidos'], d: ['Cursos de inglés en Zaragoza para todas las edades.', 'Clases presenciales en Academia Centro.'] },
     { g: 2, h: ['Curso de inglés en Zaragoza', 'Inglés para niños', 'Academia Centro', 'Matrícula abierta', 'Clases de inglés'], d: ['Aprende inglés en Zaragoza.', 'Horarios de mañana y tarde.'] }
   ]
+};
+/** Los anuncios de una campaña; la oferta caducada siempre acabó hace un mes, sea la fecha que sea. */
+const anuncios = (id: string, today: string) => {
+  const caducada = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(addDays(today, -30)));
+  return (ADS[id] ?? []).map((a) => ({ ...a, h: a.h.map((t) => t.replace('{CADUCADA}', caducada)) }));
 };
 const SITELINKS: Record<string, number> = { '1100001': 4, '2200001': 2, '2200002': 4, '3300001': 4, '3300002': 4, '4400001': 4, '5500001': 4 };
 const CALL: Record<string, boolean> = { '9990000001': true, '9990000002': true, '9990000003': true, '9990000004': true, '9990000005': false };
@@ -136,7 +141,7 @@ export function planSimRows(ctx: SimPlanCtx, query: AdsQuery): ApiRow[] | null {
     }
     case 'plan_ads':
       return search.flatMap((c) =>
-        (ADS[c.id] ?? []).map((ad, i) => ({
+        anuncios(c.id, ctx.today).map((ad, i) => ({
           campaign: { id: c.id },
           adGroup: { id: `${c.id}${ad.g}`, name: `Grupo ${ad.g} · ${c.name}` },
           adGroupAd: { adStrength: ad.h.length < 5 ? 'POOR' : 'GOOD', ad: { id: `${c.id}${i}9`, type: 'RESPONSIVE_SEARCH_AD', finalUrls: [landingUrl(ctx.id, c.id)], responsiveSearchAd: { headlines: ad.h.map((text) => ({ text })), descriptions: ad.d.map((text) => ({ text })) } } }
@@ -145,7 +150,7 @@ export function planSimRows(ctx: SimPlanCtx, query: AdsQuery): ApiRow[] | null {
     case 'plan_asset_perf': {
       const w = win(ctx, query, 30);
       return search.flatMap((c) =>
-        (ADS[c.id] ?? []).flatMap((ad) => {
+        anuncios(c.id, ctx.today).flatMap((ad) => {
           const p = ctx.period(c.id, w.from, w.to);
           return ad.h.slice(0, 3).map((text, k) => {
             const weak = ctx.id === '9990000002' && c.id === '2200001' && ad.g === 1 && k === 2;
@@ -264,7 +269,7 @@ function detailSimRows(ctx: SimPlanCtx, query: AdsQuery): ApiRow[] | null {
       );
     case 'detail_ad_daily':
       return perDay((c, day, p) => {
-        const ads = ADS[c.id] ?? [];
+        const ads = anuncios(c.id, ctx.today);
         return ads.map((ad, i) => {
           const kws = groupShare(c.id, ad.g);
           const n = ads.filter((x) => x.g === ad.g).length || 1;

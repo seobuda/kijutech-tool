@@ -1,7 +1,7 @@
 // Módulo Rendimiento (15 nov 2026): reglas puras (periodos, cifras, comparaciones, consultas que suben y bajan, antes y
 // después, avisos), conversión de las respuestas de Google y, con la base de datos real (cuenta de prueba propia que se
 // borra al terminar), la descarga con una fuente de métricas simulada, la pestaña, el panel, los avisos y las herramientas.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientAssets, clients, perfAnnotations, perfDaily, perfGscMonthly, perfSync, tenants } from '@/lib/db/schema';
@@ -324,7 +324,9 @@ describe('rendimiento con la base de datos', () => {
     const r = await tool('rendimiento_cliente').run(ctx(), { cliente: 'prueba rendimiento' });
     expect(r.ok).toBe(true);
     expect(r.content).toContain('Search Console');
-    const mes = await tool('rendimiento_cliente').run(ctx(), { cliente: 'prueba rendimiento', periodo: 'mes' });
+    // «mes» es el mes pasado de verdad; los datos de esta prueba acaban en noviembre de 2026.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-05T10:00:00Z') });
+    const mes = await tool('rendimiento_cliente').run(ctx(), { cliente: 'prueba rendimiento', periodo: 'mes' }).finally(() => vi.useRealTimers());
     expect(mes.content).toContain('Informe de');
     expect((await tool('rendimiento_cliente').run(ctx(), { cliente: 'no existe' })).ok).toBe(false);
     // Sin el motor de propuestas de Operaciones registrado (esta prueba), el cambio se hace directamente.
