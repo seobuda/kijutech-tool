@@ -6,7 +6,7 @@ import 'server-only';
 import { and, asc, desc, eq, gte, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { findings, seoArticles, seoBriefs, seoContentPages, seoCycles, seoCycleSlots, seoDemand, seoLinkSnapshots, seoLinkSuggestions, seoPlanItems, seoTopics } from '@/lib/db/schema';
-import { keywordKey } from '@/lib/seo/demanda/rules';
+import { buscaPagina, keywordKey } from '@/lib/seo/demanda/rules';
 import { getLocalView } from '@/lib/seo/local/view';
 import { reviewsBehind } from '@/lib/seo/local/ficha-rules';
 import { FOUNDATIONS } from '@/lib/seo/estrategia/caso-rules';
@@ -33,8 +33,8 @@ export const ideasConDemanda = (tenantId: string, projectId: string): Promise<Id
 /** Las que ninguna página responde: ni el título, ni el H1, ni su búsqueda principal llevan todas sus palabras. */
 export function demandaSinPagina(ideas: Idea[], pages: Pick<Page, 'title' | 'h1' | 'mainQuery'>[], max = 40): Idea[] {
   if (!pages.length) return [];
-  const textos = pages.map((p) => new Set(keywordKey([p.title, p.h1, p.mainQuery].filter(Boolean).join(' ')).split(' ')));
-  return ideas.filter((i) => { const ps = keywordKey(i.keyword).split(' ').filter(Boolean); return ps.length > 1 && !textos.some((t) => ps.every((w) => t.has(w))); }).slice(0, max);
+  const tiene = buscaPagina(pages);
+  return ideas.filter((i) => keywordKey(i.keyword).includes(' ') && !tiene(i.keyword)).slice(0, max);
 }
 
 /** Destinos con enlaces internos propuestos, el más prioritario primero. */

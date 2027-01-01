@@ -13,9 +13,10 @@ import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { host } from '@/lib/seo/expediente/rules';
-import { semillas } from '@/lib/seo/expediente/semillas';
+import { semillas, vaPorTemas } from '@/lib/seo/expediente/semillas';
+import { ideasConDemanda } from '@/lib/seo/estrategia/temas';
 import { parseServices } from '@/lib/seo/local/rules';
-import { rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
+import { busquedasDeTemas, rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
 import {
   COMPETITOR_PAGES,
   MAX_CRAWLED_COMPETITORS,
@@ -59,10 +60,13 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
     db.select({ city: clientLocations.city }).from(clientLocations).where(eq(clientLocations.clientId, p.clientId)).orderBy(desc(clientLocations.isPrimary), asc(clientLocations.createdAt)).limit(1),
     projectWebUrl(tenantId, projectId)
   ]);
-  const seeds = seedQueries(
+  const servicios = parseServices(p.offerings);
+  const propias = servicios.length ? servicios : await semillas(projectId);
+  const porTemas = !servicios.length && !topics.length && (await vaPorTemas(projectId));
+  const seeds = porTemas ? busquedasDeTemas(propias, await ideasConDemanda(tenantId, projectId), MAX_SEARCHES) : seedQueries(
     {
       topics: topics.map((t) => ({ name: t.name, isBrand: Number((t.metrics as Record<string, number | null>).marca ?? 0) > 0, impressions: Number((t.metrics as Record<string, number | null>).impresiones ?? 0) })),
-      services: parseServices(p.offerings).length ? parseServices(p.offerings) : await semillas(projectId),
+      services: propias,
       city: loc?.city ?? null
     },
     MAX_SEARCHES
@@ -83,7 +87,7 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
     await recordDataSpend(tenantId, projectId, 'serp', 'competencia: búsquedas en Google', cost).catch((e) => console.error('[seo] gasto de datos:', e instanceof Error ? e.message : e));
   }
   const own = [host(web)].filter((x): x is string => Boolean(x));
-  const candidates = rankCompetitors(results, own);
+  const candidates = rankCompetitors(results, own, undefined, { sinMapa: porTemas });
   const ownPos = ownPositions(results, own);
 
   const existing = await db.select().from(clientCompetitors).where(and(eq(clientCompetitors.clientId, p.clientId), eq(clientCompetitors.tenantId, tenantId)));

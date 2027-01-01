@@ -9,7 +9,7 @@ export type AltaPage = { url: string; title: string | null; h1: string[]; h2: st
 export const NOT_SERVICE = /\/(aviso-legal|legal|privacidad|privacy|politica|cookies?|terminos|condiciones|blog|noticias|news|tag|etiqueta|category|categoria|author|autor|page|feed|carrito|cart|checkout|mi-cuenta|my-account|wp-json|search|buscar)(\/|$|-)/i;
 
 const SECCION = /\/(category|categoria|categorias|tema|temas|seccion|topics?)\/(?:[^/]+\/)*([^/]+)\/?$/i;
-const NO_TEMA = /^(inicio|home|blog|noticias|news|contacto|contactar|contact|sobre.*|nosotros|quienes somos|about.*|sin categoria|uncategorized|general|otros|varios|todos?|menu|leer mas|ver mas|tienda|shop|portada|presupuesto)$/;
+const NO_TEMA = /^(inicio|home|blog|noticias|news|contacto|contactar|contact|sobre.*|nosotros|quienes somos|about.*|sin categoria|uncategorized|general|otros|varios|todos?|menu|leer mas|ver mas|tienda|shop|portada|presupuesto|consejos|tendencias|novedades|actualidad|articulos|destacados?)$/;
 /**
  * De qué habla una web sin servicios (un blog, una revista), sin IA: sus categorías o, si no las hay, lo que enlaza toda la
  * web desde el menú. Como mucho ocho, primero las más enlazadas.
@@ -26,7 +26,9 @@ export function temasDeSecciones(pages: AltaPage[], max = 8): string[] {
     const vale = (s: string | null): s is string => Boolean(s && normText(s) && !NO_TEMA.test(normText(s)) && !/^\d+$/.test(normText(s)));
     // La sección «Sin categoría» no es un tema aunque alguien la enlace con otro texto; un «Ver más» no tapa su nombre.
     const nombre = NO_TEMA.test(normText(slug)) ? undefined : [...p.anchors, p.h1[0], slug].map(corto).find(vale);
-    if (nombre && !out.has(normText(nombre))) out.set(normText(nombre), nombre);
+    // Un menú en mayúsculas no es cómo se escribe el tema.
+    const escrito = nombre && nombre === nombre.toUpperCase() && nombre.length > 4 ? nombre[0] + nombre.slice(1).toLowerCase() : nombre;
+    if (escrito && !out.has(normText(escrito))) out.set(normText(escrito), escrito);
     if (out.size >= max) break;
   }
   return [...out.values()];

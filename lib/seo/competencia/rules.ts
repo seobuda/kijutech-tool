@@ -3,6 +3,7 @@
 // en qué posición. Un dominio que sale en al menos 3 búsquedas (o 2 si hay pocas) es candidato; los directorios y
 // marketplaces conocidos se marcan «agregador» (compiten por el clic, pero no son la competencia del negocio).
 import type { SerpResult } from '@/lib/core/capabilities';
+import { tokens } from '@/lib/seo/mapa/rules';
 
 /** Directorios, marketplaces, redes y medios generalistas habituales en España (ampliable). */
 export const AGGREGATORS = [
@@ -22,6 +23,9 @@ export function isAggregator(d: string): boolean {
   return AGG.has(x) || [...AGG].some((a) => x.endsWith(`.${a}`));
 }
 
+/** Los bloques del propio Google (mapas, imágenes) no son una web que compita. */
+const DE_GOOGLE = /(^|\.)google\.[a-z.]+$/;
+
 export type CompetitorCandidate = {
   domain: string;
   kind: 'directo' | 'agregador';
@@ -37,7 +41,7 @@ export type CompetitorCandidate = {
 /**
  * Candidatos a competencia. «own» = dominios del cliente (se excluyen). Orden: más apariciones y mejor posición primero.
  */
-export function rankCompetitors(results: { query: string; serp: SerpResult }[], own: string[], minAppearances?: number): CompetitorCandidate[] {
+export function rankCompetitors(results: { query: string; serp: SerpResult }[], own: string[], minAppearances?: number, opts: { /** Una web de temas no compite con los negocios del mapa. */ sinMapa?: boolean } = {}): CompetitorCandidate[] {
   const ownSet = new Set(own.map(rootDomain));
   const by = new Map<string, { pos: number[]; queries: Set<string>; local: number; localName: string | null; rating: number | null; reviews: number | null }>();
   const get = (d: string) => {
@@ -48,16 +52,16 @@ export function rankCompetitors(results: { query: string; serp: SerpResult }[], 
     const seen = new Set<string>();
     for (const o of serp.organic.slice(0, 20)) {
       const d = rootDomain(o.domain);
-      if (!d || ownSet.has(d) || seen.has(d)) continue;
+      if (!d || ownSet.has(d) || seen.has(d) || DE_GOOGLE.test(d)) continue;
       seen.add(d);
       const x = get(d);
       x.pos.push(o.rank);
       x.queries.add(query);
     }
-    for (const l of serp.localPack) {
+    for (const l of opts.sinMapa ? [] : serp.localPack) {
       if (!l.domain) continue;
       const d = rootDomain(l.domain);
-      if (ownSet.has(d)) continue;
+      if (ownSet.has(d) || DE_GOOGLE.test(d)) continue;
       const x = get(d);
       x.local++;
       x.queries.add(query);
@@ -82,6 +86,21 @@ export function rankCompetitors(results: { query: string; serp: SerpResult }[], 
     .filter((c) => c.appearances >= min || c.inLocalPack >= 2)
     .sort((a, b) => b.appearances - a.appearances || (a.avgPosition ?? 99) - (b.avgPosition ?? 99))
     .slice(0, 25);
+}
+
+/**
+ * Para una web de temas, su nombre suelto («Interiorismo») trae de todo. Por cada tema, sus búsquedas reales más buscadas,
+ * por turnos para que ninguno se quede fuera. Sin ideas de demanda, los temas tal cual.
+ */
+export function busquedasDeTemas(temas: string[], ideas: { keyword: string; volume: number | null }[], max = 15): string[] {
+  const orden = [...ideas].filter((i) => /\s/.test(i.keyword.trim())).sort((a, b) => (b.volume ?? 0) - (a.volume ?? 0));
+  const colas = temas.map((t) => {
+    const propias = [...tokens(t)];
+    return orden.filter((i) => { const k = tokens(i.keyword); return propias.some((w) => k.has(w)); }).map((i) => i.keyword);
+  });
+  const out: string[] = [];
+  for (let v = 0; out.length < max && colas.some((c) => c.length > v); v++) for (const c of colas) if (c[v] && !out.includes(c[v]) && out.length < max) out.push(c[v]);
+  return out.length >= 3 ? out : [...new Set([...out, ...temas])].slice(0, max);
 }
 
 /** Búsquedas semilla: los temas que más se ven (sin los de marca) y «servicio + población» de la ficha. Sin repetir. */

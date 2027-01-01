@@ -12,6 +12,7 @@ import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/
 
 const INTENT: Record<string, string> = { local: 'Local (mapa)', transaccional: 'Contratar / comprar', informacional: 'Informarse', mixta: 'Mixta' };
 const fmt = (n: number | null) => (n == null ? '—' : n.toLocaleString('es-ES'));
+const rutaDe = (u: string) => u.replace(/^https?:\/\/[^/]+/, '') || '/';
 
 export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; view: DemandView; canEdit: boolean }) {
   const router = useRouter();
@@ -28,8 +29,8 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
   const followed = view.ideas.filter((i) => i.status === 'seguida');
   const fresh = view.ideas.filter((i) => i.status === 'nueva');
   const groups: { key: string; title: string; hint: string; list: IdeaView[] }[] = [
-    { key: 'sin', title: 'Sin página en la web', hint: 'Demanda que la web no puede captar todavía: candidatas a página nueva.', list: fresh.filter((i) => !i.topicUrl) },
-    { key: 'con', title: 'Con un tema que ya tiene página', hint: 'Se pueden trabajar reforzando esa página.', list: fresh.filter((i) => i.topicUrl) },
+    { key: 'sin', title: view.conMapa ? 'Sin página en la web' : 'Búsquedas encontradas', hint: view.conMapa ? 'Ninguna página las responde en su título: candidatas a página nueva.' : 'Falta rastrear la web para saber cuáles tienen página.', list: fresh.filter((i) => !i.topicUrl) },
+    { key: 'con', title: 'Ya tienen página', hint: 'Se pueden trabajar reforzando esa página.', list: fresh.filter((i) => i.topicUrl) },
     { key: 'seguidas', title: 'Seguidas en Posiciones', hint: 'Se comprueba su posición cada semana.', list: followed }
   ];
   const intents = Object.entries(view.intents).sort((a, b) => b[1] - a[1]);
@@ -37,7 +38,7 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
   return (
     <Section
       title="Demanda"
-      description="Lo que se busca en Google (volumen de Google Ads de las 3 búsquedas principales de cada tema: el total real es mayor) y la intención real de cada tema según los resultados de Google. Las ideas salen de sus servicios confirmados: decide cuáles seguir."
+      description="Lo que se busca en Google (volumen de Google Ads de las 3 búsquedas principales de cada tema: el total real es mayor) y la intención real de cada tema según los resultados de Google. Las ideas salen de sus servicios o temas confirmados: decide cuáles seguir."
       actions={
         canEdit ? (
           <div className="flex flex-wrap gap-2">
@@ -93,6 +94,7 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
                             <span className="text-muted-foreground">{fmt(i.volume)}/mes</span>
                             {i.intent && <Badge tone="outline">{INTENT[i.intent] ?? i.intent}</Badge>}
                             {i.topicName && <span className="max-w-[14rem] truncate text-xs text-muted-foreground" title={i.topicName}>tema: {i.topicName}</span>}
+                            {!i.topicName && i.topicUrl && <a href={i.topicUrl} target="_blank" rel="noreferrer" className="max-w-[18rem] truncate text-xs text-muted-foreground underline underline-offset-2" title={i.topicUrl}>{rutaDe(i.topicUrl)}</a>}
                             {canEdit && i.status === 'nueva' && (
                               <>
                                 <Button size="sm" variant="outline" className="h-7" disabled={pending} onClick={() => act(() => setIdeaStatusAction(projectId, i.id, 'seguida'))}>
@@ -118,7 +120,7 @@ export function DemandaPanel({ projectId, view, canEdit }: { projectId: string; 
           })}
         </div>
       ) : (
-        <p className="text-sm text-muted-foreground">Aún no hay ideas. Con «Buscar ideas» se piden a Google Ads a partir de sus servicios confirmados (hace falta tenerlos en el Expediente).</p>
+        <p className="text-sm text-muted-foreground">Aún no hay ideas. Con «Buscar ideas» se piden a Google Ads a partir de sus servicios o temas confirmados (hace falta tenerlos en el Expediente).</p>
       )}
     </Section>
   );

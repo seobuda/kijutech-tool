@@ -25,6 +25,8 @@ describe('una web sin servicios trabaja por temas', () => {
     expect(temasDeSecciones(blog)).toEqual(['Maquillaje', 'Piel sana']);
     const menu = [pg('https://b.com/cocinas/', { anchors: ['Cocinas'], inlinks: 60 }), pg('https://b.com/banos/', { anchors: ['Ver más', 'Baños'], inlinks: 58 }), pg('https://b.com/contacto/', { anchors: ['Contacto'], inlinks: 60 }), pg('https://b.com/un-articulo-cualquiera/', { inlinks: 2 })];
     expect(temasDeSecciones(menu)).toEqual(['Cocinas', 'Baños']);
+    const gritos = ['COCINAS MODERNAS', 'DIY', 'TENDENCIAS', 'CONSEJOS'].map((n, i) => pg(`https://b.com/category/${n.toLowerCase().replace(' ', '-')}/`, { anchors: [n], inlinks: 50 - i }));
+    expect(temasDeSecciones(gritos)).toEqual(['Cocinas modernas', 'DIY']);
     expect(temasDeSecciones([])).toEqual([]);
   });
   it('no le pide zona, ficha ni forma de atender', () => {

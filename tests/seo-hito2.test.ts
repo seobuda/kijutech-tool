@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { anonymousShare, buildTopics, cannibalization, lexicalGroups, queryStats, type QueryPageRow, type WeekRow } from '@/lib/seo/mapa/rules';
 import { buildPlan } from '@/lib/seo/plan/rules';
 import { brandTokens } from '@/lib/seo/expediente/rules';
-import { isAggregator, rankCompetitors, seedQueries } from '@/lib/seo/competencia/rules';
+import { busquedasDeTemas, isAggregator, rankCompetitors, seedQueries } from '@/lib/seo/competencia/rules';
 
 const row = (query: string, page: string, impressions: number, pos = 5, clicks = 1, recent = 0, prev = 0): QueryPageRow => ({ query, page, impressions, clicks, posSum: pos * impressions, clicksRecent: recent, clicksPrev: prev });
 
@@ -131,6 +131,18 @@ describe('Competencia: reglas', () => {
     const c = rankCompetitors(results, []);
     expect(c).toHaveLength(1);
     expect(c[0]).toMatchObject({ domain: 'taller.es', inLocalPack: 2, rating: 4.5, localName: 'Local taller.es' });
+  });
+
+  it('los bloques de Google no compiten, y una web de temas no compite con los negocios del mapa', () => {
+    const results = ['a', 'b', 'c'].map((query) => ({ query, serp: serp(['google.com', 'revista.es'], ['taller.es', 'google.com']) }));
+    expect(rankCompetitors(results, []).map((x) => x.domain)).toEqual(['revista.es', 'taller.es']);
+    expect(rankCompetitors(results, [], undefined, { sinMapa: true }).map((x) => x.domain)).toEqual(['revista.es']);
+  });
+
+  it('una web de temas busca lo que la gente escribe de cada tema, por turnos', () => {
+    const v = (keyword: string, volume: number) => ({ keyword, volume });
+    expect(busquedasDeTemas(['Cocinas modernas', 'Jardines'], [v('cocinas', 9000), v('cocinas modernas blancas', 900), v('cocinas pequeñas', 800), v('decorar un jardín', 100)], 3)).toEqual(['cocinas modernas blancas', 'decorar un jardín', 'cocinas pequeñas']);
+    expect(busquedasDeTemas(['Cocinas', 'Jardines'], [])).toEqual(['Cocinas', 'Jardines']);
   });
 
   it('directorios y semillas', () => {

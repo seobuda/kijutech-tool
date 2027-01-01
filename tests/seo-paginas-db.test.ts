@@ -144,6 +144,14 @@ describe('Contexto del proyecto', () => {
     const [row] = await db.select().from(seoDossierFacts).where(and(eq(seoDossierFacts.projectId, P), eq(seoDossierFacts.field, 'contexto_proyecto'), eq(seoDossierFacts.source, 'persona')));
     expect((await decideDossierFactAction(P, row.id, 'descartado')).ok).toBe(false);
   });
+  it('de un mismo dato solo vale una versión; las que dicen lo mismo conviven', async () => {
+    const pon = async (source: string, value: string) => (await db.insert(seoDossierFacts).values({ tenantId: T, projectId: P, field: 'publico', value, source, confidence: 50 }).returning({ id: seoDossierFacts.id }))[0].id;
+    const [ficha, web, ia] = [await pon('ficha', 'Arquitectos'), await pon('web', 'Particulares'), await pon('ia', 'particulares')];
+    const estados = async () => Object.fromEntries((await db.select().from(seoDossierFacts).where(and(eq(seoDossierFacts.projectId, P), eq(seoDossierFacts.field, 'publico')))).map((f) => [f.source, f.status]));
+    for (const id of [ficha, web, ia]) expect((await decideDossierFactAction(P, id, 'confirmado')).ok).toBe(true);
+    expect(await estados()).toEqual({ ficha: 'provisional', web: 'confirmado', ia: 'confirmado' });
+    await db.delete(seoDossierFacts).where(and(eq(seoDossierFacts.projectId, P), eq(seoDossierFacts.field, 'publico')));
+  });
 });
 
 describe('Qué hacer con cada artículo', () => {

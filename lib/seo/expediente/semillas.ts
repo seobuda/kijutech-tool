@@ -5,7 +5,14 @@ import 'server-only';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { seoDossierFacts } from '@/lib/db/schema';
+import { trabajaPorTemas } from '@/lib/seo/expediente/rules';
 import { serviciosDe } from '@/lib/seo/expediente/servicios-rules';
+
+/** ¿Lo confirmado son temas y no servicios? */
+export async function vaPorTemas(projectId: string): Promise<boolean> {
+  const rows = await db.select({ field: seoDossierFacts.field, status: seoDossierFacts.status }).from(seoDossierFacts).where(eq(seoDossierFacts.projectId, projectId));
+  return trabajaPorTemas(rows);
+}
 
 export async function semillas(projectId: string, max = 10): Promise<string[]> {
   const rows = await db

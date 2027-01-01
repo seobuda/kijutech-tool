@@ -3,7 +3,7 @@
 // SEO · Expediente: acciones de la pantalla (Hito 1, 23 nov 2026). Permiso «edit» en el servidor; el proyecto y el dato
 // siempre de la cuenta del usuario. Pasar un dato a la ficha del cliente es una decisión explícita de una persona.
 import { revalidatePath } from 'next/cache';
-import { and, eq, notInArray } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, or } from 'drizzle-orm';
 import { CAMPOS_INTERNOS } from '@/lib/seo/paginas/rules';
 import { db } from '@/lib/db/drizzle';
 import { clients, projects, seoDossierFacts } from '@/lib/db/schema';
@@ -40,6 +40,18 @@ export async function collectDossierAction(projectId: string): Promise<Ok> {
   }
 }
 
+/** De un mismo dato solo vale una versión: al confirmar una, la que decía otra cosa vuelve a estar por confirmar. */
+async function soltarContrarios(tenantId: string, projectId: string, field: string, valeId: string): Promise<void> {
+  const filas = await db
+    .select({ id: seoDossierFacts.id, value: seoDossierFacts.value })
+    .from(seoDossierFacts)
+    .where(and(eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.tenantId, tenantId), eq(seoDossierFacts.field, field), or(eq(seoDossierFacts.status, 'confirmado'), eq(seoDossierFacts.id, valeId))));
+  const igual = (v: unknown) => JSON.stringify(v).trim().toLowerCase();
+  const vale = filas.find((f) => f.id === valeId);
+  const sobran = vale ? filas.filter((f) => f.id !== valeId && igual(f.value) !== igual(vale.value)).map((f) => f.id) : [];
+  if (sobran.length) await db.update(seoDossierFacts).set({ status: 'provisional', decidedBy: null, decidedAt: null, updatedAt: new Date() }).where(inArray(seoDossierFacts.id, sobran));
+}
+
 export async function decideDossierFactAction(projectId: string, factId: string, status: 'confirmado' | 'descartado' | 'provisional'): Promise<Ok> {
   try {
     const user = await requirePermission('edit');
@@ -50,8 +62,9 @@ export async function decideDossierFactAction(projectId: string, factId: string,
       .update(seoDossierFacts)
       .set({ status, decidedBy: status === 'provisional' ? null : (user.name || user.email).slice(0, 120), decidedAt: status === 'provisional' ? null : new Date(), updatedAt: new Date() })
       .where(and(eq(seoDossierFacts.id, factId), eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.tenantId, user.tenantId), notInArray(seoDossierFacts.field, [...CAMPOS_INTERNOS])))
-      .returning({ id: seoDossierFacts.id });
+      .returning({ id: seoDossierFacts.id, field: seoDossierFacts.field });
     if (!r.length) return { ok: false, error: 'Dato no encontrado' };
+    if (status === 'confirmado') await soltarContrarios(user.tenantId, projectId, r[0].field, r[0].id);
     revalidatePath(PATH(projectId));
     return { ok: true };
   } catch (e) {
@@ -85,13 +98,15 @@ export async function savePersonaFactAction(projectId: string, field: string, ra
     } else if (field === 'negocio' || field === 'publico') value = text.slice(0, 300);
     else if (field === 'zona') value = text.slice(0, 255);
     const by = (user.name || user.email).slice(0, 120);
-    await db
+    const [suyo] = await db
       .insert(seoDossierFacts)
       .values({ tenantId: user.tenantId, projectId, field, value: value as object, source: 'persona', confidence: 100, status: 'confirmado', decidedBy: by, decidedAt: new Date() })
       .onConflictDoUpdate({
         target: [seoDossierFacts.projectId, seoDossierFacts.field, seoDossierFacts.source],
         set: { value: value as object, status: 'confirmado', decidedBy: by, decidedAt: new Date(), updatedAt: new Date() }
-      });
+      })
+      .returning({ id: seoDossierFacts.id });
+    await soltarContrarios(user.tenantId, projectId, field, suyo.id);
     revalidatePath(PATH(projectId));
     return { ok: true };
   } catch (e) {

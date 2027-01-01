@@ -1,6 +1,6 @@
 // SEO parte 7 (demanda): reglas puras.
 import { describe, expect, it } from 'vitest';
-import { closestTopic, demandWithoutPage, filterIdeas, isNoise, keywordKey, sameIntentPairs, serpIntent, topicVolume, urlType } from '@/lib/seo/demanda/rules';
+import { buscaPagina, closestTopic, demandWithoutPage, filterIdeas, isNoise, keywordKey, sameIntentPairs, serpIntent, topicVolume, urlType } from '@/lib/seo/demanda/rules';
 import { SEO_KINDS } from '@/lib/seo/salud/kinds';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { TECHNIQUE_BY_KEY } from '@/lib/core/techniques';
@@ -68,6 +68,17 @@ describe('ideas', () => {
     ];
     const out = filterIdeas(ideas, { competitorTokens: [['fontaneria', 'garcia']], avoid: [], known: new Set() });
     expect(out.map((i) => i.keyword)).toEqual(['fontanero sabadell']);
+  });
+  it('quien busca una cadena por su nombre no es demanda propia', () => {
+    const k = (keyword: string) => ({ keyword, volume: 100, cpc: null, competition: null });
+    expect(filterIdeas([k('sombrillas en leroy merlin'), k('jysk maceteros'), k('sombrillas de jardín')], { competitorTokens: [], avoid: [], known: new Set() }).map((i) => i.keyword)).toEqual(['sombrillas de jardín']);
+  });
+  it('reconoce la página que ya responde por su título o su H1', () => {
+    const p = { url: '/cocinas', title: 'Cocinas modernas: 20 ideas', h1: 'Diseño de cocinas', mainQuery: null };
+    const tiene = buscaPagina([p]);
+    expect(tiene('cocina moderna')).toBe(p);
+    expect(tiene('cocinas modernas con isla')).toBeUndefined();
+    expect(buscaPagina([])('cocina')).toBeUndefined();
   });
   it('tema más parecido y demanda sin página', () => {
     expect(closestTopic('reforma cocina sabadell', [{ topicKey: 't1', queries: ['reformas de cocina sabadell'] }, { topicKey: 't2', queries: ['baños'] }])).toBe('t1');

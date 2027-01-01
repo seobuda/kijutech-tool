@@ -299,7 +299,7 @@ function CompetitorsSection({
       }
     >
       {job?.status === 'fallido' && <p className="mb-3 text-sm text-destructive">{job.error?.slice(0, 240) ?? 'La búsqueda falló'}</p>}
-      {!hasTopics && <p className="mb-3 text-sm text-muted-foreground">Sin mapa de palabras: se busca con los servicios de la ficha.</p>}
+      {!hasTopics && <p className="mb-3 text-sm text-muted-foreground">Sin mapa de palabras: se busca con los servicios o temas confirmados.</p>}
       {list.length === 0 ? (
         <p className="text-sm text-muted-foreground">Sin competidores todavía.{canEdit ? ' Pulsa «Buscar competencia».' : ''}</p>
       ) : (
