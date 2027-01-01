@@ -171,17 +171,18 @@ export function erroresRicos(filas: { url: string; rich: Rico[] | null }[]): Fin
     x.errores.forEach((e) => a.errores.add(e));
     por.set(x.tipo, a);
   }
-  return [...por].map(([tipo, a]) => ({
+  return [...por].map(([tipo, a]) => ({ tipo, a, corto: `Google dice: ${[...a.errores].slice(0, 3).join('; ')}` })).map(({ tipo, a, corto }) => ({
     kind: DATOS_KIND,
     dedupeKey: `${DATOS_KIND}:${tipo}`,
-    evidence: { nombre: tipo, urls: a.urls.slice(0, 20), detalle: `Google dice: ${[...a.errores].slice(0, 3).join('; ')}. ${a.urls.length === 1 ? 'En' : `En ${a.urls.length} páginas, como`} ${ruta(a.urls[0])}` }
+    evidence: { nombre: tipo, urls: a.urls.slice(0, 20), corto, detalle: `${corto}. ${a.urls.length === 1 ? 'En' : `En ${a.urls.length} páginas, como`} ${ruta(a.urls[0])}` }
   }));
 }
 
-/** ¿Un error de datos que ya no sale está arreglado? Solo si sus páginas se han vuelto a mirar y siguen en Google. */
+/** ¿Un error de datos que ya no sale está arreglado? Solo si sus páginas se han vuelto a mirar y siguen en
+ * Google, o si están fuera a propósito. */
 export function datosArreglados(urls: unknown, esCandidata: (u: string) => boolean, motivo: (u: string) => string | undefined): boolean {
   const suyas = (Array.isArray(urls) ? urls : []).filter((u): u is string => typeof u === 'string');
-  return suyas.length > 0 && suyas.every((u) => !esCandidata(u) || motivo(u) === 'indexada');
+  return suyas.length > 0 && suyas.every((u) => !esCandidata(u) || ['indexada', 'noindex', 'redirige', 'otra'].includes(motivo(u) ?? ''));
 }
 
 /** Lo que falla en los mapas enviados a Google. Uno recién enviado aún no se ha leído: no es un fallo.

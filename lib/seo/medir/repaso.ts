@@ -28,6 +28,7 @@ export function repasos(hechos: Hecho[], ahora: Date, repasados: Set<string> = n
     const claves = new Set(h.urls.map(claveDe));
     if (hechos.some((o) => o.id !== h.id && o.technique !== 'repasar_cambio' && o.doneAt && o.doneAt > h.doneAt! && o.urls.some((u) => claves.has(claveDe(u))))) return [];
     const cuanto = typeof p.effectPct === 'number' ? `${Math.abs(Math.round(p.effectPct))} % peor` : 'Peor';
+    const corto = `${cuanto} que el resto de la web en ${METRICA[p.metric ?? 'clics'] ?? 'clics'}, a los ${p.days} días. Hecho el ${dia(h.doneAt)}`;
     return [{
       kind: REPASO_KIND,
       dedupeKey: claveRepaso(h.id),
@@ -35,7 +36,8 @@ export function repasos(hechos: Hecho[], ahora: Date, repasados: Set<string> = n
       evidence: {
         nombre: techniqueLabel(h.technique),
         urls: h.urls.length > 1 ? h.urls.slice(0, 20) : undefined,
-        detalle: `${cuanto} que el resto de la web en ${METRICA[p.metric ?? 'clics'] ?? 'clics'}, a los ${p.days} días. Hecho el ${dia(h.doneAt)}${h.urls.length > 1 ? ` en ${h.urls.length} páginas, como ${ruta(h.urls[0])}` : ''}`
+        corto,
+        detalle: `${corto}${h.urls.length > 1 ? ` en ${h.urls.length} páginas, como ${ruta(h.urls[0])}` : ''}`
       }
     }];
   });

@@ -18,7 +18,7 @@ import { isReminder, reminderTask } from '@/lib/seo/resenas/programa-rules';
 import { settleBack } from '@/lib/seo/tareas/comprobar';
 import { origenesDe, tecnicasDe, tituloEnlaces, tituloLimpio } from '@/lib/seo/tareas/guia';
 import type { TipoTarea } from '@/components/tareas/tipos';
-import { DESMARCADO, addDays, articleTask, claveUrl, isStarted, linkTasks, madridToday, mergePoints, nextMove, overlapTask, paceFactor, pacedMinutes, planTask, marcasSolas, sinMarcar, sortTasks, validMinutes, verifyDaysOf, type Detalle, type TaskDraft, type TituloDe, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
+import { DESMARCADO, addDays, articleTask, claveUrl, detallesDePaginas, isStarted, linkTasks, madridToday, mergePoints, nextMove, overlapTask, paceFactor, pacedMinutes, planTask, marcasSolas, sinMarcar, sortTasks, validMinutes, verifyDaysOf, type Detalle, type TaskDraft, type TituloDe, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
 
 export { madridToday };
 export type TaskTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -47,7 +47,9 @@ async function avisosDe(tenantId: string, rows: { id: string; technique: string;
   const ids = [...new Set(suyas.flatMap((p) => p.findingIds))];
   const fs = new Map((await db.select({ id: findings.id, kind: findings.kind, url: findings.url, status: findings.status, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, tenantId), inArray(findings.id, ids)))).map((f) => [f.id, f]));
   const detalle = (f: { kind: string; url: string | null; evidence: unknown }): Detalle[] => {
-    const e = (f.evidence ?? {}) as { nombre?: unknown; detalle?: unknown; productos?: unknown; de?: unknown };
+    const e = (f.evidence ?? {}) as { nombre?: unknown; detalle?: unknown; productos?: unknown; de?: unknown; corto?: unknown; urls?: unknown };
+    const paginas = detallesDePaginas(f.url, e);
+    if (paginas) return paginas;
     const dice = typeof e.detalle === 'string' ? e.detalle : f.kind === 'web.productos_sin_codigo' ? `${Number(e.productos) || 0} de ${Number(e.de) || 0} productos no tienen marca ni código de barras (EAN)` : null;
     return dice ? [{ url: f.url, nombre: typeof e.nombre === 'string' ? e.nombre : null, detalle: dice }] : [];
   };

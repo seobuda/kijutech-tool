@@ -330,7 +330,7 @@ function FindingItem({ f, projectId, canEdit }: { f: SaludFinding; projectId: st
             <ExternalLink className="size-3 shrink-0" />
           </a>
         ) : (
-          <span className="text-xs text-muted-foreground">{Array.isArray(f.evidence.urls) ? 'Varias páginas' : 'Toda la web'}</span>
+          <span className="text-xs text-muted-foreground">{Array.isArray(f.evidence.urls) && f.evidence.urls.length ? (f.evidence.urls.length > 1 ? 'Varias páginas' : 'Una página') : 'Toda la web'}</span>
         )}
         {typeof f.evidence.nombre === 'string' && <p className="text-sm font-medium">{f.evidence.nombre}</p>}
         {detail(f) && <p className={cn('text-xs text-muted-foreground', !f.tipo && typeof f.evidence.detalle !== 'string' && 'truncate')}>{detail(f)}</p>}

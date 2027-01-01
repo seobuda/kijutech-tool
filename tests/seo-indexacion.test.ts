@@ -9,6 +9,7 @@ import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { SEO_KINDS, VIGILANCIA_KINDS } from '@/lib/seo/salud/kinds';
 import { resumenIndexacion, runIndexacion } from '@/lib/seo/indexacion/indexacion';
 import { claveRepaso, REPASO_KIND, repasos, type Hecho } from '@/lib/seo/medir/repaso';
+import { detallesDePaginas } from '@/lib/seo/tareas/rules';
 import { runRepaso } from '@/lib/seo/vigilancia/vigilancia';
 import { avisosDe, cupo, DATOS_KIND, erroresRicos, ESPERA, fallosDeMapas, MAPA_KIND, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Contexto, type Mirada, type Motivo } from '@/lib/seo/indexacion/rules';
 
@@ -107,6 +108,12 @@ describe('datos con error y mapas del sitio', () => {
   it('un aviso por tipo de dato, con las páginas; los consejos no cuentan', () => {
     const malo = [{ tipo: 'Producto', errores: ['Falta el precio'], avisos: ['Falta la marca'] }, { tipo: 'Migas', errores: [], avisos: ['x'] }];
     expect(erroresRicos([{ url: U, rich: malo }, { url: `${U}b/`, rich: malo }, { url: `${U}c/`, rich: null }])).toMatchObject([{ evidence: { nombre: 'Producto', urls: [U, `${U}b/`], detalle: 'Google dice: Falta el precio. En 2 páginas, como /servicio/' } }]);
+  });
+  it('la tarea lleva un punto por página, con lo que le pasa', () => {
+    const malo = [{ tipo: 'Producto', errores: ['Falta el precio'], avisos: [] }];
+    const [f] = erroresRicos([{ url: U, rich: malo }, { url: `${U}b/`, rich: malo }]);
+    expect(detallesDePaginas(null, f.evidence!)).toEqual([U, `${U}b/`].map((url) => ({ url, detalle: 'Producto: Google dice: Falta el precio' })));
+    expect(detallesDePaginas(U, { nombre: 'x', detalle: 'y' } as object)).toBeNull();
   });
   it('mapas: da errores o está olvidado; el recién enviado se espera', () => {
     const mapa = (z: object) => ({ url: `${U}mapa.xml`, leidoEl: '2026-12-30', pendiente: false, errores: 0, avisos: 3, ...z });
