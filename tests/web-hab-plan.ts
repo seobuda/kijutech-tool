@@ -16,6 +16,7 @@ export function ctxDe(web: WebFalsa, x: Extra = {}): Ctx {
     publica: async (url) => { const r = await ver(url); return r.status === 200 ? r.body : null; },
     estado: async (url) => { const { status, finalUrl } = await ver(url); return { status, finalUrl }; },
     publicadas: async () => (await contenidos(web.http, sitio)).filter((c) => c.estado === 'publish'),
+    puede: () => true,
     http: web.http, sitio, origen: O, gasto: () => undefined, nota: x.nota ?? null, conocido: x.conocido ?? '',
     q: { tenantId: x.tenantId ?? '11111111-1111-4111-8111-111111111111', projectId: null, alrededor: x.alrededor }
   };

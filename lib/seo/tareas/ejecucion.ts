@@ -13,7 +13,7 @@ import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
 import { LO_PIDE_EL_PILOTO, loDecidioAlguien, pedidoDe, trasCaducar, yaPedido } from '@/lib/seo/piloto/rules';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
-import { enlacesParaReforzar, loQueTenian, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRotos, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
+import { enlacesParaReforzar, loQueTenian, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, desdeDonde, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
 import { DE_WEB, encargoDeWeb } from '@/lib/seo/tareas/web-brain';
 import { DE_PAGINA, DEJA_BORRADOR, comoVan, encargoDePagina } from '@/lib/seo/tareas/paginas-brain';
 import { claveUrl, puntoHecho } from '@/lib/seo/tareas/rules';
@@ -105,8 +105,8 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   if (!urls.length) return null;
   if (e.receta === 'rotas') {
     const rotas = await con404(item, urls);
-    const origenes = (await paginasConRotos(item, rotas)).slice(0, Math.max(0, MAX_ORIGENES - rotas.length));
-    return rotas.length ? { receta: 'rotas', input: { pages: rotas.map((url) => ({ url })), ...(origenes.length ? { origenes } : {}) }, paginas: rotas.length } : null;
+    const desde = await desdeDonde(item, rotas);
+    return conPaginas('rotas', rotas.map((url) => ({ url, ...(desde.has(url) ? { desde: desde.get(url) } : {}) })));
   }
   if (e.receta === 'nofollow') return conPaginas('nofollow', await paginasConNofollow(item, await hallazgosDe(item)));
   if (e.receta === 'recuperar') return conPaginas('recuperar', await loQueTenian(item, urls));

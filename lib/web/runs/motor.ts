@@ -16,7 +16,7 @@ import { contextoNegocio, contextoPagina } from '@/lib/web/habilidades/contexto'
 import { ErrorConGasto } from '@/lib/web/habilidades/ia';
 import { INSTRUCCIONES } from '@/lib/web/habilidades/instrucciones';
 import type { HttpFn } from '@/lib/web/http';
-import { mirarBorrador, sobreNuevo } from '@/lib/web/runs/borrador';
+import { mirarBorrador, alEscribir } from '@/lib/web/runs/borrador';
 import { connection, connectorFor, getSite, getWebSettings, logOperation, WebError } from '@/lib/web/store';
 import { comprobarCambios, ConectorError, contenidos, deshacer, operar, sabe, type Cambio } from '@/lib/web/runs/protocolo';
 import { RECETAS, type Ctx, type Peticion, type Plan, type Publica, type Receta, type Vista } from '@/lib/web/runs/recetas';
@@ -215,7 +215,7 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     const saber = await contextoNegocio(run, site.env);
     const t: Turno = {
       negocio: saber.negocio, capacidades: Array.isArray(site.env?.capacidades) ? (site.env.capacidades as string[]) : [], run, receta, fetcher: deps.fetcher ?? safeFetcher, usd: 0, sigue,
-      ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), http, sitio, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: saber.conocido }
+      ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), puede: (op) => sabe(t.capacidades, [op]), http, sitio, origen, q: { tenantId, projectId: run.projectId }, gasto: (u) => void (t.usd += u), nota: null, conocido: saber.conocido }
     };
     const fin = Date.now() + (deps.tramoMs ?? TRAMO_MS);
     const r = run.status === 'deshaciendo' ? await tramoDeshacer(t, fin) : await tramoHacer(t, fin);
@@ -413,8 +413,8 @@ async function aplicar(t: Turno, it: WebRunItem): Promise<void> {
   const hechos: Hecho[] = [];
   try {
     for (const [i, suya] of (p.peticiones ?? []).entries()) {
-      if (suya.nuevo && !p.mandadas?.[i]) {
-        await guarda(it.id, { payload: { ...p, mandadas: { ...p.mandadas, [i]: await sobreNuevo(t.ctx.http, t.ctx.sitio, suya, hechos) } } });
+      if ((suya.nuevo || suya.busca) && !p.mandadas?.[i]) {
+        await guarda(it.id, { payload: { ...p, mandadas: { ...p.mandadas, [i]: await alEscribir(t.ctx.http, t.ctx.sitio, suya, hechos) } } });
         // Se manda tal como ha quedado guardada: la base ordena los campos a su manera y al repetir tiene que ser igual.
         const [g] = await db.select({ payload: webRunItems.payload }).from(webRunItems).where(eq(webRunItems.id, it.id)).limit(1);
         p.mandadas = (g.payload as Guardado).mandadas;
@@ -645,7 +645,7 @@ async function contextoSuelto(run: WebRun, deps: Deps): Promise<Pick<Turno, 'ctx
   if (!conn || !http) throw new RunError('La web no está conectada.');
   const origen = deps.origen ?? conn.origin;
   const sitio = { ...conn, origin: origen };
-  return { ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), http, sitio, origen, q: { tenantId: run.tenantId, projectId: run.projectId }, gasto: () => undefined, nota: null, conocido: '' } };
+  return { ctx: { ...miradas(deps.fetcher ?? safeFetcher, http, sitio), puede: () => true, http, sitio, origen, q: { tenantId: run.tenantId, projectId: run.projectId }, gasto: () => undefined, nota: null, conocido: '' } };
 }
 async function unItem(tenantId: string, id: string, itemId: string, estados: ExecState[]): Promise<{ run: WebRun; it: WebRunItem }> {
   const run = await exigir(tenantId, id, estados);

@@ -56,9 +56,11 @@ export async function paginasConNofollow(item: SeoPlanItem, hs: Hallado[]): Prom
 }
 
 /** Desde dónde se enlaza, dentro de los textos, a direcciones que no existen. */
-export async function paginasConRotos(item: SeoPlanItem, rotas: string[]): Promise<{ url: string; rotos: string[] }[]> {
+export async function desdeDonde(item: SeoPlanItem, rotas: string[]): Promise<Map<string, string[]>> {
   const run = rotas.length ? await rastreo(item) : null;
-  return run ? porPagina(await enlacesHacia(run, rotas)).map((p) => ({ url: p.url, rotos: p.to })) : [];
+  const out = new Map<string, Set<string>>();
+  for (const r of run ? await enlacesHacia(run, rotas) : []) out.set(r.to, (out.get(r.to) ?? new Set()).add(r.url));
+  return new Map([...out].map(([rota, urls]) => [rota, [...urls]]));
 }
 
 const TEMPORAL = new Set([302, 303, 307]);

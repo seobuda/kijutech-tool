@@ -5,7 +5,7 @@ import 'server-only';
 import type { ConnectorSite } from '@/lib/web/connector';
 import type { HttpFn } from '@/lib/web/http';
 import type { Peticion, Receta } from '@/lib/web/habilidades/tipos';
-import { ConectorError, leer, type Cambio, type Objeto } from '@/lib/web/runs/protocolo';
+import { ConectorError, leer, type Cambio, type Objeto, type Op } from '@/lib/web/runs/protocolo';
 
 export const creado = (hechos: Cambio[]): Objeto | null => hechos.findLast((c) => c.op === 'contenido.crear')?.objeto ?? null;
 /** Una petición `nuevo` va contra lo que creó la anterior. Repetirla es seguro: la clave es la misma y el plugin no escribe dos veces. */
@@ -16,6 +16,20 @@ export async function sobreNuevo(http: HttpFn, sitio: ConnectorSite, pet: Petici
   const p = await leer(http, sitio, objeto);
   return { objeto, ops: pet.ops.map((o) => (o.op === 'meta' ? { ...o, hash: p.meta.hash } : o)) };
 }
+/** Los enlaces de una petición `busca`, por su contenido: quitar uno cambia la posición de los que van detrás. */
+export function enSuSitio(ops: Op[], enlaces: { ref: string; hash: string }[]): Op[] {
+  const usados = new Set<string>();
+  return ops.map((o) => {
+    if (o.op !== 'enlace.editar') return o;
+    const iguales = enlaces.filter((l) => l.hash === o.hash && !usados.has(l.ref));
+    const suyo = iguales.find((l) => l.ref === o.ref) ?? iguales[0];
+    if (!suyo) return o;
+    usados.add(suyo.ref);
+    return { ...o, ref: suyo.ref };
+  });
+}
+export const alEscribir = async (http: HttpFn, sitio: ConnectorSite, pet: Peticion, hechos: Cambio[]): Promise<Peticion> =>
+  pet.busca && pet.objeto ? { objeto: pet.objeto, ops: enSuSitio(pet.ops, (await leer(http, sitio, pet.objeto)).enlaces) } : sobreNuevo(http, sitio, pet, hechos);
 /** Dónde se mira y se publica el borrador. Null si no se creó o ya se quitó. */
 export function enWordPress(domain: string, hechos: (Cambio & { deshecho?: unknown })[]): string | null {
   const id = creado(hechos.filter((c) => !c.deshecho))?.id;

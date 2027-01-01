@@ -96,6 +96,7 @@ describe.skipIf(!REAL)('examen con la IA real', () => {
           publica: async (url) => { const r = await ver(url); return r.status === 200 ? r.body : null; },
           estado: async (url) => { const { status, finalUrl } = await ver(url); return { status, finalUrl }; },
           publicadas: async () => (await contenidos(web.http, sitio)).filter((x) => x.estado === 'publish'),
+          puede: () => true,
           http: web.http, sitio, origen: O, gasto: () => {}, nota: c.nota ?? null, conocido: c.conocido ?? '',
           q: { tenantId, projectId: null, contexto: c.negocio, alrededor: contextoPagina(c.input, e.url) }
         };

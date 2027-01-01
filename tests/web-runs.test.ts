@@ -13,6 +13,7 @@ import { refrescarViejas } from '@/lib/web/runs/entorno';
 import { disponible } from '@/lib/web/runs/register';
 import { RECETAS } from '@/lib/web/runs/recetas';
 import { LO_PIDE_EL_PILOTO } from '@/lib/seo/piloto/rules';
+import { enSuSitio } from '@/lib/web/runs/borrador';
 import { deleteSite } from '@/lib/web/store';
 import { contextoNegocio } from '@/lib/web/habilidades/contexto';
 import { WebFalsa } from './web-runs-sim';
@@ -521,6 +522,8 @@ describe('quitar el «nofollow»', () => {
 });
 
 describe('direcciones rotas', () => {
+  beforeEach(async () => void (await db.update(webSites).set({ env: { ...site.env, capacidades: web.capacidades } }).where(eq(webSites.id, site.id))));
+  afterAll(async () => void (await db.update(webSites).set({ env: site.env }).where(eq(webSites.id, site.id))));
   const c = (path: string, titulo = '') => ({ url: O + path, titulo });
   const elige = (path: string, cs: ReturnType<typeof c>[], titulo: string | null = null) => { const d = elegirDestino(O + path, titulo, cs); return typeof d === 'string' ? d : new URL(d.url).pathname; };
   it('elige la página que trata lo mismo, por dirección o por título', () => {
@@ -575,19 +578,42 @@ describe('direcciones rotas', () => {
     expect((await leerItems(run.id))[0].payload).toMatchObject({ vista: [{ antes: '/zzz-antigua/', despues: '/contacto/' }] });
     expect(web.redir.has('/zzz-antigua/')).toBe(false);
   });
+  const conEnlaces = `<p>${'Texto de relleno sobre la casa. '.repeat(20)}Mira <a href="${O}/zzz-limpieza/">nuestra limpieza</a> y <a href="${O}/qqq-pintura/">la pintura</a> hoy.</p>`;
+  const sinDestino = [{ url: `${O}/zzz-limpieza/`, desde: [`${O}/blog-uno/`] }, { url: `${O}/qqq-pintura/`, desde: [`${O}/blog-uno/`] }];
   it('sin nada parecido quita los enlaces que llevan a ella; con sección propia, la lleva a su sección', async () => {
-    const con = (href: string) => `<p>${'Texto de relleno sobre la casa. '.repeat(20)}Mira <a href="${O}${href}">nuestros servicios de limpieza</a> hoy.</p>`;
-    web.pagina('/blog-uno/', [con('/zzz-limpieza/')]);
+    web.pagina('/blog-uno/', [conEnlaces]);
     web.pagina('/consejos/', [relleno]);
-    const run = await nuevo('rotas', { pages: [{ url: `${O}/zzz-limpieza/` }, { url: `${O}/consejos/xyzw/` }], origenes: [{ url: `${O}/blog-uno/`, rotos: [`${O}/zzz-limpieza/`] }] });
+    const run = await nuevo('rotas', { pages: [...sinDestino, { url: `${O}/consejos/xyzw/` }] });
     expect((await hasta(run.id)).status).toBe('lista');
     const items = await leerItems(run.id);
-    expect(items.map((i) => i.status)).toEqual(['omitido', 'preparado', 'preparado']);
-    expect(items[1].payload).toMatchObject({ vista: [{ despues: '/consejos/' }] });
-    expect(items[2].payload).toMatchObject({ vista: [{ antes: '/zzz-limpieza/', despues: 'nuestros servicios de limpieza' }] });
+    expect(items.map((i) => i.status)).toEqual(['preparado', 'preparado', 'preparado']);
+    expect(items[0].payload).toMatchObject({ vista: [{ antes: '/zzz-limpieza/', despues: 'nuestra limpieza' }] });
+    expect(items[2].payload).toMatchObject({ vista: [{ despues: '/consejos/' }] });
     await aprobar(tenantId, run.id, huellaPlan(items), [], by);
     expect((await hasta(run.id)).status).toBe('por_revisar');
-    expect((await leerItems(run.id)).map((i) => i.status)).toEqual(['omitido', 'comprobado', 'comprobado']);
+    expect((await leerItems(run.id)).map((i) => i.status)).toEqual(['comprobado', 'comprobado', 'comprobado']);
+    await deshacerTodo(tenantId, run.id, by);
+    await hasta(run.id);
+    expect((await leerItems(run.id)).map((i) => i.status)).toEqual(['deshecho', 'deshecho', 'deshecho']);
+  });
+  it('si la recuperan antes del visto bueno, no quita sus enlaces; lo que WordPress guarda sin publicar lo decide una persona', async () => {
+    web.pagina('/blog-uno/', [conEnlaces]);
+    web.pagina('/qqq-pintura/', [relleno], { estado: 'draft' });
+    const run = await nuevo('rotas', { pages: sinDestino });
+    await hasta(run.id);
+    expect(await estados(run.id)).toEqual(['preparado', 'manual']);
+    web.pagina('/zzz-limpieza/', [relleno]);
+    const antes = web.escrituras;
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    await hasta(run.id);
+    expect((await leerItems(run.id))[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
+    expect(web.escrituras).toBe(antes);
+  });
+  it('un enlace que se ha movido de sitio se encuentra por su contenido', () => {
+    const op = { op: 'enlace.editar', ref: 'post_content:a1', hash: 'b', quitar: true };
+    expect(enSuSitio([op], [{ ref: 'post_content:a0', hash: 'b' }])).toEqual([{ ...op, ref: 'post_content:a0' }]);
+    expect(enSuSitio([op], [{ ref: 'post_content:a1', hash: 'otro' }])).toEqual([op]);
+    expect(enSuSitio([op, { ...op, ref: 'post_content:a2' }], [{ ref: 'post_content:a0', hash: 'b' }, { ref: 'post_content:a1', hash: 'b' }]).map((o) => o.ref)).toEqual(['post_content:a1', 'post_content:a0']);
   });
   it('si la página vuelve a existir antes del visto bueno, no se toca', async () => {
     web.pagina('/reformas-banos/', [relleno]);
