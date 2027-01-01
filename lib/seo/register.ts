@@ -39,6 +39,7 @@ import { registerSeoGoalSteps } from '@/lib/seo/goal-steps';
 import { registerInventarioJobs } from '@/lib/seo/inventario/inventario';
 import { registerTemasDemanda } from '@/lib/seo/demanda/agrupar';
 import { registerPaginasJobs } from '@/lib/seo/paginas/paginas';
+import { registerEnlaces } from '@/lib/seo/enlaces/enlaces';
 import { registerPreparaJobs } from '@/lib/seo/prepara/prepara';
 import { registerArticleJobs } from '@/lib/seo/articulos/articulos';
 import { registerDemo } from '@/lib/seo/demo/simulador';
@@ -92,6 +93,7 @@ export function registerSeoCapabilities(): void {
   registerTemasDemanda(); // búsquedas sueltas juntas en temas (1 ene 2027)
   registerPaginasJobs(); // contexto del proyecto y qué hacer con cada artículo (30 dic 2026)
   registerArticleJobs();
+  registerEnlaces(); // webs que pueden enlazar al cliente: mirar, escribir el mensaje y comprobar (2 ene 2027)
   registerPreparaJobs(); // textos para copiar e informe mensual solo (31 dic 2026)
   registerSeoMudanzas(); // una página cambia de dirección: lo que SEO guarda de ella también (1 ene 2027)
   registerSeoEjecuciones(); // «Que lo haga Brain» (30 dic 2026): se entera de cómo va cada trabajo

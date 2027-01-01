@@ -25,7 +25,7 @@ export const mudar: Receta = {
   key: 'mudar',
   area: 'tecnico',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   piensa: 'codigo',
   accion: 'Cambiar la dirección',
   necesita: ['contenido.mudar', 'redireccion.crear'],

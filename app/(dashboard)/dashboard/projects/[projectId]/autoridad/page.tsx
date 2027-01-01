@@ -6,15 +6,18 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { getAutoridadView } from '@/lib/seo/autoridad/autoridad';
 import { getDossierView } from '@/lib/seo/expediente/view';
 import { ProjectSeoNav } from '../seo-nav';
+import { listar } from '@/lib/seo/enlaces/enlaces';
 import { AutoridadPanel } from './autoridad-panel';
+import { EnlacesPanel } from './enlaces-panel';
 
 export default async function AutoridadPage({ params }: { params: Promise<{ projectId: string }> }) {
   const user = await requirePagePermission('view');
   const { projectId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
-  const [dossier, view, canEdit, isAdmin] = await Promise.all([
+  const [dossier, view, webs, canEdit, isAdmin] = await Promise.all([
     getDossierView(user.tenantId, projectId),
     getAutoridadView(user.tenantId, projectId),
+    listar(user.tenantId, projectId),
     checkPermission('edit').then((r) => r.ok),
     checkPermission('seo').then((r) => r.ok)
   ]);
@@ -23,6 +26,7 @@ export default async function AutoridadPage({ params }: { params: Promise<{ proj
     <Pantalla>
       <ProjectSeoNav projectId={projectId} active="autoridad" />
       <Titulo bajada="Enlaces frente a la competencia confirmada. Estimación de DataForSEO, no la lista completa.">Autoridad</Titulo>
+      <EnlacesPanel projectId={projectId} webs={webs} canEdit={canEdit} />
       <AutoridadPanel projectId={projectId} view={view} canEdit={canEdit} isAdmin={isAdmin} />
     </Pantalla>
   );

@@ -102,6 +102,7 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
+import { anadirWebAction, buscarWebsAction, pasoWebAction } from '@/lib/seo/enlaces/actions';
 import { corregirPaginaAction, encargarPaginasAction, guardarContextoAction, mudarPaginaAction } from '@/lib/seo/paginas-actions';
 import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, unmarkAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reopenAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
@@ -448,6 +449,9 @@ const ACCIONES_ADMIN: [string, () => unknown][] = [
 const ACCIONES_EDITOR: [string, () => unknown][] = [
   // SEO · contexto y páginas (30 dic 2026). El texto es corto a propósito: si el guard fallara, se rechaza antes de llamar a la IA.
   ['guardarContextoAction (SEO: contar el contexto del proyecto)', () => guardarContextoAction(ZERO, 'x')],
+  ['buscarWebsAction (SEO: webs que pueden enlazar)', () => buscarWebsAction(ZERO)],
+  ['anadirWebAction (SEO: añadir una web a mano)', () => anadirWebAction(ZERO, 'a.es', '')],
+  ['pasoWebAction (SEO: cómo va cada web)', () => pasoWebAction(ZERO, ZERO, 'enviada')],
   ['corregirPaginaAction (SEO: corregir el juicio de una página)', () => corregirPaginaAction(ZERO, ZERO, 'no')],
   // Cabina del piloto (M1, 13 dic 2026): decide un piloto con permiso de editor; la familia la comprueba el servidor.
   ['decideCardAction (Cabina: decidir una tarjeta)', () => decideCardAction({ sourceKey: 'ads.task', itemId: ZERO, decision: 'aplicar' })],

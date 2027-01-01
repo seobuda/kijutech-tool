@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **2 ene 2027 · [Salir en las IA y conseguir enlaces](sessions/2027-01-02-00-brain-marca-ia-y-enlaces.md).** Rama `feature/marca-i-ia`, migración aditiva 0133 (`seo_link_targets`); el registro de Brain indica si está desplegada. El panel de IA propone preguntas a tiendas y revistas, y un hueco abre trabajo. Autoridad elige webs, escribe el mensaje y comprueba el enlace. La mudanza pasa a probada.
+>
 > **1 ene 2027 · [Cambiar la dirección de una página](sessions/2027-01-01-38-brain-marca-mudanza.md).** Rama `feature/marca-h-mudanza`, migración aditiva 0132 (`project_page_moves`), plugin 2.4.0; el registro de Brain indica si está desplegada. Habilidad `mudar`, en prueba: solo la pide una persona, en Contenidos → Páginas. Search Console se une solo al proyecto al añadirlo a la ficha.
 >
 > **1 ene 2027 · [Repasar lo que no ha ido bien](sessions/2027-01-01-36-brain-marca-repaso.md).** Rama `feature/marca-h-repaso`, sin migración; el registro de Brain indica si está desplegada. Un cambio que ha ido peor abre un repaso; avisos de datos con error y de mapas del sitio en Google.

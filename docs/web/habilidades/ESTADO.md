@@ -180,3 +180,11 @@ Son pocos casos: sirven para ver fallos, no para dar un porcentaje de acierto.
 | Ficha de producto | 0,095 $ | 0,105 $ | alto |
 
 Con tan pocos casos no se ve diferencia de calidad. Los textos siguen en alto porque la diferencia son céntimos y es lo que lee la gente.
+
+## Cambiar la dirección de una página, en real
+2 ene 2027, en muynoni.com (Divi) con el plugin 2.4.0. Diez direcciones en un solo trabajo, con páginas que se enlazan entre ellas y cambian a la vez.
+
+- Comprobado desde fuera de Brain: las diez antiguas llegan a la nueva con un solo salto, los enlaces de otras páginas están corregidos y los parámetros de los anuncios se conservan.
+- Deshecho entero: las diez vuelven a su dirección, los enlaces también y las nuevas dan 404.
+- Tardó unos 8 minutos en publicar las diez.
+- Sin probar en real: Elementor, una web con varios idiomas y una caché que sirva la antigua sin pasar por WordPress.

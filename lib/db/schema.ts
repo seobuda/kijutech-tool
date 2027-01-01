@@ -5636,6 +5636,43 @@ export const seoAiChecks = pgTable(
 );
 export type SeoAiCheck = typeof seoAiChecks.$inferSelect;
 
+// SEO · webs que pueden enlazar al cliente (2 ene 2027). Brain prepara el mensaje y comprueba; lo envía una persona. No se guardan
+// nombres ni correos: solo su página de contacto.
+export const seoLinkTargets = pgTable(
+  'seo_link_targets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    domain: varchar('domain', { length: 200 }).notNull(),
+    // mano | competencia | ia
+    origin: varchar('origin', { length: 12 }).notNull(),
+    theirUrl: text('their_url').notNull(),
+    ourUrl: text('our_url'),
+    reason: text('reason'),
+    note: text('note'),
+    // mirando | lista | enviada | conseguida | perdida | descartada
+    status: varchar('status', { length: 12 }).notNull().default('mirando'),
+    draft: jsonb('draft').$type<{ asunto: string; texto: string; ca?: boolean }>(),
+    contactUrl: text('contact_url'),
+    sentAt: timestamp('sent_at'),
+    remindedAt: timestamp('reminded_at'),
+    foundUrl: text('found_url'),
+    nofollow: boolean('nofollow'),
+    checkedAt: timestamp('checked_at'),
+    createdBy: varchar('created_by', { length: 120 }),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => [
+    unique('seo_link_targets_unique').on(table.projectId, table.domain),
+    index('seo_link_targets_status_idx').on(table.tenantId, table.status, table.checkedAt),
+    check('seo_link_targets_origin_check', sql`${table.origin} IN ('mano', 'competencia', 'ia')`),
+    check('seo_link_targets_status_check', sql`${table.status} IN ('mirando', 'lista', 'enviada', 'conseguida', 'perdida', 'descartada')`),
+  ]
+);
+export type SeoLinkTarget = typeof seoLinkTargets.$inferSelect;
+
 // SEO · Autoridad: foto mensual de enlaces del cliente y de su competencia confirmada; los huecos van en la fila del cliente.
 export const seoLinkSnapshots = pgTable(
   'seo_link_snapshots',

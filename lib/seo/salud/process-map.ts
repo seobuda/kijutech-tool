@@ -582,6 +582,18 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     tables: ['seo_link_snapshots', 'seo_data_spend', 'client_competitors', 'findings', 'jobs', 'job_schedules']
   },
   {
+    id: 'enlaces-pedir',
+    lane: 'Vigilancia continua',
+    name: 'Webs que pueden enlazar',
+    description: 'Hasta 10 webs en marcha por proyecto. Brain abre la página indicada y la portada, descarta las que no sirven, escribe el mensaje y comprueba si el enlace aparece. Enviarlo es siempre de una persona. Pestaña Autoridad.',
+    status: 'built',
+    file: 'lib/seo/enlaces/enlaces.ts',
+    when: 'Con «Buscar webs» o «Añadir» (trabajo «seo.enlace»). Las enviadas se comprueban cada semana y las conseguidas cada mes, tres por pasada. A los 10 días propone un recordatorio, uno solo; a los 45 la cierra.',
+    ai: 'Opus 5.6 con esfuerzo medio decide si encaja, elige la página del cliente y escribe el mensaje. Una segunda pasada lo corrige o lo descarta.',
+    code: 'Salen de los huecos de Autoridad, de las webs que citan los asistentes de IA y de las añadidas a mano. Sin IA se descartan la competencia, los medios grandes, las administraciones y las que venden enlaces. No sale un mensaje que ofrezca algo, halague o lleve cifras sin respaldo. No se guardan nombres ni correos.',
+    tables: ['seo_link_targets', 'seo_link_snapshots', 'seo_content_pages', 'client_competitors', 'jobs']
+  },
+  {
     id: 'en-vivo-informe',
     lane: 'Plan de mejora',
     name: 'En vivo e informe mensual',

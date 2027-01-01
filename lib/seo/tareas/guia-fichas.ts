@@ -735,13 +735,12 @@ export const FICHAS: Record<string, Ficha> = {
     gana: 'Más confianza a ojos de Google. Tarda meses, y muchas webs no contestarán.',
     concepto: ['¿Qué es un enlace externo?', 'Un enlace desde la web de otra empresa o entidad a la del cliente. Vale más si es conocida y del sector.'],
     pasos: [
-      'Abre Autoridad en Brain y busca «Huecos»: es la lista de webs.',
-      'Mira por qué enlaza cada una: asociación, patrocinio, proveedor, prensa o directorio.',
-      'Busca un motivo real para que enlace también al cliente.',
-      'Escribe a la web y pide el enlace con ese motivo.',
-      'Apunta en la tarea a quién has escrito y qué ha contestado.'
+      'Abre Autoridad en Brain y pulsa «Buscar webs».',
+      'Añade a mano las que tengan relación con el cliente: proveedores, asociaciones o clubes.',
+      'Lee cada mensaje, cópialo y envíalo desde tu correo.',
+      'Pulsa «Ya lo he enviado». Brain mirará cada semana si aparece el enlace.'
     ],
-    bien: 'Has contactado con cada web y está apuntado cuáles han aceptado.',
+    bien: 'Cada mensaje listo está enviado o descartado.',
     error: 'Pagar por un enlace: va contra las normas de Google.'
   },
   citaciones_locales: {
