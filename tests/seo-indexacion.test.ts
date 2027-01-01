@@ -3,13 +3,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, findings, gscInspections, gscProperties, projectAssets, projects, seoContentPages, tenants, users } from '@/lib/db/schema';
-import { registerMetricSource, type UrlInspection } from '@/lib/core/capabilities';
+import { clientAssets, clients, findings, gscInspections, gscProperties, interventions, projectAssets, projects, seoContentPages, seoPlanItems, tenants, users } from '@/lib/db/schema';
+import { registerMetricSource, type SitemapState, type UrlInspection } from '@/lib/core/capabilities';
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { SEO_KINDS, VIGILANCIA_KINDS } from '@/lib/seo/salud/kinds';
 import { resumenIndexacion, runIndexacion } from '@/lib/seo/indexacion/indexacion';
-import { REPASO_KIND, repasos, type Hecho } from '@/lib/seo/medir/repaso';
-import { avisosDe, cupo, erroresRicos, ESPERA, fallosDeMapas, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Contexto, type Mirada, type Motivo } from '@/lib/seo/indexacion/rules';
+import { claveRepaso, REPASO_KIND, repasos, type Hecho } from '@/lib/seo/medir/repaso';
+import { runRepaso } from '@/lib/seo/vigilancia/vigilancia';
+import { avisosDe, cupo, DATOS_KIND, erroresRicos, ESPERA, fallosDeMapas, MAPA_KIND, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Contexto, type Mirada, type Motivo } from '@/lib/seo/indexacion/rules';
 
 const U = 'https://web.example/servicio/';
 const r = (x: Partial<UrlInspection>): UrlInspection => ({ lastCrawl: '2026-12-20', verdict: 'NEUTRAL', coverage: null, indexing: 'INDEXING_ALLOWED', robots: 'ALLOWED', canonical: null, fetch: 'SUCCESSFUL', ...x });
@@ -105,7 +106,7 @@ describe('avisos', () => {
 describe('datos con error y mapas del sitio', () => {
   it('un aviso por tipo de dato, con las páginas; los consejos no cuentan', () => {
     const malo = [{ tipo: 'Producto', errores: ['Falta el precio'], avisos: ['Falta la marca'] }, { tipo: 'Migas', errores: [], avisos: ['x'] }];
-    expect(erroresRicos([{ url: U, rich: malo }, { url: `${U}b/`, rich: malo }, { url: `${U}c/`, rich: null }])).toMatchObject([{ evidence: { nombre: 'Producto', urls: [U, `${U}b/`], detalle: `En 2 páginas: ${U}. Google dice: Falta el precio` } }]);
+    expect(erroresRicos([{ url: U, rich: malo }, { url: `${U}b/`, rich: malo }, { url: `${U}c/`, rich: null }])).toMatchObject([{ evidence: { nombre: 'Producto', urls: [U, `${U}b/`], detalle: 'Google dice: Falta el precio. En 2 páginas, como /servicio/' } }]);
   });
   it('mapas: da errores o está olvidado; el recién enviado se espera', () => {
     const mapa = (z: object) => ({ url: `${U}mapa.xml`, leidoEl: '2026-12-30', pendiente: false, errores: 0, avisos: 3, ...z });
@@ -116,7 +117,7 @@ describe('datos con error y mapas del sitio', () => {
 });
 
 describe('repasar un cambio que no ha ido bien', () => {
-  const h = (id: string, x: Partial<Hecho> = {}, p: object = {}): Hecho => ({ id, technique: 'titulo_reescrito', urls: [U], doneAt: hace(70), measuredAt: hace(5), outcome: { checkpoints: [{ days: 28, verdict: 'funciono' }, { days: 56, verdict: 'no_funciono', effectPct: -32.4, valid: true, confounders: [], metric: 'clics', ...p }] }, ...x });
+  const h = (id: string, x: Partial<Hecho> = {}, p: object = {}): Hecho => ({ id, technique: 'titulo_reescrito', urls: [U], doneAt: hace(70), outcome: { checkpoints: [{ days: 28, verdict: 'funciono' }, { days: 56, verdict: 'no_funciono', effectPct: -32.4, valid: true, confounders: [], metric: 'clics', ...p }] }, ...x });
   const n = (...x: Hecho[]) => repasos(x, AHORA).length;
   it('dice qué cambio fue, cuánto y cuándo', () => {
     expect(repasos([h('a')], AHORA)).toMatchObject([{ kind: REPASO_KIND, url: U, evidence: { detalle: expect.stringMatching(/^32 % peor que el resto de la web en clics, a los 56 días\. Hecho el 23\/10\/2026$/) } }]);
@@ -124,13 +125,14 @@ describe('repasar un cambio que no ha ido bien', () => {
   it('sin datos firmes, con otro cambio a la vez o pronto, calla', () => {
     expect([n(h('a', {}, { verdict: 'no_concluyente' })), n(h('a', {}, { days: 28 })), n(h('a', {}, { valid: false })), n(h('a', {}, { confounders: ['b'] }))]).toEqual([0, 0, 0, 0]);
   });
-  it('se cierra al volver a trabajar la página o al repasarlo', () => {
+  it('se cierra al volver a trabajar la página, al repasar ese cambio o si una medición limpia lo desmiente', () => {
     expect(n(h('a'), h('b', { doneAt: hace(2), outcome: null }))).toBe(0);
-    expect(n(h('a'), h('b', { technique: 'repasar_cambio', urls: [], doneAt: hace(2), outcome: null }))).toBe(0);
-    expect(n(h('a'), h('b', { technique: 'repasar_cambio', urls: [], doneAt: hace(9), outcome: null }))).toBe(1);
-    // Medirlo otra vez después de repasarlo no lo reabre.
-    expect(n(h('a', { doneAt: hace(100), measuredAt: hace(1) }), h('b', { technique: 'repasar_cambio', urls: [], doneAt: hace(20), outcome: null }))).toBe(0);
     expect(n(h('a'), h('b', { urls: [`${U}otra/`], doneAt: hace(2), outcome: null }))).toBe(1);
+    expect(repasos([h('a'), h('b', { urls: [`${U}otra/`] })], AHORA, new Set(['a'])).map((f) => f.url)).toEqual([`${U}otra/`]);
+    // Tener el repaso encargado, o hecho en otra página, no lo cierra.
+    expect(n(h('a'), h('b', { technique: 'repasar_cambio', doneAt: hace(1), outcome: null }))).toBe(1);
+    const con90 = (p: object) => h('a', { doneAt: hace(100), outcome: { checkpoints: [{ days: 56, verdict: 'no_funciono', effectPct: -32, valid: true, confounders: [] }, { days: 90, ...p }] } });
+    expect([n(con90({ verdict: 'no_concluyente', valid: false })), n(con90({ verdict: 'no_concluyente', valid: true, confounders: ['b'] })), n(con90({ verdict: 'no_concluyente', valid: true, confounders: [] }))]).toEqual([1, 1, 0]);
   });
 });
 
@@ -141,6 +143,8 @@ describe('el proceso entero (base de datos, Google simulado)', () => {
   const sha = (u: string) => createHash('sha1').update(u).digest('hex');
   let google: (url: string) => UrlInspection | null = () => r({ verdict: 'PASS' });
   let prop = 0;
+  let cliente = '';
+  let mapas: SitemapState[] | null = null;
   const pedidas: string[] = [];
   const abiertos = async () => (await db.select().from(findings).where(and(eq(findings.projectId, P), eq(findings.status, 'abierto')))).map((f) => `${f.kind} ${new URL(f.url!).pathname}`).sort();
 
@@ -155,10 +159,12 @@ describe('el proceso entero (base de datos, Google simulado)', () => {
       inspectUrl: async (_t, _s, _p, u) => {
         pedidas.push(new URL(u).pathname);
         return google(u);
-      }
+      },
+      sitemaps: async () => mapas
     });
     await db.insert(tenants).values({ id: T, name: 'Prueba indexación', slug: `idx-${T.slice(0, 8)}` });
     const [cl] = await db.insert(clients).values({ tenantId: T, name: 'Cliente' }).returning();
+    cliente = cl.id;
     const [us] = await db.insert(users).values({ tenantId: T, email: `idx-${T}@prueba.local`, passwordHash: 'x', role: 'admin' }).returning();
     await db.insert(projects).values({ id: P, createdBy: us.id, tenantId: T, name: 'SEO', clientId: cl.id, service: 'seo', status: 'active' });
     const [a] = await db.insert(clientAssets).values({ tenantId: T, clientId: cl.id, kind: 'search_console', value: 'sc-domain:indexacion-prueba.example' }).returning();
@@ -214,5 +220,38 @@ describe('el proceso entero (base de datos, Google simulado)', () => {
     await runIndexacion(T, P, undefined, new Date(AHORA.getTime() + 80 * 86_400_000));
     await runIndexacion(T, P, undefined, new Date(AHORA.getTime() + 102 * 86_400_000));
     expect((await abiertos()).filter((x) => x.includes('reformas'))).toEqual(['seo.thin_content /reformas/']);
+  });
+  it('datos con error y mapas: solo se cierran cuando se ha visto que están bien', async () => {
+    const dia = (d: number) => new Date(AHORA.getTime() + d * 86_400_000);
+    const estan = async () => (await db.select({ k: findings.kind }).from(findings).where(and(eq(findings.projectId, P), eq(findings.status, 'abierto')))).map((f) => f.k).filter((k) => [DATOS_KIND, MAPA_KIND].includes(k)).sort();
+    const mapa = (x: object) => [{ url: `${W}/mapa.xml`, leidoEl: '2027-06-01', pendiente: false, errores: 0, avisos: 0, ...x }];
+    const malo = [{ tipo: 'Producto', errores: ['Falta el precio'], avisos: [] }];
+    google = () => r({ verdict: 'PASS', rich: malo });
+    mapas = mapa({ errores: 2 });
+    await runIndexacion(T, P, undefined, dia(150));
+    expect(await estan()).toEqual([DATOS_KIND, MAPA_KIND]);
+    // Fuera de Google no trae datos, y el mapa reenviado está sin leer: nada de eso es un arreglo.
+    google = () => r({});
+    mapas = mapa({ pendiente: true });
+    await runIndexacion(T, P, undefined, dia(180));
+    expect(await estan()).toEqual([DATOS_KIND, MAPA_KIND]);
+    google = () => null;
+    mapas = null;
+    await runIndexacion(T, P, undefined, dia(200));
+    expect(await estan()).toEqual([DATOS_KIND, MAPA_KIND]);
+    google = () => r({ verdict: 'PASS' });
+    mapas = mapa({ leidoEl: '2027-08-01' });
+    await runIndexacion(T, P, undefined, dia(220));
+    expect(await estan()).toEqual([]);
+  });
+  it('un repaso hecho cierra solo el cambio que se ha repasado', async () => {
+    const hecho = (id: string, url: string) => ({ id, tenantId: T, clientId: cliente, projectId: P, domain: 'seo', technique: 'titulo_reescrito', urls: [url], source: 'prueba', sourceRef: id, status: 'hecha', doneAt: new Date(Date.now() - 70 * 86_400_000), outcome: { checkpoints: [{ days: 56, verdict: 'no_funciono', effectPct: -30, valid: true, confounders: [] }] } });
+    const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
+    await db.insert(interventions).values([hecho(a, `${W}/a/`), hecho(b, `${W}/b/`)]);
+    expect(await runRepaso(T, P)).toBe(2);
+    const [f] = await db.select().from(findings).where(and(eq(findings.projectId, P), eq(findings.dedupeKey, claveRepaso(a))));
+    await db.insert(seoPlanItems).values({ tenantId: T, projectId: P, technique: 'repasar_cambio', planKey: 'repaso', title: 'x', description: 'x', priority: 2, estHours: '0.5', hypothesis: {}, status: 'hecha', findingIds: [f.id] });
+    expect(await runRepaso(T, P)).toBe(1);
+    expect((await abiertos()).filter((x) => x.startsWith(REPASO_KIND))).toEqual([`${REPASO_KIND} /b/`]);
   });
 });

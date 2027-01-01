@@ -158,6 +158,8 @@ export function resumenDe(todas: Candidata[], miradas: Map<string, Mirada>, ahor
   r.fuera.sort((a, b) => Number(b.avisada) - Number(a.avisada) || a.motivo.localeCompare(b.motivo));
   return { ...r, totalFuera: r.fuera.length, fuera: r.fuera.slice(0, VISIBLES) };
 }
+/** La dirección sin el dominio, para leerla en una frase. */
+export const ruta = (u: string) => { try { return decodeURI(new URL(u).pathname); } catch { return u; } };
 export type Rico = { tipo: string; errores: string[]; avisos: string[] };
 /** Un aviso por tipo de dato con error: suele ser de la plantilla y pasar en muchas páginas. Los consejos de Google no avisan. */
 export function erroresRicos(filas: { url: string; rich: Rico[] | null }[]): FindingInput[] {
@@ -172,8 +174,14 @@ export function erroresRicos(filas: { url: string; rich: Rico[] | null }[]): Fin
   return [...por].map(([tipo, a]) => ({
     kind: DATOS_KIND,
     dedupeKey: `${DATOS_KIND}:${tipo}`,
-    evidence: { nombre: tipo, urls: a.urls.slice(0, 20), detalle: `${a.urls.length === 1 ? 'En 1 página' : `En ${a.urls.length} páginas`}: ${a.urls[0]}. Google dice: ${[...a.errores].slice(0, 3).join('; ')}` }
+    evidence: { nombre: tipo, urls: a.urls.slice(0, 20), detalle: `Google dice: ${[...a.errores].slice(0, 3).join('; ')}. ${a.urls.length === 1 ? 'En' : `En ${a.urls.length} páginas, como`} ${ruta(a.urls[0])}` }
   }));
+}
+
+/** ¿Un error de datos que ya no sale está arreglado? Solo si sus páginas se han vuelto a mirar y siguen en Google. */
+export function datosArreglados(urls: unknown, esCandidata: (u: string) => boolean, motivo: (u: string) => string | undefined): boolean {
+  const suyas = (Array.isArray(urls) ? urls : []).filter((u): u is string => typeof u === 'string');
+  return suyas.length > 0 && suyas.every((u) => !esCandidata(u) || motivo(u) === 'indexada');
 }
 
 /** Lo que falla en los mapas enviados a Google. Uno recién enviado aún no se ha leído: no es un fallo.

@@ -293,8 +293,6 @@ function EnGoogle({ r }: { r: NonNullable<SaludView['indexacion']> }) {
 function detail(f: SaludFinding): string {
   const e = f.evidence;
   const parts: string[] = [];
-  // Qué cambio o qué tipo de dato es: el título del aviso no lo dice.
-  if (['seo.cambio_peor', 'seo.google_datos_error'].includes(f.kind) && typeof e.nombre === 'string') parts.push(e.nombre);
   if (f.metric && f.value != null) parts.push(`${f.metric.replace(/_/g, ' ')}: ${f.value}`);
   if (typeof e.status === 'number') parts.push(`respuesta ${e.status}`);
   if (typeof e.to === 'string') parts.push(`→ ${path(e.to)}`);
@@ -302,7 +300,8 @@ function detail(f: SaludFinding): string {
   if (typeof e.title === 'string') parts.push(`«${e.title}»`);
   if (typeof e.other === 'string') parts.push(`parecida a ${path(e.other)}`);
   if (Array.isArray(e.missing)) parts.push(`falta: ${(e.missing as string[]).join(', ')}`);
-  if (Array.isArray(e.urls)) parts.push(`en: ${(e.urls as string[]).slice(0, 6).map(path).join(', ')}${(e.urls as string[]).length > 6 ? '…' : ''}`);
+  // Si el detalle ya dice en cuántas y pone un ejemplo, la lista va en la tarea.
+  if (Array.isArray(e.urls) && typeof e.detalle !== 'string') parts.push(`en: ${(e.urls as string[]).slice(0, 6).map(path).join(', ')}${(e.urls as string[]).length > 6 ? '…' : ''}`);
   if (typeof e.error === 'string') parts.push(e.error);
   if (typeof e.detalle === 'string') parts.push(e.detalle);
   if (typeof e.productos === 'number' && typeof e.de === 'number') parts.push(`${e.productos} de ${e.de} productos`);
@@ -331,10 +330,10 @@ function FindingItem({ f, projectId, canEdit }: { f: SaludFinding; projectId: st
             <ExternalLink className="size-3 shrink-0" />
           </a>
         ) : (
-          <span className="text-xs text-muted-foreground">Toda la web</span>
+          <span className="text-xs text-muted-foreground">{Array.isArray(f.evidence.urls) ? 'Varias páginas' : 'Toda la web'}</span>
         )}
         {typeof f.evidence.nombre === 'string' && <p className="text-sm font-medium">{f.evidence.nombre}</p>}
-        {detail(f) && <p className={cn('text-xs text-muted-foreground', !f.tipo && 'truncate')}>{detail(f)}</p>}
+        {detail(f) && <p className={cn('text-xs text-muted-foreground', !f.tipo && typeof f.evidence.detalle !== 'string' && 'truncate')}>{detail(f)}</p>}
         {f.plan && (
           <p className="text-xs">
             <Badge tone={PLAN_STATUS[f.plan.status]?.tone ?? 'neutral'}>{PLAN_STATUS[f.plan.status]?.label ?? f.plan.status}</Badge>{' '}

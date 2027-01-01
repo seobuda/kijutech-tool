@@ -611,7 +611,8 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Mira en la lista qué tipo de dato falla y qué dice Google.',
       'Pega una de las páginas en search.google.com/test/rich-results.',
-      'Busca qué plugin escribe ese dato y completa lo que falta.',
+      'Busca quién escribe ese dato: el plugin de SEO, la tienda o el tema.',
+      'Completa allí lo que falta.',
       'Vacía la caché y repite la prueba.',
       'Comprueba otra página del mismo tipo.'
     ],
@@ -627,7 +628,8 @@ export const FICHAS: Record<string, Ficha> = {
       'Mira qué se cambió y en qué fecha.',
       'Abre la página y comprueba que se ve y se entiende bien.',
       'Piensa si pasó otra cosa: un competidor nuevo, otro cambio o un fallo de la web.',
-      'Si lo hizo Brain, puedes deshacerlo desde su trabajo.',
+      'Si lo hizo Brain, deshazlo en Webs gestionadas, dentro de «Trabajos de Brain».',
+      'Si lo hizo una persona, pide que lo deje como estaba.',
       'Si no conviene deshacerlo, encarga la mejora y escribe por qué en la tarea.'
     ],
     bien: 'Está decidido si se deshace o se mejora, con el motivo escrito.',

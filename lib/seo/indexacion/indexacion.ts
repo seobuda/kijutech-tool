@@ -11,7 +11,7 @@ import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { esDeApoyo } from '@/lib/seo/inventario/rules';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { latestProjectCrawl } from '@/lib/seo/salud/audit';
-import { avisosDe, claveDe, DATOS_KIND, erroresRicos, fallosDeMapas, fuera, INDEXACION_KINDS, INDEXACION_SOURCE, MAPA_KIND, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Mirada, type Motivo, type Resumen } from '@/lib/seo/indexacion/rules';
+import { avisosDe, claveDe, DATOS_KIND, datosArreglados, erroresRicos, fallosDeMapas, fuera, INDEXACION_KINDS, INDEXACION_SOURCE, MAPA_KIND, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Mirada, type Motivo, type Resumen } from '@/lib/seo/indexacion/rules';
 
 const A_LA_VEZ = 4;
 const TECNICAS_CONTENIDO = new Set(['contenido_ampliado', 'contenido_duplicado', 'contenido_actualizado', 'producto_descrito', 'categoria_presentada', 'canibalizacion_resuelta', 'unificar_o_diferenciar', 'corregir_soft_404']);
@@ -132,14 +132,19 @@ export async function runIndexacion(tenantId: string, projectId: string, heartbe
 
 /** Datos con error y mapas del sitio. Cada uno solo se toca si se ha podido mirar. */
 async function datosYMapas(tenantId: string, projectId: string, prop: { id: number; siteUrl: string }, sitemaps: NonNullable<ReturnType<typeof metricSources>[number]>['sitemaps'], todas: Candidata[], ahora: Date): Promise<void> {
-  const filas = await db.select({ hash: gscInspections.urlHash, url: gscInspections.url, rich: gscInspections.rich }).from(gscInspections).where(and(eq(gscInspections.propertyId, prop.id), gte(gscInspections.checkedAt, new Date(ahora.getTime() - 45 * 86_400_000))));
+  const filas = await db.select({ hash: gscInspections.urlHash, url: gscInspections.url, reason: gscInspections.reason, rich: gscInspections.rich }).from(gscInspections).where(and(eq(gscInspections.propertyId, prop.id), gte(gscInspections.checkedAt, new Date(ahora.getTime() - 45 * 86_400_000))));
   const mias = new Set(todas.map((c) => c.hash));
   const deAqui = filas.filter((f) => mias.has(f.hash));
-  // Con menos de la mitad mirada, que un error no salga no quiere decir que esté arreglado.
-  const suficiente = deAqui.length * 2 >= todas.length;
-  await syncFindings(tenantId, projectId, INDEXACION_SOURCE, erroresRicos(deAqui), [DATOS_KIND], () => suficiente);
+  const candidatasDe = new Set(todas.map((c) => claveDe(c.url)));
+  const motivos = new Map(deAqui.map((f) => [claveDe(f.url), f.reason]));
+  const abiertos = await db.select({ clave: findings.dedupeKey, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, tenantId), eq(findings.projectId, projectId), eq(findings.kind, DATOS_KIND), eq(findings.status, 'abierto')));
+  const paginas = new Map(abiertos.map((f) => [f.clave, (f.evidence as { urls?: unknown } | null)?.urls]));
+  await syncFindings(tenantId, projectId, INDEXACION_SOURCE, erroresRicos(deAqui), [DATOS_KIND], (f) => datosArreglados(paginas.get(f.dedupeKey), (u) => candidatasDe.has(claveDe(u)), (u) => motivos.get(claveDe(u))));
   const mapas = await sitemaps?.(tenantId, 'gsc', prop.siteUrl).catch(() => null);
-  if (mapas) await syncFindings(tenantId, projectId, INDEXACION_SOURCE, fallosDeMapas(mapas, ahora), [MAPA_KIND]);
+  if (!mapas) return;
+  // Reenviado y sin leer todavía: aún no se sabe si está bien.
+  const pendientes = new Set(mapas.filter((m) => m.pendiente).map((m) => m.url));
+  await syncFindings(tenantId, projectId, INDEXACION_SOURCE, fallosDeMapas(mapas, ahora), [MAPA_KIND], (f) => !pendientes.has(f.url ?? ''));
 }
 
 /** Para Salud web: null si aún no se ha mirado nada. */

@@ -49,7 +49,7 @@ export async function syncFindings(
   incoming: FindingInput[],
   kinds?: string[],
   /** Si no se ha mirado todo: de lo que ya no sale, qué se puede dar por resuelto. */
-  mirado: (f: { kind: string; url: string | null }) => boolean = () => true
+  mirado: (f: { kind: string; url: string | null; dedupeKey: string }) => boolean = () => true
 ): Promise<{ created: number; updated: number; resolved: number }> {
   const unknown = incoming.filter((f) => !findingKind(f.kind)).map((f) => f.kind);
   if (unknown.length) throw new Error(`Tipos de hallazgo no registrados: ${[...new Set(unknown)].join(', ')}`);

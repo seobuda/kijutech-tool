@@ -17,7 +17,7 @@ import tls from 'node:tls';
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { interventions, projects, seoSpeedChecks } from '@/lib/db/schema';
+import { findings, interventions, projects, seoPlanItems, seoSpeedChecks } from '@/lib/db/schema';
 import { disableSchedule, enqueueJob, ensureScheduleIfMissing, listSchedulesForScope, pauseSchedule, registerJobKind, registerProcess, stableOffsetMinutes } from '@/lib/core/jobs';
 import { emitProjectAlert, registerScheduled, speedSource, telegramOutbound, type SpeedLab } from '@/lib/core/capabilities';
 import { findingKind, listFindings, syncFindings } from '@/lib/core/findings';
@@ -35,7 +35,7 @@ import { registerDineroConfirm, runDinero } from '@/lib/seo/cambios/dinero';
 import { purgeChangeLog } from '@/lib/seo/cambios/registro';
 import { runDemanda } from '@/lib/seo/demanda/demanda';
 import { runIndexacion } from '@/lib/seo/indexacion/indexacion';
-import { REPASO_KIND, REPASO_SOURCE, repasos } from '@/lib/seo/medir/repaso';
+import { claveRepaso, REPASO_KIND, REPASO_SOURCE, repasos } from '@/lib/seo/medir/repaso';
 import { runDiagnostico } from '@/lib/seo/medir/diagnostico';
 import { computeDecay } from '@/lib/seo/contenido/decay';
 import {
@@ -278,9 +278,12 @@ export async function runVelocidad(tenantId: string, projectId: string, heartbea
   return { status: found.some((f) => f.kind === 'seo.cwv_slow') || lab.length ? 'aviso' : 'ok', summary: `${rows.length} página(s) medida(s) con datos reales: ${found.length ? `${found.length} con velocidad mejorable o lenta` : 'velocidad correcta'}.${labText}` };
 }
 
-async function runRepaso(tenantId: string, projectId: string): Promise<number> {
-  const hechos = await db.select({ id: interventions.id, technique: interventions.technique, urls: interventions.urls, doneAt: interventions.doneAt, measuredAt: interventions.measuredAt, outcome: interventions.outcome }).from(interventions).where(and(eq(interventions.tenantId, tenantId), eq(interventions.projectId, projectId), eq(interventions.status, 'hecha'), sql`${interventions.doneAt} > now() - interval '300 days'`));
-  const r = repasos(hechos, new Date());
+export async function runRepaso(tenantId: string, projectId: string): Promise<number> {
+  const hechos = await db.select({ id: interventions.id, technique: interventions.technique, urls: interventions.urls, doneAt: interventions.doneAt, outcome: interventions.outcome }).from(interventions).where(and(eq(interventions.tenantId, tenantId), eq(interventions.projectId, projectId), eq(interventions.status, 'hecha'), sql`${interventions.doneAt} > now() - interval '300 days'`));
+  // Lo repasado se sabe por el aviso de cada encargo hecho, no por la página: un repaso no vale para otros cambios.
+  const vistos = await db.select({ clave: findings.dedupeKey }).from(seoPlanItems).innerJoin(findings, sql`${findings.id} = ANY(${seoPlanItems.findingIds})`).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.technique, 'repasar_cambio'), eq(seoPlanItems.status, 'hecha'), eq(findings.kind, REPASO_KIND)));
+  const claves = new Set(vistos.map((v) => v.clave));
+  const r = repasos(hechos, new Date(), new Set(hechos.filter((h) => claves.has(claveRepaso(h.id))).map((h) => h.id)));
   await syncFindings(tenantId, projectId, REPASO_SOURCE, r, [REPASO_KIND]);
   return r.length;
 }
