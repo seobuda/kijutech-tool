@@ -421,6 +421,12 @@ describe('propuesta y aprobación', () => {
     const slot = (await slotsOf(now.id)).find((s) => s.topicKey === 'cimientos:gsc')!;
     expect(slot).toMatchObject({ status: 'encargado', planItemId: before.planItemId });
     expect(await gsc()).toMatchObject([{ id: before.planItemId, cycleId: now.id }]);
+    // Si se corta entre adoptarlo y apuntarlo, la pasada siguiente lo retoma: ni otra propuesta ni otro encargo.
+    await db.update(seoCycleSlots).set({ status: 'aprobado' }).where(eq(seoCycleSlots.id, slot.id));
+    const sent = h.tasks.length;
+    await materialize(T, P, 'Prueba');
+    expect(h.tasks.length).toBe(sent);
+    expect(await gsc()).toHaveLength(1);
     await syncTasks(T, P);
     const tasks = await db.select().from(seoTasks).where(and(eq(seoTasks.projectId, P), eq(seoTasks.originRef, before.planItemId!)));
     expect(tasks).toMatchObject([{ status: 'pendiente', cycleLineId: slot.lineId }]);
@@ -670,6 +676,25 @@ describe('propuesta y aprobación', () => {
     // Al darlo por hecho, deja de avisar.
     await db.update(seoPlanItems).set({ status: 'hecha' }).where(eq(seoPlanItems.projectId, p.id));
     expect(await cycleAlerts(c)).toHaveLength(1);
+  });
+
+  it('el brief de una estrategia cancelada se aprovecha; el de otra apuesta en marcha, no', async () => {
+    const [p] = await db.insert(projects).values({ tenantId: T, name: 'Relevo de briefs', clientId: C, createdBy: U, service: 'seo', monthlyHours: '10' }).returning();
+    const at = { tenantId: T, projectId: p.id };
+    const mk = (seq: number, status: string) => db.insert(seoCycles).values({ ...at, seq, name: `E${seq}`, startsOn: day(-7), endsOn: day(80), status, approvalMode: 'automatico' }).returning();
+    const [[old], [now]] = [await mk(1, 'cancelado'), await mk(2, 'activo')];
+    const mkLine = async (cycleId: string, sort: number) => (await db.insert(seoCycleLines).values({ ...at, cycleId, playbook: 'contenido_cadencia', technique: 'contenido_nuevo', sort }).returning())[0].id;
+    const [lOld, lNow, lOther] = [await mkLine(old.id, 0), await mkLine(now.id, 0), await mkLine(now.id, 1)];
+    const mkBrief = async (keyword: string, cycleLineId: string) => (await db.insert(seoBriefs).values({ ...at, keyword, status: 'borrador', data: {}, createdBy: 'x', cycleLineId }).returning())[0].id;
+    const [bOld] = [await mkBrief('papel pintado', lOld), await mkBrief('cocinas blancas', lOther)];
+    await db.insert(seoCycleSlots).values(['papel pintado', 'cocinas blancas'].map((keyword, k) => ({ ...at, cycleId: now.id, lineId: lNow, dueWeek: day(1), n: k + 1, title: keyword, role: 'redactor' as const, keyword, status: 'aprobado' as const })));
+    h.briefs.length = 0;
+    expect((await materialize(T, p.id)).errores).toEqual([]);
+    const slots = await slotsOf(now.id);
+    expect(h.briefs).toEqual([]);
+    expect(slots.find((s) => s.keyword === 'papel pintado')).toMatchObject({ briefId: bOld });
+    expect(slots.find((s) => s.keyword === 'cocinas blancas')).toMatchObject({ status: 'saltado', briefId: null });
+    expect((await db.select().from(seoBriefs).where(eq(seoBriefs.id, bOld)))[0].cycleLineId).toBe(lNow);
   });
 
   it('la siguiente espera a que acabe la actual, se puede rechazar y arranca sola', async () => {

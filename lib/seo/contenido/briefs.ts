@@ -147,7 +147,13 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
     if (!(await canSpend(projectId, SERP_COST)).ok) return fail('Se ha llegado al tope de gasto de datos de este mes.');
     const [z] = await db.select({ value: seoDossierFacts.value }).from(seoDossierFacts).where(and(eq(seoDossierFacts.projectId, projectId), eq(seoDossierFacts.field, 'zona'), eq(seoDossierFacts.status, 'confirmado'))).limit(1);
     const loc = await projectLocation(tenantId, typeof z?.value === 'string' ? z.value : null);
-    const r = await src.search(tenantId, { keyword: b.keyword, location: loc.name, language: 'es', depth: 10 });
+    const ask = () => src.search(tenantId, { keyword: b.keyword, location: loc.name, language: 'es', depth: 10 });
+    // A veces la consulta tarda de más: un segundo intento, en vez de perder el brief y con él su hueco (1 ene 2027).
+    const r = await ask().catch(async (e) => {
+      if (!(e instanceof Error) || e.name !== 'TimeoutError') throw e;
+      await ctx.heartbeat();
+      return ask();
+    });
     await recordDataSpend(tenantId, projectId, 'serp', 'contenido: brief', r.costUsd ?? SERP_COST);
     top10 = r.organic.filter((o) => o.rank <= 10).sort((a, x) => a.rank - x.rank).map((o) => o.url).filter(Boolean);
   }

@@ -170,13 +170,13 @@ const KIND_BY_PLAYBOOK: Partial<Record<PlaybookKey, string[]>> = {
 
 type OwnWork = { technique: string; description: string; findingIds: string[]; planItemId: string | null } | { skip: string } | { /** Una tarea suelta del mismo sitio está en marcha o por comprobar: se decide después. */ wait: true };
 /** Trabajo que no es contenido con su tema ya puesto. Nulo: hueco antiguo sin tema. */
-/** El mismo trabajo de base, encargado por una estrategia anterior y sin terminar: se sigue con ese, no se encarga otro (1 ene 2027). */
+/** El mismo trabajo de base, encargado por una estrategia anterior y sin comprobar: se sigue con ese, no se encarga otro (1 ene 2027). */
 async function openFoundation(tenantId: string, projectId: string, s: SeoCycleSlot): Promise<string | null> {
   const [item] = await db
     .select({ id: seoPlanItems.id })
     .from(seoCycleSlots)
     .innerJoin(seoPlanItems, eq(seoPlanItems.id, seoCycleSlots.planItemId))
-    .innerJoin(seoTasks, and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.origin, 'plan'), eq(seoTasks.originRef, sql`${seoPlanItems.id}::text`), inArray(seoTasks.status, ['pendiente', 'esperando'])))
+    .innerJoin(seoTasks, and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.origin, 'plan'), eq(seoTasks.originRef, sql`${seoPlanItems.id}::text`), inArray(seoTasks.status, ['pendiente', 'esperando', 'hecha'])))
     .where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), eq(seoCycleSlots.topicKey, s.topicKey!), ne(seoCycleSlots.cycleId, s.cycleId), eq(seoPlanItems.status, 'aprobada'), isNotNull(seoPlanItems.requestRef)))
     .orderBy(desc(seoPlanItems.createdAt))
     .limit(1);
@@ -191,7 +191,7 @@ async function ownWork(tenantId: string, projectId: string, pb: (typeof PLAYBOOK
     return { technique: item.technique, description: item.description, findingIds: item.findingIds, planItemId: item.id };
   }
   const base = s.topicKey ? FOUNDATIONS[s.topicKey] : undefined;
-  if (base) return { technique: base.technique, description: `${base.why}\n\n${base.how}`, findingIds: [], planItemId: s.planItemId ? null : await openFoundation(tenantId, projectId, s) };
+  if (base) return { technique: base.technique, description: `${base.why}\n\n${base.how}`, findingIds: [], planItemId: s.planItemId ?? (await openFoundation(tenantId, projectId, s)) };
   if (!s.topicKey && !s.keyword && !s.targetUrl && !s.findingIds.length) return null;
   let findingIds = s.findingIds;
   // Con el encargo ya creado se sigue adelante; si no, lo que se arregló mientras tanto no se encarga.
@@ -357,7 +357,9 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
           }
           // El tema aprobado pudo empezarse por otro lado mientras tanto: se aprovecha ese brief, no se paga otro.
           const [twin] = own ? await db.select({ id: seoBriefs.id, status: seoBriefs.status, line: seoBriefs.cycleLineId }).from(seoBriefs).where(and(eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.projectId, projectId), sql`lower(${seoBriefs.keyword}) = ${own.keyword.toLowerCase()}`, sql`${seoBriefs.targetUrl} IS NOT DISTINCT FROM ${own.targetUrl}::text`, inArray(seoBriefs.status, ['preparando', 'borrador', 'listo', 'usado']))).orderBy(desc(seoBriefs.createdAt)).limit(1) : [];
-          if (twin && (twin.status === 'usado' || (twin.line && twin.line !== line.id))) {
+          // El brief sin usar de una estrategia que ya no está en marcha también se aprovecha: saltarlo perdía el tema.
+          const [busy] = twin?.line && twin.line !== line.id ? await db.select({ id: seoCycleLines.id }).from(seoCycleLines).innerJoin(seoCycles, eq(seoCycles.id, seoCycleLines.cycleId)).where(and(eq(seoCycleLines.id, twin.line), eq(seoCycles.tenantId, tenantId), eq(seoCycles.status, 'activo'), eq(seoCycleLines.status, 'activa'))).limit(1) : [];
+          if (twin && (twin.status === 'usado' || busy)) {
             await skip(s.id, 'Este tema ya se ha trabajado por otro lado');
             continue;
           }
