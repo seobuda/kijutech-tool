@@ -1,7 +1,7 @@
 # Brain lleva una marca: el piloto automático
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-a-piloto  
-**Commit:** 805d285f
+**Commit:** ver el registro de Brain (805d285f y sus dos correcciones)
 
 ## Qué se construyó
 - `lib/seo/piloto/{rules,piloto}.ts`: el piloto por cliente, sus frenos y lo que no repite.
@@ -28,6 +28,9 @@ Protocolo de decisión en [PLAN-MARCA-ENTERA](../web/habilidades/PLAN-MARCA-ENTE
 - El piloto vive en SEO y pide por el núcleo; el hueco de la web lo decide el módulo Web. Ningún módulo importa al otro.
 - Con «unir» aceptado quedan marcados la copia, el traspaso y la redirección. Cambiar los enlaces internos sigue abierto, porque Brain no lo hace ahí.
 - El primer día del piloto no se mueve al apagarlo y encenderlo.
+
+- Revisión de código, dos vueltas bloqueadas: el piloto repetía lo que una persona había quitado de un trabajo, y después lo mismo con páginas nuevas. Ahora recuerda cada página por receta; las nuevas, por tema y zona.
+- Diseño: aprobado en la segunda vuelta, con todo corregido.
 
 ## Qué verificar manualmente
 - «Qué hacer» de DecoranWo: encender el piloto y ver que lo preparado sale en «Brain te espera», sin cambios en la web.

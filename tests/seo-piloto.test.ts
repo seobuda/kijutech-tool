@@ -127,6 +127,11 @@ describe('el piloto', () => {
     for (let i = 0; i < MAX_ESPERANDO; i++) await tarea('titulo_reescrito', { execState: 'lista' });
     expect(await vuelta(tenantId, projectId)).toMatchObject({ nada: expect.stringContaining('visto bueno') });
   });
+  it('muchas tareas de persona delante no tapan la que sí puede hacer', async () => {
+    await Promise.all(Array.from({ length: 50 }, () => tarea('velocidad', { priority: 1 })));
+    const t = await tarea('titulo_reescrito', { priority: 3 });
+    expect(await vuelta(tenantId, projectId)).toEqual({ pedida: t.id });
+  });
   it('la huella no depende del orden ni del contexto', () => {
     expect(huellaDe('meta', { a: 1, b: { c: 2, d: 3 }, contexto: 'x' })).toBe(huellaDe('meta', { b: { d: 3, c: 2 }, a: 1, piloto: true }));
     expect(huellaDe('meta', { a: 1 })).not.toBe(huellaDe('alt', { a: 1 }));
@@ -134,6 +139,9 @@ describe('el piloto', () => {
     expect(yaPedido([a], pedidoDe('meta', { pages: [{ url: 'http://e.test/a' }] }))).toBe(true);
     expect(yaPedido([a], pedidoDe('alt', { pages: [{ url: 'http://e.test/a' }] }))).toBe(false);
     expect(yaPedido([a], pedidoDe('meta', { pages: [{ url: 'http://e.test/c' }] }))).toBe(false);
+    const nuevas = (...zonas: string[]) => pedidoDe('pagina_zona', { nuevas: zonas.map((zona) => ({ tema: 'Reformas', zona, busquedas: [Math.random()] })) });
+    expect(yaPedido([nuevas('Reus', 'Salou', 'Valls')], nuevas('Cambrils', 'Valls'))).toBe(true);
+    expect(yaPedido([nuevas('Reus')], nuevas('Cambrils'))).toBe(false);
     expect(trasCaducar([a])).toEqual([`c:${a}`]);
     expect(trasCaducar([`c:${a}`, a])).toEqual([`c:${a}`, a]);
     expect(yaPedido([`c:${a}`], a)).toBe(false);

@@ -35,7 +35,7 @@ export async function vuelta(tenantId: string, projectId: string): Promise<{ ped
   if (!s?.on) return { nada: 'apagado' };
   const [u] = s.userId ? await db.select({ id: users.id }).from(users).where(and(eq(users.id, s.userId), eq(users.tenantId, tenantId), isNull(users.deletedAt))).limit(1) : [];
   if (!u || !roleAllows(await getTenantRoleNames(u.id), 'admin')) {
-    const nota = 'Se ha apagado: quien lo encendió ya no tiene permiso. Enciéndelo otra vez.';
+    const nota = 'Se ha apagado: quien lo encendió ya no tiene permiso.';
     await anota(projectId, nota, true);
     return { nada: nota };
   }
@@ -49,14 +49,17 @@ export async function vuelta(tenantId: string, projectId: string): Promise<{ ped
   // «Esperando» lo decidió una persona: no se toca.
   const abiertas = (await listTasks(tenantId, { projectId, status: ['pendiente'] })).filter((t) => !conBrain(t));
   let motivo: string | null = null;
-  for (const t of abiertas.slice(0, MAX_MIRADAS * 3)) {
+  let intentos = 0;
+  for (const t of abiertas) {
     const r = await pedirABrain(tenantId, t.id, { name: PILOTO, userId: u.id }, { piloto: true });
     if (r.ok) {
       await anota(projectId, null);
       return { pedida: t.id };
     }
     if (r.parar) return nada(r.error);
-    motivo ??= r.motivo ?? null;
+    if (!r.motivo) continue;
+    motivo ??= `«${t.title}»: ${r.motivo}`;
+    if (++intentos >= MAX_MIRADAS) break;
   }
   return nada(motivo ? motivo : abiertas.length ? 'Lo que queda lo hace una persona, o Brain ya lo preparó antes.' : 'No hay tareas pendientes.');
 }

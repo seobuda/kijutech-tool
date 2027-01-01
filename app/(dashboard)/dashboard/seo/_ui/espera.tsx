@@ -1,5 +1,6 @@
 // SEO · lo que Brain ha preparado o terminado y espera a una persona. Va directo a los cambios, sin pasar por la tarea.
 import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
 import { Chip, TituloSeccion, boton, type Tono } from '@/components/ui/piezas';
 import type { Espera } from '@/lib/seo/tareas/ejecucion';
 
@@ -13,13 +14,16 @@ const A_LA_VISTA = 5;
 export function BrainEspera({ filas, conCliente }: { filas: Espera[]; conCliente?: boolean }) {
   if (!filas.length) return null;
   const resto = filas.slice(A_LA_VISTA);
+  const parados = resto.filter((f) => f.estado === 'pausada').length;
   return (
     <section className="space-y-3">
       <TituloSeccion>Brain te espera · {filas.length}</TituloSeccion>
       <Filas filas={filas.slice(0, A_LA_VISTA)} conCliente={conCliente} />
       {resto.length > 0 && (
-        <details className="space-y-3">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium underline underline-offset-2">{resto.length === 1 ? 'Ver la que queda' : `Ver las otras ${resto.length}`}</summary>
+        <details className="group space-y-3">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />{resto.length} más{parados > 0 && ` · ${parados === 1 ? '1 parado' : `${parados} parados`}`}
+          </summary>
           <Filas filas={resto} conCliente={conCliente} />
         </details>
       )}

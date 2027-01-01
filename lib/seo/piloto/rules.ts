@@ -7,7 +7,7 @@ export const PILOTO = 'Piloto automático';
 export const MAX_ESPERANDO = 8;
 export const MAX_DIA = 5;
 export const lleno = (n: number) => `Hay ${n} trabajos esperando tu visto bueno. Seguirá cuando los mires.`;
-/** Tareas que se miran en cada pasada: la primera que se pueda pedir es la que se pide. */
+/** Trabajos que se intentan pedir en cada pasada. Lo que hace una persona o ya se pidió no gasta intento. */
 export const MAX_MIRADAS = 15;
 
 /**
@@ -27,6 +27,8 @@ function paginasDe(x: unknown): string[] {
   if (Array.isArray(x)) return x.flatMap(paginasDe);
   if (!x || typeof x !== 'object') return [];
   const o = x as Record<string, unknown>;
+  // Una página que aún no existe se reconoce por su tema y su zona.
+  if (typeof o.tema === 'string') return [`nueva:${[o.tema, o.zona].map((v) => String(v ?? '').trim().toLowerCase()).join('|')}`];
   const suya = typeof o.url === 'string' ? o.url : typeof o.from === 'string' ? o.from : null;
   return suya ? [pagina(suya)] : Object.values(o).flatMap(paginasDe);
 }

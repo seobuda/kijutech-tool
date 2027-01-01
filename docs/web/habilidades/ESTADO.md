@@ -70,6 +70,18 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 
 **Sin probar en una web real:** tienda (fichas, categorías y agotados). Hace falta instalar WooCommerce.
 
+### Tienda de ensayo
+1 ene 2027, en decoranwo.com con WooCommerce. Doce productos ficticios con fallos puestos a propósito, fuera de Google, sin formas de pago y con aviso de tienda de pruebas.
+
+| Trabajo | Resultado |
+|---|---|
+| Ficha de producto | Bien en dos. En la tercera no había datos y los pidió en vez de inventarlos |
+| Agotados | Bien en dos: propone lo que sí se vende en su categoría. La tercera se podía comprar y no la tocó |
+| Categoría | Bien. Con la plantilla de WooCommerce el texto se ve encima de los productos |
+| Datos del producto | No hizo falta: los pone la tienda |
+
+Aprendido: una tienda en «Próximamente» se ve normal desde WordPress, pero nadie de fuera entra. Brain decía «no hay nada que se pueda comprar». Tiene que avisar de eso (tanda F). También que dos medidas de una ficha se contradicen (10 m y 5 m): ahora copia las dos.
+
 ## Coste real por página
 Lo que gastó la IA en los ensayos de las dos webs. Lo que no sale aquí va sin IA.
 
