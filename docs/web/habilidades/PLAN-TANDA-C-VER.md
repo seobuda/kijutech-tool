@@ -23,3 +23,25 @@ PageSpeed por página, antes y después, en un trabajo de cola aparte. El motor 
 - Se ve después de publicar. Verlo antes exige el plugin (tanda E).
 - Los bloques con animación de entrada pueden salir vacíos en la captura.
 - Sin medir: forma real de la respuesta, peso de la captura, cuota con clave y espacio libre del servidor. Primer paso: una llamada real a decoranwo.com y guardarla como caso de prueba.
+
+## Decisión (1 ene 2027): seguir, con cambios
+Auditoría independiente con Fable 5.2 sobre el código. Tal como estaba, no servía: en los trabajos sin visto bueno previo el «antes» llegaba siempre tarde, y el aviso no impedía dar el trabajo por bueno.
+
+Tres miradas: quien valida (Jesús), SEO técnico, y arquitectura y costes. Alternativas descartadas: solo cifras (no se ve una sección a mitad de página); contraste leyendo CSS (muchos avisos falsos); que la persona abra cada página (es lo que hay hoy); navegador propio en el servidor (necesita permiso de Enric para Docker; no bloquea esto); vista previa de cambios sobre una página publicada (frágil en Divi y Elementor).
+
+Cambios obligatorios:
+1. Lo que cambia el aspecto espera a tener su «antes», con caducidad de unos 2 minutos.
+2. No se puede dar por bueno mientras falte una captura no caducada, y los avisos hay que mirarlos. Se calcula al leer, sin tocar lo aprobado. La pantalla se refresca mientras falten.
+3. La primera página espera su «después». Si hay un aviso nuevo, el trabajo se para y avisa.
+4. «No se ha podido ver» es un estado propio, nunca «sin avisos».
+5. Un aviso es nuevo por su texto y sus colores, no por su sitio en la página.
+6. Velocidad: avisan el peso, los saltos y las imágenes sin tamaño. Los segundos solo informan.
+7. Método nuevo `ver()` en `SpeedSource`; un límite de Google no marca como rota la integración de SEO.
+8. El mismo parámetro contra la caché antes y después.
+9. Páginas: las que ya mira la persona más las dudosas. Si cambia toda la web, la portada y una por plantilla.
+10. Imagen por ruta propia, con cuenta y permiso. Fuera de las copias diarias. Se borra 7 días después de cerrar; quedan las cifras.
+11. Si otro cambio o un deshacer toca la página antes de la captura, se descarta.
+
+Después, en la tanda E: enlace temporal firmado para ver los borradores antes de publicarlos.
+
+Sin verificar: forma y peso reales de la respuesta, cuota de la clave, si detecta el caso real y si Google abre las dos webs de prueba.
