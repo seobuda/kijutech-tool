@@ -10,7 +10,7 @@ import { sha1 } from '@/lib/core/crawl-extract';
 import { DEMO_SLUG } from '@/lib/core/demo';
 import { sanitizeArticleHtml } from '@/lib/seo/contenido/article-rules';
 import { briefToWordPress } from '@/lib/seo/contenido/briefs';
-import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, language, linkTargets, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
+import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, language, linkTargets, paginasAfines, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
 import { geminiImageBytes, generateImage, ImageError, imageInfo, imageSpentThisMonth, placeholderPng, registerImageProvider, reserveImageSpend } from '@/lib/seo/articulos/imagenes';
 import { advanceArticle, advanceArticles, assignArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, recheck, regenerateImage, saveArticleHtml, setAlt, startArticle } from '@/lib/seo/articulos/articulos';
 
@@ -40,6 +40,17 @@ describe('artículo: plan de imágenes', () => {
       expect(p.prompt).toMatch(/Sin texto.*Sin logotipos ni marcas.*Sin rostros reconocibles/);
     }
     expect(planImages({ title: 'Solo', keyword: 'k', html: '<p>sin apartados</p>' })).toHaveLength(1);
+  });
+});
+
+describe('artículo: páginas afines sin mapa', () => {
+  const web = ['Ideas frescas para decorar habitaciones', 'Cómo decorar la habitación infantil', 'Decorar la cocina', 'Decorar el salón', 'Decorar la terraza', 'Ideas para decorar el baño', 'Decorar con plantas', 'Ideas para decorar en Navidad', 'Decorar la entrada', 'Decorar el despacho'].map((h, i) => page(`a${i}`, `${SITE}/a${i}`, '', { h1: h, mainQuery: null }));
+  it('une por lo que distingue a la página, no por lo que repite toda la web', () => {
+    expect(paginasAfines({ keyword: 'decoracion habitacion bebe', title: 'Decoración habitación bebé: por dónde empezar' }, web).map((p) => p.id).sort()).toEqual(['a0', 'a1']);
+    expect(paginasAfines({ keyword: 'fuentes de agua', title: 'Ideas de fuentes para decorar' }, web)).toEqual([]);
+  });
+  it('van detrás de las del mapa, sin repetir', () => {
+    expect(linkTargets({ pillar: web[0], service: null, siblings: [], afines: [web[0], web[1]], exclude: [] }).map((t) => t.url)).toEqual([web[0].url, web[1].url]);
   });
 });
 

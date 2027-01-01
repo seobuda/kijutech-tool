@@ -38,6 +38,24 @@ describe('resultados de Google envueltos en un enlace suyo', () => {
   it('un teléfono publicado se cuenta aunque solo se sepa la web', () => {
     expect(phoneHits([{ url: '', domain: 'directorio.es', title: 'Llama al 600 111 222' }, { url: '', domain: '', title: '600111222' }], '600111222', 'cliente.es')).toEqual(['https://directorio.es/']);
   });
+  it('si en vivo no acaba, la pide por la cola y espera a que esté', async () => {
+    // Solo se acorta la espera entre preguntas: la base de datos necesita su reloj.
+    const reloj = globalThis.setTimeout;
+    vi.stubGlobal('setTimeout', (f: () => void, ms?: number) => reloj(f, ms === 10_000 ? 0 : ms));
+    const pedidas: string[] = [];
+    let veces = 0;
+    vi.stubGlobal('fetch', async (u: string) => {
+      pedidas.push(u.split('/organic/')[1]);
+      if (u.includes('/live/')) throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+      if (u.includes('task_post')) return new Response(JSON.stringify({ tasks: [{ id: 'T1', status_code: 20100, cost: 0.0012 }] }));
+      if (++veces < 3) return new Response(JSON.stringify({ tasks: [{ status_code: 40602 }] }));
+      return new Response(JSON.stringify({ cost: 0, tasks: [{ status_code: 20000, result: [{ items: [{ type: 'organic', rank_group: 1, rank_absolute: 1, domain: 'revista.es', url: 'https://revista.es/maceteros/', title: 'Maceteros' }] }] }] }));
+    });
+    const r = dataForSeoSerpResult(TENANT, { keyword: 'maceteros exterior', location: 'Spain', language: 'es' });
+    expect(await r).toMatchObject({ organic: [{ rank: 1, domain: 'revista.es', url: 'https://revista.es/maceteros/' }], costUsd: 0.0012 });
+    expect(pedidas).toEqual(['live/advanced', 'task_post', ...Array(3).fill('task_get/advanced/T1')]);
+    vi.unstubAllGlobals();
+  });
   it('sin resultados es una respuesta buena; un error del proveedor, no', async () => {
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ cost: 0.002, tasks: [{ status_code: codigo, status_message: 'x', result: null }] })));
     let codigo = 40102;

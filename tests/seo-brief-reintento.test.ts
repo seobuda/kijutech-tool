@@ -1,4 +1,4 @@
-// Brief de contenido: si la consulta a Google tarda de más se pide otra vez; con cualquier otro fallo, no (1 ene 2027).
+// Brief de contenido: la consulta a Google no se paga dos veces (1 ene 2027).
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
@@ -44,18 +44,8 @@ beforeEach(() => {
 const brief = async () => (await db.insert(seoBriefs).values({ tenantId: T, projectId: P, keyword: 'papel pintado', data: {}, createdBy: 'x' }).returning())[0].id;
 const ctx = { heartbeat: async () => undefined };
 
-it('un tiempo agotado se reintenta una vez', async () => {
+it('la búsqueda se pide una sola vez: si en vivo no acaba, de la cola se encarga quien la hace', async () => {
   h.fallos = ['TimeoutError'];
-  const id = await brief();
-  await buildBrief(ctx, T, id);
-  expect(h.n).toBe(2);
-});
-it('dos seguidos, o un fallo de otro tipo, no insisten más', async () => {
-  h.fallos = ['TimeoutError', 'TimeoutError'];
   await expect(buildBrief(ctx, T, await brief())).rejects.toThrow(/timeout/);
-  expect(h.n).toBe(2);
-  h.n = 0;
-  h.fallos = ['Error'];
-  await expect(buildBrief(ctx, T, await brief())).rejects.toThrow();
   expect(h.n).toBe(1);
 });

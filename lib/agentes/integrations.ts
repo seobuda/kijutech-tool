@@ -241,7 +241,23 @@ async function resuelveGoto(creds: DfsAuth, items: SerpItem[]): Promise<number> 
   }
 }
 /** Resolver los enlaces añade hasta 40 segundos a una búsqueda en vivo. */
-const SERP_TIMEOUT_MS = 120_000;
+const SERP_TIMEOUT_MS = 90_000;
+const COLA_CADA_MS = 10_000;
+const COLA_MAX_MS = 150_000;
+type SerpCruda = { cost?: number; tasks?: { id?: string; status_code?: number; status_message?: string; cost?: number; result?: { items?: (SerpItem & { rank_absolute: number; description?: string; rating?: { value?: number; votes_count?: number } | null })[] }[] | null }[] };
+/** Hay búsquedas que en vivo no acaban nunca (1 ene 2027: dos guiones perdidos). Por la cola del proveedor sí salen, en uno o dos minutos. */
+async function serpPorCola(creds: DfsAuth, q: { keyword: string; location_name: string; language_code: string; depth: number }): Promise<SerpCruda> {
+  const p = await dfs<SerpCruda>(creds, '/serp/google/organic/task_post', [{ ...q, priority: 2 }]);
+  const t = p.tasks?.[0];
+  if (t?.status_code !== 20100 || !t.id) throw new Error(`DataForSEO: ${t?.status_code ?? '?'} ${t?.status_message ?? 'sin respuesta'}`.slice(0, 300));
+  for (let espera = 0; espera < COLA_MAX_MS; espera += COLA_CADA_MS) {
+    await new Promise((r) => setTimeout(r, COLA_CADA_MS));
+    const r = await dfs<SerpCruda>(creds, `/serp/google/organic/task_get/advanced/${encodeURIComponent(t.id)}`);
+    // 40601 (en manos del sistema) y 40602 (en cola): aún no está. Recogerla es gratis: cuesta al pedirla.
+    if (![40601, 40602].includes(r.tasks?.[0]?.status_code ?? 0)) return { ...r, cost: t.cost ?? p.cost };
+  }
+  throw new Error('DataForSEO: la búsqueda no ha llegado a tiempo, ni en vivo ni por la cola');
+}
 
 export async function testDataForSeo(creds: Record<string, string>): Promise<{ ok: true; detail: string } | { ok: false; error: string }> {
   try {
@@ -269,10 +285,11 @@ export async function dataForSeoSerp(tenantId: string, keyword: string, location
 /** SERP estructurada (orgánico y paquete local) para la fuente de búsquedas del núcleo (registerSerpSource, Hito 2 SEO). */
 export async function dataForSeoSerpResult(tenantId: string, q: { keyword: string; location: string; language: string; depth?: number }): Promise<SerpResult> {
   const creds = await dfsAuth(tenantId);
-  type Item = SerpItem & { rank_absolute: number; description?: string; rating?: { value?: number; votes_count?: number } | null };
-  const r = await dfs<{ cost?: number; tasks?: { status_code?: number; status_message?: string; result?: { items?: Item[] }[] }[] }>(creds, '/serp/google/organic/live/advanced', [
-    { keyword: q.keyword.slice(0, 200), location_name: q.location, language_code: q.language, depth: Math.min(q.depth ?? 20, 50), resolve_goto_urls: true }
-  ], SERP_TIMEOUT_MS);
+  const pide = { keyword: q.keyword.slice(0, 200), location_name: q.location, language_code: q.language, depth: Math.min(q.depth ?? 20, 50) };
+  const r = await dfs<SerpCruda>(creds, '/serp/google/organic/live/advanced', [{ ...pide, resolve_goto_urls: true }], SERP_TIMEOUT_MS).catch((e) => {
+    if (!(e instanceof Error) || e.name !== 'TimeoutError') throw e;
+    return serpPorCola(creds, pide);
+  });
   // Una búsqueda que falla no es una búsqueda sin resultados.
   const t = r.tasks?.[0];
   // 40102 es «no hay resultados»: contesta bien y vacía.

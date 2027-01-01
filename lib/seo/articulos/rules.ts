@@ -143,8 +143,8 @@ function decodeURIComponentSafe(s: string) {
   }
 }
 
-/** Orden: pilar, servicio y hermanos. Nunca la página que se está escribiendo ni la que se une. */
-export function linkTargets(i: { pillar: InventoryPage | null; service: InventoryPage | null; siblings: InventoryPage[]; exclude: string[] }): LinkTarget[] {
+/** Orden: pilar, servicio, hermanos y páginas afines. Nunca la página que se está escribiendo ni la que se une. */
+export function linkTargets(i: { pillar: InventoryPage | null; service: InventoryPage | null; siblings: InventoryPage[]; afines?: InventoryPage[]; exclude: string[] }): LinkTarget[] {
   const seen = new Set(i.exclude);
   const out: LinkTarget[] = [];
   const add = (p: InventoryPage | null, reason: string) => {
@@ -155,7 +155,32 @@ export function linkTargets(i: { pillar: InventoryPage | null; service: Inventor
   add(i.pillar, 'Guía principal del tema');
   add(i.service, 'Página del servicio');
   for (const s of i.siblings) add(s, 'Artículo del mismo tema');
+  for (const s of i.afines ?? []) add(s, 'Página que trata algo cercano');
   return out;
+}
+
+/** Palabras de título que no dicen de qué va una página. */
+const VACIAS = new Set('idea ideas guia tipo tipos consejo consejos mejor mejores claves trucos paso pasos elegir como hacer hogar casa todo nuevo nueva'.split(' '));
+const raices = (s: string) => new Set([...words(s)].filter((w) => !VACIAS.has(w) && !/^\d+$/.test(w)).map((w) => w.slice(0, 6)));
+export const MAX_AFINES = 4;
+/**
+ * Páginas de la web que hablan de lo mismo, aunque nadie haya montado aún un mapa con pilares (1 ene 2027). Cuenta más una
+ * palabra que sale en pocas páginas: en una web de decoración, «decorar» no une nada y «dormitorio» sí.
+ */
+export function paginasAfines(a: { keyword: string; title: string }, pages: (InventoryPage & { clicks?: number | null })[]): InventoryPage[] {
+  const suyas = pages.map((p) => ({ p, r: raices([p.h1, cleanTitle(p.title), p.mainQuery].filter(Boolean).join(' ')) }));
+  const en = (w: string) => suyas.reduce((n, x) => n + (x.r.has(w) ? 1 : 0), 0);
+  const peso = new Map([...raices(`${a.keyword} ${a.title}`)].map((w) => [w, en(w)] as const).filter(([, n]) => n > 0).map(([w, n]) => [w, Math.log((pages.length + 1) / n)] as const));
+  return suyas
+    .map((x) => {
+      const comunes = [...peso].filter(([w]) => x.r.has(w));
+      // Al menos una palabra que esté como mucho en una de cada cinco páginas.
+      return { ...x, n: comunes.some(([, v]) => v >= Math.log(5)) ? comunes.reduce((s, [, v]) => s + v, 0) : 0 };
+    })
+    .filter((x) => x.n > 0)
+    .sort((x, y) => y.n - x.n || (y.p.clicks ?? 0) - (x.p.clicks ?? 0) || x.p.url.localeCompare(y.p.url))
+    .slice(0, MAX_AFINES)
+    .map((x) => x.p);
 }
 
 function findAnchor(text: string, anchor: string): number {
@@ -312,7 +337,7 @@ export function articleChecks(i: CheckInput): ArticleCheck[] {
   const refs = [...i.finalHtml.matchAll(/<a\b[^>]*>/gi)].map((m) => unesc(m[0].match(/href\s*=\s*"([^"]*)"/i)?.[1] ?? ''));
   const bad = refs.filter((u) => !allowedUrl(u, i.inventory, i.site));
   add('enlaces', bad.length ? 'Hay un enlace que no es del mapa' : 'Enlaces internos válidos', !bad.length, true, bad.length ? bad.slice(0, 3).map((u) => u || 'sin dirección').join(', ') : `${refs.length} en el texto`);
-  if (!refs.length) add('sin_enlaces', 'Sin enlaces internos', false, false, 'No hay páginas del mapa que enlazar');
+  if (!refs.length) add('sin_enlaces', 'Sin enlaces internos', false, false, 'Ninguna página de la web trata algo cercano');
 
   const doubts = unconfirmed(`${i.title} ${text}`);
   add('datos', doubts.length ? 'Datos sin confirmar' : 'Datos confirmados', !doubts.length, true, doubts.length ? doubts.slice(0, 4).join(' · ') : 'Ninguna marca pendiente');
