@@ -40,7 +40,7 @@ async function detallesDeTienda(tenantId: string, rows: { id: string; technique:
   const suyas = rows.filter((p) => p.technique === 'datos_tienda' && p.findingIds.length);
   if (!suyas.length) return new Map();
   const fs = await db.select({ id: findings.id, kind: findings.kind, url: findings.url, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, tenantId), inArray(findings.id, suyas.flatMap((p) => p.findingIds))));
-  const dice = (f: (typeof fs)[number]) => { const d = (f.evidence as { detalle?: unknown } | null)?.detalle; return typeof d === 'string' ? d : f.kind === 'web.productos_sin_codigo' ? 'Faltan la marca y el código de barras (EAN)' : null; };
+  const dice = (f: (typeof fs)[number]) => { const e = (f.evidence ?? {}) as { detalle?: unknown; productos?: unknown; de?: unknown }; return typeof e.detalle === 'string' ? e.detalle : f.kind === 'web.productos_sin_codigo' ? `${Number(e.productos) || 0} de ${Number(e.de) || 0} productos no tienen marca ni código de barras (EAN)` : null; };
   return new Map(suyas.map((p) => [p.id, fs.flatMap((f) => { const detalle = p.findingIds.includes(f.id) ? dice(f) : null; return detalle ? [{ url: f.url, detalle }] : []; })]));
 }
 

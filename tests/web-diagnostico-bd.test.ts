@@ -57,22 +57,37 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     const FICHA = '<body class="single-product"><h1>Foco</h1><div id="tab-description">Bonito</div><a href="/contacto/">Contacto</a></body>';
     const todo = `<p>${'palabra '.repeat(60)}</p>`;
     const uno = (id: number, description: string) => ({ id, name: `Foco modelo ${id}`, permalink: `${O}/product/f${id}/`, type: 'simple', sku: `R${id}`, global_unique_id: '8', images: [{}], description, short_description: '', is_purchasable: true });
+    let conTexto: (r: string) => boolean = () => false;
     const va = (json: LeerJson) => diagnosticarWeb(b.tenantId, site, {
-      fetcher: async (u) => { const r = new URL(u).pathname; return { status: 200, location: null, contentType: 'text/html', xRobots: null, body: r === '/a/' ? FICHA : TIENDA, bytes: 0, ms: 1 }; }, contenedor: async () => null, pausa: 0, json
+      fetcher: async (u) => { const r = new URL(u).pathname; return { status: 200, location: null, contentType: 'text/html', xRobots: null, body: conTexto(r) ? FICHA.replace('Bonito', `<p>${`${r} lleva su propio texto `.repeat(15)}</p>`) : r === '/a/' ? FICHA : TIENDA, bytes: 0, ms: 1 }; }, contenedor: async () => null, pausa: 0, json
     });
     const de = (...ps: unknown[]) => async (u: string) => ({ status: 200, total: null, datos: u.includes('categories') ? [] : ps });
     const hay = async () => (await db.select({ kind: findings.kind, url: findings.url }).from(findings).where(and(eq(findings.projectId, site.projectId!), eq(findings.status, 'abierto'), sql`${findings.kind} LIKE 'web.producto%'`))).map((f) => `${f.kind.slice(4)} ${f.url && new URL(f.url).pathname}`).sort();
     // La ficha de /a/ se abre y parece vacía, pero el catálogo no la tiene: no se avisa dos veces de lo mismo.
     await va(de(uno(1, ''), uno(2, todo), uno(3, '')));
     expect(await hay()).toEqual(['producto_sin_texto /product/f1/', 'producto_sin_texto /product/f3/']);
+    // No contesta: se abre lo que se ve en la página, y nada se da por arreglado.
     await va(async () => null);
-    expect(await hay()).toHaveLength(2);
+    expect(await hay()).toEqual(['producto_sin_texto /a/', 'producto_sin_texto /product/f1/', 'producto_sin_texto /product/f3/']);
+    // El texto está en la página, hecho con el maquetador: se cierran las que se abren y lo llevan, no las demás.
+    conTexto = (r) => r === '/product/f1/' || r === '/product/f3/';
+    await va(de(uno(1, ''), uno(2, todo), uno(3, '')));
+    expect(await hay()).toEqual(['producto_sin_texto /a/']);
+    conTexto = () => false;
     await va(de(uno(1, todo), uno(2, todo.replace('palabra', 'otra')), uno(3, '')));
     expect(await hay()).toEqual(['producto_sin_texto /product/f3/']);
     // Una tienda que no enseña el catálogo se mira como antes, página a página.
     await va(async () => ({ status: 404, total: null, datos: null }));
     expect(await hay()).toContain('producto_sin_texto /a/');
     await va(de(uno(1, todo)));
+    expect(await hay()).toEqual([]);
+    // Un producto sin precio sigue avisado aunque otros muchos dejen de venderse.
+    const caro = (id: number, vende: boolean) => ({ ...uno(id, `<p>${`modelo${id} `.repeat(50)}</p>`), is_purchasable: vende });
+    await va(de(...[1, 2, 3, 4, 5, 6].map((i) => caro(i, i !== 1))));
+    expect(await hay()).toEqual(['producto_incompleto /product/f1/']);
+    await va(de(...[1, 2, 3, 4, 5, 6].map((i) => caro(i, i > 3))));
+    expect(await hay()).toEqual(['producto_incompleto /product/f1/']);
+    await va(de(...[1, 2, 3, 4, 5, 6].map((i) => caro(i, true))));
     expect(await hay()).toEqual([]);
   });
   it('«Revisar la web»: sin proyecto no; si ya está en marcha, no se encola otra vez', async () => {

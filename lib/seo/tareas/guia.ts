@@ -2,7 +2,7 @@
 // ni IA, vale en cliente y servidor. Junta la ficha de su técnica (guia-fichas.ts) con los datos del caso. Nunca promete cifras.
 // rules.ts importa este archivo: aquí no se importa rules.ts ni las recetas del plan.
 import type { GuiaTarea, TipoTarea } from '@/components/tareas/tipos';
-import { CASOS, CIMIENTOS, FICHAS, TIPO_TECNICA, type Ficha } from '@/lib/seo/tareas/guia-fichas';
+import { CASOS, CIMIENTOS, FICHAS, PASO_EN_PAGINA, TIPO_TECNICA, type Ficha } from '@/lib/seo/tareas/guia-fichas';
 
 export type EntradaGuia = {
   origin: string;
@@ -189,7 +189,7 @@ const esEnlaces = (t: EntradaGuia) => t.origin === 'enlaces' || (t.origin === 'p
 /** La ficha que le toca. Nulo: no hay una propia y la explicación sale de los datos de la tarea. */
 function fichaDe(t: EntradaGuia): Ficha | null {
   if (esEnlaces(t)) return CASOS.enlaces;
-  if (t.origin === 'articulo') return t.dedupeKey.endsWith(':borrador') ? CASOS.articuloBorrador : CASOS.articuloControl;
+  if (t.origin === 'articulo') return t.dedupeKey.endsWith(':borrador') ? (t.steps[0] === PASO_EN_PAGINA ? CASOS.articuloEnPagina : CASOS.articuloBorrador) : CASOS.articuloControl;
   if (t.origin === 'solape') return t.dedupeKey.endsWith(':unir') ? CASOS.solapeUnir : CASOS.solapeDiferenciar;
   if (t.origin === 'novedad') return CASOS.novedad;
   if (t.origin === 'ensayo') return CASOS.ensayo;

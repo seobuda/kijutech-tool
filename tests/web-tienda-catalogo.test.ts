@@ -35,7 +35,7 @@ describe('catálogo: reglas', () => {
   it('repetidos: por nombre o por referencia; con opciones distintas son dos productos', () => {
     expect(audita([prod('Plafón 18W', { sku: 'JLR-1' }), prod('Plafón 24W', { sku: 'jlr-1' })])).toEqual([['producto_repetido', 'Lleva la misma referencia (jlr-1) que «Plafón 18W»']]);
     const [a, b] = [prod('Bombilla E14'), prod('Bombilla  e14')];
-    expect(audita([a, b])).toEqual([['producto_repetido', `Se llama igual que otro producto: ${a.url}`]]);
+    expect(audita([a, b])).toEqual([['producto_repetido', `Se llama igual que otro producto: ${new URL(a.url).pathname}`]]);
     const color = (c: string) => ({ attributes: [{ terms: [{ name: c }] }] });
     expect(audita([prod('Cojín', color('Rojo')), prod('Cojín', color('Azul'))])).toEqual([]);
     expect(audita([prod('A', { sku: '' }), prod('B', { sku: '' })])).toEqual([]);
@@ -48,7 +48,7 @@ describe('catálogo: reglas', () => {
   });
   it('texto copiado: un aviso por grupo, para una persona', () => {
     const d = { description: LARGA };
-    expect(audita([prod('Aro blanco', d), prod('Aro negro', d), prod('Aro gris', d)])).toEqual([['texto_copiado', 'Mismo texto que «Aro negro», «Aro gris». ¿Deberían ser un producto con opciones?']]);
+    expect(audita([prod('Aro blanco', d), prod('Aro negro', d), prod('Aro gris', d)])).toEqual([['texto_copiado', 'Mismo texto que «Aro negro», «Aro gris». Pregunta si son un solo producto con opciones']]);
     expect(KIND_TECHNIQUE['web.texto_copiado']).toBe('datos_tienda');
   });
   it('marca y código: un solo aviso de toda la tienda', () => {
@@ -106,6 +106,19 @@ describe('catálogo: lectura', () => {
   it('a medias no es entero; más de 2.000, tampoco', async () => {
     expect(await lee(tienda(250, { falla: 2 }))).toMatchObject({ entero: false, productos: { length: 100 } });
     expect(await lee(tienda(2500))).toMatchObject({ entero: false, productos: { length: 2000 } });
+  });
+  it('lo que no se entiende o es de otra web: no está entero; lo protegido con contraseña no cuenta', async () => {
+    const con = (...ps: unknown[]): LeerJson => async (u) => ({ status: 200, total: null, datos: u.includes('categories') ? [] : ps });
+    expect(await lee(con(crudo('A'), crudo('B', { permalink: 'https://otra.es/b/' })))).toMatchObject({ entero: false, productos: { length: 1 } });
+    expect(await lee(con(crudo('A'), { id: 'raro' }))).toMatchObject({ entero: false });
+    expect(await lee(con(crudo('A'), crudo('B', { is_password_protected: true })))).toMatchObject({ entero: true, productos: { length: 1 } });
+    // Contesta 200 con una página en vez de un catálogo.
+    expect(await lee(async () => ({ status: 200, total: null, datos: null }))).toBe('cerrado');
+  });
+  it('un texto enorme y mal hecho no para el programa', () => {
+    const t = Date.now();
+    for (const s of ['<'.repeat(1_000_000), '<script>'.repeat(200_000), '5W '.repeat(400_000), ' '.repeat(900_000)]) { medidas(legible(s)); leerProducto(crudo('x', { description: s })); }
+    expect(Date.now() - t).toBeLessThan(2_000);
   });
   it('cerrado no es lo mismo que no contestar', async () => {
     expect([await lee(tienda(5, { status: 403 })), await lee(tienda(5, { status: 503 })), await lee(tienda(5, { falla: 1 }))]).toEqual(['cerrado', null, null]);

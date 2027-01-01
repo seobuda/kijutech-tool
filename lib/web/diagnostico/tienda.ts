@@ -15,9 +15,9 @@ export const MIN_PRODUCTO = 40;
 export const MIN_CATEGORIA = 20;
 
 const ENTIDADES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', times: '×', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
-/** Lo que se lee, sin etiquetas. */
-export const legible = (s: unknown): string => (typeof s === 'string' ? s : '').replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]*>/g, ' ')
-  .replace(/&#(\d+);/g, (_, n) => (Number(n) < 0x110000 ? String.fromCodePoint(Number(n)) : ' ')).replace(/&([a-z]+);/gi, (m, n) => ENTIDADES[String(n).toLowerCase()] ?? m).replace(/\s+/g, ' ').trim();
+/** Lo que se lee, sin etiquetas. Con tope: lo escribe cualquiera, y un texto enorme pararía el programa. */
+export const legible = (s: unknown): string => (typeof s === 'string' ? s.slice(0, 30_000) : '').replace(/<(script|style)\b(?:(?!<\1\b)[\s\S])*?<\/\1>/gi, ' ').replace(/<[^<>]*>/g, ' ')
+  .replace(/&#(\d+);/g, (_, n) => (Number(n) < 0x110000 ? String.fromCodePoint(Number(n)) : ' ')).replace(/&([a-z]+);/gi, (m, n) => ENTIDADES[String(n).toLowerCase()] ?? m).replace(/\s+/g, ' ').trim().slice(0, 10_000);
 export const palabras = (s: string): number => s.split(' ').filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
 const plano = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9.,]+/g, ' ').trim();
 
@@ -30,7 +30,7 @@ export function leerProducto(x: unknown): Producto | null {
     id: p.id, url: p.permalink, nombre: legible(p.name), tipo: String(p.type ?? ''), referencia: legible(p.sku), codigo: legible(p.global_unique_id), marca: lista(p.brands).length > 0,
     corta: legible(p.short_description), larga: legible(p.description), fotos: lista(p.images).length, seVende: p.is_purchasable === true, hay: p.is_in_stock !== false,
     categorias: lista(p.categories).flatMap((c) => (typeof c?.id === 'number' ? [c.id] : [])),
-    atributos: plano(JSON.stringify(lista(p.attributes).map((a) => lista(a?.terms).map((t) => t?.name))))
+    atributos: plano(JSON.stringify(lista(p.attributes).slice(0, 50).map((a) => lista(a?.terms).slice(0, 100).map((t) => legible(t?.name)))).slice(0, 10_000))
   };
 }
 export function leerCategoria(x: unknown): Categoria | null {
@@ -39,7 +39,7 @@ export function leerCategoria(x: unknown): Categoria | null {
 }
 
 const UNIDAD: Record<string, string> = { w: 'W', v: 'V', k: 'K', lm: 'lm' };
-const NOMBRE_UNIDAD: Record<string, string> = { w: 'potencia', v: 'voltaje', k: 'color de la luz', lm: 'luz' };
+const NOMBRE_UNIDAD: Record<string, string> = { w: 'potencia', v: 'voltaje', k: 'color de la luz', lm: 'cantidad de luz' };
 // «220-240V», «220V a 240V» o «24W». «4W y 3000K» son dos medidas, no un intervalo.
 const [N, U, O] = ['(\\d+(?:[.,]\\d+)?)', '(w|v|k|lm)', '\\s*(?:-|–|~|/|a|hasta|o|y)\\s*'];
 const MEDIDA = new RegExp(`(?<![\\d.,])${N}\\s*(?:${O}${N}\\s*${U}|${U}${O}${N}\\s*\\4|${U})(?![\\p{L}\\d])`, 'giu');
@@ -53,7 +53,9 @@ export function medidas(s: string): Map<string, [number, number][]> {
     const a = num(m[1]);
     const b = num(m[2] ?? m[5] ?? m[1]);
     const u = (m[3] ?? m[4] ?? m[6]).toLowerCase();
-    out.set(u, [...(out.get(u) ?? []), [Math.min(a, b), Math.max(a, b)]]);
+    const de = out.get(u) ?? [];
+    de.push([Math.min(a, b), Math.max(a, b)]);
+    out.set(u, de);
   }
   return out;
 }
@@ -84,6 +86,12 @@ const junta = <T,>(xs: T[], clave: (x: T) => string): T[][] => {
 };
 const corto = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
+/** Así empieza el aviso del que no se puede comprar. */
+export const SIN_COMPRA = 'no se puede comprar';
+const sueltosDe = (c: Catalogo) => c.productos.filter((p) => !['grouped', 'external'].includes(p.tipo));
+/** Si muchos no se pueden comprar, la tienda es un catálogo a propósito. */
+export const esEscaparate = (c: Catalogo): boolean => { const xs = sueltosDe(c); return xs.filter((p) => !p.seVende).length * 5 > xs.length; };
+
 /** `peso`: a igualdad de visitas, qué va antes. Lo que no se puede comprar, al final. `sinMirar`: clases de las que no hay que fiarse. */
 export function auditarCatalogo(c: Catalogo, sinMirar: ReadonlySet<string> = new Set()): FindingInput[] {
   const out: FindingInput[] = [];
@@ -94,23 +102,21 @@ export function auditarCatalogo(c: Catalogo, sinMirar: ReadonlySet<string> = new
 
   // Dos fichas del mismo producto: se llaman igual, o comparten referencia. Con atributos distintos son dos productos.
   const repes = new Map<number, string>();
-  for (const g of junta(c.productos, (p) => plano(p.nombre))) for (const [i, p] of g.entries()) { const otro = g.slice(0, i).find((y) => y.atributos === p.atributos); if (otro) repes.set(p.id, `Se llama igual que otro producto: ${otro.url}`); }
+  for (const g of junta(c.productos, (p) => plano(p.nombre))) for (const [i, p] of g.entries()) { const otro = g.slice(0, i).find((y) => y.atributos === p.atributos); if (otro) repes.set(p.id, `Se llama igual que otro producto: ${corto(new URL(otro.url).pathname)}`); }
   for (const g of junta(c.productos, (p) => plano(p.referencia))) for (const p of g.slice(1)) if (!repes.has(p.id)) repes.set(p.id, `Lleva la misma referencia (${corto(p.referencia, 40)}) que «${corto(g[0].nombre)}»`);
   for (const p of c.productos) if (repes.has(p.id)) out.push(h('web.producto_repetido', p.url, { detalle: repes.get(p.id) }));
 
   for (const p of c.productos) { const x = noCuadra(p); if (x) out.push(h('web.medidas_no_cuadran', p.url, { detalle: `${x.que[0].toUpperCase()}${x.que.slice(1)}: el nombre dice ${x.nombre} y la ficha, ${x.ficha}` })); }
 
-  // Si muchos no se pueden comprar, la tienda es un catálogo a propósito.
-  const sueltos = c.productos.filter((p) => !['grouped', 'external'].includes(p.tipo));
-  const sinVenta = sueltos.filter((p) => !p.seVende);
-  const esEscaparate = sinVenta.length * 5 > sueltos.length;
+  const sueltos = sueltosDe(c);
+  const vitrina = esEscaparate(c);
   for (const p of sueltos) {
-    const falta = [...(p.fotos ? [] : ['no tiene foto']), ...(!p.seVende && !esEscaparate ? ['no se puede comprar: suele ser que falta el precio'] : [])];
+    const falta = [...(p.fotos ? [] : ['no tiene foto']), ...(!p.seVende && !vitrina ? [`${SIN_COMPRA}: suele ser que falta el precio`] : [])];
     if (falta.length) out.push(h('web.producto_incompleto', p.url, { detalle: `${falta.join('. Y ')}`.replace(/^./, (x) => x.toUpperCase()) }));
   }
   for (const g of junta(c.productos.filter((p) => p.larga.length > 120), (p) => plano(p.larga))) {
     const otros = g.slice(1, 4).map((p) => `«${corto(p.nombre, 60)}»`).join(', ');
-    out.push(h('web.texto_copiado', g[0].url, { detalle: `Mismo texto que ${otros}${g.length > 4 ? ` y ${g.length - 4} más` : ''}. ¿Deberían ser un producto con opciones?` }, g.length));
+    out.push(h('web.texto_copiado', g[0].url, { detalle: `Mismo texto que ${otros}${g.length > 4 ? ` y ${g.length - 4} más` : ''}. Pregunta si son un solo producto con opciones` }, g.length));
   }
   const sinCodigo = c.productos.filter((p) => !p.codigo && !p.marca).length;
   if (c.productos.length >= 5 && sinCodigo * 10 >= c.productos.length * 9) out.push(h('web.productos_sin_codigo', null, { productos: sinCodigo, de: c.productos.length }, sinCodigo));

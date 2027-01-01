@@ -2,6 +2,7 @@
 // Cada origen (plan, hallazgo, solape, enlaces, artículo, novedad, ensayo) se traduce a la misma tarea: qué pasa, qué se gana,
 // cómo se hace y cómo se sabe que está bien.
 import type { SeoEvidence, SeoTaskMark, SeoTaskPoint } from '@/lib/db/schema';
+import { PASO_EN_PAGINA } from '@/lib/seo/tareas/guia-fichas';
 import { tituloEnlaces, tituloPlan } from '@/lib/seo/tareas/guia';
 
 export type TaskOrigin = 'plan' | 'hallazgo' | 'solape' | 'enlaces' | 'articulo' | 'novedad' | 'ensayo';
@@ -153,7 +154,7 @@ function puntosDe(ds: { url: string | null; detalle: string }[], tituloDe: Titul
   for (const d of ds.slice(0, MAX_POINTS)) {
     const key = d.url ? claveUrl(d.url) : 'toda-la-tienda';
     const ya = por.get(key);
-    por.set(key, ya ? { ...ya, detail: `${ya.detail}. ${d.detalle}` } : { key, text: d.url ? (tituloDe(d.url) ?? path(d.url)) : 'En toda la tienda', detail: d.detalle, url: d.url });
+    por.set(key, ya ? { ...ya, detail: `${(ya.detail ?? '').replace(/[.?]$/, '')}. ${d.detalle}` } : { key, text: d.url ? (tituloDe(d.url) ?? path(d.url)) : 'En toda la tienda', detail: d.detalle, url: d.url });
   }
   return [...por.values()];
 }
@@ -217,7 +218,7 @@ const ARTICLE_STEP: Record<string, { title: string; steps: string[]; points: Seo
     steps: ['Abre la ficha del artículo y pulsa «Publicar en la web»', 'Elige la portada y la categoría', 'Confirma', 'Abre la página publicada y mírala en el móvil'],
     points: [
       { key: 'imagenes', text: 'Elegir la portada', detail: 'Si ninguna encaja, sin portada' },
-      { key: 'publicar', text: 'Publicarlo', detail: 'Con «Publicar en la web», en la ficha del artículo' },
+      { key: 'publicar', text: 'Publicarlo', detail: 'Con «Publicar en la web». Si no lo ves, en WordPress' },
       { key: 'movil', text: 'Mirarlo en el móvil', detail: 'Que el texto y las imágenes se vean bien' }
     ],
     done: 'Brain encuentra la página publicada y empieza a medirla.',
@@ -225,8 +226,22 @@ const ARTICLE_STEP: Record<string, { title: string; steps: string[]; points: Seo
     level: 'tu'
   }
 };
+/** El texto va a una página que ya existe: publicar el borrador dejaría dos páginas iguales. */
+const EN_PAGINA: (typeof ARTICLE_STEP)[string] = {
+  title: 'Pasa el texto nuevo a su página',
+  steps: [PASO_EN_PAGINA, 'Guarda una copia de la página', 'Copia el texto nuevo en ella', 'Mírala en el móvil y apunta su dirección'],
+  points: [
+    { key: 'copia', text: 'Guardar una copia de la página' },
+    { key: 'pasar', text: 'Copiar en ella el texto nuevo', detail: 'Sin publicar el borrador' },
+    { key: 'movil', text: 'Mirarla en el móvil', detail: 'Que el texto y las imágenes se vean bien' },
+    { key: 'publicar', text: 'Apuntar su dirección', detail: 'En la ficha del artículo' }
+  ],
+  done: 'Brain encuentra el texto en la página y empieza a medirla.',
+  minutes: 30,
+  level: 'tu'
+};
 export function articleTask(a: ArticleSource, projectId: string): TaskDraft | null {
-  const s = ARTICLE_STEP[a.step];
+  const s = a.step === 'borrador' && a.kind !== 'nuevo' ? EN_PAGINA : ARTICLE_STEP[a.step];
   if (!s) return null;
   return {
     dedupeKey: `articulo:${a.id}:${a.step}`,

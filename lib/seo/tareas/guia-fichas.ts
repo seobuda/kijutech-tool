@@ -18,6 +18,8 @@ export type Ficha = {
 
 const WP_ABRIR = 'Abre la página en WordPress';
 
+/** Con este paso empieza la tarea de llevar un texto a una página que ya existe. */
+export const PASO_EN_PAGINA = 'Abre el borrador desde la ficha del artículo';
 /** Tipo de cada técnica del plan. Lo que no está aquí es «otro». */
 export const TIPO_TECNICA: Record<string, TipoTarea> = {
   enlazado_interno: 'enlaces',
@@ -600,15 +602,15 @@ export const FICHAS: Record<string, Ficha> = {
   },
   datos_tienda: {
     para: 'Para que la ficha diga la verdad y el producto se pueda comprar.',
-    que: 'Hay datos de la tienda que no cuadran o que faltan. En la lista pone qué pasa en cada uno.',
+    que: 'Hay datos de la tienda que no cuadran o que faltan. En la lista pone qué pasa en cada producto.',
     gana: 'Menos dudas y menos devoluciones. Puede ayudar a salir mejor en Google.',
     concepto: ['¿Qué es la referencia?', 'El código con el que la tienda distingue cada producto. Tiene que ser única.'],
     pasos: [
-      'Abre el producto y mira lo que dice la lista.',
-      'Pregunta al cliente qué dato es el bueno.',
-      'Corrígelo en Productos, dentro de WooCommerce.',
+      'Mira qué dice la lista de cada producto.',
+      'Pregunta al cliente qué dato es el bueno. La marca y el código, en un listado.',
+      'Corrígelo en la ficha, en WooCommerce. El código va en Inventario; la marca, en Marcas.',
       'Si dos fichas son el mismo producto, deja una y redirige la otra.',
-      'Guarda y mira la ficha en la tienda.'
+      'Si solo cambian en color o medida, propón al cliente juntarlas con opciones.'
     ],
     bien: 'El nombre, la ficha y la foto hablan del mismo producto.',
     error: 'Elegir una medida sin preguntar.'
@@ -1372,6 +1374,21 @@ export const CASOS = {
     bien: 'No queda nada «sin confirmar» y el borrador existe en WordPress.',
     error: 'Dar por bueno un precio sin preguntar al cliente.'
   },
+  articuloEnPagina: {
+    para: 'Para que la página de siempre responda mejor a lo que buscan.',
+    que: 'El texto nuevo es para una página que ya existe. Hasta que lo copies en ella, nadie puede leerlo.',
+    gana: 'Opciones de recuperar visitas. Suele tardar semanas.',
+    concepto: ['¿Por qué no una página nueva?', 'Dos páginas del mismo tema se quitan visitas entre ellas. La de siempre ya la conoce Google.'],
+    pasos: [
+      'Abre el borrador desde la ficha del artículo.',
+      'Guarda una copia de la página de siempre.',
+      'Copia en ella el texto nuevo. No publiques el borrador.',
+      'Mira la página en el móvil.',
+      'Apunta su dirección en la ficha del artículo.'
+    ],
+    bien: 'La página de siempre enseña el texto nuevo y conserva su dirección.',
+    error: 'Publicar el borrador: quedarían dos páginas del mismo tema.'
+  },
   articuloBorrador: {
     para: 'Para que el artículo salga por fin en la web.',
     que: 'El artículo está guardado como borrador en WordPress. Hasta que lo publiques, nadie puede leerlo.',
@@ -1379,10 +1396,10 @@ export const CASOS = {
     concepto: ['¿Qué es un borrador?', 'Un artículo guardado que solo ve quien tiene acceso a WordPress. Ni el público ni Google lo ven.'],
     pasos: [
       'Abre la ficha del artículo y pulsa «Publicar en la web».',
-      'Elige la portada y la categoría.',
-      'Confirma y espera a que Brain lo compruebe.',
-      'Abre la página y mírala en el móvil.',
-      'Si la web no está conectada, publícalo en WordPress y apunta su dirección.'
+      'Elige la portada y la categoría, y confirma.',
+      'Si no ves ese botón, publícalo en WordPress y apunta su dirección en la ficha.',
+      'Espera a que Brain lo compruebe.',
+      'Abre la página y mírala en el móvil.'
     ],
     bien: 'El artículo se abre en la web y Brain empieza a medirlo.',
     error: 'Poner una portada que no tiene que ver con el tema.'

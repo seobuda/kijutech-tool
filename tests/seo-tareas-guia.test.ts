@@ -51,6 +51,7 @@ const casos: [string, EntradaGuia][] = [
   ['artículo en control', articulo('control')],
   ['artículo en borrador', articulo('borrador')],
   ['artículo que se renueva', articulo('control', 'actualizar')],
+  ['artículo para una página que ya existe', articulo('borrador', 'actualizar')],
   ['solape unir', solape('unir')],
   ['solape diferenciar', solape('diferenciar')],
   ['reseñas entrega', recordatorio('entregar')],
