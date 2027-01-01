@@ -30,7 +30,8 @@ const CORTAS = new Set('para como con del las los una uno unos unas por que sus 
 type Medio = { objeto: Objeto; url: string; miniatura?: string; titulo?: string; ancho: number | null; alto: number | null; alt: string; usado_en: unknown[]; /** De 0 a 1, frente a la que más se parece. */ parecido?: number };
 /** Con qué palabras se busca una foto del tema. */
 export const palabrasDe = (tema: string, max = 10): string[] => [...new Set(tema.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !CORTAS.has(w)))].slice(0, max);
-const raiz = (w: string) => w.slice(0, 6);
+/** Como en el plugin, sin género ni número: «sillas» y «silla» son la misma. */
+const raiz = (w: string) => (w.length > 3 ? w.replace(/(es|os|as|s|e|a|o)$/, '') : w).slice(0, 6);
 const nombreDe = (url: string) => (url.split('/').pop() ?? '').replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
 /** Cuánto puede quedarse por detrás de la que mejor encaja. */
 const PARECIDO = 0.6;
@@ -140,12 +141,16 @@ export function entradas(deps: Deps = {}): EntradasWeb {
     return categoriaDe(slugs, posts);
   };
   /** La página dice que admite algo que no consta: el plugin se acaba de actualizar, o ese grupo está apagado. Se le pregunta. */
+  const preguntando = new Map<string, ReturnType<typeof refrescar>>();
   const sabeAhora = async (tenantId: string, a: Abierta, op: string): Promise<boolean> => {
     if (sabe(capacidadesDe(a.site), [op])) return true;
     const visto = Date.parse(String(a.site.env?.vistoAt ?? ''));
     // Si se le preguntó hace nada, ya ha contestado que no.
     if (visto > Date.now() - 60_000) return false;
-    return sabe(capacidadesDe(await refrescar(tenantId, a.site, deps.http)), [op]);
+    // La portada y la categoría se miran a la vez: una sola pregunta para las dos.
+    const r = preguntando.get(a.site.id) ?? refrescar(tenantId, a.site, deps.http).finally(() => preguntando.delete(a.site.id));
+    preguntando.set(a.site.id, r);
+    return sabe(capacidadesDe(await r), [op]);
   };
   const cambiaEstado = (a: Abierta, p: Leido, id: number, estado: 'publish' | 'draft', antes: Op[] = []) =>
     // Clave nueva cada vez: quien evita repetirlo es el estado leído, que el plugin vuelve a comprobar.

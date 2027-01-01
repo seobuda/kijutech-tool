@@ -199,7 +199,8 @@ function afinesPorContenido(a: { keyword: string; title: string; texto: string }
   const articulo = raices(`${a.title} ${a.texto}`);
   const notas = suyas.map((x) => {
     const comunes = [...raro].filter(([w]) => x.titulo.has(w) || x.dentro.has(w));
-    if (comunes.length < 3 || !comunes.some(([w, v]) => x.titulo.has(w) && v >= Math.log(5))) return { ...x, n: 0 };
+    // Sin apartados solo queda el título: bastan dos.
+    if (comunes.length < (x.dentro.size ? 3 : 2) || !comunes.some(([w, v]) => x.titulo.has(w) && v >= Math.log(5))) return { ...x, n: 0 };
     const trata = [...x.titulo].filter((w) => articulo.has(w)).length / x.titulo.size;
     return { ...x, n: trata * comunes.reduce((s, [w, v]) => s + v * pide.get(w)! * (x.titulo.has(w) ? 1 : 0.4), 0) };
   });

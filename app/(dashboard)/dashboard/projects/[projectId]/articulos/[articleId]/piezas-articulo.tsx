@@ -96,14 +96,16 @@ function ElegirPortada({ id, p, elegida, elige, apagado }: { id: string; p: Port
 function ElegirCategoria({ c, elegida, elige, apagado }: { c: Categorias; elegida: number | null; elige: (id: number | null) => void; apagado: boolean }) {
   const ahora = c.actuales.map((id) => c.opciones.find((o) => o.id === id)?.nombre).join(', ');
   return (
-    <label className="block space-y-1 text-sm">
-      <span className="font-medium">Categoría</span>
-      <select value={elegida ?? ''} disabled={apagado} onChange={(e) => elige(Number(e.target.value) || null)} className={`${campo} block w-full max-w-sm`}>
-        <option value="">{ahora || 'Sin categoría'}</option>
-        {c.opciones.filter((o) => c.actuales.length !== 1 || o.id !== c.actuales[0]).map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
-      </select>
-      {c.actuales.length > 1 && elegida && <span role="status" className="block text-muted-foreground">Sustituye a las {c.actuales.length} que tiene.</span>}
-    </label>
+    <div className="space-y-1 text-sm">
+      <label className="block space-y-1">
+        <span className="font-medium">Categoría</span>
+        <select value={elegida ?? ''} disabled={apagado} onChange={(e) => elige(Number(e.target.value) || null)} className={`${campo} block w-full max-w-sm`}>
+          <option value="">{ahora || 'Sin categoría'}</option>
+          {c.opciones.filter((o) => c.actuales.length !== 1 || o.id !== c.actuales[0]).map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+        </select>
+      </label>
+      <p role="status" className="text-muted-foreground">{c.actuales.length > 1 && elegida ? `Sustituye a las ${c.actuales.length} que tiene.` : ''}</p>
+    </div>
   );
 }
 type Visto = { huella: string; cambiado: boolean; portadas: Portadas | null; categorias: Categorias | null };

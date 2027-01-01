@@ -64,11 +64,15 @@ describe('artículo: páginas afines sin mapa', () => {
     const sitio = [
       con('ext', 'Renueva tu espacio exterior', ['Materiales que aguantan', 'Plantas para el jardín']),
       con('ter', 'Terrazas pequeñas: cómo aprovechar el espacio', ['Plantas y color', 'Muebles de exterior']),
+      con('sin', 'Maceteros de exterior modernos', []),
       con('esc', 'Cómo elegir la escalera de caracol exterior ideal', ['Materiales', 'En el jardín', 'En la terraza']),
       ...['Cocinas blancas', 'Salón nórdico', 'Baños con ducha', 'Alfombras de lana', 'Cortinas o estores', 'Lámparas de pie', 'Despachos en casa', 'Recibidores estrechos', 'Cuadros grandes', 'Suelos vinílicos', 'Papel pintado', 'Espejos redondos'].map((t, i) => con(`o${i}`, t, ['Medidas', 'Precio']))
     ];
     const texto = 'Maceteros de exterior para tu terraza o jardín. El espacio, las plantas y los materiales del macetero importan. Plantas de terraza y jardín: renueva la tierra. Materiales para la terraza. Plantas, jardín y materiales. En terrazas pequeñas hay que aprovechar cada rincón.';
-    expect(paginasAfines({ keyword: 'maceteros exterior', title: 'Maceteros de exterior', texto }, sitio).map((p) => p.id).sort()).toEqual(['ext', 'ter']);
+    const sin = sitio.filter((p) => p.id !== 'sin');
+    expect(paginasAfines({ keyword: 'maceteros exterior', title: 'Maceteros de exterior', texto }, sin).map((p) => p.id).sort()).toEqual(['ext', 'ter']);
+    // Una sin apartados que habla de lo mismo también entra.
+    expect(paginasAfines({ keyword: 'maceteros exterior', title: 'Maceteros de exterior', texto }, sitio).map((p) => p.id)).toContain('sin');
     expect(paginasAfines({ keyword: 'seguro de coche', title: 'Seguro de coche', texto: 'Seguro, coche, póliza. '.repeat(4) }, sitio)).toEqual([]);
   });
   it('si la búsqueda no sale en ninguna página, une por lo que el texto repite, con dos palabras en común', () => {
