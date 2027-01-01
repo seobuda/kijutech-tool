@@ -1,7 +1,7 @@
 # El catálogo entero de una tienda, mirado cada semana
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-q-catalogo  
-**Commit:** 7b73e41c34b9add70eddef75f4d755996ac237b0
+**Commit:** 23c201a97d2256a113c4efd58c086269c0e55723
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `af5d7e06` (en producción). Construye Opus 5.6.
@@ -32,6 +32,12 @@ Ninguna.
 ## Decisiones técnicas tomadas en auto mode
 - **Protocolo de decisión** con auditoría de Fable 5.2: seguir con ocho cambios, todos aceptados. Están en el plan.
 - **Medidas con intervalos.** La regla simple daba 25 avisos en jlrled.com, casi todos falsos. Con intervalos quedan 3, y son ciertos.
+
+- **Revisiones** (commit 99b86b17). `revisor-codigo`, Sonnet 5.6: corregir. `auditor-ux`, Fable 5.2: aprobar con cambios. Arreglado todo lo de gravedad alta y media:
+  - Si el texto de las fichas está en el maquetador, los avisos se cierran página a página, no todos de golpe.
+  - Si el catálogo no contesta, se mira como antes y queda escrito en el historial.
+  - Textos enormes, respuestas raras y tiendas lentas tienen tope.
+  - Un artículo para una página que ya existe tiene su propia tarea: antes pedía publicar una segunda página.
 
 ## Qué verificar manualmente
 - En Webs gestionadas, «Revisar la web» en DecoranWo. En unos minutos, el historial dice cuántas cosas hay por mejorar.
