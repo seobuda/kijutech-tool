@@ -62,7 +62,7 @@ export async function retryBriefAction(projectId: string, id: string): Promise<O
   try {
     const user = await requirePermission('edit');
     if (!(await ownProject(user.tenantId, projectId)) || !UUID.test(id)) return { ok: false, error: 'No encontrado' };
-    if (!(await retryBrief(user.tenantId, projectId, id))) return { ok: false, error: 'Este guion ya tiene contenido: no hace falta repetirlo' };
+    if (!(await retryBrief(user.tenantId, projectId, id))) return { ok: false, error: 'Este brief ya tiene contenido: no hace falta repetirlo' };
     revalidatePath(PATH(projectId));
     return { ok: true, message: 'Preparando de nuevo.' };
   } catch (e) {

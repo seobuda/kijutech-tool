@@ -31,6 +31,14 @@ const objetoDe = (id: number): Objeto => ({ tipo: 'entrada', id, subtipo: 'post'
 const resumen = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 32);
 /** WordPress cambia las comillas, los puntos suspensivos y los guiones al pintar. */
 const igualable = (s: string | null | undefined) => norm(s).replace(/[«»"“”„'‘’`´]/g, '').replace(/…/g, '...').replace(/[–—]|--+/g, '-').replace(/\s+/g, ' ');
+/** Una dirección mal escrita no impide crear el borrador. */
+const legible = (ruta: string) => {
+  try {
+    return decodeURI(ruta);
+  } catch {
+    return '';
+  }
+};
 const publico = async (url: string): Promise<unknown> => {
   if (!(await resolvesPublic(url))) return null;
   const r = await publicFetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
@@ -104,7 +112,7 @@ export function entradas(deps: Deps = {}): EntradasWeb {
   /** Sin categoría no pasa nada: WordPress pone la suya. */
   const categoria = async (a: Abierta, html: string): Promise<number | null> => {
     const suyos = extractPage(html, `${a.sitio.origin}/`).links.filter((l) => sameSite(l.url, a.sitio.origin));
-    const slugs = [...new Set(suyos.map((l) => decodeURI(new URL(l.url).pathname).split('/').filter(Boolean).pop() ?? '').filter((x) => /^[\p{L}\p{N}_-]+$/u.test(x)))].slice(0, 10);
+    const slugs = [...new Set(suyos.map((l) => legible(new URL(l.url).pathname).split('/').filter(Boolean).pop() ?? '').filter((x) => /^[\p{L}\p{N}_-]+$/u.test(x)))].slice(0, 10);
     if (!slugs.length) return null;
     const posts = await (deps.publico ?? publico)(`${a.sitio.origin}/wp-json/wp/v2/posts?per_page=20&_fields=slug,categories&slug=${slugs.map(encodeURIComponent).join(',')}`).catch(() => null);
     return categoriaDe(slugs, posts);

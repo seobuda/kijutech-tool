@@ -413,7 +413,7 @@ export async function briefToWordPress(tenantId: string, projectId: string, id: 
 export const ARTICLE_MODEL = 'claude-opus-5-6';
 export const ARTICLE_PROMPT = 'seo_redactar_articulo';
 const ARTICLE_JOB = 'seo.brief.articulo';
-const untrusted = (s: string) => `<<<DATO NO FIABLE\n${s.replace(/<<<|>>>/g, '')}\nFIN>>>`;
+const untrusted = (s: string) => `<<<DATO NO FIABLE\n${s.replace(/[<>]/g, ' ')}\nFIN>>>`;
 
 export async function requestArticle(tenantId: string, projectId: string, id: string, by: string): Promise<void> {
   const mode = await demoMode(tenantId);
@@ -574,7 +574,7 @@ export function temasDe(d: BriefData): string {
 }
 
 /** El que falló y el que salió sin leer ninguna web, si aún no tiene texto. */
-const repetible = or(eq(seoBriefs.status, 'fallido'), and(eq(seoBriefs.status, 'borrador'), isNull(seoBriefs.wpPostId), sql`${seoBriefs.data}->>'readable' = '0' AND ${seoBriefs.data}->'article' IS NULL AND ${seoBriefs.data}->'request' IS NULL AND coalesce(${seoBriefs.data}->'articleStatus'->>'state', '') <> 'redactando'`));
+const repetible = or(eq(seoBriefs.status, 'fallido'), and(eq(seoBriefs.status, 'borrador'), isNull(seoBriefs.wpPostId), sql`${seoBriefs.data}->>'readable' = '0' AND ${seoBriefs.data}->'article' IS NULL AND ${seoBriefs.data}->'request' IS NULL AND NOT (coalesce(${seoBriefs.data}->'articleStatus'->>'state', '') = 'redactando' AND (${seoBriefs.data}->'articleStatus'->>'at')::timestamptz > now() - interval '15 minutes')`));
 export async function retryBrief(tenantId: string, projectId: string, id: string): Promise<boolean> {
   const r = await db.update(seoBriefs).set({ status: 'preparando', error: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), repetible)).returning({ id: seoBriefs.id });
   if (!r.length) return false;

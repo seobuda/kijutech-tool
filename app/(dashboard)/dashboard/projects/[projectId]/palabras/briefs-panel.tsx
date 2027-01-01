@@ -155,9 +155,9 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                         <p className="text-muted-foreground">
                           {d.intent ? `Intención: ${INTENT[d.intent] ?? d.intent}. ` : ''}
                           {d.words ? `Extensión orientativa: unas ${d.words} palabras. ` : ''}
-                          {d.readable != null ? (d.readable === 1 ? '1 web de la competencia leída.' : `${d.readable} webs de la competencia leídas.`) : ''}
+                          {d.readable != null ? (d.readable === 0 ? 'No se pudo leer ninguna web de la competencia.' : d.readable === 1 ? '1 web de la competencia leída.' : `${d.readable} webs de la competencia leídas.`) : ''}
                         </p>
-                        {canEdit && d.readable === 0 && b.status === 'borrador' && !b.wpEditUrl && !(b.data as { article?: unknown }).article && (
+                        {canEdit && d.readable === 0 && b.status === 'borrador' && !b.wpEditUrl && !(b.data as { article?: unknown }).article && !(b.data as { request?: unknown }).request && !isWriting(b.data) && (
                           <div>
                             <Button size="sm" variant="outline" disabled={pending} onClick={() => act(() => retryBriefAction(projectId, b.id))}>
                               Volver a leer la competencia
@@ -174,7 +174,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                               {d.score.missing.slice(0, 10).map((m) => (
                                 <li key={m}>Subtema: {m}</li>
                               ))}
-                              {!d.score.missing.length && d.score.queryInTitle && d.score.queryInH1 && !d.score.wordsLow && <li>{d.subtopics?.length ? 'Nada importante: cubre lo que trata la competencia.' : 'Nada en el título ni en la extensión. Compara los temas con las webs de abajo.'}</li>}
+                              {!d.score.missing.length && d.score.queryInTitle && d.score.queryInH1 && !d.score.wordsLow && <li>{d.subtopics?.length ? 'Nada importante: cubre lo que trata la competencia.' : d.references?.length ? 'Nada en el título ni en la extensión. Compara los temas con las webs de abajo.' : 'Nada en el título ni en la extensión.'}</li>}
                             </ul>
                           </div>
                         )}
@@ -200,9 +200,10 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                               {d.references!.filter((r) => r.indice?.length).map((r) => (
                                 <li key={r.url}>
                                   <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
-                                    {new URL(r.url).hostname.replace(/^www\./, '')}
+                                    {r.url.replace(/^https?:\/\/(www\.)?/, '').split('/')[0]}
+                                    <span className="sr-only"> (pestaña nueva)</span>
                                   </a>{' '}
-                                  <span className="text-muted-foreground">{r.indice!.join(' · ')}</span>
+                                  {r.indice!.join(' · ')}
                                 </li>
                               ))}
                             </ul>
@@ -230,7 +231,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                               {ad.previousWpEditUrl && ad.article && !b.wpEditUrl && <p className="text-xs text-muted-foreground">Ya había un borrador anterior en WordPress: bórralo allí si ya no lo quieres.</p>}
                               {canEdit && (b.status === 'borrador' || b.status === 'listo') && (
                                 <div>
-                                  <Button size="sm" disabled={pending || state === 'redactando'} onClick={() => act(() => requestArticleAction(projectId, b.id))} title="Brain redacta el artículo completo (título, descripción, dirección y texto, sin imágenes) desde este brief y la ficha del cliente.">
+                                  <Button size="sm" disabled={pending || state === 'redactando'} onClick={() => act(() => requestArticleAction(projectId, b.id))} title="Brain redacta el artículo completo (título, descripción, dirección y texto, sin imágenes) desde este brief y la ficha del cliente. Unos 0,10-0,16 $.">
                                     {state === 'redactando' ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
                                     {state === 'redactando' ? 'Redactando… (2-3 min)' : ad.article ? 'Volver a redactar con IA' : 'Redactar artículo con IA'}
                                   </Button>

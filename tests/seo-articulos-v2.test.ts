@@ -418,6 +418,11 @@ describe('artículos contra la base', () => {
       expect(web.paginas.size).toBe(2);
       await expect(requestArticle(A.t, A.project, art.briefId, 'x')).rejects.toThrow(/ya está en WordPress/);
     });
+    it('un enlace con la dirección mal escrita no impide crear el borrador', async () => {
+      const e = { ref: 'r', titulo: 'Uno', descripcion: null, slug: 'uno', html: `<p>Mira <a href="${O}/oferta-50%">esto</a>.</p>` };
+      await entradas({ http: web.http, fetcher: web.fetcher }).crear(A.t, { projectId: A.project, clientId: null, webUrl: WEB }, e, 'x');
+      expect(entrada()).toMatchObject({ titulo: 'Uno', estado: 'draft' });
+    });
     it('corregido mientras estaba publicado: al volver a publicarlo, se dice', async () => {
       await createDraft(A.t, art.id);
       await publica();
