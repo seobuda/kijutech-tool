@@ -73,7 +73,7 @@ export function registerWebRuns(): void {
     }
   });
   // Google tarda hasta un minuto en abrir una página: aparte, para no tener parado el trabajo de la web.
-  registerJobKind({ kind: VER_JOB, timeoutS: 130, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, p) => ver(ctx.tenantId, String(p.shotId ?? '')) });
+  registerJobKind({ kind: VER_JOB, timeoutS: 130, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, p) => ver(ctx.tenantId, String(p.shotId ?? '')) });
   registerJobKind({ kind: RUN_TICK, timeoutS: 120, maxConcurrent: 1, maxAttempts: 1, run: async (ctx) => { const r = await pasada(ctx.tenantId); return { ...r, preguntadas: await refrescarViejas(ctx.tenantId) }; } });
   registerProcess({ key: RUN_TICK, scopeType: 'cuenta', label: 'Trabajos de Brain en las webs', defaultEveryMinutes: 5, enqueue: () => ({ kind: RUN_TICK, priority: 6 }) });
   registerExecutionProvider('web', {

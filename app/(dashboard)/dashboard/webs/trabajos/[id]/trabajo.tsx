@@ -71,7 +71,7 @@ function AntesDespues({ c }: { c: Cambio }) {
                   <>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <div tabIndex={0} role="group" aria-label={`${t}: ${c.pagina} en un móvil`} className="max-h-128 overflow-hidden rounded-lg sm:overflow-y-auto border focus-visible:outline-2 focus-visible:outline-brand"><img src={f.src} alt={`${c.pagina} en un móvil, ${t.toLowerCase()}`} width={f.ancho ?? undefined} height={f.alto ?? undefined} loading="lazy" className="h-auto w-full" /></div>
-                    <a href={f.src} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2">Ampliar<ExternalLink className="size-4" aria-hidden /><span className="sr-only">{t.toLowerCase()} (pestaña nueva)</span></a>
+                    <a href={f.src} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-sm underline underline-offset-2">Ver entera<ExternalLink className="size-4" aria-hidden /><span className="sr-only">{t.toLowerCase()} (pestaña nueva)</span></a>
                   </>
                 ) : <p className="text-sm text-muted-foreground">{f ? 'Ya no se guarda la imagen.' : 'No se pudo ver.'}</p>}
               </figure>

@@ -45,8 +45,10 @@ export async function pedirVista(run: Pick<WebRun, 'id' | 'tenantId' | 'recipe'>
   if (fase === 'despues' ? !hay.some((c) => c.itemId === it.id && c.attempt === it.attempts) : !hay.some((c) => c.itemId === it.id) && new Set(hay.map((c) => c.itemId)).size >= MAX_VISTAS) return;
   if (!(await fuente.hasKey(run.tenantId))) return;
   const url = it.url && /^https?:\/\//.test(it.url) ? it.url : portada;
-  const [s] = await db.insert(webRunShots).values({ tenantId: run.tenantId, runId: run.id, itemId: it.id, attempt: it.attempts, phase: fase, url, expiresAt: new Date(Date.now() + ESPERA_MS) }).onConflictDoNothing().returning({ id: webRunShots.id });
-  if (s) await enqueueJob({ tenantId: run.tenantId, kind: VER_JOB, payload: { shotId: s.id }, priority: 4, dedupeKey: `${VER_JOB}:${s.id}` });
+  // Con otras por delante en la cola, tarda más en empezar.
+  const delante = hay.filter((c) => esperando(c, new Date())).length;
+  const [s] = await db.insert(webRunShots).values({ tenantId: run.tenantId, runId: run.id, itemId: it.id, attempt: it.attempts, phase: fase, url, expiresAt: new Date(Date.now() + ESPERA_MS * (1 + delante)) }).onConflictDoNothing().returning({ id: webRunShots.id });
+  if (s) await enqueueJob({ tenantId: run.tenantId, kind: VER_JOB, payload: { shotId: s.id }, priority: fase === 'despues' ? 3 : 4, dedupeKey: `${VER_JOB}:${s.id}` });
 }
 /** ¿Hay que esperar a la foto del antes para poder tocar esta página? */
 export async function esperaAntes(run: Pick<WebRun, 'id'>, it: Pick<WebRunItem, 'id' | 'attempts'>): Promise<boolean> {
@@ -59,7 +61,7 @@ export async function comoVan(run: Pick<WebRun, 'id' | 'input'>, items: WebRunIt
   const yaVistos = Array.isArray(run.input.capturasVistas) ? (run.input.capturasVistas as string[]) : [];
   const malo = hechas.find((v) => v.ilegible && !yaVistos.includes(v.despues!.id));
   // Solo espera por la primera: con ella ya se sabe si el diseño funciona en esa web.
-  return { mirando: hechas.length === 1 && hechas[0].mirando, malo: malo ? { id: malo.despues!.id, texto: `${malo.url && URL.canParse(malo.url) ? `En ${new URL(malo.url).pathname}: ` : ''}${malo.avisos[0]}` } : null };
+  return { mirando: hechas.length === 1 && hechas[0].mirando, malo: malo ? { id: malo.despues!.id, texto: `${malo.url && URL.canParse(malo.url) ? `En ${new URL(malo.url).pathname === '/' ? 'la portada' : new URL(malo.url).pathname}: ` : ''}${malo.avisos[0]}` } : null };
 }
 
 /** La tarea aparte: abre la página en Google y guarda lo que ve, si lo que ve sigue siendo lo que se quería ver. */
@@ -71,6 +73,8 @@ export async function ver(tenantId: string, shotId: string): Promise<{ estado: s
     await db.update(webRunShots).set({ ...v, updatedAt: new Date() }).where(and(eq(webRunShots.id, s.id), eq(webRunShots.status, 'pendiente')));
     return { estado: v.status! };
   };
+  // El tiempo cuenta desde que empieza a mirar, no desde que se pidió.
+  await db.update(webRunShots).set({ expiresAt: new Date(Date.now() + ESPERA_MS) }).where(and(eq(webRunShots.id, s.id), eq(webRunShots.status, 'pendiente')));
   const u = new URL(s.url);
   // Distinta en cada captura: ninguna caché puede enseñar la página de antes.
   u.searchParams.set('kiju', Date.now().toString(36));

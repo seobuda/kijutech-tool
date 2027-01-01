@@ -99,6 +99,14 @@ describe('en un trabajo', () => {
     await pedirVista(run, (await items())[0], 'antes', 'https://ejemplo.test/');
     expect(await esperaAntes(run, (await items())[0])).toBe(false);
   });
+  it('con otras por delante espera más, y el tiempo cuenta desde que empieza a mirar', async () => {
+    run = await nuevo('seccion', 2);
+    for (const it of await items()) await pedirVista(run, it, 'antes', 'https://ejemplo.test/');
+    expect((await foto('antes', 1)).expiresAt.getTime() - (await foto('antes', 0)).expiresAt.getTime()).toBeGreaterThan(150_000);
+    await db.update(webRunShots).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(webRunShots.id, (await foto('antes')).id));
+    mira.mockImplementationOnce(async () => { expect(await esperaAntes(run, (await items())[0])).toBe(true); return vista(); });
+    expect(await ver(tenantId, (await foto('antes')).id)).toEqual({ estado: 'vista' });
+  });
   it('espera al antes, compara con el después y para si algo deja de leerse', async () => {
     run = await nuevo('seccion', 2);
     await pedirVista(run, (await items())[0], 'antes', 'https://ejemplo.test/');
