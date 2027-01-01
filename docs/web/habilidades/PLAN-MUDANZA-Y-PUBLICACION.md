@@ -4,7 +4,7 @@ Tanda H de [PLAN-MARCA-ENTERA.md](PLAN-MARCA-ENTERA.md). 1 ene 2027. Propone Opu
 ## Hoy
 - Si una dirección está mal (un servicio que cambió de nombre, por ejemplo), una persona la cambia en WordPress y se olvida la redirección y los enlaces.
 - El plugin ya sabe cambiar la dirección de un contenido (`contenido.campos`), crear redirecciones sin bucles ni cadenas y deshacer las dos cosas. No hay ninguna habilidad que lo una.
-- Un artículo publicado a mano en WordPress sigue en Brain como «pendiente de publicar» hasta que alguien lo marca. Sin esa marca no se mide.
+- Un artículo publicado a mano en WordPress se detecta una vez al día y se mide (`checkWordPressDrafts`, ya existía). Faltaba verlo al revisar la web, que dos publicaciones a la vez no den error y enterarse si vuelve a borrador.
 
 ## Tres puntos de vista
 - **SEO:** cambiar una dirección casi nunca da puestos y siempre arriesga. Solo tiene sentido por un motivo de negocio o de orden. Brain no debe proponerlo solo.

@@ -1,7 +1,7 @@
 # Repasar lo que no ha ido bien, y lo que Google marca con error
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-h-repaso  
-**Commit:** 021602484cac152174afd4452717c8200b5807c9
+**Commit:** 63ed28bdda58ae529c11bb0a613d0ddbf5630d9f
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, tanda H (primera parte) y resto de D, base `299995ce`. Construye Opus 5.6.
@@ -10,6 +10,7 @@ Encargo BRAIN-MARCA, tanda H (primera parte) y resto de D, base `299995ce`. Cons
 - **Datos que Google marca con error** (`lib/seo/indexacion/rules.ts`, `erroresRicos`): un aviso por tipo de dato, con las páginas y lo que dice Google.
 - **Mapas del sitio en Google** (`fallosDeMapas`): avisa si da errores o si Google lleva más de 45 días sin leerlo.
 - `lib/agentes/metrics.ts`: lectura de los mapas enviados en Search Console. Solo lectura.
+- **Artículos publicados a mano** (`lib/seo/contenido/briefs.ts`): ya se detectaban una vez al día; ahora también al acabar «Revisar la web». Si uno vuelve a borrador en WordPress, deja de medirse y vuelve a estar por publicar. Dos avisos de publicación a la vez ya no dan error.
 - Técnicas nuevas `repasar_cambio` y `datos_marcados`, con su guía para la tarea.
 - Salud web: matices de la última revisión (flecha del desplegable, «que no están», fecha con etiqueta y lo que Google no aclara aparte).
 - Un aviso de bloqueo ya no se cierra porque la página se haya estropeado más.
@@ -25,6 +26,8 @@ Primera vuelta sobre `89bf1342`, 1 ene 2027:
 - `auditor-ux` (Fable 5.2): con cambios. Un medio: en Salud web se cortaba lo que dice Google. Corregido, y cuatro de los bajos.
 
 Segunda vuelta sobre `256f9a50`: `auditor-ux` aprueba. `revisor-codigo`, con un medio: la tarea no enseñaba todas las páginas afectadas. Corregido: un punto por página.
+
+Tercera vuelta sobre `6cb7321f`: `revisor-codigo` aprueba. `auditor-ux`, con un medio: el mensaje se repetía en cada página y la cifra del conjunto parecía de cada una. Corregido: se dice una vez, en la primera.
 
 ## Decisiones técnicas tomadas en auto mode
 - **El repaso espera a los 56 días** y pide una medición válida y sin otros cambios a la vez. A los 28 días puede ser el vaivén normal.
@@ -42,4 +45,4 @@ Segunda vuelta sobre `256f9a50`: `auditor-ux` aprueba. `revisor-codigo`, con un 
 - Sin ver con datos reales: las webs de prueba no tienen Search Console conectado, y un repaso necesita 63 días desde el cambio.
 - Sin verificar si el permiso actual de Google deja leer los mapas. Si no deja, no avisa de nada y queda en los registros.
 - Los avisos de indexación anteriores a la migración no guardan su motivo: esperan a que Google tenga la página.
-- Siguen en la tanda H la publicación detectada sola y la mudanza de direcciones: [decisión y auditoría](../web/habilidades/PLAN-MUDANZA-Y-PUBLICACION.md).
+- Sigue en la tanda H la mudanza de direcciones, con una operación nueva en el plugin: [decisión y auditoría](../web/habilidades/PLAN-MUDANZA-Y-PUBLICACION.md).
