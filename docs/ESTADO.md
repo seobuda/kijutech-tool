@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Repasar lo que no ha ido bien](sessions/2027-01-01-36-brain-marca-repaso.md).** Rama `feature/marca-h-repaso`, sin migración; el registro de Brain indica si está desplegada. Un cambio que ha ido peor abre un repaso; avisos de datos con error y de mapas del sitio en Google.
+>
 > **1 ene 2027 · [Por qué cada página sale o no sale en Google](sessions/2027-01-01-35-brain-marca-search-console.md).** Rama `feature/marca-d-search-console`, migración aditiva 0131 (`gsc_inspections`); el registro de Brain indica si está desplegada. Proceso diario `seo.indexacion`: inspecciona páginas en Search Console, guarda el motivo y abre el trabajo que toca.
 >
 > **1 ene 2027 · [Lo que la tienda le dice a Google](sessions/2027-01-01-34-brain-marca-precio-en-google.md).** Rama `feature/marca-s-avisos-tienda`, sin migración; el registro de Brain indica si está desplegada. Avisa si Google lee el precio sin IVA o el producto dos veces. Los trabajos llevan el nombre del producto.
