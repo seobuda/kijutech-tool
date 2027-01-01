@@ -714,6 +714,18 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     tables: ['seo_dossier_facts', 'seo_content_pages', 'seo_plan_items', 'seo_tasks', 'jobs']
   },
   {
+    id: 'v2-mudar',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Cambiar la dirección de una página',
+    description: 'Dirección escribe la dirección nueva en Contenidos → Páginas. Brain prepara el cambio y una persona lo aprueba viéndolo. Nunca se propone solo: no mejora puestos.',
+    status: 'built',
+    file: 'lib/seo/paginas/mudar.ts',
+    when: 'Solo si una persona lo pide. De momento, en las webs de prueba.',
+    ai: 'Nada.',
+    code: 'El plugin cambia la dirección y pone la redirección a la vez, o ninguna. Después corrige los enlaces de los textos y comprueba desde fuera las dos direcciones. Brain apunta que son la misma página: así conserva sus visitas, sus búsquedas y lo que se está midiendo. Si se deshace, vuelve todo.',
+    tables: ['project_page_moves', 'seo_content_pages', 'seo_briefs', 'seo_plan_items', 'interventions']
+  },
+  {
     id: 'v2-articulos',
     lane: 'SEO v2 · el sistema dirige',
     name: 'Artículos: del tema al borrador',

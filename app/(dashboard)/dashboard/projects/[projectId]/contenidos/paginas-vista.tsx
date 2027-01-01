@@ -1,18 +1,20 @@
 'use client';
 
 // Mapa de contenidos · vista «Páginas»: la tabla con filtros y la corrección de una persona, campo a campo.
-import { Fragment, useMemo, useState, type FormEvent } from 'react';
+import { Fragment, useMemo, useState, useTransition, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { Chip, ChipBorde, Tabla, Vacio, boton } from '@/components/ui/piezas';
 import type { PageView } from '@/lib/seo/inventario/inventario';
 import { INTENT_LABEL, pageName, ROLE_LABEL, shortUrl, TYPE_LABEL } from '@/lib/seo/inventario/vista';
 import { correctPageAction } from '@/lib/seo/inventario-actions';
+import { mudarPaginaAction } from '@/lib/seo/paginas-actions';
 import { useAccion } from './usar-accion';
 
 const campo = 'mt-1 block min-h-11 w-full rounded-lg border border-input bg-background px-3 text-base font-normal focus-visible:outline-2 focus-visible:outline-ring';
 const nf = (n: number | null, d = 0) => (n === null ? '—' : n.toLocaleString('es-ES', { maximumFractionDigits: d }));
 const Opciones = ({ de }: { de: Record<string, string> }) => Object.entries(de).map(([k, v]) => <option key={k} value={k}>{v}</option>);
 
-export function PaginasVista({ projectId, paginas, canEdit, inicial }: { projectId: string; paginas: PageView[]; canEdit: boolean; inicial: { tipo: string; intencion: string; papel: string } }) {
+export function PaginasVista({ projectId, paginas, canEdit, dirige, inicial }: { projectId: string; paginas: PageView[]; canEdit: boolean; dirige: boolean; inicial: { tipo: string; intencion: string; papel: string } }) {
   const [tipo, setTipo] = useState(inicial.tipo);
   const [intencion, setIntencion] = useState(inicial.intencion);
   const [papel, setPapel] = useState(inicial.papel);
@@ -64,13 +66,44 @@ export function PaginasVista({ projectId, paginas, canEdit, inicial }: { project
                 <td className="text-right tabular-nums">{nf(p.inlinks)}</td>
                 {canEdit && <td><button type="button" aria-expanded={abierta === p.id} aria-label={`Corregir ${pageName(p)}`} onClick={() => setAbierta(abierta === p.id ? null : p.id)} className={boton('borde')}>{abierta === p.id ? 'Cerrar' : 'Corregir'}</button></td>}
               </tr>
-              {canEdit && abierta === p.id && <tr><td colSpan={7} className="bg-muted/40"><Corregir projectId={projectId} p={p} paginas={paginas} /></td></tr>}
+              {canEdit && abierta === p.id && <tr><td colSpan={7} className="bg-muted/40"><Corregir projectId={projectId} p={p} paginas={paginas} />{dirige && <Mudar projectId={projectId} p={p} />}</td></tr>}
             </Fragment>
           ))}
         </Tabla>
       )}
       {lista.length > tope && <button type="button" onClick={() => setTope(tope + 100)} className={boton()}>Ver más páginas</button>}
     </div>
+  );
+}
+
+/** Otra dirección para la página. Aquí solo se prepara: se aprueba en el trabajo de Brain. */
+function Mudar({ projectId, p }: { projectId: string; p: PageView }) {
+  const router = useRouter();
+  const ruta = decodeURI(new URL(p.url).pathname).replace(/\/+$/, '');
+  const ahora = ruta.split('/').pop() ?? '';
+  const [final, setFinal] = useState(ahora);
+  const [error, setError] = useState<string | null>(null);
+  const [pendiente, start] = useTransition();
+  if (!ahora) return null;
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    start(async () => {
+      const r = await mudarPaginaAction(projectId, p.id, final).catch(() => ({ ok: false as const, error: 'No se pudo conectar. Prueba otra vez.' }));
+      if (r.ok) router.push(`/dashboard/webs/trabajos/${r.id}`);
+      else setError(r.error);
+    });
+  };
+  return (
+    <form onSubmit={enviar} className="mt-4 max-w-[820px] space-y-3 border-t pt-4">
+      <label className="block text-sm font-medium">Dirección de la página
+        <span className="mt-1 flex flex-wrap items-center gap-2 font-normal"><span className="break-all text-muted-foreground">{ruta.slice(0, ruta.length - ahora.length)}</span><input value={final} onChange={(e) => setFinal(e.target.value)} maxLength={120} className={`${campo} mt-0 min-w-0 flex-1 basis-60`} /></span>
+      </label>
+      <p className="text-sm text-muted-foreground">Cambiarla no mejora puestos. Si hay anuncios que llevan a ella, cámbiala también allí.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={pendiente || !final.trim() || final.trim() === ahora} className={boton()}>{pendiente ? 'Preparando…' : 'Preparar el cambio'}</button>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      </div>
+    </form>
   );
 }
 

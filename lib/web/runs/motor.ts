@@ -10,6 +10,7 @@ import { aiJobs, webRunItems, webRuns, webSites, webSkillNotes, type WebRun, typ
 import { AIBudgetError } from '@/lib/ai/budget';
 import { extractPage, sameSite } from '@/lib/core/crawl-extract';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
+import { apuntarMudanzas, type Mudanza } from '@/lib/core/page-moves';
 import { emitExecution, EXEC_OPEN, type ExecBy, type ExecOrigin, type ExecState } from '@/lib/core/executions';
 import { enqueueJob, ensureScheduleIfMissing } from '@/lib/core/jobs';
 import { contextoNegocio, contextoPagina } from '@/lib/web/habilidades/contexto';
@@ -74,11 +75,22 @@ export async function mover(run: WebRun, a: ExecState, patch: Partial<typeof web
 }
 async function avisar(r: WebRun, by: ExecBy | null): Promise<void> {
   const items = await leerItems(r.id);
+  const movidas = mudanzasDe(items);
+  if (movidas.length && r.projectId) await apuntarMudanzas(r.tenantId, r.projectId, movidas).catch(aviso('direcciones nuevas'));
   await emitExecution({
     tenantId: r.tenantId, id: r.id, origin: { kind: r.originKind as ExecOrigin['kind'], ref: r.originRef }, state: r.status as ExecState, counts: contar(items), by, note: r.error,
     urls: items.filter((i) => ['comprobado', 'aceptado'].includes(i.status) && i.url).map((i) => i.url!),
     // Todo lo que no está hecho y comprobado: también lo omitido y lo que no llegó a empezar.
-    pendientes: items.filter((i) => !['comprobado', 'aceptado'].includes(i.status) && i.url).map((i) => i.url!)
+    pendientes: items.filter((i) => !['comprobado', 'aceptado'].includes(i.status) && i.url).map((i) => i.url!),
+    projectId: r.projectId, movidas
+  });
+}
+/** Las páginas que este trabajo ha llevado a otra dirección, según lo que hay puesto ahora. */
+function mudanzasDe(items: WebRunItem[]): Mudanza[] {
+  return items.flatMap((i) => {
+    const m = (i.payload as Guardado).espera?.muda as { de: string; a: string } | undefined;
+    const c = m && (i.changes as unknown as Hecho[]).find((x) => x.op === 'contenido.mudar');
+    return c ? [{ de: m.de, a: m.a, deshecha: Boolean(c.deshecho) }] : [];
   });
 }
 export async function encolar(r: Pick<WebRun, 'id' | 'tenantId'>, enMs = 0): Promise<void> {
@@ -685,7 +697,9 @@ export async function deshacerUno(tenantId: string, id: string, itemId: string, 
   const { run, it } = await unItem(tenantId, id, itemId, ['por_revisar', 'pausada']);
   if (!conCambios(it)) throw new RunError('En esa página no hay nada que deshacer.');
   await apuntar(run, [it], 'deshecho', by);
-  return deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120)).catch(diFallo);
+  const bien = await deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120)).catch(diFallo);
+  if (mudanzasDe([it]).length) await avisar(run, by);
+  return bien;
 }
 /** «Repetir con mi indicación»: deja la página como estaba y Brain lo vuelve a intentar. */
 export async function corregir(tenantId: string, id: string, itemId: string, nota: string, by: ExecBy, deps: Deps = {}): Promise<void> {

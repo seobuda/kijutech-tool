@@ -12,6 +12,7 @@ import { setContactSubscriptions } from '@/lib/core/comms';
 import { SUBSCRIPTION_KINDS, type SubscriptionKind } from '@/lib/core/comms-rules';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
+import { unirSearchConsole } from '@/lib/projects/scope';
 import {
   ClientError,
   createCoreClient,
@@ -158,10 +159,13 @@ export async function deleteLocationAction(clientId: string, locationId: string)
 
 // --- Webs y cuentas -----------------------------------------------------------------------------------------------
 
+const sinUnir = (e: unknown) => console.error('[clientes] Search Console al proyecto:', e instanceof Error ? e.message : e);
 export async function saveAssetAction(clientId: string, input: AssetInput): Promise<Ok<{ id: string }>> {
   try {
     const user = await requirePermission('edit');
     const id = await saveAsset(user.tenantId, clientId, input);
+    // Solo al añadirla: si alguien la quitó del proyecto a propósito, editar la ficha no la vuelve a poner.
+    if (!input.id && input.kind === 'search_console') await unirSearchConsole(user.tenantId, clientId).catch(sinUnir);
     refresh(clientId);
     return { ok: true, id };
   } catch (e) {
@@ -209,6 +213,7 @@ export async function addDirectoryAssetsAction(clientId: string, picks: { kind: 
     const user = await requirePermission('edit');
     if (!Array.isArray(picks)) return { ok: false, error: 'Nada que añadir' };
     const r = await addDirectoryAssets(user.tenantId, clientId, picks.map((p) => ({ kind: String(p?.kind ?? ''), value: String(p?.value ?? '') })));
+    if (r.added.length && picks.some((p) => p?.kind === 'search_console')) await unirSearchConsole(user.tenantId, clientId).catch(sinUnir);
     refresh(clientId);
     return { ok: true, ...r };
   } catch (e) {

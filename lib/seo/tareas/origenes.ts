@@ -41,7 +41,7 @@ function porPagina(rows: { url: string; to: string }[]): { url: string; to: stri
   for (const r of rows) out.set(r.url, (out.get(r.url) ?? new Set()).add(r.to));
   return [...out].slice(0, MAX_ORIGENES).map(([url, to]) => ({ url, to: [...to] }));
 }
-const rastreo = (item: SeoPlanItem) => lastCrawl(item.projectId);
+const rastreo = (item: Pick<SeoPlanItem, 'projectId'>) => lastCrawl(item.projectId);
 /** Las páginas del último rastreo que contestan bien, las menos profundas primero. */
 export async function paginasVivas(item: SeoPlanItem): Promise<string[]> {
   const run = await rastreo(item);
@@ -56,7 +56,7 @@ export async function paginasConNofollow(item: SeoPlanItem, hs: Hallado[]): Prom
 }
 
 /** Desde dónde se enlaza, dentro de los textos, a direcciones que no existen. */
-export async function desdeDonde(item: SeoPlanItem, rotas: string[]): Promise<Map<string, string[]>> {
+export async function desdeDonde(item: Pick<SeoPlanItem, 'projectId'>, rotas: string[]): Promise<Map<string, string[]>> {
   const run = rotas.length ? await rastreo(item) : null;
   const out = new Map<string, Set<string>>();
   for (const r of run ? await enlacesHacia(run, rotas) : []) out.set(r.to, (out.get(r.to) ?? new Set()).add(r.url));

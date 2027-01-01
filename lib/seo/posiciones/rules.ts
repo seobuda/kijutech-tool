@@ -78,8 +78,9 @@ export function visibilityShare(rows: { volume: number | null; top10: string[] }
   for (const r of rows) {
     const w = r.volume && r.volume > 0 ? r.volume : 1;
     max += w * CTR[1];
+    // Una web puede salir dos veces en los diez primeros: cuenta su mejor puesto, o pasaría del 100 %.
     r.top10.forEach((d, i) => {
-      if (share.has(d)) share.set(d, share.get(d)! + w * ctrAt(i + 1));
+      if (r.top10.indexOf(d) === i && share.has(d)) share.set(d, share.get(d)! + w * ctrAt(i + 1));
     });
   }
   for (const [d, v] of share) share.set(d, max ? Math.round((v / max) * 1000) / 10 : 0);

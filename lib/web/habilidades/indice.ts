@@ -28,6 +28,7 @@ import { medir_contactos } from '@/lib/web/habilidades/medicion/medir_contactos/
 import { cadenas } from '@/lib/web/habilidades/tecnico/cadenas/habilidad';
 import { canonical } from '@/lib/web/habilidades/tecnico/canonical/habilidad';
 import { indexacion } from '@/lib/web/habilidades/tecnico/indexacion/habilidad';
+import { mudar } from '@/lib/web/habilidades/tecnico/mudar/habilidad';
 import { redirigir } from '@/lib/web/habilidades/tecnico/redirigir/habilidad';
 import { rotas } from '@/lib/web/habilidades/tecnico/rotas/habilidad';
 import { soft404 } from '@/lib/web/habilidades/tecnico/soft404/habilidad';
@@ -51,6 +52,7 @@ import type { Receta } from '@/lib/web/habilidades/tipos';
 export const HABILIDADES: Receta[] = [
   rotas,
   redirigir,
+  mudar,
   cadenas,
   canonical,
   indexacion,

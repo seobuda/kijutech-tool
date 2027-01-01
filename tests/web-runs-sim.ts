@@ -28,7 +28,7 @@ export class WebFalsa {
   /** Las de la última entrada creada. */
   categorias: number[] = [];
   private clase = () => ({ terminos: this.categorias, hash: h(`cat${this.categorias}`) });
-  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'datos_estructurados'];
+  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'contenido.mudar', 'datos_estructurados'];
   /** Otras direcciones: webs ajenas o variantes, por dirección completa. Estado 0: no contesta. */
   fuera = new Map<string, { status: number; location?: string }>();
   /** Averías que se quieran probar: se llama antes de cada petición al plugin. */
@@ -112,7 +112,7 @@ export class WebFalsa {
       const [path, p] = e;
       const segmentos = this.segs(p);
       const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
-      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { ...(this.capacidades.includes('contenido.terminos') ? { terminos: { category: this.clase() } } : {}), ...(this.conPortada || this.capacidades.includes('portada.poner') ? { portada: this.suPortada(p.id) } : {}), hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
+      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, campos_hash: h(path), estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { ...(this.capacidades.includes('contenido.terminos') ? { terminos: { category: this.clase() } } : {}), ...(this.conPortada || this.capacidades.includes('portada.poner') ? { portada: this.suPortada(p.id) } : {}), hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
     }
     if (ruta === '/operar') {
       const clave = String(b.clave);
@@ -259,6 +259,17 @@ export class WebFalsa {
         if (!this.biblioteca.some((m) => m.id === Number(o.medio_id))) return { status: 422, code: 'kiju_valor' };
         this.portadas.set(p.id, Number(o.medio_id));
         apunta(o.op, antes ?? null, o.medio_id, () => { if (antes) this.portadas.set(p.id, antes); else this.portadas.delete(p.id); return true; });
+        continue;
+      }
+      if (o.op === 'contenido.mudar') {
+        const [vieja] = this.porId(p.id)!;
+        if (o.hash !== h(vieja)) return { status: 409, code: 'kiju_cambiada' };
+        const nueva = vieja.replace(/[^/]+\/$/, `${o.slug}/`);
+        if (this.paginas.has(nueva)) return { status: 422, code: 'kiju_valor' };
+        const pasa = (de: string, a: string) => { this.paginas.delete(de); this.paginas.set(a, p); };
+        pasa(vieja, nueva);
+        this.redir.set(vieja, this.origen + nueva);
+        apunta(o.op, { slug: vieja, url: this.origen + vieja }, { slug: nueva, url: this.origen + nueva }, () => { if (this.paginas.has(vieja)) return false; this.redir.delete(vieja); pasa(nueva, vieja); return true; });
         continue;
       }
       if (o.op === 'contenido.estado') {

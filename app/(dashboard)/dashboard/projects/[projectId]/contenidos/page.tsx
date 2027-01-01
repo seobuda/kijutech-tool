@@ -83,7 +83,7 @@ export default async function ContenidosPage({ params, searchParams }: { params:
             ]}
           />
           {vista === 'mapa' && <MapaVista mapa={mapa} base={base} />}
-          {vista === 'paginas' && <PaginasVista key={`${q.tipo}|${q.intencion}|${q.papel}`} projectId={projectId} paginas={pages} canEdit={canEdit} inicial={{ tipo: filtro(q.tipo, TYPE_LABEL), intencion: filtro(q.intencion, INTENT_LABEL), papel: filtro(q.papel, ROLE_LABEL) }} />}
+          {vista === 'paginas' && <PaginasVista key={`${q.tipo}|${q.intencion}|${q.papel}`} projectId={projectId} paginas={pages} canEdit={canEdit} dirige={isAdmin} inicial={{ tipo: filtro(q.tipo, TYPE_LABEL), intencion: filtro(q.intencion, INTENT_LABEL), papel: filtro(q.papel, ROLE_LABEL) }} />}
           {vista === 'revisar' && quehacer && <RevisarVista projectId={projectId} v={quehacer} canEdit={canEdit} isAdmin={isAdmin} base={base} />}
           {vista === 'solapes' && <SolapesVista projectId={projectId} solapes={mapa.overlaps} canEdit={canEdit} sinBusquedas={!s.searchConsoleTo} />}
           {vista === 'enlaces' && <EnlacesVista projectId={projectId} enlaces={mapa.links} aisladas={pages.filter((p) => p.inlinks === 0 && p.indexable && p.pageType !== 'otra')} conflictos={conflictos} canEdit={canEdit} sinRastreo={!s.crawledAt} />}

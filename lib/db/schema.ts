@@ -4211,6 +4211,20 @@ export const projectAssets = pgTable(
 );
 export type ProjectAsset = typeof projectAssets.$inferSelect;
 
+// Páginas que han cambiado de dirección con Brain (migración 0132): la antigua y la nueva son la misma página.
+export const projectPageMoves = pgTable(
+  'project_page_moves',
+  {
+    tenantId: uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+    fromKey: text('from_key').notNull(),
+    fromUrl: text('from_url').notNull(),
+    toUrl: text('to_url').notNull(),
+    movedAt: timestamp('moved_at').notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ name: 'project_page_moves_pk', columns: [table.projectId, table.fromKey] })]
+);
+
 // Qué comunicaciones recibe cada contacto del cliente (por tipo; opcionalmente solo de un proyecto).
 export const clientContactSubscriptions = pgTable(
   'client_contact_subscriptions',

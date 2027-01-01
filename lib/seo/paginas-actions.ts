@@ -9,6 +9,7 @@ import { projects } from '@/lib/db/schema';
 import { publicError } from '@/lib/errors';
 import { corregirPagina, encargarPaginas, entenderContexto, guardarTexto, PaginasError } from '@/lib/seo/paginas/paginas';
 import { enqueueJuicios } from '@/lib/seo/inventario/inventario';
+import { encargarMudanza } from '@/lib/seo/paginas/mudar';
 import { syncTasks } from '@/lib/seo/tareas/tareas';
 
 type Res = { ok: true; message: string; aviso?: string } | { ok: false; error: string };
@@ -59,5 +60,18 @@ export async function encargarPaginasAction(projectId: string, accion: 'retirar'
     return r.ok ? { ok: true, message: 'Encargado. Ya está en Tareas.' } : { ok: false, error: r.message };
   } catch (e) {
     return fail(e, 'No se pudo encargar');
+  }
+}
+
+/** Prepara el cambio de dirección de una página. No toca la web: se aprueba viéndolo, en el trabajo que devuelve. */
+export async function mudarPaginaAction(projectId: string, pageId: string, final: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  try {
+    const user = await requirePermission('seo');
+    if (!valid(projectId, pageId) || typeof final !== 'string') return { ok: false, error: 'Página no encontrada' };
+    const r = await encargarMudanza(user.tenantId, projectId, pageId, final.slice(0, 200), { userId: user.id, name: user.name || user.email });
+    refresh(projectId);
+    return r;
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo preparar el cambio') };
   }
 }

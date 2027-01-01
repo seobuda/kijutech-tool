@@ -12,6 +12,7 @@ import { clients, crawlPages, crawlRuns, jobs, projects, seoArticles, seoBriefs,
 import { lastCrawl } from '@/lib/core/crawler';
 import { normalizeUrl, sha1 } from '@/lib/core/crawl-extract';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
+import { direccionDeAhora } from '@/lib/core/page-moves';
 import { enqueueJob, registerJobKind, type JobTx } from '@/lib/core/jobs';
 import type { DecayRow } from '@/lib/seo/contenido/rules';
 import { keywordKey } from '@/lib/seo/demanda/rules';
@@ -123,7 +124,21 @@ async function readCrawl(projectId: string, light = false): Promise<CrawlData | 
     const h = p.headings as { h2?: string[]; h3?: string[] } | null;
     return { url: p.url, urlHash: p.urlHash, title: p.title?.trim() || null, h1: p.h1?.find((x) => x.trim())?.trim() ?? null, headings: [...(h?.h2 ?? []), ...(h?.h3 ?? [])].slice(0, 60), words: p.words, simhash: p.simhash, schemaTypes: p.schemaTypes ?? [], jsonld: p.jsonld, isHome: new URL(p.url).pathname === '/' && !new URL(p.url).search, indexable: isIndexable(p as unknown as AuditPage) };
   });
-  return { startedAt: run.startedAt ?? run.createdAt, finishedAt: run.finishedAt ?? run.createdAt, truncated: run.pagesDone >= run.maxPages, pages, state, links: await readLinks(run.id, rows, new Set(pages.map((p) => p.urlHash))) };
+  const links = await readLinks(run.id, rows, new Set(pages.map((p) => p.urlHash)));
+  // Las que han cambiado de dirección después de esta lectura entran ya con la de ahora.
+  const ahora = await direccionDeAhora(projectId, run.startedAt ?? run.createdAt);
+  const nuevo = new Map<string, string>();
+  const movidas = pages.flatMap((p) => {
+    const url = ahora(p.url);
+    if (url === p.url) return [p];
+    nuevo.set(p.urlHash, sha1(url));
+    state.delete(urlKey(p.url));
+    if (state.get(urlKey(url)) === 'ok') return [];
+    state.set(urlKey(url), 'ok');
+    return [{ ...p, url, urlHash: sha1(url) }];
+  });
+  const h = (x: string) => nuevo.get(x) ?? x;
+  return { startedAt: run.startedAt ?? run.createdAt, finishedAt: run.finishedAt ?? run.createdAt, truncated: run.pagesDone >= run.maxPages, pages: movidas, state, links: nuevo.size ? links.map((l) => ({ ...l, from: h(l.from), to: h(l.to) })) : links };
 }
 
 type Metrics = { url: string; clicks: number; impressions: number; pos: number | null; prevClicks: number; prevImpressions: number; prevPos: number | null; yoy: number | null; queries: PageQuery[] };
@@ -157,9 +172,11 @@ async function readSearchConsole(tenantId: string, projectId: string): Promise<G
   // Las variantes de una dirección («http», «www», «/» final) se suman en la misma página.
   type Acc = Metrics & { s: number; ps: number; q: Map<string, { c: number; i: number; s: number; r: number }> };
   const acc = new Map<string, Acc>();
+  const ahora = await direccionDeAhora(projectId);
   for (const t of totals) {
-    const k = urlKey(t.url);
-    const a = acc.get(k) ?? { url: t.url, clicks: 0, impressions: 0, pos: null, prevClicks: 0, prevImpressions: 0, prevPos: null, yoy: hasYear ? 0 : null, queries: [], s: 0, ps: 0, q: new Map() };
+    const url = ahora(t.url);
+    const k = urlKey(url);
+    const a = acc.get(k) ?? { url, clicks: 0, impressions: 0, pos: null, prevClicks: 0, prevImpressions: 0, prevPos: null, yoy: hasYear ? 0 : null, queries: [], s: 0, ps: 0, q: new Map() };
     a.clicks += Number(t.c);
     a.impressions += Number(t.i);
     a.s += Number(t.s);
@@ -171,7 +188,7 @@ async function readSearchConsole(tenantId: string, projectId: string): Promise<G
   }
   const shared = new Map<string, { keys: Set<string>; i: number }>();
   for (const q of queries) {
-    const k = urlKey(q.url);
+    const k = urlKey(ahora(q.url));
     const a = acc.get(k);
     if (!a) continue;
     const cur = a.q.get(q.query) ?? { c: 0, i: 0, s: 0, r: 0 };
@@ -195,7 +212,7 @@ async function readSearchConsole(tenantId: string, projectId: string): Promise<G
         WHERE ${where} AND d.date BETWEEN ${from}::date AND ${to}::date AND q.property_id = ${prop.id} AND q.query IN (${list(multi)})
         GROUP BY 1, 2, 3`)) as unknown as { query: string; page: string; week: string; i: number; s: number }[])
     : [];
-  return { siteUrl: prop.siteUrl, from, to, hasYear, pages: acc, weeks: [...weeks].map((w) => ({ query: w.query, page: w.page, week: w.week, impressions: Number(w.i), posSum: Number(w.s) })) };
+  return { siteUrl: prop.siteUrl, from, to, hasYear, pages: acc, weeks: [...weeks].map((w) => ({ query: w.query, page: ahora(w.page), week: w.week, impressions: Number(w.i), posSum: Number(w.s) })) };
 }
 
 // --- Construir ----------------------------------------------------------------------------------------------------------------

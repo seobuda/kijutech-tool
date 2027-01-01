@@ -16,6 +16,7 @@ const EJEMPLOS: Record<string, (w: string) => object> = {
   nofollow: (w) => pagina(w, { to: [`${w}/contacto/`] }),
   enlaces: (w) => ({ to: `${w}/contacto/`, links: [{ url: `${w}/pagina/`, anchor: 'texto del enlace' }] }),
   redirigir: (w) => ({ pairs: [{ from: `${w}/antigua/`, to: `${w}/nueva/` }] }),
+  mudar: (w) => pagina(w, { slug: 'direccion-nueva', desde: [`${w}/pagina-que-la-enlaza/`] }),
   unir: (w) => ({ grupos: [{ busqueda: 'lo que busca la gente', paginas: [{ url: `${w}/una/` }, { url: `${w}/otra/` }] }] }),
   hreflang: (w) => ({ grupos: [{ idiomas: [{ codigo: 'es', url: `${w}/` }, { codigo: 'ca', url: `${w}/ca/` }] }] }),
   pagina_servicio: () => ({ nuevas: [{ tema: 'Servicio nuevo', busqueda: 'lo que busca la gente', dato: 'Un dato propio y cierto del negocio' }] }),

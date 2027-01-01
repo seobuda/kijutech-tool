@@ -104,6 +104,7 @@ describe('posiciones: caídas con margen y cuota', () => {
       ['a.com', 'b.com']
     );
     expect(s.get('a.com')!).toBeGreaterThan(s.get('b.com')!);
+    expect(visibilityShare([{ volume: 10, top10: ['a.com', 'a.com', 'b.com'] }], ['a.com']).get('a.com')).toBe(100);
   });
 
   it('los tipos de posiciones no están en la lista de la auditoría y tienen técnica', () => {

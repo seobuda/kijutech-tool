@@ -53,6 +53,31 @@ export async function setProjectScope(tenantId: string, projectId: string, asset
   return valid;
 }
 
+/**
+ * La propiedad de Search Console de la ficha entra sola en los proyectos de SEO de esa web que no tienen ninguna: añadirla en
+ * un sitio y marcarla en otro se olvidaba, y el proyecto se quedaba sin datos sin que nadie lo notara.
+ */
+export async function unirSearchConsole(tenantId: string, clientId: string): Promise<number> {
+  const [suyos, cuentas] = await Promise.all([
+    db.select({ id: projects.id }).from(projects).where(and(eq(projects.tenantId, tenantId), eq(projects.clientId, clientId), eq(projects.service, 'seo'), eq(projects.status, 'active'))),
+    db.select({ id: clientAssets.id, value: clientAssets.value, isPrimary: clientAssets.isPrimary }).from(clientAssets).where(and(eq(clientAssets.tenantId, tenantId), eq(clientAssets.clientId, clientId), eq(clientAssets.kind, 'search_console')))
+  ]);
+  const host = (v: string) => v.trim().toLowerCase().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+  let n = 0;
+  for (const p of cuentas.length ? suyos : []) {
+    const [tiene, dominio] = await Promise.all([
+      db.select({ id: clientAssets.id }).from(projectAssets).innerJoin(clientAssets, eq(clientAssets.id, projectAssets.clientAssetId)).where(and(eq(projectAssets.projectId, p.id), eq(clientAssets.kind, 'search_console'))).limit(1),
+      primaryDomainOf(tenantId, p.id)
+    ]);
+    const buena = tiene.length || !dominio ? null : cuentas.filter((c) => c.value && host(c.value) === dominio).sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))[0];
+    if (!buena) continue;
+    await db.insert(projectAssets).values({ projectId: p.id, clientAssetId: buena.id }).onConflictDoNothing();
+    await syncGscPropertiesForProject(tenantId, p.id);
+    n++;
+  }
+  return n;
+}
+
 /** Dominio principal del alcance (la primera web), para lo que aún lee projects.domain. */
 export async function primaryDomainOf(tenantId: string, projectId: string): Promise<string | null> {
   const rows = await db

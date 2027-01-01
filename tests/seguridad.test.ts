@@ -102,7 +102,7 @@ import { pinMoneyPageAction, unpinMoneyPageAction } from '@/lib/seo/cambios-acti
 import { generateIdeasAction, runDemandNowAction, setIdeaStatusAction } from '@/lib/seo/demanda-actions';
 import { briefToTaskAction, markBriefUsedAction, requestBriefAction, retryBriefAction, setBriefStatusAction } from '@/lib/seo/contenido-actions';
 import { checkOldPhonesNowAction } from '@/lib/seo/local-actions';
-import { corregirPaginaAction, encargarPaginasAction, guardarContextoAction } from '@/lib/seo/paginas-actions';
+import { corregirPaginaAction, encargarPaginasAction, guardarContextoAction, mudarPaginaAction } from '@/lib/seo/paginas-actions';
 import { addAdsClosureAction, deleteAdsClosureAction, saveAdsGoldenCaseAction, addAdsTermListAction, approveAdsTermGroupAction, decideAdsTermsAction, markAdsTermsPastedAction, unmarkAdsTermsPastedAction, removeAdsTermListAction, runAdsTermsNowAction, confirmAdsFichaFactAction, markAdsAuditReadAction, respondAdsAuditItemAction, runAdsAuditNowAction, evaluateAdsNowAction, linkAdsAccountAction, removeAdsCredentialsAction, respondAdsFindingAction, reopenAdsFindingAction, reviewAdsAccountAction, saveAdsAlertSettingsAction, saveAdsCredentialsAction, saveAdsDeveloperTokenAction, saveAdsSettingsAction, setAdsAccountTrackedAction, setAdsClientLevelAction, setAdsProvisionalGoalAction, startAdsSyncNowAction, testAdsConnectionAction, runAdsCompatProbeAction } from '@/lib/ads/actions';
 // Google Ads (paso 7): revisión, acuerdo, cierre de mes, informe al cliente, pendientes y minutos.
 import { addAdsPendingAction, closeAdsMonthAction, closeAdsReviewAction, logAdsTimeAction, refreshAdsRevisionAction, saveAdsAgreementAction, saveAdsReportAction, sendAdsNoticeAction, sendAdsReportAction, setAdsPendingStatusAction } from '@/lib/ads/revision-actions';
@@ -215,6 +215,7 @@ const form = (data: Record<string, string>) => {
 // una regresión en un guard hace fallar la prueba sin tocar datos reales.
 const ACCIONES_ADMIN: [string, () => unknown][] = [
   // SEO · qué hacer con cada página (30 dic 2026): encargar que se quiten o redirijan páginas es de dirección.
+  ['mudarPaginaAction (SEO: cambiar la dirección de una página)', () => mudarPaginaAction(ZERO, ZERO, 'otra')],
   ['encargarPaginasAction (SEO: encargar retirar o redirigir páginas)', () => encargarPaginasAction(ZERO, 'retirar', [ZERO])],
   // Tarjeta de Acción (F1, 13 dic 2026): decidir una tarjeta de la bandeja es de administrador.
   ['savePilotsAction (Cabina: pilotos)', () => savePilotsAction({})],

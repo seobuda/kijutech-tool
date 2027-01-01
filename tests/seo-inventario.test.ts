@@ -401,7 +401,7 @@ describe('Mapa de contenidos contra la base de datos', () => {
     const common = { projectId: A.project, canEdit: true };
     const html = [
       createElement(MapaVista, { mapa: m, base }),
-      createElement(PaginasVista, { ...common, paginas: m.pages, inicial: { tipo: '', intencion: '', papel: '' } }),
+      createElement(PaginasVista, { ...common, dirige: true, paginas: m.pages, inicial: { tipo: '', intencion: '', papel: '' } }),
       createElement(SolapesVista, { ...common, solapes: m.overlaps, sinBusquedas: false }),
       createElement(EnlacesVista, { ...common, enlaces: m.links, aisladas: m.pages, conflictos: [], sinRastreo: false }),
       createElement(PropuestasVista, { ...common, propuestas: m.approved, aprobadas: m.approved, descartadas: m.discarded, nombres: {}, responsable: null }),

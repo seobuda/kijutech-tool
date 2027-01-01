@@ -125,6 +125,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  mudar: {
+    descripcion: "Cambia la dirección de una página, deja la antigua llevando a la nueva y corrige los enlaces. Una persona lo ve antes. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   negocio: {
     descripcion: "Pone en la portada los datos del negocio para Google, sacados de la ficha del cliente. Sin IA.",
     huella: 'e3b0c44298fc',

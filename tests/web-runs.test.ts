@@ -487,6 +487,57 @@ describe('lo que se aprueba antes', () => {
   });
 });
 
+describe('cambiar la dirección de una página', () => {
+  const dePruebas = (testSite: boolean) => db.update(webSites).set({ testSite }).where(eq(webSites.id, site.id));
+  beforeAll(async () => void (await dePruebas(true)));
+  afterAll(async () => void (await dePruebas(false)));
+  const montar = () => {
+    web.pagina('/reforma/', [`Más en <a href="${O}/reforma/">esta página</a>.`, relleno]);
+    web.pagina('/a/', [`Mira <a href="${O}/reforma/?x=1#precio">la reforma</a> y <a href="${O}/b/">b</a>.`, relleno]);
+    web.pagina('/b/', [relleno]);
+  };
+  const mudar = async (slug = 'reformas-de-banos', url = '/reforma/', desde = ['/a/', '/b/', '/reforma/']) => { const run = await nuevo('mudar', { pages: [{ url: O + url, slug, desde: desde.map((x) => O + x) }] }); await hasta(run.id); return { run, it: (await leerItems(run.id))[0] }; };
+  it('se ve antes, la antigua lleva a la nueva, los enlaces van directos y se deshace entero', async () => {
+    montar();
+    const antes = [web.html('/reforma/'), web.html('/a/')];
+    const { run, it } = await mudar();
+    expect(it.status).toBe('preparado');
+    expect(web.escrituras).toBe(0);
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    expect((await leerItems(run.id))[0]).toMatchObject({ status: 'comprobado', doubtful: false });
+    expect(web.redir.get('/reforma/')).toBe(`${O}/reformas-de-banos/`);
+    expect(web.html('/a/')).toContain(`href="${O}/reformas-de-banos/?x=1#precio"`);
+    expect(web.html('/reformas-de-banos/')).toContain(`href="${O}/reformas-de-banos/"`);
+    expect(eventos.at(-1)).toMatchObject({ state: 'por_revisar', movidas: [{ de: `${O}/reforma/`, a: `${O}/reformas-de-banos/`, deshecha: false }] });
+    expect(await deshacerUno(tenantId, run.id, it.id, by, deps())).toBe(true);
+    expect(eventos.at(-1)?.movidas).toEqual([{ de: `${O}/reforma/`, a: `${O}/reformas-de-banos/`, deshecha: true }]);
+    expect(web.redir.size).toBe(0);
+    expect([web.html('/reforma/'), web.html('/a/')]).toEqual(antes);
+  });
+  it('para si la dirección está mal escrita u ocupada, o es la portada o una de gracias', async () => {
+    montar();
+    web.pagina('/', [relleno]);
+    web.pagina('/gracias/', [relleno]);
+    for (const [slug, url, que] of [['Con Espacios', '/reforma/', 'minúsculas'], ['b', '/reforma/', 'ya la usa'], ['x', '/', 'portada'], ['x', '/gracias/', 'gracias']] as const) {
+      const { it } = await mudar(slug, url, []);
+      expect(it, slug).toMatchObject({ status: 'manual' });
+      expect(it.reason).toContain(que);
+    }
+    expect((await mudar('reforma')).it.status).toBe('comprobado');
+    expect(web.escrituras).toBe(0);
+  });
+  it('si entre medias alguien la ha cambiado, no toca nada', async () => {
+    montar();
+    const { run } = await mudar();
+    web.paginas.get('/reforma/')!.estado = 'draft';
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    await hasta(run.id);
+    expect(web.escrituras).toBe(0);
+    expect(web.redir.size).toBe(0);
+  });
+});
+
 describe('quitar el «nofollow»', () => {
   const nofollow = async (to = [`${O}/banos/`]) => { const run = await nuevo('nofollow', { pages: [{ url: `${O}/a/`, to }] }); await hasta(run.id); return { run, it: (await leerItems(run.id))[0] }; };
   it('solo toca los enlaces hacia esas páginas, conserva el resto del rel y se deshace', async () => {
