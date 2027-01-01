@@ -74,7 +74,8 @@ function alCambio(caja: HTMLElement) {
 
 function AntesDespues({ c }: { c: Cambio }) {
   const fotosRef = useRef<HTMLDivElement>(null);
-  const colocar = () => { if (fotosRef.current) alCambio(fotosRef.current); };
+  // Es una ayuda: si el navegador no deja leer la imagen, se ve desde arriba.
+  const colocar = () => { try { if (fotosRef.current) alCambio(fotosRef.current); } catch { /* desde arriba */ } };
   // Una captura ya guardada en el navegador puede cargar antes de que esto escuche.
   useEffect(colocar, []);
   const a = c.aspecto;

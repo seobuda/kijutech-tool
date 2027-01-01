@@ -32,8 +32,8 @@ import {
 } from '@/lib/seo/competencia/compare';
 
 const MAX_SEARCHES = 15;
-/** Cada búsqueda en vivo tarda de 5 a 20 segundos: de una en una no cabían en el tiempo del trabajo. */
-const A_LA_VEZ = 5;
+/** Una búsqueda en vivo, con sus enlaces resueltos, puede llegar a dos minutos y medio (medido el 1 ene 2027: 13 de cinco en cinco pasaron de seis). */
+const A_LA_VEZ = 8;
 
 /** Con menos temas que estos, los repite poco: se completa con los temas confirmados. */
 const MIN_TEMAS = 6;
@@ -273,5 +273,5 @@ let registered = false;
 export function registerCompetenciaJobs(): void {
   if (registered) return;
   registered = true;
-  registerJobKind({ kind: 'seo.competencia.find', timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, payload) => findCompetitors(ctx.tenantId, String(payload.projectId ?? '')) });
+  registerJobKind({ kind: 'seo.competencia.find', timeoutS: 900, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, payload) => findCompetitors(ctx.tenantId, String(payload.projectId ?? '')) });
 }

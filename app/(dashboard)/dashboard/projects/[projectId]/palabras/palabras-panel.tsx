@@ -295,7 +295,7 @@ function CompetitorsSection({
       description={r && typeof r.searches === 'number' ? `Última búsqueda: ${r.searches} búsqueda${r.searches === 1 ? '' : 's'}${r.costUsd != null ? `, ${String(r.costUsd)} $` : ''}` : undefined}
       actions={
         canEdit ? (
-          <Button size="sm" variant="outline" disabled={pending || running} onClick={() => run(() => findCompetitorsAction(projectId), 'Buscando la competencia: tarda uno o dos minutos.')}>
+          <Button size="sm" variant="outline" disabled={pending || running} onClick={() => run(() => findCompetitorsAction(projectId), 'Buscando la competencia: puede tardar varios minutos.')}>
             {running ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
             {running ? 'Buscando…' : 'Buscar competencia'}
           </Button>
