@@ -336,8 +336,8 @@ export function articleChecks(i: CheckInput): ArticleCheck[] {
 
   const refs = [...i.finalHtml.matchAll(/<a\b[^>]*>/gi)].map((m) => unesc(m[0].match(/href\s*=\s*"([^"]*)"/i)?.[1] ?? ''));
   const bad = refs.filter((u) => !allowedUrl(u, i.inventory, i.site));
-  add('enlaces', bad.length ? 'Hay un enlace que no es del mapa' : 'Enlaces internos válidos', !bad.length, true, bad.length ? bad.slice(0, 3).map((u) => u || 'sin dirección').join(', ') : `${refs.length} en el texto`);
-  if (!refs.length) add('sin_enlaces', 'Sin enlaces internos', false, false, 'Ninguna página de la web trata algo cercano');
+  add('enlaces', bad.length ? 'Hay un enlace que no es de esta web' : 'Enlaces internos válidos', !bad.length, true, bad.length ? bad.slice(0, 3).map((u) => u || 'sin dirección').join(', ') : `${refs.length} en el texto`);
+  if (!refs.length) add('sin_enlaces', 'Sin enlaces internos', false, false, 'Brain no ha encontrado páginas cercanas');
 
   const doubts = unconfirmed(`${i.title} ${text}`);
   add('datos', doubts.length ? 'Datos sin confirmar' : 'Datos confirmados', !doubts.length, true, doubts.length ? doubts.slice(0, 4).join(' · ') : 'Ninguna marca pendiente');

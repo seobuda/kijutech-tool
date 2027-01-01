@@ -18,6 +18,7 @@ import { proposeStrategy } from '@/lib/seo/estrategia/propuesta';
 import { entenderContexto } from '@/lib/seo/paginas/paginas';
 import { shortDay } from '@/lib/seo/estrategia/seguimiento-rules';
 import { bringForward } from '@/lib/seo/estrategia/adelantar';
+import { vuelta } from '@/lib/seo/piloto/piloto';
 import { madridToday, syncTasks } from '@/lib/seo/tareas/tareas';
 
 type Ok = { ok: true; message?: string } | { ok: false; error: string };
@@ -212,6 +213,8 @@ export async function bringForwardAction(projectId: string, slotIds: string[]): 
     const user = await requirePermission('edit');
     if (!Array.isArray(slotIds) || !slotIds.length || slotIds.length > 50 || !slotIds.every((x) => typeof x === 'string' && UUID.test(x)) || !(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Trabajo no encontrado' };
     const r = await bringForward(user.tenantId, projectId, slotIds, user.name || user.email);
+    // Con el piloto encendido, se pone ya con lo recién cogido: si no, su nota seguiría diciendo que no le queda nada.
+    if (r.ready) await vuelta(user.tenantId, projectId).catch((e) => console.error('[seo] piloto:', e instanceof Error ? e.message : e));
     refresh(projectId);
     const parts = [
       r.ready ? `${r.ready === 1 ? 'Una tarea' : `${r.ready} tareas`} más en «Pendiente».` : '',

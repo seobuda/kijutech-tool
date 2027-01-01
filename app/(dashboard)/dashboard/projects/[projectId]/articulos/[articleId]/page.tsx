@@ -89,7 +89,7 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
                 <ul className="space-y-2.5 text-sm">
                   {a.links.map((l) => <li key={l.url} className="min-w-0"><span className="font-medium">{l.anchor}</span><span className="block break-words text-muted-foreground">{ruta(l.url)} · {l.reason}</span></li>)}
                 </ul>
-              ) : <p className="text-sm text-muted-foreground">Ninguno: ninguna página de la web trata algo cercano.</p>}
+              ) : <p className="text-sm text-muted-foreground">Ninguno: Brain no ha encontrado páginas cercanas en la web.</p>}
               {canEdit && a.step === 'control' && <BotonAccion accion="enlazar" id={a.id}>Rehacer los enlaces</BotonAccion>}
             </Caja>
           )}

@@ -293,7 +293,7 @@ describe('artículos contra la base', () => {
     expect(a.links).toEqual([{ url: `${WEB}/guia`, anchor: 'guía de implantes', reason: 'Guía principal del tema', after: 'Guía de implantes para empezar' }]);
     await db.update(seoArticles).set({ finalHtml: `${a.finalHtml}<p><a href="https://mala.example/">x</a></p>` }).where(eq(seoArticles.id, id));
     expect((await recheck(A.t, id)).find((c) => c.key === 'enlaces')).toMatchObject({ ok: false, blocking: true });
-    await expect(createDraft(A.t, id)).rejects.toThrow(/enlace que no es del mapa/);
+    await expect(createDraft(A.t, id)).rejects.toThrow(/enlace que no es de esta web/);
     await expect(briefToWordPress(A.t, A.project, briefId)).rejects.toThrow(/lo impide/);
     expect((await getArticle(A.t, id))?.finalHtml).not.toContain('mala.example');
     expect((await recheck(A.t, id, { relink: true })).find((c) => c.key === 'enlaces')?.ok).toBe(true);
