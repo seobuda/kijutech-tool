@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Artículos: categoría, enlaces y competencia](sessions/2027-01-01-26-brain-marca-articulos-mejor.md).** Rama `feature/marca-k-portada-categoria`, sin migración; el registro de Brain indica si está desplegada. Llevar un artículo a la web queda probado en real con Elementor y Divi. Brain elige la categoría, enlaza aunque la búsqueda no salga en ningún título y lee el índice de cada web de la competencia. Falta la portada.
+
 > **1 ene 2027 · [Del artículo a la web con el plugin](sessions/2027-01-01-25-brain-marca-articulo-a-la-web.md).** Rama `feature/marca-j-borrador-plugin`, sin migración; el registro de Brain indica si está desplegada. El borrador se crea con el plugin y una persona lo publica desde el artículo; Brain comprueba la página, la mide y puede quitarla. De momento, solo en webs de prueba.
 >
 > **1 ene 2027 · [Primeros trabajos del piloto, mirados como Jesús](sessions/2027-01-01-24-brain-marca-piloto-y-enlaces.md).** Rama `feature/marca-i-siguiente`, sin migración; el registro de Brain indica si está desplegada. Lo que Brain no puede hacer sale agrupado por motivo. Reintentar un guion recupera su sitio en la estrategia.

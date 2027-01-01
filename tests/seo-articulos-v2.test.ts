@@ -429,9 +429,9 @@ describe('artículos contra la base', () => {
       await db.update(webSites).set({ status: 'pausada' }).where(eq(webSites.tenantId, A.t));
       await expect(createDraft(A.t, art.id)).rejects.toThrow(/en pausa/);
       await db.update(webSites).set({ status: 'activa', testSite: false }).where(eq(webSites.tenantId, A.t));
-      await expect(createDraft(A.t, art.id)).rejects.toThrow(/todavía está aprendiendo/);
-      await db.update(webSites).set({ testSite: true }).where(eq(webSites.tenantId, A.t));
+      // Probada en real: también en las que no son de prueba. Sigue publicando una persona.
       await createDraft(A.t, art.id);
+      await db.update(webSites).set({ testSite: true }).where(eq(webSites.tenantId, A.t));
       await db.update(seoArticles).set({ targetPageId: A.pillar }).where(eq(seoArticles.id, art.id));
       await expect(reviewPublish(A.t, art.id)).rejects.toThrow(/ya existe/);
       await expect(reviewPublish(B.t, art.id)).rejects.toThrow();
