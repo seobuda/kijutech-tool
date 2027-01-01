@@ -1,7 +1,7 @@
 # Portada y tablas: plugin 2.2
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-l-portada  
-**Commit:** e4fca6ddab61af6c8e73af92bbcd687e19a72486
+**Commit:** b1025dfa597503297027149d334c9e704d93657c
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `879a1a84` (en producción). Construye Opus 5.6.
@@ -12,6 +12,7 @@ Encargo BRAIN-MARCA, base `879a1a84` (en producción). Construye Opus 5.6.
 - `lib/core/entradas.ts` y `lib/web/entradas.ts`: `portadas()` propone hasta seis fotos; `publicar()` pone la elegida y publica en una sola petición.
 - `lib/web/articulo-bloques.ts`: la tabla va entera si el plugin de esa web sabe de tablas.
 - `piezas-articulo.tsx`: la portada se elige al confirmar «Publicar en la web».
+- **Categoría al publicar:** body pump (MuyNoni) cayó en «Artes Marciales», porque ahí están dos de los tres artículos que enlaza. Ahora la categoría se ve al confirmar y se cambia ahí, en la misma petición.
 - Protocolo del conector, Mapa Visual y ESTADO al día. La comprobación del mapa pasó.
 
 ## Pruebas
@@ -20,6 +21,8 @@ Encargo BRAIN-MARCA, base `879a1a84` (en producción). Construye Opus 5.6.
 
 ## Revisiones, primera vuelta sobre `d24c9380`
 `revisor-codigo` (Sonnet 5.6) y `auditor-ux` (Fable 5.2): aprobar con cambios. Aplicado: la búsqueda lee solo los textos que necesita; si la biblioteca no contesta se dice; el foco va a la primera foto; color de selección de la plataforma; cómo cambiar la portada que ya tiene. Sin aplicar: «Ver grande» en cada foto.
+
+**Segunda vuelta sobre `ce6a6595`:** `auditor-ux` aprobó y avisó de que el foco podía perderse; `revisor-codigo` aprobó con cambios. Aplicado: el plugin descarta verticales y GIF antes de puntuar, y el foco espera a que los controles estén activos.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -41,7 +44,6 @@ Ninguna.
 - Con el plugin 2.2 en la web, «Publicar en la web» enseña las fotos y el artículo sale con la elegida.
 
 ## Pendientes detectados
-- **Categoría equivocada en un caso real:** body pump (MuyNoni) cayó en «Artes Marciales», porque ahí están dos de los tres artículos que enlaza. Siguiente tanda: verla y cambiarla al publicar.
 - Falta probarlo en real con Elementor y Divi: primero hay que poner el plugin 2.2 en las dos webs.
 - Portada generada con IA: espera al proveedor de imágenes (Enric).
 - WPML y Polylang pueden copiar la portada a las traducciones; deshacer solo repondría una. Sin verificar.
