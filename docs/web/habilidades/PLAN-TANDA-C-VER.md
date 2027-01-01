@@ -45,3 +45,10 @@ Cambios obligatorios:
 Después, en la tanda E: enlace temporal firmado para ver los borradores antes de publicarlos.
 
 Sin verificar: forma y peso reales de la respuesta, cuota de la clave, si detecta el caso real y si Google abre las dos webs de prueba.
+
+## Primera prueba real (1 ene 2027, decoranwo.com)
+Trabajo `b9ace67a`, sección nueva en `/almacenamiento-minimalista/`. Antes y después listos en menos de un minuto tras publicar, a 412 px de ancho y unos 15.000 de alto. Sin avisos de lectura: la sección se lee bien.
+
+- **Corregido:** las capturas se abren donde empieza el cambio (`primeraFilaDistinta`, sin IA, 76 ms). Antes había que bajar decenas de pantallas.
+- **Lo que Brain no ve todavía:** en móvil el título de la página sale cortado por la derecha, antes y después. Google no avisa de ello. Falta detectar texto que se sale o se corta y abrir el trabajo que lo arregla (tamaño de letra en móvil). Pasa antes por el protocolo de decisión.
+- **Sin probar:** el caso de contraste malo en real y la parada tras la primera página.
