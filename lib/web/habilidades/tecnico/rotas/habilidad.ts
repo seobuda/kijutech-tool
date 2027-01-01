@@ -30,6 +30,8 @@ async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<P
   for (const url of desde) {
     const a = await abrirTextos(ctx, url);
     if ('plan' in a || a.html === null) { aparte.push(ruta(url)); continue; }
+    // Con parámetros o sin ellos, es la misma página de WordPress: una vez basta.
+    if (peticiones.some((p) => p.objeto?.tipo === a.pagina.objeto.tipo && p.objeto.id === a.pagina.objeto.id)) continue;
     const suyos = a.pagina.enlaces.filter((l) => { const x = direccion(l.url, a.pagina.url); return x && mismaUrl(x, rota); }).slice(0, 50);
     const hay = enlacesA(a.html, url, rota);
     if (hay > suyos.length) aparte.push(ruta(url));

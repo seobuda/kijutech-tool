@@ -579,7 +579,7 @@ describe('direcciones rotas', () => {
     expect(web.redir.has('/zzz-antigua/')).toBe(false);
   });
   const conEnlaces = `<p>${'Texto de relleno sobre la casa. '.repeat(20)}Mira <a href="${O}/zzz-limpieza/">nuestra limpieza</a> y <a href="${O}/qqq-pintura/">la pintura</a> hoy.</p>`;
-  const sinDestino = [{ url: `${O}/zzz-limpieza/`, desde: [`${O}/blog-uno/`] }, { url: `${O}/qqq-pintura/`, desde: [`${O}/blog-uno/`] }];
+  const sinDestino = [{ url: `${O}/zzz-limpieza/`, desde: [`${O}/blog-uno/`, `${O}/blog-uno/?v=2`] }, { url: `${O}/qqq-pintura/`, desde: [`${O}/blog-uno/`] }];
   it('sin nada parecido quita los enlaces que llevan a ella; con sección propia, la lleva a su sección', async () => {
     web.pagina('/blog-uno/', [conEnlaces]);
     web.pagina('/consejos/', [relleno]);
