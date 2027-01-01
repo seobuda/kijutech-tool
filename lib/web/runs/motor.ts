@@ -120,7 +120,7 @@ export async function crearRun(tenantId: string, n: Nuevo): Promise<WebRun> {
 
 // --- La página desde fuera -----------------------------------------------------------------------------------------------
 
-async function mirar(fetcher: Fetcher, url: string, fresca: boolean): Promise<Publica & { palabras: number }> {
+export async function mirar(fetcher: Fetcher, url: string, fresca: boolean): Promise<Publica & { palabras: number }> {
   let u = url;
   for (let i = 0; i < 5; i++) {
     const conVer = fresca ? `${u}${u.includes('?') ? '&' : '?'}kiju=${Date.now().toString(36)}` : u;

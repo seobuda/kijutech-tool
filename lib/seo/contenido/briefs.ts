@@ -16,8 +16,9 @@ import { isAllowed, parseRobots } from '@/lib/core/robots';
 import { enqueueJob, registerJobKind, type JobContext } from '@/lib/core/jobs';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { clickupOf } from '@/lib/seo/equipo/equipo';
-import { markInterventionDone, recordIntervention } from '@/lib/core/interventions';
+import { markInterventionDone, recordIntervention, reopenIntervention } from '@/lib/core/interventions';
 import { ConnectionError, createWordPressDraft, wordPressPostState } from '@/lib/core/connections';
+import { EntradaError, entradasWeb, type EntradasDonde } from '@/lib/core/entradas';
 import { draftHtml } from '@/lib/core/connections-rules';
 import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { notasRedactor, parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
@@ -280,14 +281,80 @@ export async function markBriefUsed(tenantId: string, projectId: string, id: str
   return Boolean(p?.clientId);
 }
 
+/** El borrador se hizo con el plugin de Brain: lo que había al crearlo y, si se publicó y no se ve bien, qué le pasa. */
+type ConPlugin = { huella: string | null; pega?: string | null };
+export const conPlugin = (data: unknown): ConPlugin | null => (data as { wpPlugin?: ConPlugin } | null)?.wpPlugin ?? null;
+const guardaPlugin = (id: string, p: ConPlugin) => db.update(seoBriefs).set({ data: sql`${seoBriefs.data} || ${JSON.stringify({ wpPlugin: p })}::jsonb`, updatedAt: new Date() }).where(eq(seoBriefs.id, id));
+const dicho = async <T>(fn: () => Promise<T>): Promise<T> => {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof EntradaError) throw new BriefError(e.userMessage);
+    throw e;
+  }
+};
+/** Con el plugin si la web lo tiene; si no, con la conexión de WordPress del cliente. */
+async function crearEnWordPress(tenantId: string, donde: EntradasDonde & { clientId: string }, d: { title: string; html: string; slug: string | null; excerpt: string | null }, ref: string, by: string): Promise<{ postId: number; editUrl: string; plugin: ConPlugin | null }> {
+  const web = entradasWeb();
+  const puede = web ? await web.puede(tenantId, donde) : null;
+  if (web && puede?.ok) {
+    const r = await web.crear(tenantId, donde, { titulo: d.title, html: d.html, slug: d.slug, descripcion: d.excerpt, ref }, by);
+    return { postId: r.id, editUrl: r.editUrl, plugin: { huella: r.huella } };
+  }
+  // Conectada pero parada: no se entra por otra puerta.
+  if (puede && !puede.ok && puede.parada) throw new BriefError(puede.message);
+  try {
+    return { ...(await createWordPressDraft(tenantId, donde.clientId, d)), plugin: null };
+  } catch (e) {
+    if (puede && !puede.ok && e instanceof ConnectionError && /no tiene WordPress conectado/.test(e.userMessage)) throw new BriefError(puede.message);
+    throw e;
+  }
+}
+async function suBorrador(tenantId: string, projectId: string, id: string) {
+  const [r] = await db.select({ b: seoBriefs, clientId: projects.clientId }).from(seoBriefs).innerJoin(projects, eq(projects.id, seoBriefs.projectId)).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId))).limit(1);
+  const plugin = conPlugin(r?.b.data);
+  const web = entradasWeb();
+  if (!r?.b.wpPostId || !plugin || !web) throw new BriefError('Este borrador no lo ha puesto Brain: publícalo en WordPress.');
+  return { b: r.b, postId: r.b.wpPostId, plugin, web, donde: { projectId, clientId: r.clientId, webUrl: await projectWebUrl(tenantId, projectId) } };
+}
+/** Antes de publicar: cómo está ahora el borrador en WordPress, para aprobar eso y no otra cosa. */
+export async function antesDePublicar(tenantId: string, projectId: string, id: string): Promise<{ huella: string; cambiado: boolean; yaPublicado: boolean }> {
+  const { postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
+  const e = await dicho(() => web.estado(tenantId, donde, postId));
+  if (e.estado === 'borrada' || !e.huella) {
+    await db.update(seoBriefs).set({ wpPostId: null, wpEditUrl: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.wpPostId, postId), inArray(seoBriefs.status, ['borrador', 'listo'])));
+    throw new BriefError('El borrador ya no está en WordPress. Puedes crear otro.');
+  }
+  if (e.estado === 'otro') throw new BriefError('En WordPress está programada o es privada: decídelo allí.');
+  return { huella: e.huella, cambiado: e.estado === 'borrador' && e.huella !== plugin.huella, yaPublicado: e.estado === 'publicada' };
+}
+/** Lo aprueba una persona. Si no se ve bien, queda dicho y no se mide. */
+export async function publicarBorrador(tenantId: string, projectId: string, id: string, huella: string, by: string): Promise<{ url: string; pega: string | null; measured: boolean }> {
+  const { b, postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
+  if (!['borrador', 'listo'].includes(b.status)) throw new BriefError('Este artículo ya está publicado.');
+  const r = await dicho(() => web.publicar(tenantId, donde, postId, huella, by));
+  await guardaPlugin(id, { ...plugin, pega: r.pega });
+  return { ...r, measured: r.pega ? false : await markBriefUsed(tenantId, projectId, id, r.url, by) };
+}
+/** Deshacer la publicación: vuelve a borrador en la web y deja de medirse. */
+export async function despublicar(tenantId: string, projectId: string, id: string, by: string): Promise<void> {
+  const { b, postId, web, donde } = await suBorrador(tenantId, projectId, id);
+  const r = await dicho(() => web.retirar(tenantId, donde, postId, by));
+  if (b.status === 'usado') {
+    await reopenIntervention(tenantId, 'seo.brief', id);
+    await db.update(seoBriefs).set({ status: 'listo', publishedUrl: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.status, 'usado')));
+  }
+  await guardaPlugin(id, { huella: r.huella, pega: null });
+}
+
 /**
  * Parte 9b (27 nov 2026; docs/DISENO-SEO-CIERRE.md §C): crea en el WordPress del cliente una entrada NUEVA en borrador con
  * el esqueleto del brief (todo escapado). Idempotente: se reclama el brief (wp_post_id 0 = creando) antes de llamar, así
- * un doble clic no crea dos borradores; si falla, se libera. Publicar lo hace siempre una persona en WordPress.
+ * un doble clic no crea dos borradores; si falla, se libera. Publicar lo decide siempre una persona: en WordPress o, con el plugin, desde el artículo.
  * SEO v2 (26 dic 2026): es el ÚNICO camino a WordPress. Si el brief es de un artículo (seo_articles), exige su control pasado
  * y manda su HTML final, con los enlaces internos.
  */
-export async function briefToWordPress(tenantId: string, projectId: string, id: string): Promise<{ editUrl: string; created: boolean }> {
+export async function briefToWordPress(tenantId: string, projectId: string, id: string, by = 'Brain'): Promise<{ editUrl: string; created: boolean }> {
   const [b] = await db.select().from(seoBriefs).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId))).limit(1);
   if (!b || !['borrador', 'listo'].includes(b.status)) throw new BriefError('Brief no encontrado o aún preparándose.');
   if (b.wpPostId && b.wpEditUrl) return { editUrl: b.wpEditUrl, created: false };
@@ -300,7 +367,7 @@ export async function briefToWordPress(tenantId: string, projectId: string, id: 
     .where(and(eq(seoBriefs.id, id), inArray(seoBriefs.status, ['borrador', 'listo']), sql`(${seoBriefs.wpPostId} IS NULL OR (${seoBriefs.wpPostId} = 0 AND ${seoBriefs.updatedAt} < now() - interval '10 minutes'))`))
     .returning();
   if (!claimed) throw new BriefError('Ya se está creando el borrador: espera unos segundos y recarga.');
-  let created: { postId: number; editUrl: string };
+  let created: { postId: number; editUrl: string; plugin?: ConPlugin | null };
   try {
     // Tras el reclamo se lee todo otra vez: el texto pudo cambiar o volver a redactarse mientras tanto.
     const d = (claimed.data ?? {}) as BriefData & { articleStatus?: { state?: string } };
@@ -325,14 +392,14 @@ export async function briefToWordPress(tenantId: string, projectId: string, id: 
     );
     const art = (d as { article?: Article }).article;
     const title = art?.title || b.keyword.charAt(0).toUpperCase() + b.keyword.slice(1);
-    created = mode === 'demo' ? demoDraft(id) : await createWordPressDraft(tenantId, p.clientId, { title, html: own?.finalHtml ?? art?.html ?? html, slug: art?.slug ?? null, excerpt: art?.meta ?? null });
+    created = mode === 'demo' ? demoDraft(id) : await crearEnWordPress(tenantId, { projectId, clientId: p.clientId, webUrl: home }, { title, html: own?.finalHtml ?? art?.html ?? html, slug: art?.slug ?? null, excerpt: art?.meta ?? null }, id, by);
   } catch (e) {
     await db.update(seoBriefs).set({ wpPostId: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.wpPostId, 0)));
-    if (e instanceof ConnectionError) throw new BriefError(e.userMessage);
+    if (e instanceof ConnectionError || e instanceof EntradaError) throw new BriefError(e.userMessage);
     throw e;
   }
   // Ya existe en WordPress: guardarlo aparte (si esto fallara, el reclamo NO se libera, para no crear un segundo borrador).
-  await db.update(seoBriefs).set({ wpPostId: created.postId, wpEditUrl: created.editUrl, status: 'listo', data: sql`${seoBriefs.data} - 'previousWpEditUrl'`, updatedAt: new Date() }).where(eq(seoBriefs.id, id));
+  await db.update(seoBriefs).set({ wpPostId: created.postId, wpEditUrl: created.editUrl, status: 'listo', data: created.plugin ? sql`(${seoBriefs.data} - 'previousWpEditUrl') || ${JSON.stringify({ wpPlugin: created.plugin })}::jsonb` : sql`${seoBriefs.data} - 'previousWpEditUrl' - 'wpPlugin'`, updatedAt: new Date() }).where(eq(seoBriefs.id, id));
   return { editUrl: created.editUrl, created: true };
 }
 
@@ -445,11 +512,15 @@ async function storeArticle(id: string, article: Article, model: string): Promis
   return { words: article.words };
 }
 
+async function estadoConPlugin(tenantId: string, projectId: string, clientId: string, postId: number): Promise<{ status: string; url: string | null } | null> {
+  const e = await entradasWeb()?.estado(tenantId, { projectId, clientId, webUrl: await projectWebUrl(tenantId, projectId) }, postId);
+  return e ? { status: e.estado === 'borrada' ? 'borrado' : e.estado, url: e.url } : null;
+}
 /** Cierre del ciclo (auditoría): una vez al día, los borradores ya publicados pasan a «usado» con su URL (y se mide). */
 export async function checkWordPressDrafts(tenantId: string): Promise<{ checked: number; published: number }> {
   if ((await demoMode(tenantId)) !== 'real') return { checked: 0, published: 0 }; // los borradores de la DEMO no existen
   const rows = await db
-    .select({ id: seoBriefs.id, projectId: seoBriefs.projectId, postId: seoBriefs.wpPostId, clientId: projects.clientId })
+    .select({ id: seoBriefs.id, projectId: seoBriefs.projectId, postId: seoBriefs.wpPostId, data: seoBriefs.data, clientId: projects.clientId })
     .from(seoBriefs)
     .innerJoin(projects, eq(projects.id, seoBriefs.projectId))
     .where(and(eq(seoBriefs.tenantId, tenantId), gt(seoBriefs.wpPostId, 0), inArray(seoBriefs.status, ['borrador', 'listo'])))
@@ -457,8 +528,15 @@ export async function checkWordPressDrafts(tenantId: string): Promise<{ checked:
   let published = 0;
   for (const r of rows) {
     if (!r.clientId || !r.postId) continue;
-    const st = await wordPressPostState(tenantId, r.clientId, r.postId).catch(() => null);
+    const plugin = conPlugin(r.data);
+    const st = plugin ? await estadoConPlugin(tenantId, r.projectId, r.clientId, r.postId).catch(() => null) : await wordPressPostState(tenantId, r.clientId, r.postId).catch(() => null);
     if (!st) continue;
+    if (plugin && st.url) {
+      // Publicado, pero no se ve bien: se dice en el artículo y no se mide.
+      const pega = await entradasWeb()!.mirar(st.url, null);
+      if (pega !== (plugin.pega ?? null)) await guardaPlugin(r.id, { ...plugin, pega });
+      if (pega) continue;
+    }
     if (st.status === 'borrado') {
       await db.update(seoBriefs).set({ wpPostId: null, wpEditUrl: null, updatedAt: new Date() }).where(eq(seoBriefs.id, r.id));
     } else if (st.url) {

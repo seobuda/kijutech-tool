@@ -16,6 +16,7 @@ import 'server-only';
 // `external` (M7): tras usarlas, ningún cambio del turno se ejecuta solo.
 import { isIdentifiedPerson, proposeChange, registerChangeExecutor, registerTools, type AgentTool, type DecidedBy, type ToolContext, type ToolResult } from '@/lib/core/capabilities';
 import { findCoreClient } from '@/lib/core/clients';
+import { registerWebEntradas } from '@/lib/web/entradas';
 import { registerWebRuns } from '@/lib/web/runs/register';
 import { registerWebDiagnostico } from '@/lib/web/diagnostico/motor';
 import { compactSchema, markupLost, type PatchOp } from '@/lib/web/page-schema';
@@ -315,6 +316,7 @@ export function registerWebCapabilities(): void {
   registered = true;
   registerTools([listar, crear, estado, esquema, proponer, copias, restaurar]);
   registerWebRuns(); // «Que lo haga Brain» (30 dic 2026)
+  registerWebEntradas(); // los artículos de SEO, con el plugin (1 ene 2027)
   registerWebDiagnostico(); // qué le falta a cada web conectada (31 dic 2026)
   registerChangeExecutor('web_crear_sitio', execCreate);
   registerChangeExecutor('web_wp_proponer_parche', execPatch);

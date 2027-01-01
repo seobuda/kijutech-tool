@@ -10,7 +10,7 @@ import { registerScheduled } from '@/lib/core/capabilities';
 import { demoMode } from '@/lib/core/demo';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { countWords, sanitizeArticleHtml, type Article } from '@/lib/seo/contenido/article-rules';
-import { BriefError, briefToWordPress, dropBrief, expireBriefs, markBriefUsed, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
+import { antesDePublicar, BriefError, briefToWordPress, conPlugin, despublicar, publicarBorrador, dropBrief, expireBriefs, markBriefUsed, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
@@ -390,7 +390,7 @@ export async function prepareImages(tenantId: string, articleId: string): Promis
 }
 
 /** Borrador en la web. El control se repite antes: el mapa pudo cambiar. El camino a WordPress es el del brief. */
-export async function createDraft(tenantId: string, articleId: string): Promise<{ editUrl: string; created: boolean; projectId: string }> {
+export async function createDraft(tenantId: string, articleId: string, by?: string): Promise<{ editUrl: string; created: boolean; projectId: string }> {
   const r = await load(tenantId, articleId);
   if (!r.b) throw fail('Todavía no hay texto.');
   if (!(r.b.wpPostId && r.b.wpEditUrl)) {
@@ -398,7 +398,28 @@ export async function createDraft(tenantId: string, articleId: string): Promise<
     const bad = blockers(await recheck(tenantId, articleId));
     if (bad.length) throw fail(`El control lo impide: ${bad.map((c) => c.label.toLowerCase()).join(', ')}.`);
   }
-  return { ...(await briefToWordPress(tenantId, r.a.projectId, r.b.id)), projectId: r.a.projectId };
+  return { ...(await briefToWordPress(tenantId, r.a.projectId, r.b.id, by)), projectId: r.a.projectId };
+}
+async function publicable(tenantId: string, articleId: string) {
+  const r = await load(tenantId, articleId);
+  if (r.a.decision !== 'aprobada' || !r.b) throw fail('Todavía no hay artículo que publicar.');
+  // Va dentro de una página que ya existe: publicarlo aparte haría una segunda.
+  if (r.a.targetPageId) throw fail('Este texto va en una página que ya existe: cópialo allí.');
+  return { projectId: r.a.projectId, briefId: r.b.id };
+}
+/** Lo que va a publicarse, tal como está ahora en WordPress. */
+export async function reviewPublish(tenantId: string, articleId: string) {
+  const { projectId, briefId } = await publicable(tenantId, articleId);
+  return antesDePublicar(tenantId, projectId, briefId);
+}
+export async function publishArticle(tenantId: string, articleId: string, huella: string, by: string) {
+  const { projectId, briefId } = await publicable(tenantId, articleId);
+  return publicarBorrador(tenantId, projectId, briefId, huella, by);
+}
+export async function unpublishArticle(tenantId: string, articleId: string, by: string): Promise<void> {
+  const r = await load(tenantId, articleId);
+  if (!r.b) throw fail('Este artículo no está publicado.');
+  await despublicar(tenantId, r.a.projectId, r.b.id, by);
 }
 /** Ya publicado por una persona: empieza la medición. */
 export async function markPublished(tenantId: string, articleId: string, url: string, by: string): Promise<{ projectId: string; measured: boolean }> {
@@ -524,6 +545,8 @@ export type ArticleDetail = {
   imagePermit: { ok: boolean; reason: string | null; spentUsd: number; budgetUsd: number };
   pages: { pillar: string | null; service: string | null; target: string | null; merge: string | null };
   wpEditUrl: string | null;
+  /** Lo puso Brain con su plugin: también puede publicarlo. */
+  wpPlugin: { pega: string | null } | null;
   previousWpEditUrl: string | null;
   publishedUrl: string | null;
   volume: number | null;
@@ -568,6 +591,7 @@ export async function getArticle(tenantId: string, articleId: string, projectId?
     imagePermit: { ok: permit.ok, reason: permit.ok ? null : permit.reason, spentUsd, budgetUsd: Number(r.s?.imageBudgetUsd ?? 0) },
     pages: { pillar: url(r.a.pillarPageId), service: url(r.a.servicePageId), target: url(r.a.targetPageId), merge: url(r.a.mergePageId) },
     wpEditUrl: r.b?.wpPostId ? r.b.wpEditUrl : null,
+    wpPlugin: r.b?.wpPostId && conPlugin(r.b.data) ? { pega: conPlugin(r.b.data)!.pega ?? null } : null,
     previousWpEditUrl: body.previousWpEditUrl ?? null,
     publishedUrl: r.b?.publishedUrl ?? null,
     volume: body.volume ?? null

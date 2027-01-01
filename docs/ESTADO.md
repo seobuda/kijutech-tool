@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Del artículo a la web con el plugin](sessions/2027-01-01-25-brain-marca-articulo-a-la-web.md).** Rama `feature/marca-j-borrador-plugin`, sin migración; el registro de Brain indica si está desplegada. El borrador se crea con el plugin y una persona lo publica desde el artículo; Brain comprueba la página, la mide y puede quitarla. De momento, solo en webs de prueba.
+>
 > **1 ene 2027 · [Primeros trabajos del piloto, mirados como Jesús](sessions/2027-01-01-24-brain-marca-piloto-y-enlaces.md).** Rama `feature/marca-i-siguiente`, sin migración; el registro de Brain indica si está desplegada. Lo que Brain no puede hacer sale agrupado por motivo. Reintentar un guion recupera su sitio en la estrategia.
 >
 > **1 ene 2027 · [Brain lleva una marca: los primeros artículos](sessions/2027-01-01-23-brain-marca-primeros-articulos.md).** Rama `feature/marca-h-piloto-al-momento`, sin migración; el registro de Brain indica si está desplegada. Los artículos enlazan con páginas afines aunque el proyecto no tenga mapa. Una búsqueda en Google que en vivo no acaba se pide por la cola de DataForSEO. El piloto se pone al momento con lo que se acaba de coger.

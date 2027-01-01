@@ -112,6 +112,18 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     tables: ['web_operations']
   },
   {
+    id: 'web-articulo',
+    lane: 'Brain ejecuta',
+    name: 'Poner un artículo en la web',
+    description: 'SEO pide y Web ejecuta, por un puerto del núcleo (lib/core/entradas.ts). Crea el borrador con el plugin; una persona lo publica desde el artículo; Brain mira la página y avisa si no se ve bien. Se puede devolver a borrador.',
+    status: 'built',
+    file: 'lib/web/entradas.ts',
+    when: 'Al pulsar «Crear borrador en WordPress», «Publicar en la web» o «Quitar de la web» en un artículo de SEO. Una vez al día se miran los que se publicaron en WordPress.',
+    ai: 'Nada.',
+    code: 'Solo en webs de prueba hasta pasar su ensayo real. Web parada: se dice y no se prueba otra vía. Publica solo si el borrador sigue como lo vio quien lo aprueba. Sin abrirse, sin su título o con «noindex» no se mide.',
+    tables: ['web_sites', 'web_operations', 'seo_briefs']
+  },
+  {
     id: 'web-conectar',
     lane: 'Brain ejecuta',
     name: 'Conectar la web',

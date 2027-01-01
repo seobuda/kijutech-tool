@@ -9,7 +9,7 @@ import { getArticle, type ArticleDetail } from '@/lib/seo/articulos/articulos';
 import { ARTICLE_STEPS, blockers, KIND_LABEL, STEP_LABEL, type ArticleStep } from '@/lib/seo/articulos/rules';
 import { cn } from '@/lib/utils';
 import { ProjectSeoNav } from '../../seo-nav';
-import { BotonAccion, Editor, FormPublicar, Imagen, Reparto, Retirar } from './piezas-articulo';
+import { BotonAccion, Editor, FormPublicar, Imagen, PublicarEnWeb, QuitarDeLaWeb, Reparto, Retirar } from './piezas-articulo';
 
 export const metadata = { title: 'Artículo' };
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -29,12 +29,13 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
   const { projectId, articleId } = await params;
   if (!UUID.test(projectId) || !UUID.test(articleId)) notFound();
   const base = `/dashboard/projects/${projectId}/articulos`;
-  const [a, canEdit] = await Promise.all([
+  const [a, canEdit, canPublish] = await Promise.all([
     getArticle(user.tenantId, articleId, projectId).catch((e) => {
       console.error('[seo] artículo:', e);
       return 'fallo' as const;
     }),
-    checkPermission('edit').then((r) => r.ok)
+    checkPermission('edit').then((r) => r.ok),
+    checkPermission('seo').then((r) => r.ok)
   ]);
   if (a === null) notFound();
   if (a === 'fallo') {
@@ -58,7 +59,7 @@ export default async function ArticuloPage({ params }: { params: Promise<{ proje
         {a.title}
       </Titulo>
       <Pasos actual={a.step} />
-      <Siguiente a={a} canEdit={canEdit} faltan={faltan} />
+      <Siguiente a={a} canEdit={canEdit} canPublish={canPublish} faltan={faltan} />
       {a.kind !== 'nuevo' && a.pages.target && a.step !== 'medicion' && (
         <Aviso titulo={`Va en la página actual: ${ruta(a.pages.target)}.`}>Copia el texto allí; no publiques una segunda página.{a.pages.merge ? ` Después, redirige ${ruta(a.pages.merge)} a ella.` : ''}</Aviso>
       )}
@@ -120,15 +121,30 @@ function Pasos({ actual }: { actual: ArticleStep }) {
 }
 
 /** Una sola cosa que hacer, según el paso. */
-function Siguiente({ a, canEdit, faltan }: { a: ArticleDetail; canEdit: boolean; faltan: { label: string }[] }) {
+function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEdit: boolean; canPublish: boolean; faltan: { label: string }[] }) {
   if (a.working) return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm"><strong>{a.step === 'brief' ? 'Preparando el brief.' : 'Escribiendo el texto.'}</strong> Tarda unos minutos y sigue solo.</p><AutoRefresh everyMs={15_000} /></Caja>;
   if (a.step === 'propuesta') return <Caja tono="duda" className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm">Es una propuesta: falta aprobarla.</p><Link href={`/dashboard/projects/${a.projectId}/contenidos?vista=propuestas`} className={boton('principal')}>Decidir en el mapa</Link></Caja>;
   if (a.step === 'medicion') {
     const url = segura(a.publishedUrl);
-    return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm"><strong>Publicado.</strong> Brain compara clics y posición con los de antes.</p>{url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir la página</a>}</Caja>;
+    return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm"><strong>Publicado.</strong> Brain compara clics y posición con los de antes.</p><div className="flex flex-wrap items-start gap-2">{url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir la página</a>}{canPublish && a.wpPlugin && <QuitarDeLaWeb id={a.id} />}</div></Caja>;
   }
   if (a.step === 'borrador') {
     const url = segura(a.wpEditUrl);
+    // Lo ha puesto Brain y no va dentro de otra página: también lo publica él.
+    if (canPublish && a.wpPlugin && !a.pages.target) {
+      const pega = a.wpPlugin.pega;
+      return (
+        <Caja tono={pega ? 'duda' : 'foco'} className="space-y-4">
+          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : <><strong>El borrador está en WordPress.</strong> Ponle portada, revísalo y publícalo.</>}</p>
+          <div className="flex flex-wrap items-start gap-2">
+            <PublicarEnWeb id={a.id} publicado={Boolean(pega)} />
+            {url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir en WordPress</a>}
+            {pega && <QuitarDeLaWeb id={a.id} />}
+          </div>
+          <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center text-muted-foreground">Ya lo he publicado a mano</summary><FormPublicar articleId={a.id} sugerida={null} /></details>
+        </Caja>
+      );
+    }
     return (
       <Caja tono="foco" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -3,16 +3,20 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, projectAssets, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoDataSpend, seoProjectSettings, tenants, users } from '@/lib/db/schema';
+import { clientAssets, clients, projectAssets, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoDataSpend, seoProjectSettings, tenants, users, webSettings, webSites } from '@/lib/db/schema';
 import { wpUserProblem, WP_MEDIA_ENABLED } from '@/lib/core/connections-rules';
 import { uploadWordPressMedia } from '@/lib/core/connections';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { DEMO_SLUG } from '@/lib/core/demo';
 import { sanitizeArticleHtml } from '@/lib/seo/contenido/article-rules';
-import { briefToWordPress } from '@/lib/seo/contenido/briefs';
+import { briefToWordPress, checkWordPressDrafts } from '@/lib/seo/contenido/briefs';
+import { registerEntradasWeb } from '@/lib/core/entradas';
+import { entradas } from '@/lib/web/entradas';
+import { seal } from '@/lib/web/store';
+import { WebFalsa } from './web-runs-sim';
 import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, language, linkTargets, paginasAfines, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
 import { geminiImageBytes, generateImage, ImageError, imageInfo, imageSpentThisMonth, placeholderPng, registerImageProvider, reserveImageSpend } from '@/lib/seo/articulos/imagenes';
-import { advanceArticle, advanceArticles, assignArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, recheck, regenerateImage, saveArticleHtml, setAlt, startArticle } from '@/lib/seo/articulos/articulos';
+import { advanceArticle, advanceArticles, assignArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
 
 const page = (id: string, url: string, q: string | null, extra: Partial<InventoryPage> = {}): InventoryPage => ({ id, url, title: null, h1: null, mainQuery: q, topic: null, service: null, ...extra });
 const SITE = 'https://www.clinica.example';
@@ -330,6 +334,86 @@ describe('artículos contra la base', () => {
     // Con el control pasado llega hasta la conexión del cliente, que aquí no existe.
     await advanceArticle(A.t, id);
     await expect(createDraft(A.t, id)).rejects.toThrow(/no tiene WordPress conectado/);
+  });
+
+  describe('con el plugin de Brain en la web', () => {
+    let web: WebFalsa;
+    const O = new URL(WEB).origin;
+    const plan = () => getArticle(A.t, art.id).then((a) => a!);
+    let art: { id: string; briefId: string };
+    const publica = async () => publishArticle(A.t, art.id, (await reviewPublish(A.t, art.id)).huella, 'Jesus');
+    const entrada = () => [...web.paginas.values()].at(-1)!;
+    beforeAll(async () => {
+      await db.insert(webSettings).values({ tenantId: A.t, enabled: true, mode: 'real' });
+      await db.insert(webSites).values({ tenantId: A.t, name: 'W', kind: 'wordpress', ownership: 'propia', domain: new URL(WEB).hostname, status: 'activa', testSite: true, projectId: A.project, checkedAt: new Date(), connectorKeyId: 'kid', connectorSecret: seal('s'.repeat(43)), env: { capacidades: new WebFalsa().capacidades } });
+    });
+    beforeEach(async () => {
+      web = new WebFalsa(O);
+      registerEntradasWeb(entradas({ http: web.http, fetcher: web.fetcher, espera: 1 }));
+      await ajustes(A, 'ninguno', '0');
+      art = await conTexto(A);
+      await advanceArticle(A.t, art.id);
+    });
+    afterAll(async () => {
+      registerEntradasWeb(null);
+      await db.delete(webSites).where(eq(webSites.tenantId, A.t));
+      await db.delete(webSettings).where(eq(webSettings.tenantId, A.t));
+    });
+
+    it('crea el borrador, lo publica quien lo aprueba, empieza a medir y se puede quitar', async () => {
+      expect(await createDraft(A.t, art.id, 'Jesus')).toMatchObject({ created: true, editUrl: expect.stringContaining('/wp-admin/post.php?post=') });
+      expect(entrada()).toMatchObject({ estado: 'draft' });
+      expect(entrada().trozos.some((t) => t.html.includes(`${WEB}/guia`))).toBe(true);
+      expect(await plan()).toMatchObject({ step: 'borrador', wpPlugin: { pega: null } });
+      expect(await reviewPublish(A.t, art.id)).toMatchObject({ cambiado: false, yaPublicado: false });
+      expect(await publica()).toMatchObject({ pega: null, measured: true });
+      expect(entrada().estado).toBe('publish');
+      expect(await plan()).toMatchObject({ step: 'medicion', publishedUrl: expect.stringContaining(O) });
+      await unpublishArticle(A.t, art.id, 'Jesus');
+      expect(entrada().estado).toBe('draft');
+      expect(await plan()).toMatchObject({ step: 'borrador', publishedUrl: null });
+      expect(await publica()).toMatchObject({ measured: true });
+    });
+    it('se publica lo que se ha visto: si lo cambian mientras, se para; si lo corrigieron antes, se dice', async () => {
+      await createDraft(A.t, art.id);
+      const { huella } = await reviewPublish(A.t, art.id);
+      entrada().trozos.push({ tipo: 'p', html: 'Añadido por otra persona.' });
+      await expect(publishArticle(A.t, art.id, huella, 'Jesus')).rejects.toThrow(/acaba de cambiar/);
+      expect(entrada().estado).toBe('draft');
+      expect(await reviewPublish(A.t, art.id)).toMatchObject({ cambiado: true });
+    });
+    it('publicado pero sin verse bien: lo dice, no mide, y la pasada diaria tampoco', async () => {
+      await createDraft(A.t, art.id);
+      web.pinta = (_p, html) => ({ status: 200, html: html.replace('<head>', '<head><meta name="robots" content="noindex">') });
+      expect(await publica()).toMatchObject({ pega: expect.stringContaining('noindex'), measured: false });
+      await checkWordPressDrafts(A.t);
+      expect(await plan()).toMatchObject({ step: 'borrador', wpPlugin: { pega: expect.stringContaining('noindex') } });
+      web.pinta = null;
+      await checkWordPressDrafts(A.t);
+      expect(await plan()).toMatchObject({ step: 'medicion' });
+    });
+    it('un corte al crear no deja dos borradores; si lo borran en WordPress, se puede crear otro', async () => {
+      web.cortaTras = (r) => r === '/operar';
+      await expect(createDraft(A.t, art.id)).rejects.toThrow();
+      web.cortaTras = null;
+      await createDraft(A.t, art.id);
+      expect(web.paginas.size).toBe(1);
+      web.paginas.clear();
+      await expect(reviewPublish(A.t, art.id)).rejects.toThrow(/Puedes crear otro/);
+      await createDraft(A.t, art.id);
+      expect(web.paginas.size).toBe(1);
+    });
+    it('web parada: no entra por otra puerta; un texto para una página que ya existe no se publica aparte', async () => {
+      await db.update(webSites).set({ status: 'pausada' }).where(eq(webSites.tenantId, A.t));
+      await expect(createDraft(A.t, art.id)).rejects.toThrow(/en pausa/);
+      await db.update(webSites).set({ status: 'activa', testSite: false }).where(eq(webSites.tenantId, A.t));
+      await expect(createDraft(A.t, art.id)).rejects.toThrow(/todavía está aprendiendo/);
+      await db.update(webSites).set({ testSite: true }).where(eq(webSites.tenantId, A.t));
+      await createDraft(A.t, art.id);
+      await db.update(seoArticles).set({ targetPageId: A.pillar }).where(eq(seoArticles.id, art.id));
+      await expect(reviewPublish(A.t, art.id)).rejects.toThrow(/ya existe/);
+      await expect(reviewPublish(B.t, art.id)).rejects.toThrow();
+    });
   });
 
   it('corregir a mano limpia el texto, invalida lo anterior y no pisa lo de otra persona', async () => {

@@ -221,7 +221,7 @@ export const CLIENTES_PROCESS_MAP: ProcessStep[] = [
     id: 'cli-conexiones',
     lane: 'Conexiones',
     name: 'Conexiones con WordPress y GoHighLevel',
-    description: 'Ficha → Webs y cuentas → Conexiones. WordPress: SEO crea borradores desde los briefs (nunca publica). GoHighLevel: los leads de los formularios de su web. Contraseña o token cifrados; la pantalla solo ve el final enmascarado. Se borran con el cliente.',
+    description: 'Ficha → Webs y cuentas → Conexiones. WordPress: SEO crea borradores desde los briefs (nunca publica) cuando la web no tiene el plugin de Brain; con el plugin, va por lib/web/entradas.ts. GoHighLevel: los leads de los formularios de su web. Contraseña o token cifrados; la pantalla solo ve el final enmascarado. Se borran con el cliente.',
     status: 'built',
     file: 'lib/core/connections.ts',
     when: 'A mano (administrador): conectar, comprobar o quitar. WordPress se vuelve a comprobar antes de cada borrador.',

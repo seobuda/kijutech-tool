@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { boton } from '@/components/ui/piezas';
 import type { ArticleImageView } from '@/lib/seo/articulos/articulos';
 import { ALT_MAX } from '@/lib/seo/articulos/rules';
-import { advanceArticleAction, assignArticleAction, createArticleDraftAction, markArticlePublishedAction, planArticleAction, prepareImagesAction, recheckArticleAction, regenerateImageAction, rewriteArticleAction, saveArticleHtmlAction, withdrawArticleAction, setImageAltAction } from '@/lib/seo/articulos-actions';
+import { advanceArticleAction, assignArticleAction, createArticleDraftAction, markArticlePublishedAction, planArticleAction, prepareImagesAction, publishArticleAction, recheckArticleAction, regenerateImageAction, reviewArticlePublishAction, rewriteArticleAction, unpublishArticleAction, saveArticleHtmlAction, withdrawArticleAction, setImageAltAction } from '@/lib/seo/articulos-actions';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
 const campo = 'min-h-11 rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60';
@@ -42,6 +42,54 @@ export function BotonAccion({ accion, id, principal, apagado, children }: { acci
   return (
     <div className="space-y-2">
       <button type="button" disabled={pendiente || apagado} aria-busy={pendiente} onClick={() => lanzar(() => ACCION[accion](id))} className={boton(principal ? 'principal' : 'secundario')}>{pendiente ? 'Un momento…' : children}</button>
+      <Mensaje aviso={aviso} />
+    </div>
+  );
+}
+
+/** Publicar lo que hay ahora en WordPress. Primero se mira: se aprueba eso y no otra cosa. */
+export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolean }) {
+  const { pendiente, lanzar, aviso } = useAccion();
+  const [visto, setVisto] = useState<{ huella: string; cambiado: boolean } | null>(null);
+  const publica = (huella: string) => lanzar(() => publishArticleAction(id, huella));
+  const mira = () =>
+    lanzar(async () => {
+      const r = await reviewArticlePublishAction(id);
+      if (!r.ok) return r;
+      if (r.yaPublicado) return publishArticleAction(id, r.huella);
+      setVisto(r);
+      return { ok: true, message: '' };
+    });
+  return (
+    <div className="space-y-2">
+      {visto ? (
+        <div role="group" aria-label="Publicar" className="space-y-3 rounded-lg border border-dashed border-input p-4">
+          <p role="status" className="text-sm">{visto.cambiado ? 'Alguien lo ha corregido en WordPress: se publica esa versión.' : 'Se publica el texto que has leído aquí.'} ¿Ya tiene portada?</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" autoFocus disabled={pendiente} onClick={() => { setVisto(null); publica(visto.huella); }} className={boton('principal')}>Sí, publicar</button>
+            <button type="button" disabled={pendiente} onClick={() => setVisto(null)} className={boton('borde')}>Todavía no</button>
+          </div>
+        </div>
+      ) : <button type="button" disabled={pendiente} aria-busy={pendiente} onClick={mira} className={boton('principal')}>{pendiente ? 'Un momento…' : publicado ? 'Comprobar otra vez' : 'Publicar en la web'}</button>}
+      {aviso?.text && <Mensaje aviso={aviso} />}
+    </div>
+  );
+}
+/** Deshacer una publicación hecha desde aquí. */
+export function QuitarDeLaWeb({ id }: { id: string }) {
+  const { pendiente, lanzar, aviso } = useAccion();
+  const [confirmar, setConfirmar] = useState(false);
+  return (
+    <div className="space-y-2">
+      {confirmar ? (
+        <>
+          <p className="text-sm">Deja de verse en la web y de medirse. El borrador se queda en WordPress.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" autoFocus disabled={pendiente} onClick={() => lanzar(() => unpublishArticleAction(id), () => setConfirmar(false))} className={boton('secundario')}>{pendiente ? 'Un momento…' : 'Sí, quitarlo'}</button>
+            <button type="button" disabled={pendiente} onClick={() => setConfirmar(false)} className={boton('borde')}>Dejarlo</button>
+          </div>
+        </>
+      ) : <button type="button" onClick={() => setConfirmar(true)} className={boton('borde')}>Quitar de la web</button>}
       <Mensaje aviso={aviso} />
     </div>
   );

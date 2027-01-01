@@ -5,7 +5,7 @@
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
-import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, recheck, regenerateImage, rewriteArticle, saveArticleHtml, setAlt, startArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
+import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, publishArticle, recheck, regenerateImage, reviewPublish, rewriteArticle, saveArticleHtml, setAlt, startArticle, unpublishArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { blockers } from '@/lib/seo/articulos/rules';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
@@ -147,12 +147,46 @@ export async function createArticleDraftAction(articleId: string): Promise<Res> 
   try {
     const user = await requirePermission('edit');
     if (!valid(articleId)) return MISSING;
-    const r = await createDraft(user.tenantId, articleId);
+    const r = await createDraft(user.tenantId, articleId, user.name || user.email);
     refresh();
     return { ok: true, message: r.created ? 'Borrador creado.' : 'Ya tenía borrador.' };
   } catch (e) {
     refresh(); // el control se ha repetido: que se vea el resultado
     return { ok: false, error: publicError(e, 'No se pudo crear el borrador') };
+  }
+}
+
+/** Publicar cambia la web de un cliente: pide el mismo permiso que los trabajos en webs. */
+export async function reviewArticlePublishAction(articleId: string): Promise<{ ok: true; huella: string; cambiado: boolean; yaPublicado: boolean } | { ok: false; error: string }> {
+  try {
+    const user = await requirePermission('seo');
+    if (!valid(articleId)) return MISSING;
+    return { ok: true, ...(await reviewPublish(user.tenantId, articleId)) };
+  } catch (e) {
+    refresh(); // si lo han borrado en WordPress, se puede crear otro
+    return { ok: false, error: publicError(e, 'No se pudo leer el borrador') };
+  }
+}
+export async function publishArticleAction(articleId: string, huella: string): Promise<Res> {
+  try {
+    const user = await requirePermission('seo');
+    if (!valid(articleId)) return MISSING;
+    const r = await publishArticle(user.tenantId, articleId, String(huella ?? ''), user.name || user.email);
+    refresh();
+    return r.pega ? { ok: false, error: `Está publicado, pero no se ve bien. ${r.pega}` } : { ok: true, message: r.measured ? 'Publicado y comprobado. Brain empieza a medirlo.' : 'Publicado y comprobado.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo publicar') };
+  }
+}
+export async function unpublishArticleAction(articleId: string): Promise<Res> {
+  try {
+    const user = await requirePermission('seo');
+    if (!valid(articleId)) return MISSING;
+    await unpublishArticle(user.tenantId, articleId, user.name || user.email);
+    refresh();
+    return { ok: true, message: 'Vuelve a ser un borrador.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo quitar') };
   }
 }
 
