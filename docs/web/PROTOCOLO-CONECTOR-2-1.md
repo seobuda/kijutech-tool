@@ -75,6 +75,7 @@ Una operación solo se declara en `/sitio` si esa web la admite de verdad. `simu
 | `hreflang` | `hash, idiomas:[{codigo, url}]\|null` | Solo si ningún plugin de idiomas lo pone. Incluye siempre la propia página |
 | `termino.campos` | `hash, nombre?, descripcion?` | Texto de una categoría o etiqueta. Añade a `/leer` de término: `descripcion`, `hash_campos` |
 | `contenido.terminos` | `hash, taxonomia, terminos[]` | Asigna categorías existentes a una entrada |
+| `portada.poner` (2.2) | `hash, medio_id` (número o `null`) | Imagen destacada de una entrada o una página, de la biblioteca: jpg, png, webp o avif que exista. Nunca en un producto. Puede ir con `contenido.estado` en la misma petición. Grupo «Imágenes». `hash` sale de `extras.portada.hash`. Su valor no entra en la huella del contenido |
 | `medicion.contactos` | `hash, activo` | Apunta en `dataLayer` los toques en teléfono, correo y WhatsApp y los envíos de formulario: `{event:"kiju_contacto", tipo}`. Sin datos personales. Con Gravity Forms usa la cookie `kiju_contacto=1` (dos minutos, sin identificar a nadie) |
 | `producto.campos` | `hash, descripcion?, descripcion_corta?` | Solo textos: nunca precio, impuestos ni existencias |
 | `copia.crear` | `motivo` | Copia comprimida de las tablas de contenido y ajustes (sin usuarios, comentarios, pedidos, envíos de formularios, revisiones, sesiones ni claves del conector; hasta 200 MB). De los contenidos solo salen los tipos públicos y los de estructura (menús, plantillas, bloques, campos, formularios); un tipo de un plugin apagado o desconocido se queda fuera. No salen los ajustes que por su nombre guardan contraseñas o claves (correo, pasarelas, licencias). **Límite:** una clave metida entre las opciones de un tema o de un plugin con otro nombre sí sale. Se guarda en una carpeta no accesible desde fuera. Conserva las 5 últimas. Devuelve `{nombre, kb, tablas}` |
@@ -88,6 +89,10 @@ si entretanto alguien lo ha borrado o ha instalado otra versión (o la misma, a 
 `extras.hreflang` y `/ajustes` los suyos. Lo puesto con `imagen.carga` se lee en `extras.carga`.
 
 Lecturas de estado de web entera (`estilo`, `migas`, `boton_fijo`, `medicion`): `/ajustes` `{}` → `{estilo:{css, hash}, migas:{activo, hash}, boton_fijo:{…, hash}, medicion:{activo, hash}}`.
+Desde la 2.2, `/medios` acepta `buscar` (hasta 20 palabras, sin acentos ni plurales; primero las fotos que llevan más) y `minimo_ancho`, y devuelve `titulo` y `miniatura`.
+El bloque `{tipo:"tabla", cabecera?:[…], filas:[[…]]}` (hasta 10 columnas y 100 filas, todas iguales) vale donde valen los demás; la web lo anuncia con la capacidad `bloque.tabla`, que no es una operación.
+En `/leer`, `extras.portada` es `{imagen:{id,url,ancho,alto,alt}|null, hash}`.
+
 En `/leer`, los valores propios de una entrada salen en `extras:{estilo:{css,hash}, precarga:{url,hash}, hreflang:{idiomas,hash}}`.
 
 ## Qué difería: `detalle` (2.1.1)

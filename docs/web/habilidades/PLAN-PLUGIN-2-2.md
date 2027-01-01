@@ -13,6 +13,8 @@ La propuesta de abajo partía de dos datos falsos: el plugin **ya** sube imágen
 7. Tablas: también en el editor clásico; mirar el desborde en móvil.
 8. El catálogo sale de aquí y pasa su propio protocolo.
 
+**Construido el 1 ene 2027** (rama `feature/marca-l-portada`). Falta la imagen generada: espera a que Enric elija proveedor. El permiso va en el grupo «Imágenes», que cada web enciende en sus ajustes.
+
 Pruebas imprescindibles: repetir con la misma clave, hash cambiado, producto rechazado, medio que no es imagen o está en la papelera, deshacer hasta «ninguna», deshacer una subida que ya es portada, y una web con el plugin 2.1.
 
 ---
