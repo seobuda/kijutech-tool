@@ -427,6 +427,10 @@ describe('artículos contra la base', () => {
       await expect(publishArticle(A.t, r.articleId, huella!, 'Jesús')).rejects.toMatchObject({ userMessage: expect.stringContaining('por confirmar') });
       expect(entrada().estado).toBe('draft');
       for (const t of entrada().trozos) t.html = t.html.replace('[verificar: precio]', '300 [galeria ids="3"]');
+      // Ni en la descripción que enseña Google.
+      entrada().descripcion = 'Desde [verificar: precio] euros';
+      await expect(reviewPublish(A.t, r.articleId)).rejects.toMatchObject({ userMessage: expect.stringContaining('[verificar: precio]') });
+      entrada().descripcion = 'Desde 300 euros';
       expect(await reviewPublish(A.t, r.articleId)).toMatchObject({ yaPublicado: false });
     });
     it('se publica lo que se ha visto: si lo cambian mientras, se para; si lo corrigieron antes, se dice', async () => {
