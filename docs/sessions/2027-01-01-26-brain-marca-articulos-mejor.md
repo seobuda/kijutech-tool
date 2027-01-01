@@ -1,7 +1,7 @@
 # Artículos: categoría, enlaces y competencia
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-k-portada-categoria  
-**Commit:** cf2ebd6d7db92d78ecf8a5ae6b0152583fdfdb7a
+**Commit:** 8c356064839aca9b0871237e8f76bb4cf272d055
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `23657bf1` (en producción). Construye Opus 5.6. Todo sale de probar la tanda anterior haciendo de Jesús.
@@ -38,4 +38,7 @@ Ninguna. El índice se guarda en `seo_briefs.data.references[].indice`.
 - **Portada**: el plugin no sabe ponerla; sin ella DecoranWo enseña un bloque negro. Va en el plugin 2.2 (pide protocolo de decisión).
 - Borrador creado con dirección ocupada: tras publicar y quitar, avisa de «corregido» sin que nadie lo tocara.
 - Si cambia la categoría entre un corte y su reintento, podría quedar un segundo borrador (nunca publicado).
-- Revisión independiente: pendiente.
+
+**Primera vuelta de revisión sobre `a5ac16e6`:** `auditor-ux` aprobó; `revisor-codigo` aprobó con cambios. Aplicado: el cercado del texto ajeno ya no se puede romper, el mapa dice que la habilidad está probada, una dirección mal escrita no impide crear el borrador y el botón de releer solo sale cuando sirve.
+
+**Plugin 2.2** ([propuesta](../web/habilidades/PLAN-PLUGIN-2-2.md)): la auditoría de Fable la corrige. El plugin ya sube imágenes y lista la biblioteca; basta con una orden para la portada. El catálogo va aparte.
