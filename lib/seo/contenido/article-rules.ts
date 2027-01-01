@@ -4,6 +4,18 @@
 // - El HTML se limpia con LISTA BLANCA antes de guardarlo o enviarlo a WordPress: solo etiquetas de texto, sin ningún
 //   atributo (ni enlaces: los pone la persona al revisar), sin scripts ni estilos.
 
+/** Lo que se añade a las instrucciones del redactor en cada encargo (1 ene 2027). Va en el código: depende de cada web. */
+export function notasRedactor(soloPublica: boolean): string {
+  return [
+    'Ajustes de este encargo. Mandan sobre lo anterior si chocan:',
+    '- Responde a la pregunta principal en las dos o tres primeras frases.',
+    '- Empieza cada apartado por su respuesta, en una o dos frases que se entiendan solas, sin leer el resto. Después, el detalle.',
+    '- [verificar: …] solo para un dato concreto del negocio sin el que la frase sería falsa. Si es un consejo general, escríbelo sin ese dato y sin marca.',
+    '- En temas de salud, dinero o leyes: no des pautas personales y di cuándo acudir a un profesional.',
+    ...(soloPublica ? ['- Esta web publica artículos: no vende ni presta servicios. No pidas contacto, presupuesto ni cita, ni en la META ni en el cierre. Termina con el siguiente paso práctico para quien lee.'] : [])
+  ].join('\n');
+}
+
 export type Article = { title: string; meta: string; slug: string; html: string; words: number };
 
 const ALLOWED = new Set(['h2', 'h3', 'h4', 'p', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'br']);

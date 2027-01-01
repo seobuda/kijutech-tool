@@ -20,12 +20,13 @@ import { markInterventionDone, recordIntervention } from '@/lib/core/interventio
 import { ConnectionError, createWordPressDraft, wordPressPostState } from '@/lib/core/connections';
 import { draftHtml } from '@/lib/core/connections-rules';
 import { callAI, getPrompt } from '@/lib/ai/gateway';
-import { parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
+import { notasRedactor, parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
 import { registerScheduled } from '@/lib/core/capabilities';
 import { demoMode } from '@/lib/core/demo';
 import { draftBlock } from '@/lib/seo/articulos/rules';
 import { demoArticle, demoBriefData, demoDraft } from '@/lib/seo/articulos/ejemplo';
 import { host } from '@/lib/seo/expediente/rules';
+import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { projectLocation } from '@/lib/seo/posiciones/posiciones';
@@ -97,7 +98,7 @@ async function robotsAllows(url: string): Promise<boolean> {
   }
 }
 
-export async function requestBrief(tenantId: string, projectId: string, input: { keyword: string; topicKey?: string | null; targetUrl?: string | null; newPage?: boolean; mergeUrl?: string | null }, by: string): Promise<string> {
+export async function requestBrief(tenantId: string, projectId: string, input: { keyword: string; topicKey?: string | null; targetUrl?: string | null; newPage?: boolean; mergeUrl?: string | null; /** Lo pide la estrategia para un artículo: al terminar lo lleva Brain, sin encargo aparte. */ paraArticulo?: boolean }, by: string): Promise<string> {
   const keyword = input.keyword.trim().slice(0, 200);
   if (keyword.length < 3) throw new BriefError('Escribe la búsqueda principal del brief.');
   let target: string | null = null;
@@ -107,7 +108,7 @@ export async function requestBrief(tenantId: string, projectId: string, input: {
     target = input.targetUrl.slice(0, 2000);
   }
   // SEO v2: un artículo nuevo no hereda la página del tema, y el que une dos páginas dice cuál desaparece.
-  const seed = { ...(input.newPage ? { newPage: true } : {}), ...(input.mergeUrl ? { mergeUrl: input.mergeUrl.slice(0, 2000) } : {}) };
+  const seed = { ...(input.newPage ? { newPage: true } : {}), ...(input.mergeUrl ? { mergeUrl: input.mergeUrl.slice(0, 2000) } : {}), ...(input.paraArticulo ? { paraArticulo: true } : {}) };
   const [b] = await db.insert(seoBriefs).values({ tenantId, projectId, keyword, topicKey: input.topicKey?.slice(0, 80) ?? null, targetUrl: target, data: seed, createdBy: by.slice(0, 120) }).returning({ id: seoBriefs.id });
   if ((await demoMode(tenantId)) !== 'real') {
     await buildBrief({ heartbeat: async () => undefined }, tenantId, b.id);
@@ -124,7 +125,7 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
   // Si lo retiran mientras se prepara, el resultado no lo resucita.
   const vivo = and(eq(seoBriefs.id, b.id), ne(seoBriefs.status, 'archivado'));
   const projectId = b.projectId;
-  const seed = { ...(b.data?.newPage ? { newPage: true } : {}), ...(b.data?.mergeUrl ? { mergeUrl: b.data.mergeUrl } : {}) };
+  const seed = { ...(b.data?.newPage ? { newPage: true } : {}), ...(b.data?.mergeUrl ? { mergeUrl: b.data.mergeUrl } : {}), ...((b.data as { paraArticulo?: boolean } | null)?.paraArticulo ? { paraArticulo: true } : {}) };
   const fail = async (msg: string) => {
     await db.update(seoBriefs).set({ status: 'fallido', error: msg, updatedAt: new Date() }).where(vivo);
     return { error: msg };
@@ -342,10 +343,10 @@ export async function briefToWordPress(tenantId: string, projectId: string, id: 
 }
 
 // --- Artículo completo con IA (27 nov 2026, petición de Enric) -------------------------------------------------------
-// Sonnet 5.5 (decisión de Enric) redacta el artículo entero desde el brief y lo confirmado del cliente; el HTML se limpia
+// Opus 5.6 (decisión de Enric, 31 dic 2026: todo Brain con Opus; antes Sonnet 5.5) redacta el artículo entero desde el brief y lo confirmado del cliente; el HTML se limpia
 // con lista blanca (article-rules.ts) y se guarda en data.article. «Crear borrador en WordPress» lo usa si existe.
-// Unos 0,05-0,08 $ por artículo (estimación). Siempre lo revisa una persona; publicar, también una persona.
-export const ARTICLE_MODEL = 'claude-sonnet-5-5';
+// Unos 0,10-0,16 $ por artículo (estimación: el doble que con Sonnet). Siempre lo revisa una persona; publicar, también una persona.
+export const ARTICLE_MODEL = 'claude-opus-5-6';
 export const ARTICLE_PROMPT = 'seo_redactar_articulo';
 const ARTICLE_JOB = 'seo.brief.articulo';
 const untrusted = (s: string) => `<<<DATO NO FIABLE\n${s}\nFIN>>>`;
@@ -414,12 +415,13 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
     function: 'seo_redactar_articulo',
     promptKey: ARTICLE_PROMPT,
     model: ARTICLE_MODEL,
+    effort: 'medium',
     preferredProvider: 'anthropic',
-    maxTokens: 16000, // el pensamiento de Sonnet cuenta aquí; el artículo son unos 3.000-4.000
+    maxTokens: 16000, // el pensamiento cuenta aquí; el artículo son unos 3.000-4.000
     timeoutMs: 300_000,
     messages: [
       { role: 'system', content: prompt.system_prompt },
-      { role: 'user', content: fill(prompt.user_prompt_template) }
+      { role: 'user', content: `${fill(prompt.user_prompt_template)}\n\n${notasRedactor(await vaPorTemas(projectId))}` }
     ]
   });
   const article = parseArticle(res.content, b.keyword);

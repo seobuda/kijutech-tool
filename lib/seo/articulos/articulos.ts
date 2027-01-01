@@ -5,12 +5,14 @@ import 'server-only';
 // Publicar lo hace siempre una persona en WordPress. Lo que cuesta dinero se pide una vez; si falla, lo repite una persona.
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, crawlPages, crawlRuns, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoProjectSettings, type SeoArticle, type SeoContentPage } from '@/lib/db/schema';
+import { clients, crawlPages, crawlRuns, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoCycleSlots, seoProjectSettings, type SeoArticle, type SeoContentPage } from '@/lib/db/schema';
 import { registerScheduled } from '@/lib/core/capabilities';
 import { demoMode } from '@/lib/core/demo';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { countWords, sanitizeArticleHtml, type Article } from '@/lib/seo/contenido/article-rules';
 import { BriefError, briefToWordPress, dropBrief, expireBriefs, markBriefUsed, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
+import { vaPorTemas } from '@/lib/seo/expediente/semillas';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { expireImages, generateImage, imageProviderFor, imageSpentThisMonth } from '@/lib/seo/articulos/imagenes';
@@ -93,6 +95,44 @@ export async function startArticle(tenantId: string, articleId: string, by: stri
     await tx.update(seoArticles).set({ briefId, assigneeId: a.assigneeId ?? who, updatedAt: new Date() }).where(eq(seoArticles.id, a.id));
     return { briefId };
   });
+}
+
+type GuionListo = { id: string; keyword: string; targetUrl: string | null; data: unknown };
+/** ¿Este guion de la estrategia lo escribe Brain? Solo entradas nuevas: las páginas de servicio o de zona no son artículos. */
+export async function esParaArticulo(projectId: string, b: GuionListo): Promise<boolean> {
+  const d = (b.data ?? {}) as { paraArticulo?: boolean; request?: unknown; pageType?: string | null; intent?: string | null };
+  if (!d.paraArticulo || d.request || b.targetUrl) return false;
+  return d.pageType === 'articulo' || (!d.pageType && (!d.intent || d.intent === 'informacional')) || (await vaPorTemas(projectId));
+}
+
+/**
+ * El guion de un tema aprobado en la estrategia pasa a ser un artículo y Brain lo escribe (1 ene 2027). Devuelve el motivo si no
+ * puede ser. Repetirlo no crea otro. Lo que una persona descartó en el mapa no vuelve por aquí.
+ */
+export async function adoptBrief(tenantId: string, projectId: string, b: GuionListo, o: { title: string; topicKey: string | null; plannedOn: string; by: string }): Promise<{ ok: true; articleId: string } | { ok: false; reason: string }> {
+  const who = (await responsibles(tenantId, projectId)).articles;
+  const volume = Number((b.data as { volume?: number | null } | null)?.volume);
+  const key = keywordKey(b.keyword).slice(0, 200);
+  const r = await db.transaction(async (tx) => {
+    const now = new Date();
+    await tx
+      .insert(seoArticles)
+      .values({ tenantId, projectId, dedupeKey: key, kind: 'nuevo', title: o.title.slice(0, 300), keyword: b.keyword, topicKey: o.topicKey, why: volume > 0 ? `Es un tema de la estrategia: se busca unas ${volume.toLocaleString('es-ES')} veces al mes y la web no lo responde.` : 'Es un tema de la estrategia que la web aún no responde.' })
+      .onConflictDoNothing();
+    const [a] = await tx.select().from(seoArticles).where(and(eq(seoArticles.projectId, projectId), eq(seoArticles.tenantId, tenantId), eq(seoArticles.dedupeKey, key))).for('update');
+    if (!a) return { ok: false as const, reason: 'Este tema ya se trabaja en otro artículo' };
+    if (a.briefId === b.id) return { ok: true as const, articleId: a.id };
+    if (a.briefId || a.kind !== 'nuevo') return { ok: false as const, reason: 'Este tema ya se trabaja en otro artículo' };
+    if (a.decision === 'descartada' && a.decidedAt) return { ok: false as const, reason: 'Una persona descartó este tema en el mapa de contenidos' };
+    await tx
+      .update(seoArticles)
+      .set({ decision: 'aprobada', briefId: b.id, title: o.title.slice(0, 300), assigneeId: a.assigneeId ?? who, plannedOn: a.plannedOn ?? o.plannedOn, decidedBy: o.by.slice(0, 120), decidedAt: now, updatedAt: now })
+      .where(eq(seoArticles.id, a.id));
+    return { ok: true as const, articleId: a.id };
+  });
+  // Empieza a escribirse ya. Si falla, lo retoma la pasada de artículos.
+  if (r.ok) await advanceArticle(tenantId, r.articleId, o.by).catch((e) => console.error('[seo] empezar el artículo:', r.articleId, e instanceof Error ? e.message : e));
+  return r;
 }
 
 /** Condición de guardado: el texto sigue siendo el que se leyó. Si alguien lo cambió, no se escribe encima. */
@@ -289,6 +329,8 @@ export async function withdrawArticle(tenantId: string, articleId: string, by: s
   const now = new Date();
   const [row] = await db.update(seoArticles).set({ decision: 'descartada', briefId: null, finalHtml: null, links: [], checks: [], checkedAt: null, decidedBy: by.slice(0, 120), decidedAt: now, updatedAt: now }).where(and(eq(seoArticles.id, articleId), eq(seoArticles.tenantId, tenantId), eq(seoArticles.decision, 'aprobada'))).returning({ id: seoArticles.id });
   if (!row) throw fail(NOT_FOUND);
+  // Su trabajo de la estrategia no se queda esperando un artículo que ya no va a llegar.
+  if (r.b) await db.update(seoCycleSlots).set({ status: 'saltado', skipReason: 'Se retiró el artículo', updatedAt: now }).where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.briefId, r.b.id), inArray(seoCycleSlots.status, ['aprobado', 'encargado'])));
   return r.a.projectId;
 }
 

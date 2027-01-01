@@ -3,15 +3,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createHash, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, crawlPages, crawlRuns, findings, interventions, projectAssets, projects, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoProjectSettings, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
+import { clientAssets, clients, crawlPages, crawlRuns, findings, interventions, projectAssets, projects, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoProjectSettings, seoTaskEvents, seoTasks, tenants, users } from '@/lib/db/schema';
 import { registerWorkSource, type NewTaskInput, type WorkSource } from '@/lib/core/capabilities';
 import type { Fetcher } from '@/lib/core/crawler';
 import { extractPage } from '@/lib/core/crawl-extract';
 import { briefReady, bringForward, upcomingWork } from '@/lib/seo/estrategia/adelantar';
 import { materialize } from '@/lib/seo/estrategia/ciclos';
+import { withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { saveProjectSettings } from '@/lib/seo/equipo/equipo';
 import { acceptTask, checkTask, enqueueMissingChecks } from '@/lib/seo/tareas/comprobar';
 import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarUnion, enlacesDelTexto, notaDe, paginasDe, partesDeNota, type Leida } from '@/lib/seo/tareas/comprobar-rules';
+import { keywordKey } from '@/lib/seo/demanda/rules';
 import { pacedMinutes, paceFactor, shortDay } from '@/lib/seo/tareas/rules';
 import { answerTask, listTasks, syncTasks } from '@/lib/seo/tareas/tareas';
 
@@ -191,6 +193,71 @@ describe('Encargos y adelantar', () => {
     expect(await taskOf(s.P, `plan:${now.planItemId}`)).toMatchObject({ status: 'pendiente', assigneeId: JESUS });
     await expect(bringForward(T, s.P, [far.id], 'Jesus')).rejects.toThrow(/encargados/);
     expect(orders).toHaveLength(2);
+  });
+  describe('artículos de la estrategia', () => {
+    const linea = async (s: Awaited<ReturnType<typeof seed>>, playbook: string) => (await db.insert(seoCycleLines).values({ tenantId: T, projectId: s.P, cycleId: s.cycle, playbook, technique: 'contenido_nuevo', sort: 5 }).returning())[0].id;
+    const guion = async (s: Awaited<ReturnType<typeof seed>>, line: string, keyword: string, data: object = { newPage: true, paraArticulo: true, volume: 1900 }) => {
+      const [b] = await db.insert(seoBriefs).values({ tenantId: T, projectId: s.P, keyword, status: 'borrador', data: data as never, createdBy: 'x', cycleLineId: line }).returning();
+      const [x] = await db.insert(seoCycleSlots).values({ tenantId: T, projectId: s.P, cycleId: s.cycle, lineId: line, dueWeek: monday(6), n: 1 + Math.floor(Math.random() * 30000), title: `Sobre ${keyword}`, role: 'redactor', keyword, briefId: b.id, status: 'aprobado' }).returning();
+      return { b: b.id, x: x.id };
+    };
+    const articulos = (P: string) => db.select().from(seoArticles).where(eq(seoArticles.projectId, P));
+    const tareas = (P: string) => db.select().from(seoTasks).where(and(eq(seoTasks.projectId, P), eq(seoTasks.origin, 'articulo')));
+
+    it('Brain lo escribe sin encargo aparte; la tarea sale al estar escrito y no se cierra si su apuesta se retira a medias', async () => {
+      const s = await seed();
+      const l = await linea(s, 'contenido_cadencia');
+      const g = await guion(s, l, 'cocinas blancas');
+      await briefReady(T, s.P, g.b);
+      await briefReady(T, s.P, g.b);
+      expect(orders).toHaveLength(0);
+      expect(await slotOf(g.x)).toMatchObject({ status: 'encargado', interventionSource: 'seo.brief' });
+      expect(await articulos(s.P)).toMatchObject([{ decision: 'aprobada', briefId: g.b, title: 'Sobre cocinas blancas', keyword: 'cocinas blancas', assigneeId: JESUS }]);
+      // Se pidió el texto una sola vez.
+      const [b] = await db.select().from(seoBriefs).where(eq(seoBriefs.id, g.b));
+      expect((b.data as { articleStatus?: { state: string } }).articleStatus?.state).toBe('redactando');
+      expect(await tareas(s.P)).toEqual([]);
+      await db.update(seoBriefs).set({ data: { ...(b.data as object), article: { title: 'T', html: '<p>x</p>', words: 1, at: 'x' }, articleStatus: { state: 'hecho' } } as never }).where(eq(seoBriefs.id, g.b));
+      await db.update(seoArticles).set({ finalHtml: '<p>x</p>', checkedAt: new Date() }).where(eq(seoArticles.projectId, s.P));
+      await syncTasks(T, s.P);
+      await db.update(seoCycleLines).set({ status: 'cancelada', closeReason: 'Apuesta retirada' }).where(eq(seoCycleLines.id, l));
+      await syncTasks(T, s.P);
+      await syncTasks(T, s.P);
+      expect(await tareas(s.P)).toMatchObject([{ status: 'pendiente', title: 'Revisa el artículo: Sobre cocinas blancas' }]);
+    });
+    it('retirar el artículo salta su trabajo; lo que una persona descartó no vuelve; lo propuesto por el mapa se aprovecha', async () => {
+      const s = await seed();
+      const l = await linea(s, 'contenido_cadencia');
+      const mapa = (keyword: string, o = {}) => db.insert(seoArticles).values({ tenantId: T, projectId: s.P, title: 'Del mapa', keyword, dedupeKey: keywordKey(keyword), why: 'x', ...o }).returning();
+      await mapa('suelos de madera', { decision: 'descartada', decidedAt: new Date(), decidedBy: 'Jesus' });
+      const [propuesto] = await mapa('papel pintado', { role: 'satelite' });
+      const [no, si, va] = [await guion(s, l, 'suelos de madera'), await guion(s, l, 'papel pintado'), await guion(s, l, 'cocinas blancas')];
+      await materialize(T, s.P, 'Enric', [no.x, si.x, va.x]);
+      expect(await slotOf(no.x)).toMatchObject({ status: 'saltado', skipReason: expect.stringContaining('descartó') });
+      const all = await articulos(s.P);
+      expect(all).toHaveLength(3);
+      expect(all.find((a) => a.id === propuesto.id)).toMatchObject({ decision: 'aprobada', briefId: si.b });
+      await withdrawArticle(T, all.find((a) => a.briefId === va.b)!.id, 'Jesus');
+      expect(await slotOf(va.x)).toMatchObject({ status: 'saltado', skipReason: 'Se retiró el artículo' });
+      expect(orders).toHaveLength(0);
+    });
+    it('siguen yendo como encargo las páginas de servicio, los guiones de antes y lo que Google resuelve con una tienda', async () => {
+      const s = await seed();
+      const [serv, cad] = [await linea(s, 'paginas_servicio'), await linea(s, 'contenido_cadencia')];
+      const g = [await guion(s, serv, 'reformas de cocina', { newPage: true }), await guion(s, cad, 'guion antiguo', { newPage: true }), await guion(s, cad, 'comprar papel pintado', { newPage: true, paraArticulo: true, pageType: 'categoria' })];
+      await materialize(T, s.P, 'Enric', g.map((x) => x.x));
+      expect(orders).toHaveLength(3);
+      expect(await articulos(s.P)).toEqual([]);
+    });
+    it('solo la estrategia marca para Brain los artículos nuevos', async () => {
+      const s = await seed();
+      const [serv, cad] = [await linea(s, 'paginas_servicio'), await linea(s, 'contenido_cadencia')];
+      const mk = async (lineId: string, keyword: string, n: number) => (await db.insert(seoCycleSlots).values({ tenantId: T, projectId: s.P, cycleId: s.cycle, lineId, dueWeek: monday(1), n, title: keyword, role: 'redactor', keyword, status: 'aprobado' }).returning())[0].id;
+      await materialize(T, s.P, 'Enric', [await mk(serv, 'reformas integrales', 1), await mk(cad, 'ideas de cocina', 2)]);
+      const data = new Map((await db.select().from(seoBriefs).where(eq(seoBriefs.projectId, s.P))).map((b) => [b.keyword, b.data]));
+      expect(data.get('ideas de cocina')).toMatchObject({ paraArticulo: true, newPage: true });
+      expect(data.get('reformas integrales')).not.toHaveProperty('paraArticulo');
+    });
   });
   it('en cuanto el guion está listo, el artículo se encarga; repetirlo no lo duplica', async () => {
     const s = await seed();

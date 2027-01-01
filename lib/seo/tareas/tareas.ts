@@ -216,12 +216,14 @@ async function expireItems(q: Pick<TaskTx, 'update'>, tenantId: string, items: s
 
 /** Por qué ya no toca: la apuesta se retiró o se saltó su hueco. Lo que al retirarla se dejó para terminar sigue «encargado»: ese no se toca. */
 async function retiredReasons(tenantId: string, projectId: string): Promise<(x: { cycleLineId?: string | null; originRef: string | null }) => string | null> {
-  const [lines, slots] = await Promise.all([
+  const [articles, lines, slots] = await Promise.all([
+    // Artículos de la estrategia que se dejaron para terminar: su tarea sigue aunque la apuesta se retire.
+    db.select({ id: seoArticles.id }).from(seoArticles).innerJoin(seoCycleSlots, and(eq(seoCycleSlots.briefId, seoArticles.briefId), eq(seoCycleSlots.status, 'encargado'))).where(and(eq(seoArticles.tenantId, tenantId), eq(seoArticles.projectId, projectId))),
     db.select({ id: seoCycleLines.id, reason: seoCycleLines.closeReason }).from(seoCycleLines).where(and(eq(seoCycleLines.tenantId, tenantId), eq(seoCycleLines.projectId, projectId), eq(seoCycleLines.status, 'cancelada'))),
     db.select({ id: seoCycleSlots.planItemId, status: seoCycleSlots.status, reason: seoCycleSlots.skipReason }).from(seoCycleSlots).where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), inArray(seoCycleSlots.status, ['saltado', 'encargado']), sql`${seoCycleSlots.planItemId} IS NOT NULL`))
   ]);
   const byLine = new Map(lines.map((l) => [l.id, l.reason || 'La apuesta se retiró']));
-  const kept = new Set(slots.filter((s) => s.status === 'encargado').map((s) => s.id!));
+  const kept = new Set([...slots.filter((s) => s.status === 'encargado').map((s) => s.id!), ...articles.map((a) => a.id)]);
   const byItem = new Map(slots.filter((s) => s.status === 'saltado').map((s) => [s.id!, s.reason || 'Este trabajo se saltó']));
   return (x) => {
     if (x.originRef && kept.has(x.originRef)) return null;

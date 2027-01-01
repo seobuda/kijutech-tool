@@ -5,7 +5,7 @@ import 'server-only';
 // se cierran las tareas sin empezar, entra la apuesta nueva y se guarda la versión. Proponer no crea trabajo ni gasto.
 import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { findings, kbFeedItems, seoBriefs, seoCycleLines, seoCycles, seoCycleSlots, seoPlanItems, seoStrategyProposals, seoTasks, type ChangeDoc, type SeoStrategyProposal, type StrategyBet, type StrategyDoc } from '@/lib/db/schema';
+import { findings, kbFeedItems, seoArticles, seoBriefs, seoCycleLines, seoCycles, seoCycleSlots, seoPlanItems, seoStrategyProposals, seoTasks, type ChangeDoc, type SeoStrategyProposal, type StrategyBet, type StrategyDoc } from '@/lib/db/schema';
 import { findingKind } from '@/lib/core/findings';
 import { gscPeriodTotals } from '@/lib/core/gsc';
 import { cancelIntervention } from '@/lib/core/interventions';
@@ -203,7 +203,11 @@ export async function decideChange(tenantId: string, projectId: string, id: stri
     const plans = [...skipped.map((s) => s.plan), ...cancel.map((w) => w.planItemId)].filter((x): x is string => Boolean(x));
     if (plans.length) await tx.update(seoPlanItems).set({ status: 'caducada', rejectNote: text, updatedAt: now }).where(and(eq(seoPlanItems.tenantId, tenantId), inArray(seoPlanItems.id, plans), inArray(seoPlanItems.status, ['pendiente', 'aprobada'])));
     const briefs = [...skipped.map((s) => s.brief), ...cancel.map((w) => w.briefId)].filter((x): x is string => Boolean(x));
-    if (briefs.length) await tx.update(seoBriefs).set({ status: 'archivado', updatedAt: now }).where(and(eq(seoBriefs.tenantId, tenantId), inArray(seoBriefs.id, briefs), ne(seoBriefs.status, 'usado'), isNull(seoBriefs.wpPostId)));
+    if (briefs.length) {
+      const gone = await tx.update(seoBriefs).set({ status: 'archivado', updatedAt: now }).where(and(eq(seoBriefs.tenantId, tenantId), inArray(seoBriefs.id, briefs), ne(seoBriefs.status, 'usado'), isNull(seoBriefs.wpPostId))).returning({ id: seoBriefs.id });
+      // Su artículo se va con él. Sin fecha de decisión: nadie descartó el tema y el mapa puede volver a proponerlo.
+      if (gone.length) await tx.update(seoArticles).set({ decision: 'descartada', briefId: null, finalHtml: null, links: [], checks: [], checkedAt: null, decidedBy: 'Brain', decidedAt: null, updatedAt: now }).where(and(eq(seoArticles.tenantId, tenantId), inArray(seoArticles.briefId, gone.map((g) => g.id))));
+    }
 
     const to = p.change.to;
     const startsOn = nextMonday(today);

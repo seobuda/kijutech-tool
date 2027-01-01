@@ -1,7 +1,7 @@
 // SEO · artículo completo redactado con IA (27 nov 2026): lectura de la respuesta y limpieza del HTML (lista blanca).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { countWords, parseArticle, sanitizeArticleHtml, slugify } from '@/lib/seo/contenido/article-rules';
+import { countWords, notasRedactor, parseArticle, sanitizeArticleHtml, slugify } from '@/lib/seo/contenido/article-rules';
 
 const body = Array.from({ length: 40 }, (_, i) => `<p>Párrafo ${i} con varias palabras de prueba para el artículo.</p>`).join('\n');
 
@@ -37,11 +37,15 @@ describe('artículo: HTML con lista blanca', () => {
   });
 });
 
-describe('artículo: el prompt existe y es de Sonnet', () => {
+describe('artículo: el prompt existe y es de Opus', () => {
+  it('en una web que solo publica, el redactor no pide contacto', () => {
+    expect(notasRedactor(true)).toMatch(/No pidas contacto/);
+    expect(notasRedactor(false)).not.toMatch(/No pidas contacto/);
+  });
   it('migración del prompt y modelo', () => {
     const sql = readFileSync('lib/db/migrations/0076_seo_redactar_articulo.sql', 'utf8');
     expect(sql).toContain("'seo_redactar_articulo'");
     expect(sql).toMatch(/\[verificar:/);
-    expect(readFileSync('lib/seo/contenido/briefs.ts', 'utf8')).toContain("ARTICLE_MODEL = 'claude-sonnet-5-5'");
+    expect(readFileSync('lib/seo/contenido/briefs.ts', 'utf8')).toContain("ARTICLE_MODEL = 'claude-opus-5-6'");
   });
 });

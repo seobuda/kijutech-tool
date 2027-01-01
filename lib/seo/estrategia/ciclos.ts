@@ -19,6 +19,7 @@ import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { confirmedFacts } from '@/lib/seo/posiciones/posiciones';
 import { approvePlanItem } from '@/lib/seo/plan/plan';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
+import { adoptBrief, esParaArticulo } from '@/lib/seo/articulos/articulos';
 import { briefToTask, requestBrief } from '@/lib/seo/contenido/briefs';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
@@ -363,15 +364,17 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
             await skip(s.id, 'Este tema ya se ha trabajado por otro lado');
             continue;
           }
+          const paraArticulo = pb.key === 'contenido_cadencia' && !pick.targetUrl;
           // Sin página de destino, el tema aprobado es una página nueva: no hereda ninguna del mapa.
-          const briefId = twin?.id ?? (await requestBrief(tenantId, projectId, { keyword: pick.keyword, topicKey: pick.topicKey, targetUrl: pick.targetUrl, ...(own && !own.targetUrl ? { newPage: true } : {}) }, by));
+          const briefId = twin?.id ?? (await requestBrief(tenantId, projectId, { keyword: pick.keyword, topicKey: pick.topicKey, targetUrl: pick.targetUrl, ...(own && !own.targetUrl ? { newPage: true } : {}), paraArticulo }, by));
+          if (twin && paraArticulo) await db.update(seoBriefs).set({ data: sql`${seoBriefs.data} || '{"paraArticulo":true}'::jsonb` }).where(eq(seoBriefs.id, twin.id));
           await db.update(seoBriefs).set({ cycleLineId: line.id }).where(eq(seoBriefs.id, briefId));
           const kept = await db.update(seoCycleSlots).set({ briefId, interventionSource: null, keyword: pick.keyword.slice(0, 200), topicKey: pick.topicKey, targetUrl: pick.targetUrl, findingIds: pick.findingIds, title: own ? s.title : `${pb.label}: ${pick.keyword}`.slice(0, 300), updatedAt: new Date() }).where(and(eq(seoCycleSlots.id, s.id), eq(seoCycleSlots.status, 'aprobado'))).returning({ id: seoCycleSlots.id });
           // Retirado mientras se pedía: el brief recién creado no se queda suelto.
           if (!kept.length && !twin) await db.update(seoBriefs).set({ status: 'archivado', updatedAt: new Date() }).where(eq(seoBriefs.id, briefId));
           continue;
         }
-        const [b] = await db.select({ status: seoBriefs.status, data: seoBriefs.data, updatedAt: seoBriefs.updatedAt }).from(seoBriefs).where(eq(seoBriefs.id, s.briefId)).limit(1);
+        const [b] = await db.select({ id: seoBriefs.id, keyword: seoBriefs.keyword, targetUrl: seoBriefs.targetUrl, status: seoBriefs.status, data: seoBriefs.data, updatedAt: seoBriefs.updatedAt }).from(seoBriefs).where(eq(seoBriefs.id, s.briefId)).limit(1);
         // Brief fallido o atascado más de 24 h: el hueco se salta con su motivo (no se queda esperando para siempre).
         if (!b || b.status === 'fallido' || b.status === 'archivado' || (b.status === 'preparando' && Date.now() - b.updatedAt.getTime() > 86_400_000)) {
           await skip(s.id, 'No se pudo preparar el brief');
@@ -379,6 +382,17 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
         }
         if (!['borrador', 'listo'].includes(b.status)) continue; // aún preparándose
         if (!(held = await claim(s))) continue;
+        // Un artículo lo escribe Brain y su tarea sale cuando está para revisar. Lo demás va como encargo, con su guion dentro.
+        if (await esParaArticulo(projectId, b)) {
+          actions++;
+          const a = await adoptBrief(tenantId, projectId, b, { title: s.title, topicKey: s.topicKey, plannedOn: dueDate, by });
+          if (a.ok) await settle(s, 'seo.brief', s.briefId);
+          else {
+            await release(s);
+            await skip(s.id, a.reason);
+          }
+          continue;
+        }
         const req = (b.data as { request?: { ref?: string | null } }).request;
         // Se cortó mientras se creaba: puede estar ya en ClickUp. No se repite; lo avisa `cycleAlerts`.
         if (req && !req.ref && Date.now() - b.updatedAt.getTime() > CUT_MS) {

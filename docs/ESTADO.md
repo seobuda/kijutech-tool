@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Brain lleva una marca: de la estrategia al artículo](sessions/2027-01-01-22-brain-marca-estrategia-a-articulo.md).** Rama `feature/marca-f-ver-cambio`, sin migración; el registro de Brain indica si está desplegada. Los artículos nuevos de una estrategia los escribe Brain y a la persona le sale «Revisa el artículo». Las páginas de servicio y de zona siguen como encargo de ClickUp. El redactor (`seo_redactar_articulo`) pasa a Opus 5.6.
+>
 > **1 ene 2027 · [Brain lleva una marca: alta por temas](sessions/2027-01-01-15-brain-marca-tanda-b-alta-por-temas.md).** Rama `feature/marca-b-alta`, sin migración; el registro de Brain indica si está desplegada. Las búsquedas que se responden con la misma página se juntan en un tema (trabajo `seo.temas_demanda`, prompt `seo_temas_demanda`, Opus 5.6). Se guarda en el expediente, campo interno `demanda_temas`. Tienda: ficha, categoría y agotados, probadas.
 >
 > **1 ene 2027 · [Brain lleva una marca: el piloto](sessions/2027-01-01-13-brain-marca-tanda-a-piloto.md).** Rama `feature/marca-a-piloto`, con la migración aditiva `0129_piloto.sql`; el registro de Brain indica si está desplegada. Brain encarga solo las tareas que sabe hacer y las deja para aprobar. Detalle en §6.140.

@@ -215,7 +215,7 @@ export async function bringForwardAction(projectId: string, slotIds: string[]): 
     refresh(projectId);
     const parts = [
       r.ready ? `${r.ready === 1 ? 'Una tarea' : `${r.ready} tareas`} más en «Pendiente».` : '',
-      r.preparing ? `Brain prepara ${r.preparing === 1 ? 'el guion' : `${r.preparing} guiones`}: la tarea sale al terminar.` : '',
+      r.preparing ? `Brain prepara ${r.preparing === 1 ? 'el texto' : `${r.preparing} textos`}: la tarea sale en unos minutos, cuando toque revisar.` : '',
       r.waiting ? `${r.waiting === 1 ? 'Un trabajo espera' : `${r.waiting} trabajos esperan`} a que se compruebe otra tarea de la misma página.` : ''
     ].filter(Boolean);
     const aviso = [r.failed ? `${r.failed === 1 ? 'Un trabajo no se ha' : `${r.failed} trabajos no se han`} podido encargar en ClickUp. Prueba otra vez.` : '', ...r.skipped.map((x) => `${x}.`)].filter(Boolean).join(' ');
