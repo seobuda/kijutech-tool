@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [El catálogo entero de una tienda](sessions/2027-01-01-32-brain-marca-catalogo-tienda.md).** Rama `feature/marca-q-catalogo`, sin migración; el registro de Brain indica si está desplegada. El diagnóstico semanal lee todo el catálogo de WooCommerce y avisa de textos que faltan, repetidos y medidas que no cuadran. Botón «Revisar la web».
+>
 > **1 ene 2027 · [Botón de contacto, probado en real](sessions/2027-01-01-31-brain-marca-boton-probado.md).** Rama `feature/marca-p-conversion`, sin migración; el registro de Brain indica si está desplegada. Plugin 2.3.1. El botón pasa a probado y Brain ya no propone un artículo que está en marcha.
 >
 > **1 ene 2027 · [Botón de contacto en el móvil](sessions/2027-01-01-30-brain-marca-boton-contacto-y-enlaces.md).** Rama `feature/marca-o-contenido-y-movil`, sin migración; el registro de Brain indica si está desplegada. Habilidad nueva, en prueba: un botón fijo para llamar o escribir por WhatsApp. Los artículos vuelven a encontrar sus enlaces aunque la web repita un lateral.
