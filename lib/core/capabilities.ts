@@ -393,6 +393,8 @@ export type MetricSource = {
   search?: (tenantId: string, source: string, property: string, q: SearchQuery) => Promise<SearchRow[]>;
   /** Estado de una URL en el buscador (último rastreo, indexación). null si la fuente no lo ofrece. */
   inspectUrl?: (tenantId: string, source: string, property: string, url: string) => Promise<UrlInspection | null>;
+  /** Mapas del sitio que conoce el buscador. null si no se ha podido leer. */
+  sitemaps?: (tenantId: string, source: string, property: string) => Promise<SitemapState[] | null>;
   /**
    * Informe agregado acotado de Analytics (ADS-17, 17 dic 2026). Opcional: misma autenticación y mismo tenant que
    * fetchDaily; solo lectura. La fuente solo acepta dimensiones y métricas de su lista autorizada (sin datos personales)
@@ -432,6 +434,7 @@ export type SearchQuery = {
   dataState?: 'final' | 'all';
 };
 export type SearchRow = { keys: string[]; clicks: number; impressions: number; ctr: number; position: number };
+export type SitemapState = { url: string; leidoEl: string | null; pendiente: boolean; errores: number; avisos: number };
 export type UrlInspection = { lastCrawl: string | null; verdict: string | null; coverage: string | null; indexing: string | null; robots: string | null; canonical: string | null;
   /** Cómo le fue a Google al abrirla (SUCCESSFUL, SOFT_404, NOT_FOUND…). */ fetch?: string | null; userCanonical?: string | null;
   /** Resultados enriquecidos que ha leído. */ rich?: { tipo: string; errores: string[]; avisos: string[] }[] | null };

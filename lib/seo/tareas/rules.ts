@@ -171,9 +171,9 @@ export type Detalle = { url: string | null; nombre?: string | null; detalle: str
 function puntosDe(ds: Detalle[], tituloDe: TituloDe): SeoTaskPoint[] {
   const por = new Map<string, SeoTaskPoint>();
   for (const d of ds.slice(0, MAX_POINTS)) {
-    const key = d.url ? claveUrl(d.url) : 'toda-la-tienda';
+    const key = d.url ? claveUrl(d.url) : d.nombre ? `tema:${d.nombre}` : 'toda-la-tienda';
     const ya = por.get(key);
-    por.set(key, ya ? { ...ya, detail: `${(ya.detail ?? '').replace(/[.?]$/, '')}. ${d.detalle}` } : { key, text: d.url ? (d.nombre || (tituloDe(d.url) ?? path(d.url))) : 'En toda la tienda', detail: d.detalle, url: d.url });
+    por.set(key, ya ? { ...ya, detail: `${(ya.detail ?? '').replace(/[.?]$/, '')}. ${d.detalle}` } : { key, text: d.nombre || (d.url ? (tituloDe(d.url) ?? path(d.url)) : 'En toda la tienda'), detail: d.detalle, url: d.url });
   }
   return [...por.values()];
 }

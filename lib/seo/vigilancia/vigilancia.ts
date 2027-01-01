@@ -17,7 +17,7 @@ import tls from 'node:tls';
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { projects, seoSpeedChecks } from '@/lib/db/schema';
+import { interventions, projects, seoSpeedChecks } from '@/lib/db/schema';
 import { disableSchedule, enqueueJob, ensureScheduleIfMissing, listSchedulesForScope, pauseSchedule, registerJobKind, registerProcess, stableOffsetMinutes } from '@/lib/core/jobs';
 import { emitProjectAlert, registerScheduled, speedSource, telegramOutbound, type SpeedLab } from '@/lib/core/capabilities';
 import { findingKind, listFindings, syncFindings } from '@/lib/core/findings';
@@ -35,6 +35,7 @@ import { registerDineroConfirm, runDinero } from '@/lib/seo/cambios/dinero';
 import { purgeChangeLog } from '@/lib/seo/cambios/registro';
 import { runDemanda } from '@/lib/seo/demanda/demanda';
 import { runIndexacion } from '@/lib/seo/indexacion/indexacion';
+import { REPASO_KIND, REPASO_SOURCE, repasos } from '@/lib/seo/medir/repaso';
 import { runDiagnostico } from '@/lib/seo/medir/diagnostico';
 import { computeDecay } from '@/lib/seo/contenido/decay';
 import {
@@ -277,6 +278,13 @@ export async function runVelocidad(tenantId: string, projectId: string, heartbea
   return { status: found.some((f) => f.kind === 'seo.cwv_slow') || lab.length ? 'aviso' : 'ok', summary: `${rows.length} página(s) medida(s) con datos reales: ${found.length ? `${found.length} con velocidad mejorable o lenta` : 'velocidad correcta'}.${labText}` };
 }
 
+async function runRepaso(tenantId: string, projectId: string): Promise<number> {
+  const hechos = await db.select({ id: interventions.id, technique: interventions.technique, urls: interventions.urls, doneAt: interventions.doneAt, measuredAt: interventions.measuredAt, outcome: interventions.outcome }).from(interventions).where(and(eq(interventions.tenantId, tenantId), eq(interventions.projectId, projectId), eq(interventions.status, 'hecha'), sql`${interventions.doneAt} > now() - interval '300 days'`));
+  const r = repasos(hechos, new Date());
+  await syncFindings(tenantId, projectId, REPASO_SOURCE, r, [REPASO_KIND]);
+  return r.length;
+}
+
 export async function runDetectores(tenantId: string, projectId: string): Promise<Outcome> {
   const parts: string[] = [];
   const prop = await mainProperty(tenantId, projectId);
@@ -307,6 +315,12 @@ export async function runDetectores(tenantId: string, projectId: string): Promis
       parts.push(`${decay.length} página(s) perdiendo tráfico a 90 días`);
     }
     await syncFindings(tenantId, projectId, DETECTORES_SOURCE, found, decay ? ['seo.page_drop', 'seo.content_decay'] : ['seo.page_drop']);
+    // Un cambio que ha ido peor que el resto de la web: que alguien lo mire.
+    const peores = await runRepaso(tenantId, projectId).catch((e) => {
+      console.error('[seo] detectores: repaso de cambios:', e instanceof Error ? e.message : e);
+      return 0;
+    });
+    if (peores) parts.push(`${peores} cambio(s) que repasar`);
     // Parte 6: señales de web hackeada (fuente propia; un fallo aquí no tumba el resto de detectores).
     const h = await runHackeo(tenantId, projectId, prop).catch((e) => {
       console.error('[seo] detectores: hackeo:', e instanceof Error ? e.message : e);

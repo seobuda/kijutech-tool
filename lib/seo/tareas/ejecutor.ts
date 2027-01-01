@@ -72,6 +72,8 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   categoria_presentada: brain('categoria'),
   producto_descrito: brain('ficha_producto'),
   producto_agotado: brain('agotados'),
+  datos_marcados: persona('Depende del plugin o del tema que escribe esos datos.'),
+  repasar_cambio: persona('Deshacer o mejorar lo decide quien conoce al cliente.'),
   datos_producto_google: persona('Depende del plugin que escribe esos datos y de los impuestos de la tienda.'),
   datos_tienda: persona('Qué dato es el bueno lo sabe el cliente.'),
   formulario_arreglado: luego('Hay que mirar el plugin de formularios y enviar una prueba.'),

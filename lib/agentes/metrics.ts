@@ -8,7 +8,7 @@ import 'server-only';
 //        (ChatGPT, Perplexity, Gemini…; lista en el núcleo, lib/core/ai-assistants.ts), por fuente (dim_type «source»).
 //   gbp  Business Profile: vistas en Búsqueda y Maps (móvil y ordenador), llamadas, clics a la web, cómo llegar,
 //        mensajes y reservas por día (un valor ausente es 0, según Google).
-import type { MetricReportRequest, MetricReportResponse, MetricRow, MetricSource, MetricTopRow, SearchQuery, SearchRow, UrlInspection } from '@/lib/core/capabilities';
+import type { MetricReportRequest, MetricReportResponse, MetricRow, MetricSource, MetricTopRow, SearchQuery, SearchRow, SitemapState, UrlInspection } from '@/lib/core/capabilities';
 import { gapiFetch, isConnected } from '@/lib/agentes/integrations';
 import { AI_SOURCE_REGEX } from '@/lib/core/ai-assistants';
 
@@ -188,6 +188,13 @@ async function inspectUrl(tenantId: string, source: string, property: string, ur
       return { tipo: (d.richResultType ?? '').slice(0, 80), errores: de('ERROR'), avisos: de('WARNING') };
     }) ?? null
   };
+}
+
+/** Los mapas del sitio enviados en Search Console. Solo lectura: enviarlos es cosa de una persona. */
+async function sitemaps(tenantId: string, source: string, property: string): Promise<SitemapState[] | null> {
+  if (source !== 'gsc') return null;
+  const r = await gapiFetch<{ sitemap?: { path?: string; lastDownloaded?: string; isPending?: boolean; errors?: string | number; warnings?: string | number }[] }>(tenantId, `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/sitemaps`);
+  return (r.sitemap ?? []).filter((s) => s.path).slice(0, 50).map((s) => ({ url: s.path!, leidoEl: s.lastDownloaded?.slice(0, 10) ?? null, pendiente: Boolean(s.isPending), errores: Number(s.errors) || 0, avisos: Number(s.warnings) || 0 }));
 }
 
 // --- Informe agregado acotado de Analytics (ADS-17, 17 dic 2026) ------------------------------------------------------
@@ -469,5 +476,6 @@ export const GOOGLE_METRIC_SOURCE: MetricSource = {
   fetchTop,
   search,
   inspectUrl,
+  sitemaps,
   runReport
 };

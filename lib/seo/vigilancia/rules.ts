@@ -2,6 +2,7 @@
 // se prueban en tests/seo-vigilancia.test.ts. Trasladan la lógica buena de Estrategia (vigilancia crítica, velocidad y
 // páginas en caída) al módulo SEO por proyecto, sin importar Estrategia.
 import { INDEXACION_SOURCE } from '@/lib/seo/indexacion/rules';
+import { REPASO_SOURCE } from '@/lib/seo/medir/repaso';
 import { parseRobots } from '@/lib/core/robots';
 import type { FindingInput } from '@/lib/core/findings-rules';
 
@@ -9,7 +10,7 @@ export const VIGILANCIA_SOURCE = 'seo.vigilancia:web';
 export const VELOCIDAD_SOURCE = 'seo.velocidad:crux';
 export const DETECTORES_SOURCE = 'seo.detectores:gsc';
 /** Fuentes de la vigilancia continua (se ven en Salud y entran en el plan de mejora). */
-export const VIGILANCIA_SOURCES = [VIGILANCIA_SOURCE, VELOCIDAD_SOURCE, DETECTORES_SOURCE, INDEXACION_SOURCE];
+export const VIGILANCIA_SOURCES = [VIGILANCIA_SOURCE, VELOCIDAD_SOURCE, DETECTORES_SOURCE, INDEXACION_SOURCE, REPASO_SOURCE];
 
 /** Frecuencias que se pueden elegir por proceso (minutos) y la de por defecto. */
 export const SEO_PROCESSES = {

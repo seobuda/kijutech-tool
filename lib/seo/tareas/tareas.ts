@@ -37,6 +37,8 @@ async function pageTitles(tenantId: string, projectId: string): Promise<TituloDe
 
 /** La que se eligió al crear el encargo. */
 const fechaDe = (e: unknown): string | null => { const f = (e as { fecha?: unknown } | null)?.fecha; return typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : null; };
+/** Lo que hay que hacer está en cada aviso, no en la dirección. */
+const CON_DETALLE = new Set(['datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio']);
 type Aviso = { url: string | null; abierto: boolean };
 /** Los avisos de cada encargo: cuáles siguen abiertos y, en los datos de la tienda, qué le pasa a cada producto. */
 async function avisosDe(tenantId: string, rows: { id: string; technique: string; status: string; findingIds: string[] }[]): Promise<Map<string, { avisos: Aviso[]; nombres: Map<string, string>; detalles?: Detalle[] }>> {
@@ -52,7 +54,7 @@ async function avisosDe(tenantId: string, rows: { id: string; technique: string;
   return new Map(suyas.map((p) => {
     const mios = p.findingIds.flatMap((id) => fs.get(id) ?? []);
     const nombres = new Map(mios.flatMap((f): [string, string][] => { const n = (f.evidence as { nombre?: unknown } | null)?.nombre; return f.url && typeof n === 'string' && n ? [[claveUrl(f.url), n]] : []; }));
-    return [p.id, { nombres, avisos: mios.map((f) => ({ url: f.url, abierto: f.status === 'abierto' })), ...(['datos_tienda', 'datos_producto_google'].includes(p.technique) ? { detalles: mios.flatMap(detalle) } : {}) }];
+    return [p.id, { nombres, avisos: mios.map((f) => ({ url: f.url, abierto: f.status === 'abierto' })), ...(CON_DETALLE.has(p.technique) ? { detalles: mios.flatMap(detalle) } : {}) }];
   }));
 }
 

@@ -8,7 +8,8 @@ import { registerMetricSource, type UrlInspection } from '@/lib/core/capabilitie
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { SEO_KINDS, VIGILANCIA_KINDS } from '@/lib/seo/salud/kinds';
 import { resumenIndexacion, runIndexacion } from '@/lib/seo/indexacion/indexacion';
-import { avisosDe, cupo, ESPERA, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Contexto, type Mirada, type Motivo } from '@/lib/seo/indexacion/rules';
+import { REPASO_KIND, repasos, type Hecho } from '@/lib/seo/medir/repaso';
+import { avisosDe, cupo, erroresRicos, ESPERA, fallosDeMapas, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Contexto, type Mirada, type Motivo } from '@/lib/seo/indexacion/rules';
 
 const U = 'https://web.example/servicio/';
 const r = (x: Partial<UrlInspection>): UrlInspection => ({ lastCrawl: '2026-12-20', verdict: 'NEUTRAL', coverage: null, indexing: 'INDEXING_ALLOWED', robots: 'ALLOWED', canonical: null, fetch: 'SUCCESSFUL', ...x });
@@ -84,6 +85,9 @@ describe('avisos', () => {
     expect(resuelto(f, true, m('a', 'otro'))).toBe(false);
     expect(resuelto(f, true, m('a', 'indexada'))).toBe(true);
     expect(resuelto(f, false, undefined)).toBe(true);
+    // Sigue en la web y ya no puede salir: el bloqueo continúa.
+    expect(resuelto({ kind: 'seo.not_indexed', motivo: 'error' }, false, undefined, true)).toBe(false);
+    expect(resuelto({ kind: 'seo.not_indexed', motivo: 'error' }, false, undefined, false)).toBe(true);
     expect(resuelto({ kind: 'seo.google_sin_rastrear' }, true, m('a', 'sin_indexar'))).toBe(true);
     // Quitado el «noindex», ese aviso se cierra; uno de antes, sin motivo, espera a que Google la tenga.
     expect(resuelto({ kind: 'seo.not_indexed', motivo: 'noindex' }, true, m('a', 'sin_indexar'))).toBe(true);
@@ -92,9 +96,41 @@ describe('avisos', () => {
   });
   it('el resumen solo cuenta lo mirado en 30 días', () => {
     const miradas = new Map([m('a', 'indexada'), m('b', 'otra'), m('d', 'indexada', { miradaEl: hace(31) })].map((z) => [z.hash, z]));
-    expect(resumenDe([c('a'), c('b'), c('d'), c('e')], miradas, AHORA)).toEqual({ total: 4, miradas: 2, dentro: 1, fuera: [], totalFuera: 0, bienAsi: 1 });
+    expect(resumenDe([c('a'), c('b'), c('d'), c('e')], miradas, AHORA)).toEqual({ total: 4, miradas: 2, dentro: 1, fuera: [], totalFuera: 0, bienAsi: 1, sinAclarar: 0 });
     const fuera = new Map([m('a', 'sin_indexar'), m('b', 'noindex')].map((z) => [z.hash, z]));
     expect(resumenDe([c('a'), c('b')], fuera, AHORA, new Set(['web.example/b'])).fuera.map((f) => [f.url, f.avisada])).toEqual([['https://web.example/b/', true], ['https://web.example/a/', false]]);
+  });
+});
+
+describe('datos con error y mapas del sitio', () => {
+  it('un aviso por tipo de dato, con las páginas; los consejos no cuentan', () => {
+    const malo = [{ tipo: 'Producto', errores: ['Falta el precio'], avisos: ['Falta la marca'] }, { tipo: 'Migas', errores: [], avisos: ['x'] }];
+    expect(erroresRicos([{ url: U, rich: malo }, { url: `${U}b/`, rich: malo }, { url: `${U}c/`, rich: null }])).toMatchObject([{ evidence: { nombre: 'Producto', urls: [U, `${U}b/`], detalle: `En 2 páginas: ${U}. Google dice: Falta el precio` } }]);
+  });
+  it('mapas: da errores o está olvidado; el recién enviado se espera', () => {
+    const mapa = (z: object) => ({ url: `${U}mapa.xml`, leidoEl: '2026-12-30', pendiente: false, errores: 0, avisos: 3, ...z });
+    const dice = (ms: Parameters<typeof fallosDeMapas>[0]) => fallosDeMapas(ms, AHORA).map((f) => f.evidence!.detalle);
+    expect([dice([]), dice([mapa({})])]).toEqual([[], []]);
+    expect(dice([mapa({ errores: 1 }), mapa({ leidoEl: '2026-10-01' }), mapa({ pendiente: true, errores: 2 })])).toEqual(['Google encuentra 1 error al leerlo', 'Google no lo lee desde el 01/10/2026']);
+  });
+});
+
+describe('repasar un cambio que no ha ido bien', () => {
+  const h = (id: string, x: Partial<Hecho> = {}, p: object = {}): Hecho => ({ id, technique: 'titulo_reescrito', urls: [U], doneAt: hace(70), measuredAt: hace(5), outcome: { checkpoints: [{ days: 28, verdict: 'funciono' }, { days: 56, verdict: 'no_funciono', effectPct: -32.4, valid: true, confounders: [], metric: 'clics', ...p }] }, ...x });
+  const n = (...x: Hecho[]) => repasos(x, AHORA).length;
+  it('dice qué cambio fue, cuánto y cuándo', () => {
+    expect(repasos([h('a')], AHORA)).toMatchObject([{ kind: REPASO_KIND, url: U, evidence: { detalle: expect.stringMatching(/^32 % peor que el resto de la web en clics, a los 56 días\. Hecho el 23\/10\/2026$/) } }]);
+  });
+  it('sin datos firmes, con otro cambio a la vez o pronto, calla', () => {
+    expect([n(h('a', {}, { verdict: 'no_concluyente' })), n(h('a', {}, { days: 28 })), n(h('a', {}, { valid: false })), n(h('a', {}, { confounders: ['b'] }))]).toEqual([0, 0, 0, 0]);
+  });
+  it('se cierra al volver a trabajar la página o al repasarlo', () => {
+    expect(n(h('a'), h('b', { doneAt: hace(2), outcome: null }))).toBe(0);
+    expect(n(h('a'), h('b', { technique: 'repasar_cambio', urls: [], doneAt: hace(2), outcome: null }))).toBe(0);
+    expect(n(h('a'), h('b', { technique: 'repasar_cambio', urls: [], doneAt: hace(9), outcome: null }))).toBe(1);
+    // Medirlo otra vez después de repasarlo no lo reabre.
+    expect(n(h('a', { doneAt: hace(100), measuredAt: hace(1) }), h('b', { technique: 'repasar_cambio', urls: [], doneAt: hace(20), outcome: null }))).toBe(0);
+    expect(n(h('a'), h('b', { urls: [`${U}otra/`], doneAt: hace(2), outcome: null }))).toBe(1);
   });
 });
 

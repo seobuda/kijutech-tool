@@ -40,6 +40,8 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   producto_agotado: 'contenido',
   datos_tienda: 'error',
   datos_producto_google: 'error',
+  datos_marcados: 'error',
+  repasar_cambio: 'otro',
   mantenimiento_web: 'estructura',
   quitar_nofollow_interno: 'enlaces',
   enlaces_externos: 'enlaces',
@@ -600,6 +602,36 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Quien entra ve si se puede comprar y, si no, qué otro le sirve.',
     error: 'Enlazar otro producto agotado, o dejar el aviso cuando vuelve a haber existencias.'
+  },
+  datos_marcados: {
+    para: 'Para que Google pueda enseñar esos datos en los resultados.',
+    que: 'La web da a Google datos como productos, migas o preguntas. A alguno le falta algo obligatorio, así que Google no lo usa.',
+    gana: 'Que Google pueda enseñar esos datos. Si los enseña o no, lo decide él.',
+    concepto: ['¿Qué son estos datos?', 'Un código que no se ve y que explica la página a Google. Lo suele escribir un plugin o el tema.'],
+    pasos: [
+      'Mira en la lista qué tipo de dato falla y qué dice Google.',
+      'Pega una de las páginas en search.google.com/test/rich-results.',
+      'Busca qué plugin escribe ese dato y completa lo que falta.',
+      'Vacía la caché y repite la prueba.',
+      'Comprueba otra página del mismo tipo.'
+    ],
+    bien: 'La prueba no marca ningún error en esas páginas.',
+    error: 'Inventar el dato que falta, como una valoración o un precio.'
+  },
+  repasar_cambio: {
+    para: 'Para no dejar en la web un cambio que ha restado visitas.',
+    que: 'Se hizo un cambio y, semanas después, la página va peor que el resto de la web. La lista dice cuál.',
+    gana: 'Recuperar lo perdido o aprender qué no repetir. No siempre la culpa es del cambio.',
+    concepto: ['¿Cómo lo sabe Brain?', 'Compara la página con el resto de la web, antes y después del cambio. Así descuenta la temporada.'],
+    pasos: [
+      'Mira qué se cambió y en qué fecha.',
+      'Abre la página y comprueba que se ve y se entiende bien.',
+      'Piensa si pasó otra cosa: un competidor nuevo, otro cambio o un fallo de la web.',
+      'Si lo hizo Brain, puedes deshacerlo desde su trabajo.',
+      'Si no conviene deshacerlo, encarga la mejora y escribe por qué en la tarea.'
+    ],
+    bien: 'Está decidido si se deshace o se mejora, con el motivo escrito.',
+    error: 'Deshacerlo sin mirar si ese día cambió algo más.'
   },
   datos_producto_google: {
     para: 'Para que Google enseñe el mismo precio que ve el cliente.',

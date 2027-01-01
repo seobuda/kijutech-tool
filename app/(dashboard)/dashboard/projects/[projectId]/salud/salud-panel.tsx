@@ -263,10 +263,14 @@ function EnGoogle({ r }: { r: NonNullable<SaludView['indexacion']> }) {
         Brain pregunta a Google por unas pocas cada día.{' '}
         {faltan > 0 && (faltan === 1 ? 'Falta 1 por mirar.' : `Faltan ${faltan} por mirar.`)}
         {r.bienAsi > 0 && ` Otras ${r.bienAsi} no salen y no hay nada que arreglar.`}
+        {r.sinAclarar > 0 && ` De ${r.sinAclarar}, Google no dice por qué no salen.`}
       </p>
       {n > 0 && (
-        <details className="mt-1">
-          <summary className="flex min-h-11 cursor-pointer items-center text-brand">{n === 1 ? 'Ver la que falta' : `Ver las ${n} que faltan`}</summary>
+        <details className="group mt-1">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-brand [&::-webkit-details-marker]:hidden">
+            <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden />
+            {n === 1 ? 'Ver la que no está' : `Ver las ${n} que no están`}
+          </summary>
           <ul className="divide-y rounded-md border">
             {r.fuera.map((p) => (
               <li key={p.url} className="px-3 py-1">
@@ -274,7 +278,7 @@ function EnGoogle({ r }: { r: NonNullable<SaludView['indexacion']> }) {
                   {path(p.url)}<span className="sr-only"> (se abre en otra pestaña)</span>
                 </a>
                 <p className="pb-2 text-xs text-muted-foreground">
-                  {p.motivo} · {p.avisada ? 'con su aviso abajo' : 'en espera: puede entrar sola'} · {new Date(p.miradaEl).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid' })}
+                  {p.motivo} · {p.avisada ? 'con su aviso abajo' : 'sin aviso por ahora'} · mirada el {new Date(p.miradaEl).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid' })}
                 </p>
               </li>
             ))}
@@ -289,6 +293,8 @@ function EnGoogle({ r }: { r: NonNullable<SaludView['indexacion']> }) {
 function detail(f: SaludFinding): string {
   const e = f.evidence;
   const parts: string[] = [];
+  // Qué cambio o qué tipo de dato es: el título del aviso no lo dice.
+  if (['seo.cambio_peor', 'seo.google_datos_error'].includes(f.kind) && typeof e.nombre === 'string') parts.push(e.nombre);
   if (f.metric && f.value != null) parts.push(`${f.metric.replace(/_/g, ' ')}: ${f.value}`);
   if (typeof e.status === 'number') parts.push(`respuesta ${e.status}`);
   if (typeof e.to === 'string') parts.push(`→ ${path(e.to)}`);

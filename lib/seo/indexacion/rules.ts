@@ -1,10 +1,13 @@
 // SEO · Qué dice Google de cada página (1 ene 2027; docs/web/habilidades/PLAN-SEARCH-CONSOLE.md). Reglas puras.
 // El motivo sale de los campos con valores fijos de la inspección de URL. El texto de Google solo sirve para callar
 // (redirección, duplicada): no está documentado y puede cambiar.
-import type { UrlInspection } from '@/lib/core/capabilities';
+import type { SitemapState, UrlInspection } from '@/lib/core/capabilities';
 import type { FindingInput } from '@/lib/core/findings-rules';
 
 export const INDEXACION_SOURCE = 'seo.indexacion:gsc';
+/** Datos que Google marca con error y mapas del sitio: se miran aparte de las páginas. */
+export const DATOS_KIND = 'seo.google_datos_error';
+export const MAPA_KIND = 'seo.google_sitemap';
 export const INDEXACION_KINDS = ['seo.not_indexed', 'seo.google_sin_indexar', 'seo.google_sin_rastrear'];
 
 export const MOTIVOS = {
@@ -121,8 +124,9 @@ export function avisosDe(filas: { c: Candidata; m: Mirada }[], x: Contexto): Fin
  * ¿Un aviso abierto que hoy no sale está resuelto? Callarlo no es arreglarlo: cerrarlo marca la tarea como hecha. Solo
  * si Google dice otra cosa de la página o si la página ya no tiene que salir.
  */
-export function resuelto(f: { kind: string; /** El motivo con el que se abrió. */ motivo?: unknown }, esCandidata: boolean, m: Mirada | undefined): boolean {
-  if (!esCandidata) return true;
+export function resuelto(f: { kind: string; /** El motivo con el que se abrió. */ motivo?: unknown }, esCandidata: boolean, m: Mirada | undefined, /** La página sigue en la web. */ viva = false): boolean {
+  // Si ha dejado de poder salir (un error, un «noindex»), el bloqueo no está arreglado: está peor.
+  if (!esCandidata) return !(viva && f.kind === 'seo.not_indexed');
   if (!m) return false;
   if (['indexada', 'otra', 'redirige'].includes(m.motivo)) return true;
   // Google ya ha entrado, aunque no la enseñe: ese aviso era por no entrar.
@@ -137,20 +141,50 @@ export const detalleDe = (m: Pick<Mirada, 'motivo' | 'ultimoRastreo'>): string =
 export type Fuera = { url: string; motivo: string; miradaEl: string; /** Ya tiene su aviso abierto; si no, Brain espera unos días. */ avisada: boolean };
 /** Las que viajan a la pantalla. */
 const VISIBLES = 100;
-export type Resumen = { total: number; miradas: number; dentro: number; /** Deberían salir y no salen (las primeras). */ fuera: Fuera[]; totalFuera: number; /** No salen y no hay nada que arreglar. */ bienAsi: number };
+export type Resumen = { total: number; miradas: number; dentro: number; /** Deberían salir y no salen (las primeras). */ fuera: Fuera[]; totalFuera: number; /** No salen y no hay nada que arreglar. */ bienAsi: number; /** Google no dice por qué. */ sinAclarar: number };
 /** Cuántas de las que deben salir están en Google, y por qué no las demás. Solo cuenta lo mirado en 30 días. */
 export function resumenDe(todas: Candidata[], miradas: Map<string, Mirada>, ahora: Date, avisadas: Set<string> = new Set()): Resumen {
-  const r: Resumen = { total: todas.length, miradas: 0, dentro: 0, fuera: [], totalFuera: 0, bienAsi: 0 };
+  const r: Resumen = { total: todas.length, miradas: 0, dentro: 0, fuera: [], totalFuera: 0, bienAsi: 0, sinAclarar: 0 };
   for (const c of todas) {
     const m = miradas.get(c.hash);
     if (!m || ahora.getTime() - m.miradaEl.getTime() > 30 * DIA) continue;
     r.miradas++;
     if (m.motivo === 'indexada') r.dentro++;
+    else if (m.motivo === 'otro') r.sinAclarar++;
     else if (!fuera(m.motivo) && !BLOQUEO.includes(m.motivo)) r.bienAsi++;
     else r.fuera.push({ url: c.url, motivo: MOTIVOS[m.motivo], miradaEl: m.miradaEl.toISOString(), avisada: avisadas.has(clave(c.url)) });
   }
   // Delante, lo que ya tiene arreglo pedido.
   r.fuera.sort((a, b) => Number(b.avisada) - Number(a.avisada) || a.motivo.localeCompare(b.motivo));
   return { ...r, totalFuera: r.fuera.length, fuera: r.fuera.slice(0, VISIBLES) };
+}
+export type Rico = { tipo: string; errores: string[]; avisos: string[] };
+/** Un aviso por tipo de dato con error: suele ser de la plantilla y pasar en muchas páginas. Los consejos de Google no avisan. */
+export function erroresRicos(filas: { url: string; rich: Rico[] | null }[]): FindingInput[] {
+  const por = new Map<string, { urls: string[]; errores: Set<string> }>();
+  for (const f of filas) for (const x of f.rich ?? []) {
+    if (!x.tipo || !x.errores.length) continue;
+    const a = por.get(x.tipo) ?? { urls: [], errores: new Set<string>() };
+    if (!a.urls.includes(f.url)) a.urls.push(f.url);
+    x.errores.forEach((e) => a.errores.add(e));
+    por.set(x.tipo, a);
+  }
+  return [...por].map(([tipo, a]) => ({
+    kind: DATOS_KIND,
+    dedupeKey: `${DATOS_KIND}:${tipo}`,
+    evidence: { nombre: tipo, urls: a.urls.slice(0, 20), detalle: `${a.urls.length === 1 ? 'En 1 página' : `En ${a.urls.length} páginas`}: ${a.urls[0]}. Google dice: ${[...a.errores].slice(0, 3).join('; ')}` }
+  }));
+}
+
+/** Lo que falla en los mapas enviados a Google. Uno recién enviado aún no se ha leído: no es un fallo.
+ * Que no haya ninguno tampoco: Google solo lista los de esta propiedad, y el que falta en la web ya lo dice la auditoría. */
+export function fallosDeMapas(mapas: SitemapState[], ahora: Date): FindingInput[] {
+  const aviso = (url: string, detalle: string): FindingInput => ({ kind: MAPA_KIND, dedupeKey: `${MAPA_KIND}:${url}`, url, evidence: { detalle } });
+  const viejo = new Date(ahora.getTime() - 45 * DIA).toISOString().slice(0, 10);
+  return mapas.flatMap((m) => {
+    if (m.pendiente) return [];
+    if (m.errores) return [aviso(m.url, m.errores === 1 ? 'Google encuentra 1 error al leerlo' : `Google encuentra ${m.errores} errores al leerlo`)];
+    return m.leidoEl && m.leidoEl < viejo ? [aviso(m.url, `Google no lo lee desde el ${dia(m.leidoEl)}`)] : [];
+  });
 }
 export { clave as claveDe };
