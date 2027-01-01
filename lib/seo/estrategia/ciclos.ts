@@ -13,7 +13,7 @@ import { clientDirectives, directiveHours, workSource, type ClientDirectives } f
 // - Un hueco sin aprobar 3 semanas después de su semana se salta con su motivo; cancelar el ciclo salta lo pendiente.
 import { and, asc, desc, eq, inArray, isNotNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientCompetitors, findings, projects, seoArticles, seoBriefs, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSnapshots, seoLinkSuggestions, seoLocalPlaces, seoPlanItems, seoStrategyProposals, seoTopics, type SeoCycle, type SeoCycleSlot, type StrategyDoc } from '@/lib/db/schema';
+import { clientCompetitors, findings, projects, seoArticles, seoBriefs, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSnapshots, seoLinkSuggestions, seoLocalPlaces, seoPlanItems, seoStrategyProposals, seoTasks, seoTopics, type SeoCycle, type SeoCycleSlot, type StrategyDoc } from '@/lib/db/schema';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { confirmedFacts } from '@/lib/seo/posiciones/posiciones';
@@ -170,6 +170,19 @@ const KIND_BY_PLAYBOOK: Partial<Record<PlaybookKey, string[]>> = {
 
 type OwnWork = { technique: string; description: string; findingIds: string[]; planItemId: string | null } | { skip: string } | { /** Una tarea suelta del mismo sitio está en marcha o por comprobar: se decide después. */ wait: true };
 /** Trabajo que no es contenido con su tema ya puesto. Nulo: hueco antiguo sin tema. */
+/** El mismo trabajo de base, encargado por una estrategia anterior y sin terminar: se sigue con ese, no se encarga otro (1 ene 2027). */
+async function openFoundation(tenantId: string, projectId: string, s: SeoCycleSlot): Promise<string | null> {
+  const [item] = await db
+    .select({ id: seoPlanItems.id })
+    .from(seoCycleSlots)
+    .innerJoin(seoPlanItems, eq(seoPlanItems.id, seoCycleSlots.planItemId))
+    .innerJoin(seoTasks, and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.origin, 'plan'), eq(seoTasks.originRef, sql`${seoPlanItems.id}::text`), inArray(seoTasks.status, ['pendiente', 'esperando'])))
+    .where(and(eq(seoCycleSlots.tenantId, tenantId), eq(seoCycleSlots.projectId, projectId), eq(seoCycleSlots.topicKey, s.topicKey!), ne(seoCycleSlots.cycleId, s.cycleId), eq(seoPlanItems.status, 'aprobada'), isNotNull(seoPlanItems.requestRef)))
+    .orderBy(desc(seoPlanItems.createdAt))
+    .limit(1);
+  return item?.id ?? null;
+}
+
 async function ownWork(tenantId: string, projectId: string, pb: (typeof PLAYBOOKS)[PlaybookKey], s: SeoCycleSlot): Promise<OwnWork | null> {
   if (s.topicKey?.startsWith('plan:')) {
     const [item] = s.planItemId ? await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.id, s.planItemId), eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId))).limit(1) : [];
@@ -178,7 +191,7 @@ async function ownWork(tenantId: string, projectId: string, pb: (typeof PLAYBOOK
     return { technique: item.technique, description: item.description, findingIds: item.findingIds, planItemId: item.id };
   }
   const base = s.topicKey ? FOUNDATIONS[s.topicKey] : undefined;
-  if (base) return { technique: base.technique, description: `${base.why}\n\n${base.how}`, findingIds: [], planItemId: null };
+  if (base) return { technique: base.technique, description: `${base.why}\n\n${base.how}`, findingIds: [], planItemId: s.planItemId ? null : await openFoundation(tenantId, projectId, s) };
   if (!s.topicKey && !s.keyword && !s.targetUrl && !s.findingIds.length) return null;
   let findingIds = s.findingIds;
   // Con el encargo ya creado se sigue adelante; si no, lo que se arregló mientras tanto no se encarga.
@@ -396,7 +409,10 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
       const used = new Set((await db.select({ f: seoCycleSlots.findingIds }).from(seoCycleSlots).where(and(eq(seoCycleSlots.cycleId, cycle.id), ne(seoCycleSlots.id, s.id)))).flatMap((r) => r.f));
       const f = kinds.length ? (await openKinds(projectId, kinds)).find((x) => !reactive.has(x.id) && !used.has(x.id)) : undefined;
       const title = own ? s.title : `${pb.label}${f?.url ? `: ${f.url.replace(/^https?:\/\/[^/]+/, '') || '/'}` : f?.query ? `: ${f.query}` : ` · ${pb.unitLabel} ${s.n}`}`.slice(0, 300);
-      if (own?.planItemId) await db.update(seoPlanItems).set({ cycleId: cycle.id, cycleLineId: line.id, updatedAt: new Date() }).where(and(eq(seoPlanItems.id, own.planItemId), eq(seoPlanItems.tenantId, tenantId)));
+      if (own?.planItemId) {
+        await db.update(seoPlanItems).set({ cycleId: cycle.id, cycleLineId: line.id, updatedAt: new Date() }).where(and(eq(seoPlanItems.id, own.planItemId), eq(seoPlanItems.tenantId, tenantId)));
+        await db.update(seoTasks).set({ cycleLineId: line.id, updatedAt: new Date() }).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), eq(seoTasks.origin, 'plan'), eq(seoTasks.originRef, own.planItemId)));
+      }
       const [item] = own?.planItemId ? [{ id: own.planItemId }] : await db
         .insert(seoPlanItems)
         .values({

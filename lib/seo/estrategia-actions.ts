@@ -125,6 +125,8 @@ export async function approveStrategyAction(projectId: string, proposalId: strin
       refresh(projectId);
       return { ok: true, message: 'Aprobada. Empezará sola cuando acabe la estrategia actual.' };
     }
+    // Ya hay una en marcha: el aviso de que no la había se quita ahora, sin esperar a la pasada de mañana.
+    await resolve(user.tenantId, projectId, 'relevo:parada').catch((e) => console.error('[seo] estrategia: cerrar aviso', projectId, e instanceof Error ? e.message : e));
     const w = await startWork(user.tenantId, projectId, by);
     const [c] = await db.select({ startsOn: seoCycles.startsOn }).from(seoCycles).where(and(eq(seoCycles.id, r.cycleId), eq(seoCycles.tenantId, user.tenantId))).limit(1);
     return { ok: true, message: `${c && c.startsOn > madridToday() ? `Estrategia aprobada. Empieza el ${shortDay(c.startsOn)}.` : 'Estrategia en marcha.'}${w.text}`, aviso: w.aviso };

@@ -39,7 +39,7 @@ vi.mock('@/lib/seo/plan/plan', async (orig) => {
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { db } from '@/lib/db/drizzle';
 import { wireApp } from '@/lib/app-wiring';
-import { clientAssets, clients, estObjectives, findings, gscDaily, gscDailyTotals, gscPages, gscProperties, gscQueries, projectAssets, projects, seoBriefs, seoClientNeeds, seoContentPages, seoCycleLines, seoCycles, seoCycleSlots, seoDossierFacts, seoJefeProposals, seoPlanItems, seoStrategyProposals, seoStrategyVersions, tenants, users, type StrategyDoc } from '@/lib/db/schema';
+import { clientAssets, clients, estObjectives, findings, gscDaily, gscDailyTotals, gscPages, gscProperties, gscQueries, projectAssets, projects, seoBriefs, seoClientNeeds, seoContentPages, seoCycleLines, seoCycles, seoCycleSlots, seoDossierFacts, seoJefeProposals, seoPlanItems, seoStrategyProposals, seoStrategyVersions, seoTasks, tenants, users, type StrategyDoc } from '@/lib/db/schema';
 import { reviewAreas, type AreaInput } from '@/lib/seo/estrategia/areas-rules';
 import { approveStrategy, editProposal, rejectStrategy, requestChanges, startWaiting } from '@/lib/seo/estrategia/aprobar';
 import { BRAIN_OUT, handoverOf, withHandover } from '@/lib/seo/estrategia/cambio-rules';
@@ -51,6 +51,7 @@ import { StrategyError } from '@/lib/seo/estrategia/contrato';
 import { followUp } from '@/lib/seo/estrategia/pasada';
 import { relayPass } from '@/lib/seo/estrategia/relevo';
 import { getActive } from '@/lib/seo/estrategia/seguimiento';
+import { syncTasks } from '@/lib/seo/tareas/tareas';
 import { listAlerts } from '@/lib/seo/estrategia/avisos';
 import { getGoal, saveGoal } from '@/lib/seo/estrategia/objetivo';
 import { availableHours, eligibility, expandSlots, lineHours, maxBets, playbookOf, PLAYBOOKS, PLAYBOOK_KEYS, reserveHours, rhythmFor, weeksOf, type EligibilityContext, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
@@ -405,6 +406,25 @@ describe('propuesta y aprobación', () => {
     const done = (await slotsOf(c.id)).find((s) => s.status === 'encargado')!;
     await expect(moveTopic(T, P, done.id, day(28), 'Prueba')).rejects.toThrow(/encargado/);
     await cancelCycle(T, P, c.id, 'Fin de la prueba');
+  });
+
+  it('tras cancelar, la estrategia nueva sigue con el trabajo de base que quedó abierto en vez de repetirlo', async () => {
+    const [old] = await db.select().from(seoCycles).where(eq(seoCycles.projectId, P));
+    const before = (await slotsOf(old.id)).find((s) => s.topicKey === 'cimientos:gsc')!;
+    expect(before.planItemId).toBeTruthy();
+    await syncTasks(T, P);
+    const gsc = () => db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, P), eq(seoPlanItems.title, 'Conectar Search Console')));
+    expect(await gsc()).toHaveLength(1);
+    await approveStrategy(T, P, await proposeStrategy(T, P, 'Prueba'), 'Enric');
+    expect((await materialize(T, P, 'Prueba')).errores).toEqual([]);
+    const now = (await db.select().from(seoCycles).where(and(eq(seoCycles.projectId, P), eq(seoCycles.status, 'activo'))))[0];
+    const slot = (await slotsOf(now.id)).find((s) => s.topicKey === 'cimientos:gsc')!;
+    expect(slot).toMatchObject({ status: 'encargado', planItemId: before.planItemId });
+    expect(await gsc()).toMatchObject([{ id: before.planItemId, cycleId: now.id }]);
+    await syncTasks(T, P);
+    const tasks = await db.select().from(seoTasks).where(and(eq(seoTasks.projectId, P), eq(seoTasks.originRef, before.planItemId!)));
+    expect(tasks).toMatchObject([{ status: 'pendiente', cycleLineId: slot.lineId }]);
+    await cancelCycle(T, P, now.id, 'Fin de la prueba');
   });
 
   it('con datos: temas reales sin repetir, dentro de las horas, con cifras sin la marca', async () => {
