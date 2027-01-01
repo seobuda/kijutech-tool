@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { anonymousShare, buildTopics, cannibalization, lexicalGroups, queryStats, type QueryPageRow, type WeekRow } from '@/lib/seo/mapa/rules';
 import { buildPlan } from '@/lib/seo/plan/rules';
 import { brandTokens } from '@/lib/seo/expediente/rules';
-import { busquedasDeGrupos, busquedasDeTemas, isAggregator, masVistos, porLotes, rankCompetitors, seedQueries, vigentes } from '@/lib/seo/competencia/rules';
+import { aRetirar, busquedasDeGrupos, busquedasDeTemas, isAggregator, laRetiroBrain, masVistos, porLotes, rankCompetitors, seedQueries } from '@/lib/seo/competencia/rules';
 
 const row = (query: string, page: string, impressions: number, pos = 5, clicks = 1, recent = 0, prev = 0): QueryPageRow => ({ query, page, impressions, clicks, posSum: pos * impressions, clicksRecent: recent, clicksPrev: prev });
 
@@ -159,11 +159,12 @@ describe('Competencia: reglas', () => {
     const ideas = [i('champú', 9000), i('champú sin sulfatos', 500), i('champú sólido', 800), i('piel atópica', 2000), i('nutrición parenteral', 5000)];
     expect(busquedasDeGrupos([{ claves: ['piel atópica'], encaja: true }, { claves: ['champú', 'champú sin sulfatos', 'champú sólido'], encaja: true }, { claves: ['nutrición parenteral'], encaja: false }, { claves: ['ya no está'], encaja: true }], ideas)).toEqual(['champú sólido', 'piel atópica']);
   });
-  it('lo propuesto en una búsqueda anterior se retira; lo decidido por una persona, no', () => {
-    const hoy = new Date('2027-01-02'), antes = new Date('2027-01-01');
-    const c = (status: string, source: string, lastSeen: Date | null, projectId = 'a') => ({ status, source, lastSeen, projectId });
-    expect(vigentes([c('propuesto', 'serp', hoy), c('propuesto', 'serp', antes), c('confirmado', 'serp', antes), c('propuesto', 'manual', null), c('propuesto', 'serp', antes, 'otra')])).toHaveLength(4);
-    expect(vigentes([])).toEqual([]);
+  it('lo que propuso una búsqueda anterior y ya no sale se retira; lo de una persona o de otra web, no', () => {
+    const c = (domain: string, extra: object = {}) => ({ domain, status: 'propuesto', source: 'serp', projectId: 'a', evidence: {}, ...extra });
+    const lista = [c('viejo.es'), c('www.sigue.es'), c('confirmado.es', { status: 'confirmado' }), c('a-mano.es', { source: 'manual' }), c('otra-web.es', { projectId: 'b' }), c('lo-vio-b.es', { evidence: { proyecto: 'b' } })];
+    expect(aRetirar(lista, ['sigue.es'], 'a').map((x) => x.domain)).toEqual(['viejo.es']);
+    expect(laRetiroBrain(c('x.es', { status: 'descartado', evidence: { retirada: true } }))).toBe(true);
+    expect(laRetiroBrain(c('x.es', { status: 'descartado' }))).toBe(false);
   });
 
   it('directorios y semillas', () => {

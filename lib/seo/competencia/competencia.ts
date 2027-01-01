@@ -18,7 +18,7 @@ import { ideasConDemanda } from '@/lib/seo/estrategia/temas';
 import { agruparIdeas, temasGuardados } from '@/lib/seo/demanda/agrupar';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { parseServices } from '@/lib/seo/local/rules';
-import { busquedasDeGrupos, busquedasDeTemas, masVistos, porLotes, rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
+import { aRetirar, busquedasDeGrupos, busquedasDeTemas, laRetiroBrain, masVistos, porLotes, rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
 import {
   COMPETITOR_PAGES,
   MAX_CRAWLED_COMPETITORS,
@@ -111,10 +111,10 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
   const byDomain = new Map(existing.filter((c) => c.domain).map((c) => [rootDomain(c.domain!.replace(/^https?:\/\//, '').split('/')[0]), c]));
   let created = 0;
   for (const c of candidates) {
-    const evidence = { busquedas: c.queries, apariciones: c.appearances, de: results.length, posicionMedia: c.avgPosition, enPaqueteLocal: c.inLocalPack, valoracion: c.rating, resenas: c.reviews, huecos: gapQueries(c.queries, ownPos) };
+    const evidence = { proyecto: projectId, busquedas: c.queries, apariciones: c.appearances, de: results.length, posicionMedia: c.avgPosition, enPaqueteLocal: c.inLocalPack, valoracion: c.rating, resenas: c.reviews, huecos: gapQueries(c.queries, ownPos) };
     const ex = byDomain.get(c.domain);
     if (ex) {
-      await db.update(clientCompetitors).set({ evidence, lastSeen: new Date(), projectId: ex.projectId ?? projectId }).where(eq(clientCompetitors.id, ex.id));
+      await db.update(clientCompetitors).set({ evidence, lastSeen: new Date(), projectId: ex.projectId ?? projectId, ...(laRetiroBrain(ex) ? { status: 'propuesto' } : {}) }).where(eq(clientCompetitors.id, ex.id));
     } else {
       await db.insert(clientCompetitors).values({
         tenantId,
@@ -131,6 +131,8 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
       created++;
     }
   }
+  const viejas = aRetirar(existing, candidates.map((c) => c.domain), projectId).map((c) => c.id);
+  if (viejas.length) await db.update(clientCompetitors).set({ status: 'descartado', evidence: sql`coalesce(${clientCompetitors.evidence}, '{}'::jsonb) || '{"retirada": true}'::jsonb` }).where(and(inArray(clientCompetitors.id, viejas), eq(clientCompetitors.status, 'propuesto')));
   const ownSeen = Object.values(ownPos).filter((x) => x != null).length;
   return { searches: results.length, candidates: candidates.length, created, costUsd: Math.round(cost * 1000) / 1000, clienteSale: ownSeen, ...(candidates.length ? {} : { masVistos: masVistos(results, own) }) };
 }

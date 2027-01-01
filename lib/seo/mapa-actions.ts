@@ -3,7 +3,7 @@
 // SEO · Mapa de palabras: acciones de la pantalla (Hito 2, 24 nov 2026). Permiso «edit» en el servidor; el proyecto y el
 // tema siempre de la cuenta del usuario.
 import { revalidatePath } from 'next/cache';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, projects, seoTopics } from '@/lib/db/schema';
 import { requirePermission } from '@/lib/auth/permissions';
@@ -90,7 +90,7 @@ export async function decideCompetitorAction(projectId: string, competitorId: st
     if (!p?.clientId) return { ok: false, error: 'Proyecto no encontrado' };
     const r = await db
       .update(clientCompetitors)
-      .set({ status })
+      .set({ status, evidence: sql`coalesce(${clientCompetitors.evidence}, '{}'::jsonb) - 'retirada'` })
       .where(and(eq(clientCompetitors.id, competitorId), eq(clientCompetitors.clientId, p.clientId), eq(clientCompetitors.tenantId, user.tenantId)))
       .returning({ id: clientCompetitors.id });
     if (!r.length) return { ok: false, error: 'Competidor no encontrado' };

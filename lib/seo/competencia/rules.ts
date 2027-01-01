@@ -131,11 +131,14 @@ export function busquedasDeGrupos(grupos: { claves: string[]; encaja: boolean }[
     .map((x) => x.q);
 }
 
-/** Lo propuesto que ya no sale en la última búsqueda no se enseña. Lo que decidió una persona, siempre. */
-export function vigentes<T extends { status: string; source: string; projectId: string | null; lastSeen: Date | null }>(lista: T[]): T[] {
-  // Cada web del cliente tiene su búsqueda.
-  const ultima = (p: string | null) => Math.max(0, ...lista.filter((c) => c.projectId === p).map((c) => c.lastSeen?.getTime() ?? 0));
-  return lista.filter((c) => c.status !== 'propuesto' || !['serp', 'local'].includes(c.source) || (c.lastSeen?.getTime() ?? 0) > ultima(c.projectId) - 3_600_000);
+type Guardado = { domain: string | null; status: string; source: string; projectId: string | null; evidence: unknown };
+const pruebas = (c: Guardado) => (c.evidence ?? {}) as { proyecto?: string; retirada?: boolean };
+/** La quitó Brain, no una persona: si vuelve a salir, se vuelve a proponer. */
+export const laRetiroBrain = (c: Guardado): boolean => c.status === 'descartado' && pruebas(c).retirada === true;
+/** Propuestas de una búsqueda anterior de esa misma web que ya no salen. Lo que decidió o añadió una persona no se toca. */
+export function aRetirar<T extends Guardado>(guardados: T[], salen: string[], projectId: string): T[] {
+  const hoy = new Set(salen.map(rootDomain));
+  return guardados.filter((c) => c.status === 'propuesto' && ['serp', 'local'].includes(c.source) && (pruebas(c).proyecto ?? c.projectId) === projectId && !(c.domain && hoy.has(rootDomain(c.domain.replace(/^https?:\/\//, '').split('/')[0]))));
 }
 
 /** Búsquedas semilla: los temas que más se ven (sin los de marca) y «servicio + población» de la ficha. Sin repetir. */
