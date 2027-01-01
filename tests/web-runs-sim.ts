@@ -20,6 +20,8 @@ export class WebFalsa {
   copias: number[] = [];
   /** Fotos de la biblioteca, para «/medios». */
   biblioteca: { id: number; url: string; miniatura: string; titulo: string; ancho: number; alto: number; alt: string; usado_en: unknown[] }[] = [];
+  /** El plugin ya es el 2.2, aunque ese grupo esté apagado. */
+  conPortada = false;
   /** Qué foto abre cada contenido. */
   portadas = new Map<number, number>();
   buscado: unknown = null;
@@ -108,7 +110,7 @@ export class WebFalsa {
       const [path, p] = e;
       const segmentos = this.segs(p);
       const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
-      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { ...(this.capacidades.includes('contenido.terminos') ? { terminos: { category: this.clase() } } : {}), ...(this.capacidades.includes('portada.poner') ? { portada: this.suPortada(p.id) } : {}), hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
+      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { ...(this.capacidades.includes('contenido.terminos') ? { terminos: { category: this.clase() } } : {}), ...(this.conPortada || this.capacidades.includes('portada.poner') ? { portada: this.suPortada(p.id) } : {}), hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
     }
     if (ruta === '/operar') {
       const clave = String(b.clave);

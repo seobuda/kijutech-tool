@@ -171,6 +171,12 @@ function repetidas(texto: string): Map<string, number> {
   for (const w of fold(texto).split(/[^\p{L}\p{N}]+/u)) for (const r of w.length >= 4 ? raices(w) : []) if (!COMUNES.has(r)) veces.set(r, (veces.get(r) ?? 0) + 1);
   return new Map([...veces].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 15));
 }
+/** Esas mismas, enteras y sin las de relleno: con qué buscar una foto cuando la búsqueda no está en ninguna. */
+export function palabrasRepetidas(html: string): string[] {
+  const texto = fold(html.replace(/<[^>]+>/g, ' '));
+  const enteras = texto.split(/[^\p{L}\p{N}]+/u);
+  return [...repetidas(texto).keys()].slice(0, 8).flatMap((r) => enteras.find((w) => w.length >= 4 && w.startsWith(r)) ?? []);
+}
 /**
  * Páginas de la web que hablan de lo mismo, aunque nadie haya montado aún un mapa con pilares (1 ene 2027). Cuenta más una
  * palabra que sale en pocas páginas: en una web de decoración, «decorar» no une nada y «dormitorio» sí. Tiene que coincidir algo

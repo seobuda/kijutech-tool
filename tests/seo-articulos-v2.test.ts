@@ -14,7 +14,7 @@ import { registerEntradasWeb } from '@/lib/core/entradas';
 import { entradas } from '@/lib/web/entradas';
 import { seal } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
-import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, language, linkTargets, paginasAfines, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
+import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, language, linkTargets, paginasAfines, palabrasRepetidas, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
 import { geminiImageBytes, generateImage, ImageError, imageInfo, imageSpentThisMonth, placeholderPng, registerImageProvider, reserveImageSpend } from '@/lib/seo/articulos/imagenes';
 import { advanceArticle, advanceArticles, assignArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
 
@@ -51,6 +51,7 @@ describe('artículo: páginas afines sin mapa', () => {
   const web = ['Ideas frescas para decorar habitaciones', 'Cómo decorar la habitación infantil', 'Decorar la cocina', 'Decorar el salón', 'Decorar la terraza', 'Ideas para decorar el baño', 'Decorar con plantas', 'Ideas para decorar en Navidad', 'Decorar la entrada', 'Decorar el despacho'].map((h, i) => page(`a${i}`, `${SITE}/a${i}`, '', { h1: h, mainQuery: null }));
   it('une por lo que distingue a la página, no por lo que repite toda la web', () => {
     expect(paginasAfines({ keyword: 'decoracion habitacion bebe', title: 'Decoración habitación bebé: por dónde empezar' }, web).map((p) => p.id).sort()).toEqual(['a0', 'a1']);
+    expect(palabrasRepetidas(`<p>${'La <strong>fuerza</strong> del Entrenamiento con barra, para empezar. '.repeat(3)}</p><p>Entrenamiento y más entrenamiento</p>`)).toEqual(['entrenamiento', 'fuerza', 'barra']);
     expect(paginasAfines({ keyword: 'fuentes de agua', title: 'Ideas de fuentes para decorar' }, web)).toEqual([]);
   });
   it('una palabra que solo está en el título no basta', () => {
@@ -357,7 +358,7 @@ describe('artículos contra la base', () => {
     });
     beforeEach(async () => {
       web = new WebFalsa(O);
-      registerEntradasWeb(entradas({ http: web.http, fetcher: web.fetcher, espera: 1, publico: async (u) => (u.includes('/categories') ? cats : [{ slug: 'guia', categories: [7] }]) }));
+      registerEntradasWeb(entradas({ http: web.http, fetcher: web.fetcher, espera: 1, publico: async (u) => (u.includes('/categories') ? (typeof cats === 'function' ? cats(u) : cats) : [{ slug: 'guia', categories: [7] }]) }));
       cats = [{ id: 7, name: 'Deporte &amp; salud' }, { id: 9, name: 'Fitness' }, { id: 'x' }];
       await ajustes(A, 'ninguno', '0');
       art = await conTexto(A);
@@ -404,6 +405,11 @@ describe('artículos contra la base', () => {
       expect(entrada().estado).toBe('draft');
       // Está en una que la web no enseña, o no contesta: no se ofrece cambiarla.
       expect((await reviewPublish(A.t, art.id)).categorias).toBeNull();
+      // Si no está entre las cien más usadas, se pide aparte.
+      const todas = cats;
+      web.categorias = [8];
+      cats = (u: string) => (u.includes('include=8') ? [{ id: 8, name: 'Rara' }] : todas);
+      expect((await reviewPublish(A.t, art.id)).categorias!.opciones.map((o) => o.id)).toEqual([7, 9, 8]);
       cats = null;
       web.categorias = [7];
       expect((await reviewPublish(A.t, art.id)).categorias).toBeNull();
@@ -429,6 +435,15 @@ describe('artículos contra la base', () => {
         await publishArticle(A.t, art.id, v.huella, 'Jesus', { portada: { hash: v.portadas!.hash, poner: 51 } });
         expect(web.escrituras).toBe(antes + 1);
         expect([entrada().estado, web.portadas.get(entrada().id)]).toEqual(['publish', 51]);
+      });
+      it('el plugin se acaba de actualizar: se le pregunta y ya enseña la portada', async () => {
+        await caps([]);
+        expect((await reviewPublish(A.t, art.id)).portadas).toMatchObject({ candidatas: [{ id: 50 }, { id: 51 }] });
+        // Ese grupo está apagado en WordPress: lo dice el plugin y no se propone nada.
+        await caps([]);
+        web.conPortada = true;
+        web.capacidades = web.capacidades.filter((x) => x !== 'portada.poner');
+        expect((await reviewPublish(A.t, art.id)).portadas).toBeNull();
       });
       it('si alguien pone otra mientras, no publica; con portada, no propone ninguna', async () => {
         const v = await reviewPublish(A.t, art.id);

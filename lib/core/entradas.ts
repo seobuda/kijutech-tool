@@ -21,8 +21,8 @@ export type EntradasWeb = {
   puede: (tenantId: string, d: EntradasDonde) => Promise<EntradasPuede>;
   crear: (tenantId: string, d: EntradasDonde, e: EntradaNueva, by: string) => Promise<{ id: number; editUrl: string; huella: string }>;
   estado: (tenantId: string, d: EntradasDonde, id: number) => Promise<EntradaEstado>;
-  /** Null: en esa web la portada se pone en WordPress. */
-  portadas: (tenantId: string, d: EntradasDonde, id: number, tema: string) => Promise<Portadas | null>;
+  /** `temas`: con qué buscar las fotos, por orden; el segundo solo si el primero no encuentra ninguna. Null: en esa web la portada se pone en WordPress. */
+  portadas: (tenantId: string, d: EntradasDonde, id: number, temas: [string, string?]) => Promise<Portadas | null>;
   /** Null: no se pueden cambiar desde aquí o no se han podido leer. */
   categorias: (tenantId: string, d: EntradasDonde, id: number) => Promise<Categorias | null>;
   /** Solo si sigue como la vio quien lo aprueba. Devuelve su dirección y, si no se ve bien, qué le pasa. */

@@ -36,6 +36,10 @@ it('las fotos para la portada: apaisadas, antes las libres y las grandes', () =>
   expect(fotosDe([m(1, 1600, 900)])[0]).toEqual({ id: 1, url: 'https://x.test/1.jpg', miniatura: 'https://x.test/1.jpg', alt: 't1', usos: 0 });
   // Una libre que apenas es del tema no adelanta a otra ya usada que sí lo es.
   expect(fotosDe([m(1, 1600, 900, 1, { parecido: 1 }), m(2, 1600, 900, 0, { parecido: 0.4 }), m(3, 1600, 900, 0, { parecido: 0.7 })]).map((f) => f.id)).toEqual([3, 1]);
+  // Por las palabras del texto hacen falta dos en común.
+  const labios = m(1, 1600, 900, 0, { titulo: 'Barra de labios', parecido: 1 });
+  const pesas = m(2, 1600, 900, 0, { titulo: 'Mujer en un entrenamiento de fuerza', parecido: 0.5 });
+  expect(fotosDe([labios, pesas], ['barra', 'fuerza', 'entrenamientos']).map((f) => f.id)).toEqual([2]);
   expect(palabrasDe('Ideas para la habitación del bebé')).toEqual(['habitacion', 'bebe']);
 });
 it('el título de una tabla y una tabla de solo cabecera no se pierden', () => {

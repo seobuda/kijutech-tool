@@ -98,10 +98,11 @@ function ElegirCategoria({ c, elegida, elige, apagado }: { c: Categorias; elegid
   return (
     <label className="block space-y-1 text-sm">
       <span className="font-medium">Categoría</span>
-      <select value={elegida ?? ''} disabled={apagado} onChange={(e) => elige(Number(e.target.value) || null)} className="block min-h-11 w-full max-w-sm rounded-lg border border-input bg-background px-3 text-sm">
+      <select value={elegida ?? ''} disabled={apagado} onChange={(e) => elige(Number(e.target.value) || null)} className={`${campo} block w-full max-w-sm`}>
         <option value="">{ahora || 'Sin categoría'}</option>
         {c.opciones.filter((o) => c.actuales.length !== 1 || o.id !== c.actuales[0]).map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
       </select>
+      {c.actuales.length > 1 && elegida && <span role="status" className="block text-muted-foreground">Sustituye a las {c.actuales.length} que tiene.</span>}
     </label>
   );
 }
@@ -114,12 +115,12 @@ export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolea
   const [foto, setFoto] = useState<number | null>(null);
   const abre = useVuelta(Boolean(visto));
   const grupo = useRef<HTMLDivElement>(null);
-  // Al abrirse, los controles aún están apagados y no cogen el foco: se espera. A la primera foto si hay que elegir; si no, al botón.
+  // Al abrirse, los controles aún están apagados y no cogen el foco: se espera. Va al primero: la foto, la categoría o el botón.
   const porEnfocar = useRef(false);
   useEffect(() => {
     if (!visto || pendiente || !porEnfocar.current) return;
     porEnfocar.current = false;
-    (grupo.current?.querySelector<HTMLElement>('input[type=radio]') ?? grupo.current?.querySelector<HTMLElement>('[data-publica]'))?.focus();
+    (grupo.current?.querySelector<HTMLElement>('input[type=radio], select, [data-publica]'))?.focus();
   }, [visto, pendiente]);
   const publica = (v: Visto) => lanzar(() => publishArticleAction(id, v.huella, { portada: v.portadas && { hash: v.portadas.hash, poner: foto }, categoria: v.categorias && { hash: v.categorias.hash, poner: categoria } }));
   const mira = () =>

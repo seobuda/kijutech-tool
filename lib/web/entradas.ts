@@ -29,17 +29,22 @@ const MAX_FOTOS = 6;
 const CORTAS = new Set('para como con del las los una uno unos unas por que sus son mas muy sin sobre entre desde hasta ideas idea guia mejor mejores tipos consejos elegir'.split(' '));
 type Medio = { objeto: Objeto; url: string; miniatura?: string; titulo?: string; ancho: number | null; alto: number | null; alt: string; usado_en: unknown[]; /** De 0 a 1, frente a la que más se parece. */ parecido?: number };
 /** Con qué palabras se busca una foto del tema. */
-export const palabrasDe = (tema: string): string[] => [...new Set(tema.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !CORTAS.has(w)))].slice(0, 10);
+export const palabrasDe = (tema: string, max = 10): string[] => [...new Set(tema.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !CORTAS.has(w)))].slice(0, max);
+const raiz = (w: string) => w.slice(0, 6);
+const nombreDe = (url: string) => (url.split('/').pop() ?? '').replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
 /** Cuánto puede quedarse por detrás de la que mejor encaja. */
 const PARECIDO = 0.6;
 /** Apaisadas y del tema; antes las que no salen en ninguna página y las que Google enseña en grande (1.200 px). El resto del orden es el de la web. */
-export function fotosDe(medios: Medio[]): FotoWeb[] {
+export function fotosDe(todas: Medio[], dos: string[] = []): FotoWeb[] {
+  // Con las palabras que repite el texto hacen falta dos: por «barra» sola salía una barra de labios.
+  const medios = dos.length ? todas.filter((m) => { const t = palabrasDe(`${m.titulo ?? ''} ${m.alt} ${nombreDe(m.url)}`, 60).map(raiz); return new Set(dos.map(raiz).filter((r) => t.includes(r))).size >= 2; }) : todas;
+  const tope = Math.max(...medios.map((m) => m.parecido ?? 1), 0);
   return medios
-    .filter((m) => m.ancho && m.alto && m.ancho >= m.alto * 1.2 && /^https?:\/\//.test(m.url) && (m.parecido ?? 1) >= PARECIDO)
+    .filter((m) => m.ancho && m.alto && m.ancho >= m.alto * 1.2 && /^https?:\/\//.test(m.url) && (m.parecido ?? 1) >= PARECIDO * tope)
     .map((m, i) => ({ m, i, n: (m.usado_en.length ? 2 : 0) + (m.ancho! < 1200 ? 1 : 0) }))
     .sort((a, b) => a.n - b.n || a.i - b.i)
     .slice(0, MAX_FOTOS)
-    .map(({ m }) => ({ id: m.objeto.id, url: m.url, miniatura: m.miniatura || m.url, alt: m.alt || m.titulo || (m.url.split('/').pop() ?? '').replace(/\.\w+$/, '').replace(/[-_]+/g, ' '), usos: m.usado_en.length }));
+    .map(({ m }) => ({ id: m.objeto.id, url: m.url, miniatura: m.miniatura || m.url, alt: m.alt || m.titulo || nombreDe(m.url), usos: m.usado_en.length }));
 }
 type Deps = { http?: HttpFn; fetcher?: Fetcher; espera?: number; /** Lo que WordPress enseña a cualquiera en su API. Null: no contesta o está cerrada. */ publico?: (url: string) => Promise<unknown> };
 type Abierta = { site: WebSite; http: HttpFn; sitio: ConnectorSite };
@@ -134,6 +139,14 @@ export function entradas(deps: Deps = {}): EntradasWeb {
     const posts = await (deps.publico ?? publico)(`${a.sitio.origin}/wp-json/wp/v2/posts?per_page=20&_fields=slug,categories&slug=${slugs.map(encodeURIComponent).join(',')}`).catch(() => null);
     return categoriaDe(slugs, posts);
   };
+  /** La página dice que admite algo que no consta: el plugin se acaba de actualizar, o ese grupo está apagado. Se le pregunta. */
+  const sabeAhora = async (tenantId: string, a: Abierta, op: string): Promise<boolean> => {
+    if (sabe(capacidadesDe(a.site), [op])) return true;
+    const visto = Date.parse(String(a.site.env?.vistoAt ?? ''));
+    // Si se le preguntó hace nada, ya ha contestado que no.
+    if (visto > Date.now() - 60_000) return false;
+    return sabe(capacidadesDe(await refrescar(tenantId, a.site, deps.http)), [op]);
+  };
   const cambiaEstado = (a: Abierta, p: Leido, id: number, estado: 'publish' | 'draft', antes: Op[] = []) =>
     // Clave nueva cada vez: quien evita repetirlo es el estado leído, que el plugin vuelve a comprobar.
     operar(a.http, a.sitio, `articulo-${estado}-${resumen(id, p.huella, randomUUID())}`, objetoDe(id), [...antes, { op: 'contenido.estado', estado, hash_estado: p.estado }]);
@@ -184,24 +197,35 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         const p = await lee(a, id);
         return p ? { estado: estadoDe(p.estado), url: p.estado === 'publish' && sameSite(p.url, a.sitio.origin) ? p.url : null, huella: p.huella, titulo: p.titulo } : { estado: 'borrada', url: null, huella: null, titulo: null };
       }),
-    portadas: (tenantId, d, id, tema) =>
+    portadas: (tenantId, d, id, temas) =>
       en(tenantId, d, async (a) => {
-        if (!sabe(capacidadesDe(a.site), ['portada.poner'])) return null;
         const suya = (await lee(a, id))?.extras?.portada;
-        if (!suya) return null;
-        const buscar = palabrasDe(tema);
+        if (!suya || !(await sabeAhora(tenantId, a, 'portada.poner'))) return null;
         // Sin biblioteca se publica igual: la portada no para un artículo.
-        const r = suya.imagen || !buscar.length ? { medios: [] } : await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, para: 'portada', minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
-        return { actual: suya.imagen ? { url: suya.imagen.url, alt: suya.imagen.alt } : null, hash: suya.hash, candidatas: r && fotosDe(r.medios ?? []) };
+        const fotos = async (buscar: string[], dos: boolean) => {
+          if (!buscar.length) return [];
+          const r = await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, para: 'portada', minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
+          return r && fotosDe(r.medios ?? [], dos ? buscar : []);
+        };
+        let candidatas: FotoWeb[] | null = [];
+        if (!suya.imagen) {
+          candidatas = await fotos(palabrasDe(temas[0]), false);
+          if (candidatas && !candidatas.length) candidatas = await fotos(palabrasDe(temas[1] ?? ''), true);
+        }
+        return { actual: suya.imagen ? { url: suya.imagen.url, alt: suya.imagen.alt } : null, hash: suya.hash, candidatas };
       }),
     categorias: (tenantId, d, id) =>
       en(tenantId, d, async (a) => {
-        if (!sabe(capacidadesDe(a.site), ['contenido.terminos'])) return null;
         const suyas = (await lee(a, id))?.extras?.terminos?.category;
-        const todas = suyas && (await (deps.publico ?? publico)(`${a.sitio.origin}/wp-json/wp/v2/categories?per_page=100&orderby=count&order=desc&_fields=id,name`).catch(() => null));
-        const opciones = (Array.isArray(todas) ? todas : []).flatMap((c: { id?: unknown; name?: unknown }) => (Number.isInteger(c?.id) && typeof c.name === 'string' ? [{ id: Number(c.id), nombre: sinHtml(c.name).slice(0, 80) }] : []));
+        if (!suyas || !(await sabeAhora(tenantId, a, 'contenido.terminos'))) return null;
+        const pide = (q: string) => (deps.publico ?? publico)(`${a.sitio.origin}/wp-json/wp/v2/categories?per_page=100&_fields=id,name&${q}`).catch(() => null);
+        const de = (r: unknown) => (Array.isArray(r) ? r : []).flatMap((c: { id?: unknown; name?: unknown }) => (Number.isInteger(c?.id) && typeof c.name === 'string' ? [{ id: Number(c.id), nombre: sinHtml(c.name).slice(0, 80) }] : []));
+        const opciones = de(await pide('orderby=count&order=desc'));
+        // En una web con más de cien, la suya puede no estar entre las más usadas.
+        const faltan = suyas.terminos.filter((t) => !opciones.some((o) => o.id === t));
+        if (opciones.length && faltan.length) opciones.push(...de(await pide(`include=${faltan.join(',')}`)));
         // Si falta el nombre de la suya no se sabe qué se está cambiando.
-        return suyas && suyas.terminos.every((t) => opciones.some((o) => o.id === t)) && opciones.length > 1 ? { actuales: suyas.terminos, hash: suyas.hash, opciones } : null;
+        return suyas.terminos.every((t) => opciones.some((o) => o.id === t)) && opciones.length > 1 ? { actuales: suyas.terminos, hash: suyas.hash, opciones } : null;
       }),
     publicar: (tenantId, d, id, huella, by, { portada, categoria: cat } = {}) =>
       en(tenantId, d, async (a) => {

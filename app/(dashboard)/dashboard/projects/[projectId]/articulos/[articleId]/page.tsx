@@ -135,7 +135,7 @@ function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEd
       const pega = a.wpPlugin.pega;
       return (
         <Caja tono={pega ? 'duda' : 'foco'} className="space-y-4">
-          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : <><strong>El borrador está en WordPress.</strong> Ponle portada, revísalo, cierra el editor y publícalo.</>}</p>
+          <p className="text-sm break-words">{pega ? <><strong>Está publicado, pero no se ve bien.</strong> {pega}</> : <><strong>El borrador está en WordPress.</strong> Revísalo allí, cierra el editor y publícalo.</>}</p>
           <div className="flex flex-wrap items-start gap-2">
             <PublicarEnWeb id={a.id} publicado={Boolean(pega)} />
             {url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir en WordPress</a>}

@@ -24,7 +24,7 @@ import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { notasRedactor, parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
 import { registerScheduled } from '@/lib/core/capabilities';
 import { demoMode } from '@/lib/core/demo';
-import { draftBlock } from '@/lib/seo/articulos/rules';
+import { draftBlock, palabrasRepetidas } from '@/lib/seo/articulos/rules';
 import { demoArticle, demoBriefData, demoDraft } from '@/lib/seo/articulos/ejemplo';
 import { host } from '@/lib/seo/expediente/rules';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
@@ -328,7 +328,7 @@ export async function antesDePublicar(tenantId: string, projectId: string, id: s
     throw new BriefError('El borrador ya no está en WordPress. Puedes crear otro.');
   }
   if (e.estado === 'otro') throw new BriefError('En WordPress está programada o es privada: decídelo allí.');
-  const [portadas, categorias] = e.estado === 'borrador' ? await dicho(() => Promise.all([web.portadas(tenantId, donde, postId, b.keyword), web.categorias(tenantId, donde, postId)])) : [null, null];
+  const [portadas, categorias] = e.estado === 'borrador' ? await dicho(() => Promise.all([web.portadas(tenantId, donde, postId, [b.keyword, palabrasRepetidas((b.data as { article?: Article }).article?.html ?? '').join(' ')]), web.categorias(tenantId, donde, postId)])) : [null, null];
   return { portadas, categorias, huella: e.huella, cambiado: e.estado === 'borrador' && e.huella !== plugin.huella, yaPublicado: e.estado === 'publicada' };
 }
 /** Lo aprueba una persona. Si no se ve bien, queda dicho y no se mide. */
