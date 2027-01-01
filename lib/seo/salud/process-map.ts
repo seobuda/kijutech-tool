@@ -380,9 +380,9 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     status: 'built',
     file: 'lib/seo/competencia/competencia.ts',
     when: 'A mano, desde Proyectos → Palabras (trabajo «seo.competencia.find», un intento: no repite gasto).',
-    ai: 'Nada: recuento y posición media por dominio (lib/seo/competencia/rules.ts).',
-    code: 'Lo confirmado o descartado nunca lo cambia la búsqueda; solo se ponen al día sus datos (búsquedas, posición, valoración en el mapa). Coste por búsqueda de DataForSEO, unos 0,002 $ [NV].',
-    tables: ['client_competitors', 'seo_topics', 'client_locations']
+    ai: 'En una web por temas, ordena antes sus búsquedas en temas y aparta los que no son para ella (prompt «seo_temas_demanda»), si no lo estaban ya. El recuento y la posición media por dominio son código (lib/seo/competencia/rules.ts).',
+    code: 'Lo confirmado o descartado nunca lo cambia la búsqueda; solo se ponen al día sus datos (búsquedas, posición, valoración en el mapa). Lo propuesto por una búsqueda anterior de esa web que ya no sale se retira, y vuelve si reaparece. Coste por búsqueda de DataForSEO, unos 0,006 $, medido el 1 ene 2027.',
+    tables: ['client_competitors', 'seo_topics', 'client_locations', 'seo_demand', 'seo_dossier_facts']
   },
   {
     id: 'seo-competencia-webs',

@@ -746,6 +746,7 @@ export function sheetText(s: ClientSheet, opts: { withContract?: boolean } = {})
   const line = (label: string, v: string | null | undefined) => (v && v.trim() ? `${label}: ${v.trim()}` : '');
   const { pct, missing } = completeness(s);
   const accepted = s.memory.filter((m) => m.status === 'aceptado');
+  const rivales = s.competitors.filter((x) => x.status !== 'descartado');
   return [
     `${c.name} · ${STATUS_LABEL[c.status as ClientStatus] ?? c.status}${c.sector ? ` · ${c.sector}` : ''}`,
     c.aliases.length ? `También se le llama: ${c.aliases.join(', ')}` : '',
@@ -774,7 +775,7 @@ export function sheetText(s: ClientSheet, opts: { withContract?: boolean } = {})
     s.assets.length
       ? `Webs y cuentas:\n${s.assets.map((a) => `- ${ASSET_KIND_LABEL[a.kind as AssetKind] ?? a.kind}${a.label ? ` «${a.label}»` : ''}${a.value ? `: ${a.value}` : ''} · ${ACCESS_LABEL[a.access as AccessLevel] ?? a.access}${a.accessNotes ? ` (${a.accessNotes})` : ''}${a.isPrimary ? ' · principal' : ''}${a.emailDomain ? ` · reconoce correos @${a.emailDomain}` : ''}`).join('\n')}`
       : 'Webs y cuentas: ninguna',
-    s.competitors.length ? `Competencia:\n${s.competitors.map((x) => `- ${x.name}${x.domain ? ` (${x.domain})` : ''}${x.notes ? `: ${x.notes}` : ''}`).join('\n')}` : '',
+    rivales.length ? `Competencia:\n${rivales.map((x) => `- ${x.name}${x.domain ? ` (${x.domain})` : ''}${x.notes ? `: ${x.notes}` : ''}`).join('\n')}` : '',
     accepted.length ? `Memoria:\n${accepted.slice(0, 30).map((m) => `- (${MEMORY_KIND_LABELS[m.kind as MemoryKind] ?? m.kind}) ${m.text}`).join('\n')}` : 'Memoria: vacía',
     `Ficha completa al ${pct} %${missing.length ? `. Falta: ${missing.map((m) => m.label).join(', ')}` : ''}`
   ]

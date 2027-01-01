@@ -3901,7 +3901,7 @@ Plan: [PLAN-MARCA-ENTERA](web/habilidades/PLAN-MARCA-ENTERA.md).
 - **Piloto** (`lib/seo/piloto/`): por cliente, apagado al nacer, lo enciende un administrador en «Qué hacer». En cada pasada de SEO (30 min) pide una tarea de las que Brain sabe hacer, siempre para ver antes. Publicar es de una persona.
 - **Frenos**: 8 esperando, 5 al día, una por web a la vez, nunca sobre una página que ya espera otro cambio, 4 $ al día y 35 $ al mes. Se apaga si quien lo encendió pierde el permiso. Lo cancelado o deshecho no se repite; lo que nadie mira en 7 días caduca y se prepara una vez más.
 - **«Brain te espera»**: en Mi día y en «Qué hacer», lo que falta aprobar, lo hecho por mirar y lo parado.
-- **Webs por temas**: un blog confirma temas en vez de servicios, y no se le pide zona ni ficha. Con ellos se buscan competencia y demanda.
+- **Webs por temas**: un blog confirma temas en vez de servicios, y no se le pide zona ni ficha. Con ellos se buscan competencia y demanda. La competencia usa la búsqueda más buscada de cada tema que Brain ha marcado como propio, nunca los apartados. Lo propuesto que ya no sale se retira solo (`evidence.retirada`) y vuelve si reaparece; lo que decidió una persona no se toca.
 - **Estrategia sin Search Console**: con tres búsquedas con demanda o más, caso `en_frio`, a tres meses.
 - **Solape decidido**: si alguien elige unir, lo prepara Brain. Separar dos páginas sigue siendo de una persona.
 - «De estreno» se cuenta en cada web, no sumando todos los clientes.

@@ -3,7 +3,7 @@ import 'server-only';
 // SEO · Competencia (Hito 2, 24 nov 2026; docs/DISENO-TECNICO-HITO2.md §1). Busca en Google (fuente de búsquedas del
 // núcleo: DataForSEO, registrada por Agentes) las búsquedas semilla del proyecto y propone los dominios que más salen.
 // Se guardan en la lista de competidores del cliente (núcleo, client_competitors) como «propuesto»: una persona confirma.
-// Lo confirmado o descartado nunca lo cambia la búsqueda; solo se ponen al día sus datos.
+// Lo que confirmó o descartó una persona nunca lo cambia la búsqueda; solo se ponen al día sus datos.
 import { and, asc, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, clientLocations, clients, crawlPages, crawlRuns, projects, seoTopics } from '@/lib/db/schema';
@@ -131,7 +131,8 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
       created++;
     }
   }
-  const viejas = aRetirar(existing, candidates.map((c) => c.domain), projectId).map((c) => c.id);
+  // Con alguna búsqueda caída no se sabe si ha dejado de salir.
+  const viejas = results.length === seeds.length ? aRetirar(existing, candidates.map((c) => c.domain), projectId).map((c) => c.id) : [];
   if (viejas.length) await db.update(clientCompetitors).set({ status: 'descartado', evidence: sql`coalesce(${clientCompetitors.evidence}, '{}'::jsonb) || '{"retirada": true}'::jsonb` }).where(and(inArray(clientCompetitors.id, viejas), eq(clientCompetitors.status, 'propuesto')));
   const ownSeen = Object.values(ownPos).filter((x) => x != null).length;
   return { searches: results.length, candidates: candidates.length, created, costUsd: Math.round(cost * 1000) / 1000, clienteSale: ownSeen, ...(candidates.length ? {} : { masVistos: masVistos(results, own) }) };
