@@ -1,7 +1,7 @@
 # ¿Llegan los contactos? Plugin 2.3
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-n-formularios  
-**Commit:** cd5802d4abd7c5834d056e82dd4dea3d86485dcf
+**Commit:** c58d8cd1f63641c0e2008963b9c79bc6bd413c78
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `aca6a313` (en producción). Construye Opus 5.6. Decisión y alternativas en [el plan](../web/habilidades/PLAN-FORMULARIOS.md), auditada por Fable 5.2.
@@ -47,4 +47,4 @@ Segunda vuelta, sobre `c469dc76`:
 - `revisor-codigo`, CORREGIR. Un borrador creado desde Briefs podía publicarse con datos «[verificar». Ahora se lee el texto de WordPress al revisar y al publicar. Además, un cortafuegos parecía un correo colgado y un brief rechazado se quedaba sin salida.
 - `auditor-ux`, APROBAR.
 
-Tercera vuelta: el veredicto de la versión publicada queda en el registro de Brain.
+Tercera vuelta, sobre `3e58415b`: los dos aprueban. `revisor-codigo` pidió mirar también la descripción para Google: hecho. El veredicto de la versión publicada queda en el registro de Brain.
