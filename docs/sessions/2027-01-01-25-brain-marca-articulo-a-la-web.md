@@ -1,7 +1,7 @@
 # Del artículo a la web, con el plugin
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-j-borrador-plugin  
-**Commit:** 615f81461b08ed0351af3ef8089b1d5ab1c85b97
+**Commit:** c5923ec732b388be1b1fdc50398b5adbe73328ca
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `7b1578a0` (en producción). Construye Opus 5.6.
@@ -37,6 +37,17 @@ Otras:
 - Un texto para una página que ya existe no se publica aparte.
 - Las tablas pasan a lista «Columna: valor»: el plugin 2.1.4 no tiene tablas.
 - Nace «en prueba»: solo webs de prueba hasta pasar su ensayo real.
+
+**Primera vuelta de revisión sobre `22028521`:** `auditor-ux` y `revisor-codigo` aprobaron con cambios; todos aplicados:
+- El foco vuelve al botón al cancelar; los avisos dicen qué hacer.
+- Dirección ocupada en WordPress: se crea con una libre.
+- Con el borrador puesto por Brain no se redacta otro encima.
+- Si lo corrigen estando publicado, se dice al volver a publicarlo.
+- El título de una tabla no se pierde; las comillas de WordPress no cuentan como título distinto.
+
+## Pruebas en real (MuyNoni, haciendo de Jesús)
+- Segundo trabajo del piloto, «Arreglar 5 páginas que dan error»: 3 cambios aprobados y comprobados en la web pública; descartado el cuarto, que dejaba una frase suelta en 15 páginas. Ahora `rotas` avisa cuando el enlace es la frase entera.
+- «Datos del negocio» pedía calle y teléfono a una revista: ahora dice cómo indicar que no tiene local.
 
 ## Qué verificar manualmente
 - En un artículo listo de una web de prueba: crear el borrador, publicarlo, abrir la página y quitarlo.
