@@ -1,7 +1,7 @@
 # Brain lleva una marca: de la estrategia al artículo
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-f-ver-cambio  
-**Commit:** 60cbd238e3ad629ad050d6dbb66dbe8f4ea25a44
+**Commit:** 31009c19220a63d3ac801c9329839be21565a15f
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `2501c514`. Construye Opus 5.6.
@@ -56,4 +56,5 @@ Sin verificar: cuántos trabajos aprobados con guion hay hoy en producción. No 
 - Actualizar una página existente desde la estrategia sigue como encargo de ClickUp.
 - El artículo «Cocina moderna en blanco» se encargó antes de este cambio y no aparece en «Artículos».
 - Si un guion que ya se estaba preparando se aprovecha para la estrategia, puede perder la marca y salir como encargo.
-- Revisión: `auditor-ux` (Fable 5.2) y `revisor-codigo` (Sonnet 5.6) aprobaron hasta `630186dd`. Lo posterior se revisa aparte.
+- Revisión: `auditor-ux` (Fable 5.2, aprobar con cambios, aplicados) y `revisor-codigo` (Sonnet 5.6, aprueba) sobre `21be9113`. Las correcciones se revisan aparte.
+- Apuntado: un artículo aprobado en el mapa ya no se descarta al retirar una apuesta que lo aprovechaba.
