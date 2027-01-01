@@ -562,7 +562,7 @@ export function registerBriefJobs(): void {
   registered = true;
   registerJobKind({
     kind: 'seo.brief.build',
-    timeoutS: 300,
+    timeoutS: 480, // dos consultas a Google si la primera tarda, y leer a los competidores
     maxConcurrent: 2,
     maxAttempts: 1,
     run: async (ctx, payload) => {
@@ -587,7 +587,12 @@ export function registerBriefJobs(): void {
     maxAttempts: 1,
     run: async (ctx, payload) => {
       try {
-        return await writeArticle(ctx.tenantId, String(payload.projectId ?? ''), String(payload.briefId ?? ''));
+        const r = await writeArticle(ctx.tenantId, String(payload.projectId ?? ''), String(payload.briefId ?? ''));
+        // Enlaces, control y su tarea, seguidos. Si no, lo hace la pasada de cada 10 minutos.
+        await import('@/lib/seo/articulos/articulos')
+          .then(({ ARTICLES_JOB }) => enqueueJob({ tenantId: ctx.tenantId, kind: ARTICLES_JOB, priority: 4, dedupeKey: ARTICLES_JOB }))
+          .catch((e) => console.error('[seo] seguir con el artículo escrito:', payload.briefId, e instanceof Error ? e.message : e));
+        return r;
       } catch (e) {
         await db
           .update(seoBriefs)

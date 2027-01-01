@@ -123,7 +123,7 @@ export async function adoptBrief(tenantId: string, projectId: string, b: GuionLi
     if (!a) return { ok: false as const, reason: 'Este tema ya se trabaja en otro artículo' };
     if (a.briefId === b.id) return { ok: true as const, articleId: a.id };
     if (a.briefId || a.kind !== 'nuevo') return { ok: false as const, reason: 'Este tema ya se trabaja en otro artículo' };
-    if (a.decision === 'descartada' && a.decidedAt) return { ok: false as const, reason: 'Una persona descartó este tema en el mapa de contenidos' };
+    if (a.decision === 'descartada' && a.decidedAt) return { ok: false as const, reason: 'Una persona descartó este tema en el mapa de contenidos: recupéralo allí si lo quieres' };
     await tx
       .update(seoArticles)
       .set({ decision: 'aprobada', briefId: b.id, title: o.title.slice(0, 300), assigneeId: a.assigneeId ?? who, plannedOn: a.plannedOn ?? o.plannedOn, decidedBy: o.by.slice(0, 120), decidedAt: now, updatedAt: now })
@@ -256,15 +256,21 @@ export async function advanceArticles(tenantId: string, onEach: () => Promise<vo
   const rows = await pendingArticles(tenantId);
   for (const projectId of new Set(rows.map((x) => x.projectId))) await expireBriefs(tenantId, projectId);
   let failed = 0;
+  const listos = new Set<string>();
   for (const x of rows) {
     try {
-      await advanceArticle(tenantId, x.id);
+      if (['control', 'borrador'].includes((await advanceArticle(tenantId, x.id)).step)) listos.add(x.projectId);
     } catch (e) {
       failed++;
       // Lo que tiene que resolver una persona no es un fallo del sistema: se ve al abrir el artículo.
       if (!(e instanceof BriefError)) console.error('[seo] artículo:', x.id, e instanceof Error ? e.message : 'error');
     }
     await onEach();
+  }
+  // La tarea «Revisa el artículo» sale ya, sin esperar a la pasada de tareas.
+  if (listos.size) {
+    const { syncTasks } = await import('@/lib/seo/tareas/tareas');
+    for (const p of listos) await syncTasks(tenantId, p).catch((e) => console.error('[seo] tarea del artículo listo:', p, e instanceof Error ? e.message : 'error'));
   }
   return { seen: rows.length, failed };
 }

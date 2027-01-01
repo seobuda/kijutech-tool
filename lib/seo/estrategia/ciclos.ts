@@ -240,11 +240,17 @@ export async function approvePending(tenantId: string, projectId: string, cycleI
   });
 }
 
-/** Lo que está parado y solo puede mover una persona: trabajos sin aprobar y encargos cortados a medias. */
+/** Lo que está parado y solo puede mover una persona: trabajos sin aprobar, encargos cortados a medias y artículos que Brain no pudo escribir. */
 export async function cycleAlerts(c: SeoCycle): Promise<AlertInput[]> {
   const cut = sql`now() - interval '30 minutes'`;
-  const [n, stuck] = await Promise.all([
+  const [n, sinTexto, stuck] = await Promise.all([
     pendingApproval(c),
+    db
+      .select({ id: seoCycleSlots.id, title: seoCycleSlots.title, lineId: seoCycleSlots.lineId })
+      .from(seoCycleSlots)
+      .innerJoin(seoBriefs, eq(seoBriefs.id, seoCycleSlots.briefId))
+      .innerJoin(seoArticles, and(eq(seoArticles.briefId, seoBriefs.id), eq(seoArticles.decision, 'aprobada')))
+      .where(and(eq(seoCycleSlots.tenantId, c.tenantId), eq(seoCycleSlots.cycleId, c.id), eq(seoCycleSlots.status, 'encargado'), inArray(seoBriefs.status, ['borrador', 'listo']), sql`${seoBriefs.data}->'articleStatus'->>'state' = 'fallido' AND ${seoBriefs.data}->'article' IS NULL`)),
     db
       .select({ id: seoCycleSlots.id, title: seoCycleSlots.title, lineId: seoCycleSlots.lineId })
       .from(seoCycleSlots)
@@ -254,6 +260,7 @@ export async function cycleAlerts(c: SeoCycle): Promise<AlertInput[]> {
   ]);
   return [
     ...(n ? [{ kind: 'ejecucion' as const, key: `sin_aprobar:${c.id}`, severity: 'grave' as const, title: `${n === 1 ? 'Un trabajo espera' : `${n} trabajos esperan`} aprobación`, detail: 'Es una estrategia antigua, sin propuesta aprobada. Hasta que un administrador los apruebe no se encarga ninguno.', cycleId: c.id }] : []),
+    ...sinTexto.map((s) => ({ kind: 'ejecucion' as const, key: `texto_fallido:${s.id}`, title: `Brain no pudo escribir: ${s.title}`, detail: 'Ábrelo en Artículos y pide el texto otra vez.', cycleId: c.id, lineId: s.lineId })),
     ...stuck.map((s) => ({ kind: 'ejecucion' as const, key: `encargo_cortado:${s.id}`, title: `Revisa en ClickUp: ${s.title}`, detail: 'El encargo se cortó mientras se creaba y no se sabe si llegó. Si no está en ClickUp, créalo a mano. Brain no lo repite.', cycleId: c.id, lineId: s.lineId }))
   ];
 }
@@ -377,7 +384,7 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
         const [b] = await db.select({ id: seoBriefs.id, keyword: seoBriefs.keyword, targetUrl: seoBriefs.targetUrl, status: seoBriefs.status, data: seoBriefs.data, updatedAt: seoBriefs.updatedAt }).from(seoBriefs).where(eq(seoBriefs.id, s.briefId)).limit(1);
         // Brief fallido o atascado más de 24 h: el hueco se salta con su motivo (no se queda esperando para siempre).
         if (!b || b.status === 'fallido' || b.status === 'archivado' || (b.status === 'preparando' && Date.now() - b.updatedAt.getTime() > 86_400_000)) {
-          await skip(s.id, 'No se pudo preparar el brief');
+          await skip(s.id, 'No se pudo preparar el guion');
           continue;
         }
         if (!['borrador', 'listo'].includes(b.status)) continue; // aún preparándose

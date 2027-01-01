@@ -8,8 +8,8 @@ import { registerWorkSource, type NewTaskInput, type WorkSource } from '@/lib/co
 import type { Fetcher } from '@/lib/core/crawler';
 import { extractPage } from '@/lib/core/crawl-extract';
 import { briefReady, bringForward, upcomingWork } from '@/lib/seo/estrategia/adelantar';
-import { materialize } from '@/lib/seo/estrategia/ciclos';
-import { withdrawArticle } from '@/lib/seo/articulos/articulos';
+import { cycleAlerts, materialize } from '@/lib/seo/estrategia/ciclos';
+import { advanceArticles, withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { saveProjectSettings } from '@/lib/seo/equipo/equipo';
 import { acceptTask, checkTask, enqueueMissingChecks } from '@/lib/seo/tareas/comprobar';
 import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarUnion, enlacesDelTexto, notaDe, paginasDe, partesDeNota, type Leida } from '@/lib/seo/tareas/comprobar-rules';
@@ -218,12 +218,26 @@ describe('Encargos y adelantar', () => {
       expect((b.data as { articleStatus?: { state: string } }).articleStatus?.state).toBe('redactando');
       expect(await tareas(s.P)).toEqual([]);
       await db.update(seoBriefs).set({ data: { ...(b.data as object), article: { title: 'T', html: '<p>x</p>', words: 1, at: 'x' }, articleStatus: { state: 'hecho' } } as never }).where(eq(seoBriefs.id, g.b));
-      await db.update(seoArticles).set({ finalHtml: '<p>x</p>', checkedAt: new Date() }).where(eq(seoArticles.projectId, s.P));
-      await syncTasks(T, s.P);
+      // La pasada de artículos lo enlaza, lo controla y saca su tarea, sin esperar a la de tareas.
+      await advanceArticles(T);
+      expect(await tareas(s.P)).toHaveLength(1);
       await db.update(seoCycleLines).set({ status: 'cancelada', closeReason: 'Apuesta retirada' }).where(eq(seoCycleLines.id, l));
       await syncTasks(T, s.P);
       await syncTasks(T, s.P);
       expect(await tareas(s.P)).toMatchObject([{ status: 'pendiente', title: 'Revisa el artículo: Sobre cocinas blancas' }]);
+    });
+    it('si Brain no puede escribirlo, lo avisa; al pedirlo otra vez deja de avisar', async () => {
+      const s = await seed();
+      const g = await guion(s, await linea(s, 'contenido_cadencia'), 'cocinas grises');
+      await briefReady(T, s.P, g.b);
+      const [c] = await db.select().from(seoCycles).where(eq(seoCycles.id, s.cycle));
+      const estado = (state: string) => db.update(seoBriefs).set({ data: { paraArticulo: true, articleStatus: { state } } as never }).where(eq(seoBriefs.id, g.b));
+      const avisos = async () => (await cycleAlerts(c)).map((a) => a.title).filter((t) => t.startsWith('Brain no pudo'));
+      expect(await avisos()).toEqual([]);
+      await estado('fallido');
+      expect(await avisos()).toEqual(['Brain no pudo escribir: Sobre cocinas grises']);
+      await estado('redactando');
+      expect(await avisos()).toEqual([]);
     });
     it('retirar el artículo salta su trabajo; lo que una persona descartó no vuelve; lo propuesto por el mapa se aprovecha', async () => {
       const s = await seed();

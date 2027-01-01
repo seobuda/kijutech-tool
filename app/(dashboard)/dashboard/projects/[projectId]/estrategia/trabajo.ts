@@ -56,8 +56,11 @@ export async function trabajosEnCurso(tenantId: string, projectId: string, cycle
     else if (!contenido) out.push(conTarea.has(s.planItemId) ? { slotId: s.id, title: s.title, espera: 'Sin tarea abierta: di si está hecho', href: null, comprobar: true } : { slotId: s.id, title: s.title, espera: 'Encargado: su tarea sale en unos minutos', href: null, comprobar: false });
     else {
       const pedido = (s.briefData as { request?: { url?: string | null } } | null)?.request?.url;
+      const escrito = s.briefData as { article?: unknown; articleStatus?: { state?: string } } | null;
+      const escribiendo = !escrito?.article && escrito?.articleStatus?.state === 'redactando';
       const e =
         s.decision === 'propuesta' ? { espera: 'Falta aprobar el artículo', href: `${base}/contenidos?vista=propuestas` }
+        : s.decision === 'aprobada' && escribiendo ? { espera: 'Brain está escribiendo el artículo', href: null }
         : s.decision === 'aprobada' ? { espera: 'Falta terminar el artículo', href: `${base}/articulos/${s.articleId}` }
         : s.decision === 'descartada' ? { espera: 'El artículo se descartó', href: `${base}/articulos/${s.articleId}` }
         : s.brief === 'preparando' ? { espera: 'Brain prepara el guion', href: null }
