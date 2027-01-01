@@ -8,7 +8,7 @@ import { registerMetricSource, type UrlInspection } from '@/lib/core/capabilitie
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { SEO_KINDS, VIGILANCIA_KINDS } from '@/lib/seo/salud/kinds';
 import { resumenIndexacion, runIndexacion } from '@/lib/seo/indexacion/indexacion';
-import { avisosDe, cupo, ESPERA, motivoDe, paraHoy, resumenDe, type Candidata, type Contexto, type Mirada, type Motivo } from '@/lib/seo/indexacion/rules';
+import { avisosDe, cupo, ESPERA, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Contexto, type Mirada, type Motivo } from '@/lib/seo/indexacion/rules';
 
 const U = 'https://web.example/servicio/';
 const r = (x: Partial<UrlInspection>): UrlInspection => ({ lastCrawl: '2026-12-20', verdict: 'NEUTRAL', coverage: null, indexing: 'INDEXING_ALLOWED', robots: 'ALLOWED', canonical: null, fetch: 'SUCCESSFUL', ...x });
@@ -68,6 +68,7 @@ describe('avisos', () => {
     expect(uno('noindex')).toEqual(['seo.not_indexed']);
     expect(uno('noindex', { ultimoRastreo: '2026-12-01' })).toEqual([]);
     expect(uno('error', {}, {}, { leidaEl: null })).toEqual([]);
+    expect(uno('robots', { ultimoRastreo: null })).toEqual(['seo.not_indexed']);
   });
   it('no repite un trabajo abierto ni mete prisa tras una mejora', () => {
     const k = 'web.example/a';
@@ -76,9 +77,24 @@ describe('avisos', () => {
     expect(uno('sin_indexar', vieja, {}, { mejoradas: new Map([[k, '2026-12-25']]) })).toEqual([]);
     expect(uno('sin_indexar', vieja, {}, { mejoradas: new Map([[k, '2026-12-01']]) })).toHaveLength(1);
   });
+  it('callar un aviso no es darlo por resuelto', () => {
+    const f = { kind: 'seo.google_sin_indexar' };
+    expect(resuelto(f, true, undefined)).toBe(false);
+    expect(resuelto(f, true, m('a', 'sin_indexar'))).toBe(false);
+    expect(resuelto(f, true, m('a', 'otro'))).toBe(false);
+    expect(resuelto(f, true, m('a', 'indexada'))).toBe(true);
+    expect(resuelto(f, false, undefined)).toBe(true);
+    expect(resuelto({ kind: 'seo.google_sin_rastrear' }, true, m('a', 'sin_indexar'))).toBe(true);
+    // Quitado el «noindex», ese aviso se cierra; uno de antes, sin motivo, espera a que Google la tenga.
+    expect(resuelto({ kind: 'seo.not_indexed', motivo: 'noindex' }, true, m('a', 'sin_indexar'))).toBe(true);
+    expect(resuelto({ kind: 'seo.not_indexed', motivo: 'noindex' }, true, m('a', 'noindex'))).toBe(false);
+    expect(resuelto({ kind: 'seo.not_indexed' }, true, m('a', 'sin_indexar'))).toBe(false);
+  });
   it('el resumen solo cuenta lo mirado en 30 días', () => {
     const miradas = new Map([m('a', 'indexada'), m('b', 'otra'), m('d', 'indexada', { miradaEl: hace(31) })].map((z) => [z.hash, z]));
-    expect(resumenDe([c('a'), c('b'), c('d'), c('e')], miradas, AHORA)).toMatchObject({ total: 4, miradas: 2, dentro: 1, fuera: [{ motivo: 'Google prefiere otra dirección' }] });
+    expect(resumenDe([c('a'), c('b'), c('d'), c('e')], miradas, AHORA)).toEqual({ total: 4, miradas: 2, dentro: 1, fuera: [], totalFuera: 0, bienAsi: 1 });
+    const fuera = new Map([m('a', 'sin_indexar'), m('b', 'noindex')].map((z) => [z.hash, z]));
+    expect(resumenDe([c('a'), c('b')], fuera, AHORA, new Set(['web.example/b'])).fuera.map((f) => [f.url, f.avisada])).toEqual([['https://web.example/b/', true], ['https://web.example/a/', false]]);
   });
 });
 
@@ -147,9 +163,20 @@ describe('el proceso entero (base de datos, Google simulado)', () => {
     expect((await db.select().from(gscInspections).where(eq(gscInspections.urlHash, sha(`${W}/reformas/`))))[0].badSince).toEqual(AHORA);
     expect(await resumenIndexacion(T, P)).toMatchObject({ total: 2, dentro: 1 });
   });
-  it('si SEO ya tiene el trabajo de esa página, no abre otro', async () => {
+  it('si SEO ya tiene el trabajo de esa página, no abre otro; y lo ya abierto no se da por arreglado', async () => {
     await syncFindings(T, P, 'seo.salud:rastreo', [{ kind: 'seo.thin_content', dedupeKey: 'thin:reformas', url: `${W}/reformas/` }]);
     await runIndexacion(T, P, undefined, new Date(AHORA.getTime() + 23 * 86_400_000));
-    expect(await abiertos()).toEqual(['seo.thin_content /reformas/']);
+    expect(await abiertos()).toEqual(['seo.google_sin_indexar /reformas/', 'seo.thin_content /reformas/']);
+    // Sin su consulta guardada (por ejemplo, al cambiar de propiedad) tampoco se cierra.
+    google = () => null;
+    await db.delete(gscInspections).where(eq(gscInspections.urlHash, sha(`${W}/reformas/`)));
+    await runIndexacion(T, P, undefined, new Date(AHORA.getTime() + 50 * 86_400_000));
+    expect((await abiertos())[0]).toBe('seo.google_sin_indexar /reformas/');
+    // Cerrado el de SEO y resuelto el propio, uno nuevo no se abre si ya hay otro trabajo.
+    await db.update(findings).set({ status: 'resuelto' }).where(and(eq(findings.projectId, P), eq(findings.kind, 'seo.google_sin_indexar')));
+    google = () => r({});
+    await runIndexacion(T, P, undefined, new Date(AHORA.getTime() + 80 * 86_400_000));
+    await runIndexacion(T, P, undefined, new Date(AHORA.getTime() + 102 * 86_400_000));
+    expect((await abiertos()).filter((x) => x.includes('reformas'))).toEqual(['seo.thin_content /reformas/']);
   });
 });

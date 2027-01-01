@@ -11,7 +11,7 @@ import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { esDeApoyo } from '@/lib/seo/inventario/rules';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { latestProjectCrawl } from '@/lib/seo/salud/audit';
-import { avisosDe, claveDe, fuera, INDEXACION_KINDS, INDEXACION_SOURCE, motivoDe, paraHoy, resumenDe, type Candidata, type Mirada, type Motivo, type Resumen } from '@/lib/seo/indexacion/rules';
+import { avisosDe, claveDe, fuera, INDEXACION_KINDS, INDEXACION_SOURCE, motivoDe, paraHoy, resuelto, resumenDe, type Candidata, type Mirada, type Motivo, type Resumen } from '@/lib/seo/indexacion/rules';
 
 const A_LA_VEZ = 4;
 const TECNICAS_CONTENIDO = new Set(['contenido_ampliado', 'contenido_duplicado', 'contenido_actualizado', 'producto_descrito', 'categoria_presentada', 'canibalizacion_resuelta', 'unificar_o_diferenciar', 'corregir_soft_404']);
@@ -99,11 +99,12 @@ export async function runIndexacion(tenantId: string, projectId: string, heartbe
   if (hoy.length && !bien) return { status: 'aviso', summary: 'Google no ha contestado a ninguna consulta. Se repite mañana.' };
 
   const [abiertos, hechas, crawl] = await Promise.all([
-    db.select({ url: findings.url, kind: findings.kind, source: findings.source }).from(findings).where(and(eq(findings.tenantId, tenantId), eq(findings.projectId, projectId), eq(findings.status, 'abierto'), sql`${findings.url} IS NOT NULL`)),
+    db.select({ url: findings.url, kind: findings.kind, source: findings.source, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, tenantId), eq(findings.projectId, projectId), eq(findings.status, 'abierto'), sql`${findings.url} IS NOT NULL`)),
     db.select({ urls: interventions.urls, doneAt: interventions.doneAt }).from(interventions).where(and(eq(interventions.tenantId, tenantId), eq(interventions.projectId, projectId), inArray(interventions.status, ['hecha']), gte(interventions.doneAt, new Date(ahora.getTime() - ESPERA_MEJORA_MS)))),
     latestProjectCrawl(projectId)
   ]);
-  const con = (t: Set<string>) => new Set(abiertos.filter((f) => f.source !== INDEXACION_SOURCE && t.has(KIND_TECHNIQUE[f.kind] ?? '')).map((f) => claveDe(f.url!)));
+  // Una página con su bloqueo abierto no abre además otro aviso.
+  const con = (t: Set<string>) => new Set(abiertos.filter((f) => (f.source === INDEXACION_SOURCE ? f.kind === 'seo.not_indexed' : t.has(KIND_TECHNIQUE[f.kind] ?? ''))).map((f) => claveDe(f.url!)));
   const mejoradas = new Map<string, string>();
   for (const h of hechas) for (const u of h.urls) {
     const d = h.doneAt!.toISOString().slice(0, 10);
@@ -116,7 +117,12 @@ export async function runIndexacion(tenantId: string, projectId: string, heartbe
     conContenido: con(TECNICAS_CONTENIDO),
     conEnlaces: con(TECNICAS_ENLACES)
   });
-  await syncFindings(tenantId, projectId, INDEXACION_SOURCE, avisos, INDEXACION_KINDS);
+  const porClave = new Map(todas.map((c) => [claveDe(c.url), c.hash]));
+  const motivoAbierto = new Map(abiertos.filter((f) => f.source === INDEXACION_SOURCE).map((f) => [`${f.kind} ${f.url}`, (f.evidence as { motivo?: unknown } | null)?.motivo]));
+  await syncFindings(tenantId, projectId, INDEXACION_SOURCE, avisos, INDEXACION_KINDS, (f) => {
+    const hash = porClave.get(claveDe(f.url ?? ''));
+    return resuelto({ kind: f.kind, motivo: motivoAbierto.get(`${f.kind} ${f.url}`) }, Boolean(hash), hash ? miradas.get(hash) : undefined);
+  });
   const r = resumenDe(todas, miradas, ahora);
   return { status: avisos.length ? 'aviso' : 'ok', summary: `${bien} página(s) consultadas a Google. Están en Google ${r.dentro} de las ${r.miradas} miradas este mes (${r.total} en total). ${avisos.length} por arreglar${fallos ? `; ${fallos} sin respuesta` : ''}.` };
 }
@@ -127,5 +133,10 @@ export async function resumenIndexacion(tenantId: string, projectId: string): Pr
   if (!prop) return null;
   const miradas = await miradasDe(prop.id);
   if (!miradas.size) return null;
-  return resumenDe(await candidatas(tenantId, projectId, prop.siteUrl), miradas, new Date());
+  const [todas, avisos] = await Promise.all([
+    candidatas(tenantId, projectId, prop.siteUrl),
+    db.select({ url: findings.url }).from(findings).where(and(eq(findings.tenantId, tenantId), eq(findings.projectId, projectId), eq(findings.status, 'abierto'), inArray(findings.kind, INDEXACION_KINDS)))
+  ]);
+  const r = resumenDe(todas, miradas, new Date(), new Set(avisos.map((f) => claveDe(f.url ?? ''))));
+  return r.miradas ? r : null;
 }

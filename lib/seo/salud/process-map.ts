@@ -92,7 +92,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
   {
     id: 'indexacion',
     lane: 'Vigilancia continua',
-    name: 'Qué páginas están en Google y por qué no las demás',
+    name: 'Páginas que están en Google y las que no',
     description: 'Pregunta a Search Console por unas pocas páginas al día y guarda el motivo y la fecha. Las que Google ha leído y no guarda van a ampliar contenido; las que no ha leído, a enlaces; las bloqueadas, a revisar. Salud web enseña el resumen.',
     status: 'built',
     file: 'lib/seo/indexacion/indexacion.ts',

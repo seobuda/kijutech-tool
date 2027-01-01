@@ -17,7 +17,7 @@ export const SEO_PROCESSES = {
   'seo.auditoria': { label: 'Auditoría completa (rastreo de hasta 500 páginas)', every: 30 * 1440, options: [7 * 1440, 14 * 1440, 30 * 1440, 90 * 1440] },
   'seo.velocidad': { label: 'Velocidad real de los usuarios (Core Web Vitals)', every: 30 * 1440, options: [7 * 1440, 14 * 1440, 30 * 1440] },
   'seo.detectores': { label: 'Mapa de palabras y páginas en caída', every: 7 * 1440, options: [3 * 1440, 7 * 1440, 14 * 1440, 30 * 1440] },
-  'seo.indexacion': { label: 'Qué páginas están en Google y por qué no las demás', every: 1440, options: [1440, 7 * 1440] },
+  'seo.indexacion': { label: 'Páginas que están en Google y las que no', every: 1440, options: [1440, 7 * 1440] },
   'seo.posiciones': { label: 'Posiciones en Google (búsquedas que se siguen, mapa e IA)', every: 7 * 1440, options: [7 * 1440, 14 * 1440, 30 * 1440] },
   'seo.local': { label: 'Ficha de Google y reseñas (cliente y competencia)', every: 7 * 1440, options: [7 * 1440, 14 * 1440, 30 * 1440] },
   'seo.geogrid': { label: 'Mapa por zonas (geo-grid de Google Maps)', every: 30 * 1440, options: [14 * 1440, 30 * 1440, 60 * 1440] },

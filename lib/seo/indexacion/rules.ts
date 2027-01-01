@@ -9,9 +9,9 @@ export const INDEXACION_KINDS = ['seo.not_indexed', 'seo.google_sin_indexar', 's
 
 export const MOTIVOS = {
   indexada: 'Está en Google',
-  sin_rastrear: 'Google aún no la ha leído',
-  sin_indexar: 'Google la ha leído y no la guarda',
-  noindex: 'Google la ve con «noindex»',
+  sin_rastrear: 'Google aún no ha entrado',
+  sin_indexar: 'Google ha entrado y no la enseña',
+  noindex: 'La página pide a Google que no la enseñe',
   robots: 'El archivo robots.txt no deja entrar a Google',
   falso_404: 'Google cree que está vacía o que no existe',
   error: 'A Google le da un error',
@@ -98,8 +98,9 @@ export function avisosDe(filas: { c: Candidata; m: Mirada }[], x: Contexto): Fin
   for (const { c, m } of filas) {
     const base = { url: c.url, evidence: { motivo: m.motivo, detalle: detalleDe(m), lastCrawl: m.ultimoRastreo } };
     if (BLOQUEO.includes(m.motivo)) {
-      // Si Brain la ha visto bien después que Google, solo falta que Google vuelva.
-      if (!m.ultimoRastreo || !x.leidaEl || m.ultimoRastreo < x.leidaEl) continue;
+      // Si Brain la ha visto bien después que Google, solo falta que Google vuelva. Con robots.txt puede no haber visita.
+      const sinEntrar = m.motivo === 'robots' && !m.ultimoRastreo;
+      if (!sinEntrar && (!m.ultimoRastreo || !x.leidaEl || m.ultimoRastreo < x.leidaEl)) continue;
       out.push({ kind: 'seo.not_indexed', dedupeKey: `seo.not_indexed:${c.url}`, severity: c.importante ? 'importante' : 'aviso', ...base });
       continue;
     }
@@ -116,20 +117,40 @@ export function avisosDe(filas: { c: Candidata; m: Mirada }[], x: Contexto): Fin
   return out;
 }
 
+/**
+ * ¿Un aviso abierto que hoy no sale está resuelto? Callarlo no es arreglarlo: cerrarlo marca la tarea como hecha. Solo
+ * si Google dice otra cosa de la página o si la página ya no tiene que salir.
+ */
+export function resuelto(f: { kind: string; /** El motivo con el que se abrió. */ motivo?: unknown }, esCandidata: boolean, m: Mirada | undefined): boolean {
+  if (!esCandidata) return true;
+  if (!m) return false;
+  if (['indexada', 'otra', 'redirige'].includes(m.motivo)) return true;
+  // Google ya ha entrado, aunque no la enseñe: ese aviso era por no entrar.
+  if (f.kind === 'seo.google_sin_rastrear') return m.motivo === 'sin_indexar';
+  // Se ha quitado el bloqueo y Google ha vuelto.
+  return f.kind === 'seo.not_indexed' && fuera(m.motivo) && BLOQUEO.includes(f.motivo as Motivo);
+}
+
 const dia = (d: string) => d.split('-').reverse().join('/');
 export const detalleDe = (m: Pick<Mirada, 'motivo' | 'ultimoRastreo'>): string => `${MOTIVOS[m.motivo]}${m.ultimoRastreo ? `. Última visita: ${dia(m.ultimoRastreo)}` : ''}`;
 
-export type Resumen = { total: number; miradas: number; dentro: number; fuera: { url: string; motivo: string; miradaEl: string }[] };
+export type Fuera = { url: string; motivo: string; miradaEl: string; /** Ya tiene su aviso abierto; si no, Brain espera unos días. */ avisada: boolean };
+/** Las que viajan a la pantalla. */
+const VISIBLES = 100;
+export type Resumen = { total: number; miradas: number; dentro: number; /** Deberían salir y no salen (las primeras). */ fuera: Fuera[]; totalFuera: number; /** No salen y no hay nada que arreglar. */ bienAsi: number };
 /** Cuántas de las que deben salir están en Google, y por qué no las demás. Solo cuenta lo mirado en 30 días. */
-export function resumenDe(todas: Candidata[], miradas: Map<string, Mirada>, ahora: Date): Resumen {
-  const r: Resumen = { total: todas.length, miradas: 0, dentro: 0, fuera: [] };
+export function resumenDe(todas: Candidata[], miradas: Map<string, Mirada>, ahora: Date, avisadas: Set<string> = new Set()): Resumen {
+  const r: Resumen = { total: todas.length, miradas: 0, dentro: 0, fuera: [], totalFuera: 0, bienAsi: 0 };
   for (const c of todas) {
     const m = miradas.get(c.hash);
     if (!m || ahora.getTime() - m.miradaEl.getTime() > 30 * DIA) continue;
     r.miradas++;
     if (m.motivo === 'indexada') r.dentro++;
-    else r.fuera.push({ url: c.url, motivo: MOTIVOS[m.motivo], miradaEl: m.miradaEl.toISOString() });
+    else if (!fuera(m.motivo) && !BLOQUEO.includes(m.motivo)) r.bienAsi++;
+    else r.fuera.push({ url: c.url, motivo: MOTIVOS[m.motivo], miradaEl: m.miradaEl.toISOString(), avisada: avisadas.has(clave(c.url)) });
   }
-  return r;
+  // Delante, lo que ya tiene arreglo pedido.
+  r.fuera.sort((a, b) => Number(b.avisada) - Number(a.avisada) || a.motivo.localeCompare(b.motivo));
+  return { ...r, totalFuera: r.fuera.length, fuera: r.fuera.slice(0, VISIBLES) };
 }
 export { clave as claveDe };

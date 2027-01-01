@@ -146,8 +146,8 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
               </Link>
             </>
           )}
-          {view.indexacion && <EnGoogle r={view.indexacion} />}
         </div>
+        {view.indexacion && <EnGoogle r={view.indexacion} />}
       </Section>
 
       {(view.crawl || view.open.length > 0) && (
@@ -253,26 +253,33 @@ function KindRow({ kind, items, projectId, canEdit }: { kind: string; items: Sal
 /** Cuántas de las páginas que deben salir están en Google, y el motivo de cada una de las demás. */
 function EnGoogle({ r }: { r: NonNullable<SaludView['indexacion']> }) {
   const faltan = r.total - r.miradas;
+  const n = r.totalFuera;
   return (
-    <div className="mt-2">
-      <p>
-        En Google: <span className="font-medium text-foreground">{r.dentro} de {r.miradas} páginas miradas</span>
-        {faltan > 0 && <> · {faltan === 1 ? 'falta 1 por mirar' : `faltan ${faltan} por mirar`}</>}
+    <div className="mt-4 border-t pt-3 text-sm">
+      <p className="font-medium">
+        {r.dentro} {r.dentro === 1 ? 'página está' : 'páginas están'} en Google{n > 0 && ` y ${n} no`}
       </p>
-      {r.fuera.length > 0 && (
+      <p className="text-muted-foreground">
+        Brain pregunta a Google por unas pocas cada día.{' '}
+        {faltan > 0 && (faltan === 1 ? 'Falta 1 por mirar.' : `Faltan ${faltan} por mirar.`)}
+        {r.bienAsi > 0 && ` Otras ${r.bienAsi} no salen y no hay nada que arreglar.`}
+      </p>
+      {n > 0 && (
         <details className="mt-1">
-          <summary className="cursor-pointer text-brand">{r.fuera.length === 1 ? 'Ver la que no sale' : `Ver las ${r.fuera.length} que no salen`}</summary>
-          <ul className="mt-2 divide-y rounded-md border">
-            {r.fuera.slice(0, 100).map((p) => (
-              <li key={p.url} className="px-3 py-2">
-                <a href={p.url} target="_blank" rel="noreferrer" className="block break-all font-mono text-xs hover:underline">
+          <summary className="flex min-h-11 cursor-pointer items-center text-brand">{n === 1 ? 'Ver la que falta' : `Ver las ${n} que faltan`}</summary>
+          <ul className="divide-y rounded-md border">
+            {r.fuera.map((p) => (
+              <li key={p.url} className="px-3 py-1">
+                <a href={p.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center break-all font-mono text-xs hover:underline">
                   {path(p.url)}<span className="sr-only"> (se abre en otra pestaña)</span>
                 </a>
-                <p className="text-xs">{p.motivo} · mirada el {new Date(p.miradaEl).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid' })}</p>
+                <p className="pb-2 text-xs text-muted-foreground">
+                  {p.motivo} · {p.avisada ? 'con su aviso abajo' : 'en espera: puede entrar sola'} · {new Date(p.miradaEl).toLocaleDateString('es-ES', { timeZone: 'Europe/Madrid' })}
+                </p>
               </li>
             ))}
           </ul>
-          {r.fuera.length > 100 && <p className="mt-1 text-xs">Se enseñan las 100 primeras.</p>}
+          {n > r.fuera.length && <p className="mt-1 text-xs text-muted-foreground">Se enseñan las {r.fuera.length} primeras.</p>}
         </details>
       )}
     </div>
