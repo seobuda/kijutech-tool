@@ -3,6 +3,7 @@ import 'server-only';
 import { and, eq, inArray, or } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { seoArticles, seoBriefs, seoCycleLines, seoCycleSlots, seoTasks } from '@/lib/db/schema';
+import { WRITING_MS } from '@/lib/seo/articulos/rules';
 import { WAIT_LABEL } from '@/lib/seo/tareas/rules';
 import { fecha } from './vista';
 
@@ -56,8 +57,8 @@ export async function trabajosEnCurso(tenantId: string, projectId: string, cycle
     else if (!contenido) out.push(conTarea.has(s.planItemId) ? { slotId: s.id, title: s.title, espera: 'Sin tarea abierta: di si está hecho', href: null, comprobar: true } : { slotId: s.id, title: s.title, espera: 'Encargado: su tarea sale en unos minutos', href: null, comprobar: false });
     else {
       const pedido = (s.briefData as { request?: { url?: string | null } } | null)?.request?.url;
-      const escrito = s.briefData as { article?: unknown; articleStatus?: { state?: string } } | null;
-      const escribiendo = !escrito?.article && escrito?.articleStatus?.state === 'redactando';
+      const escrito = s.briefData as { article?: unknown; articleStatus?: { state?: string; at?: string } } | null;
+      const escribiendo = !escrito?.article && escrito?.articleStatus?.state === 'redactando' && Date.now() - Date.parse(escrito.articleStatus.at ?? '') < WRITING_MS;
       const e =
         s.decision === 'propuesta' ? { espera: 'Falta aprobar el artículo', href: `${base}/contenidos?vista=propuestas` }
         : s.decision === 'aprobada' && escribiendo ? { espera: 'Brain está escribiendo el artículo', href: null }

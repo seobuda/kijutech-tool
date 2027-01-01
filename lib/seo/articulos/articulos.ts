@@ -16,12 +16,11 @@ import { keywordKey } from '@/lib/seo/demanda/rules';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { expireImages, generateImage, imageProviderFor, imageSpentThisMonth } from '@/lib/seo/articulos/imagenes';
-import { ALT_MAX, articleChecks, articleStep, blockers, composeArticle, linkTargets, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
+import { ALT_MAX, WRITING_MS, articleChecks, articleStep, blockers, composeArticle, linkTargets, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
 
 /** Error con texto para la persona (el mismo tipo que los briefs, para que la acción lo enseñe tal cual). */
 const fail = (msg: string) => new BriefError(msg);
 const NOT_FOUND = 'Artículo no encontrado';
-const WRITING_MS = 15 * 60_000;
 
 type BriefBody = { article?: Article & { at?: string; model?: string; editedBy?: string }; articleStatus?: { state?: string; at?: string }; words?: number | null; volume?: number | null; intent?: string | null; previousWpEditUrl?: string | null };
 type Row = { a: SeoArticle; b: typeof seoBriefs.$inferSelect | null; s: typeof seoProjectSettings.$inferSelect | null };

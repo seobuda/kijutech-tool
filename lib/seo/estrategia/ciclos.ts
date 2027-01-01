@@ -19,6 +19,7 @@ import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { confirmedFacts } from '@/lib/seo/posiciones/posiciones';
 import { approvePlanItem } from '@/lib/seo/plan/plan';
 import { techniqueRecipe } from '@/lib/seo/plan/rules';
+import { WRITING_MS } from '@/lib/seo/articulos/rules';
 import { adoptBrief, esParaArticulo } from '@/lib/seo/articulos/articulos';
 import { briefToTask, requestBrief } from '@/lib/seo/contenido/briefs';
 import { keywordKey } from '@/lib/seo/demanda/rules';
@@ -250,7 +251,7 @@ export async function cycleAlerts(c: SeoCycle): Promise<AlertInput[]> {
       .from(seoCycleSlots)
       .innerJoin(seoBriefs, eq(seoBriefs.id, seoCycleSlots.briefId))
       .innerJoin(seoArticles, and(eq(seoArticles.briefId, seoBriefs.id), eq(seoArticles.decision, 'aprobada')))
-      .where(and(eq(seoCycleSlots.tenantId, c.tenantId), eq(seoCycleSlots.cycleId, c.id), eq(seoCycleSlots.status, 'encargado'), inArray(seoBriefs.status, ['borrador', 'listo']), sql`${seoBriefs.data}->'articleStatus'->>'state' = 'fallido' AND ${seoBriefs.data}->'article' IS NULL`)),
+      .where(and(eq(seoCycleSlots.tenantId, c.tenantId), eq(seoCycleSlots.cycleId, c.id), eq(seoCycleSlots.status, 'encargado'), inArray(seoBriefs.status, ['borrador', 'listo']), sql`(${seoBriefs.data}->'articleStatus'->>'state' = 'fallido' OR (${seoBriefs.data}->'articleStatus'->>'state' = 'redactando' AND (${seoBriefs.data}->'articleStatus'->>'at')::timestamptz < now() - ${WRITING_MS / 1000} * interval '1 second')) AND ${seoBriefs.data}->'article' IS NULL`)),
     db
       .select({ id: seoCycleSlots.id, title: seoCycleSlots.title, lineId: seoCycleSlots.lineId })
       .from(seoCycleSlots)
@@ -260,7 +261,7 @@ export async function cycleAlerts(c: SeoCycle): Promise<AlertInput[]> {
   ]);
   return [
     ...(n ? [{ kind: 'ejecucion' as const, key: `sin_aprobar:${c.id}`, severity: 'grave' as const, title: `${n === 1 ? 'Un trabajo espera' : `${n} trabajos esperan`} aprobación`, detail: 'Es una estrategia antigua, sin propuesta aprobada. Hasta que un administrador los apruebe no se encarga ninguno.', cycleId: c.id }] : []),
-    ...sinTexto.map((s) => ({ kind: 'ejecucion' as const, key: `texto_fallido:${s.id}`, title: `Brain no pudo escribir: ${s.title}`, detail: 'Ábrelo en Artículos y pide el texto otra vez.', cycleId: c.id, lineId: s.lineId })),
+    ...sinTexto.map((s) => ({ kind: 'ejecucion' as const, key: `texto_fallido:${s.id}`, title: `Brain no pudo escribir: ${s.title}`, detail: 'Ábrelo en Artículos y pulsa «Volver a intentarlo».', cycleId: c.id, lineId: s.lineId })),
     ...stuck.map((s) => ({ kind: 'ejecucion' as const, key: `encargo_cortado:${s.id}`, title: `Revisa en ClickUp: ${s.title}`, detail: 'El encargo se cortó mientras se creaba y no se sabe si llegó. Si no está en ClickUp, créalo a mano. Brain no lo repite.', cycleId: c.id, lineId: s.lineId }))
   ];
 }

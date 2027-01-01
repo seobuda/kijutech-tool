@@ -231,13 +231,16 @@ describe('Encargos y adelantar', () => {
       const g = await guion(s, await linea(s, 'contenido_cadencia'), 'cocinas grises');
       await briefReady(T, s.P, g.b);
       const [c] = await db.select().from(seoCycles).where(eq(seoCycles.id, s.cycle));
-      const estado = (state: string) => db.update(seoBriefs).set({ data: { paraArticulo: true, articleStatus: { state } } as never }).where(eq(seoBriefs.id, g.b));
+      const estado = (state: string, at = new Date()) => db.update(seoBriefs).set({ data: { paraArticulo: true, articleStatus: { state, at: at.toISOString() } } as never }).where(eq(seoBriefs.id, g.b));
       const avisos = async () => (await cycleAlerts(c)).map((a) => a.title).filter((t) => t.startsWith('Brain no pudo'));
       expect(await avisos()).toEqual([]);
       await estado('fallido');
       expect(await avisos()).toEqual(['Brain no pudo escribir: Sobre cocinas grises']);
       await estado('redactando');
       expect(await avisos()).toEqual([]);
+      // Se cortó a medias (un reinicio): también avisa.
+      await estado('redactando', new Date(Date.now() - 20 * 60_000));
+      expect(await avisos()).toHaveLength(1);
     });
     it('retirar el artículo salta su trabajo; lo que una persona descartó no vuelve; lo propuesto por el mapa se aprovecha', async () => {
       const s = await seed();

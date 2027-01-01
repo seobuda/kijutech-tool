@@ -76,6 +76,8 @@ export const headingsOf = (html: string): string[] => [...html.matchAll(/<h2>([\
 
 // --- Plan de imágenes -------------------------------------------------------------------------------------------------
 
+/** Una redacción que lleva más que esto se cortó (un reinicio, por ejemplo): se da por fallida. */
+export const WRITING_MS = 15 * 60_000;
 export const ALT_MAX = 125;
 export const MAX_INNER_IMAGES = 3;
 export type ImagePlan = { slot: 'portada' | 'interior'; position: number; afterHeading: string | null; prompt: string; alt: string };
