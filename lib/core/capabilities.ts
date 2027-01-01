@@ -788,6 +788,19 @@ export function registerMailSender(s: MailSender): void {
 export function mailSender(): MailSender | null {
   return GM2.__kijuMailSender ?? null;
 }
+/**
+ * Un módulo espera correos automáticos en una dirección suya (p. ej. Web, la prueba de correo de cada web). Devuelve true si
+ * el correo era suyo: entonces no se guarda, no cuenta para el tope de entrada y nadie lo lee como correo de cliente.
+ */
+export type InboundProbe = (tenantId: string, m: { to: string; subject: string }) => Promise<boolean>;
+const GPR = globalThis as unknown as { __kijuInboundProbes?: Map<string, InboundProbe> };
+export function registerInboundProbe(key: string, fn: InboundProbe): void {
+  (GPR.__kijuInboundProbes ??= new Map()).set(key, fn);
+}
+export async function takenByProbe(tenantId: string, m: { to: string; subject: string }): Promise<boolean> {
+  for (const fn of GPR.__kijuInboundProbes?.values() ?? []) if (await fn(tenantId, m)) return true;
+  return false;
+}
 /** Quién avisa al dueño de un mensaje pendiente de aprobar (Operaciones, por Telegram) y cierra el aviso al decidirlo. */
 export type CommsApprovalNotifier = {
   notify: (n: CommsApprovalNotice) => Promise<void>;

@@ -9,7 +9,7 @@ comun.ORIGEN = ORIGEN = 'http://127.0.0.1:8098'
 C = 'kiju_wp_test_b'
 ENV = {**os.environ, 'MSYS_NO_PATHCONV': '1'}
 D = {}
-TODOS = ['fichas', 'idiomas', 'estructura', 'secciones', 'archivos', 'medicion', 'copias', 'actualizaciones']
+TODOS = ['fichas', 'idiomas', 'estructura', 'secciones', 'archivos', 'medicion', 'correo', 'copias', 'actualizaciones']
 bien, mal = 0, []
 
 
@@ -1167,6 +1167,68 @@ def g_salud():
     ok(r['usuarios_admin'] == 1 and r['indexable'] is True and r['depuracion_visible'] is False and r['disco_mb'] > 0, 'salud: valores', {k: v for k, v in r.items() if k not in ('plugins', 'formularios')})
     ok(any(x['archivo'] == 'woocommerce/woocommerce.php' and x['activo'] and x['php_requerido'] for x in r['plugins']), 'salud: plugins', r['plugins'])
     ok(http(f'{ORIGEN}/?rest_route=/kijutech/v2/salud', b'{}', {'Content-Type': 'application/json'})[0] in (401, 403), 'salud: sin firma no')
+
+
+def g_correo():
+    """Los avisos de un formulario de verdad (Contact Form 7), la prueba de correo y a quién avisa cada formulario."""
+    f = D['ids']['cf7']
+    correo = lambda: v2('salud', {})[1]['correo']
+
+    def enviar(quien='ana@example.test'):
+        b = 'kijub'
+        datos = {'_wpcf7': f, '_wpcf7_version': '6', '_wpcf7_locale': 'es_ES', '_wpcf7_unit_tag': f'wpcf7-f{f}-p{D["ids"]["contacto"]}-o1', '_wpcf7_container_post': D['ids']['contacto'], 'your-name': 'Ana', 'your-email': quien, 'your-message': 'Hola'}
+        cuerpo = ''.join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in datos.items()) + f'--{b}--\r\n'
+        return json.loads(http(f'{ORIGEN}/?rest_route=/contact-form-7/v1/contact-forms/{f}/feedback', cuerpo.encode(), {'Content-Type': f'multipart/form-data; boundary={b}'})[2])
+    php(f"update_post_meta({f}, '_mail', array('active'=>true,'recipient'=>'info@reformas.example.test','sender'=>'Web <wordpress@reformas.example.test>','subject'=>'Aviso','body'=>'[your-message]','additional_headers'=>'','attachments'=>'','use_html'=>false,'exclude_blank'=>false));")
+    ok(correo()['envios'] == {'bien_30': 0, 'mal_30': 0, 'ultimo_bien': None, 'ultimo_mal': None, 'clase': None} and correo()['sustituido'] is False, 'correo: de entrada, cero', correo())
+    opcion('kiju_b_correo', 'bien')
+    r = enviar()
+    x = correo()['envios']
+    ok(r.get('status') == 'mail_sent' and (x['bien_30'], x['mal_30']) == (1, 0) and x['ultimo_bien'], 'correo: un aviso que sale', (r, x))
+    opcion('kiju_b_correo', 'mal')
+    r = enviar()
+    x = correo()['envios']
+    ok(r.get('status') == 'mail_failed' and (x['bien_30'], x['mal_30'], x['clase']) == (1, 1, 'conexion'), 'correo: un aviso que falla', (r, x))
+    # Un correo que no es de un formulario no cuenta.
+    php("wp_mail('otro@example.test', 'Pedido', 'x');")
+    ok(correo()['envios']['mal_30'] == 1, 'correo: los demás correos no cuentan')
+    g = php("$r = get_option('kiju_connector_correo');")
+    ok('@' not in json.dumps(g) and 'Ana' not in json.dumps(g), 'correo: no guarda datos', g)
+    # La prueba.
+    c = uuid.uuid4().hex
+    for malo in ({}, {'codigo': 'x'}, {'codigo': c + '\n'}, {'codigo': [c]}):
+        ok(v2('correo', malo)[1].get('code') == 'kiju_valor', 'correo: código malo', malo)
+    e, r = v2('correo', {'codigo': c, 'para': 'otro@example.test', 'to': 'otro@example.test'})
+    a = php("$r = get_option('kiju_b_correo_a');")
+    ok(e == 200 and r == {'sale': False, 'clase': 'conexion'} and a[0] in ('prueba-web@equipo.kijutech.com', ['prueba-web@equipo.kijutech.com']) and a[1] == f'Kijutech: prueba de correo {c}' and 'otro@' not in json.dumps(a), 'correo: la prueba que no sale, y solo a Kijutech', (r, a))
+    ok(v2('correo', {'codigo': c})[1].get('code') == 'kiju_ocupada', 'correo: no se repite seguida')
+    php("delete_transient('kiju_correo_prueba');")
+    opcion('kiju_b_correo', 'bien')
+    ok(v2('correo', {'codigo': c})[1] == {'sale': True, 'clase': None} and correo()['envios']['mal_30'] == 1 and correo()['envios']['bien_30'] == 1, 'correo: la prueba que sale no cuenta como aviso')
+    php("delete_transient('kiju_correo_prueba');")
+    opcion('kiju_connector_read_only', 1)
+    ok(v2('correo', {'codigo': c})[1].get('code') == 'kiju_sin_capacidad', 'correo: en solo lectura no')
+    opcion('kiju_connector_read_only', None)
+    ok('correo.probar' in v2('sitio')[1]['capacidades'], 'correo: se declara')
+    opcion('kiju_connector_apagados', ['correo'])
+    enviar()
+    ok(v2('correo', {'codigo': c})[1].get('code') == 'kiju_sin_capacidad' and correo()['envios'] is None and 'correo.probar' not in v2('sitio')[1]['capacidades'], 'correo: apagado, nada')
+    ok(php("$r = get_option('kiju_connector_correo')['bien'];") and sum(x[0] for x in php("$r = get_option('kiju_connector_correo')['dias'];").values()) == 1, 'correo: apagado no cuenta')
+    opcion('kiju_connector_apagados', None)
+    ok(http(f'{ORIGEN}/?rest_route=/kijutech/v2/correo', b'{}', {'Content-Type': 'application/json'})[0] in (401, 403), 'correo: sin firma no')
+    # A quién avisa.
+    suyo = lambda: [(x['destino'], x['destino_oculto']) for x in v2('salud', {})[1]['formularios'] if x['id'] == str(f)][0]
+    for para, debe in (('info@a.example.test', 'fijo'), ('[your-email]', 'dinamico'), ('', 'vacio')):
+        php(f"$m = get_post_meta({f}, '_mail', true); $m['recipient'] = '{para}'; update_post_meta({f}, '_mail', $m);")
+        ok(suyo()[0] == debe, f'correo: destino {debe}', suyo())
+    php(f"update_post_meta({f}, '_additional_settings', 'skip_mail: on');")
+    ok(suyo()[0] == 'no_avisa', 'correo: no avisa a propósito', suyo())
+    # Elementor y Divi, sin tocar: escriben al administrador.
+    wid = lambda s: json.dumps([{'id': 'f1', 'elType': 'widget', 'widgetType': 'form', 'settings': s, 'elements': []}], separators=(',', ':'))
+    for s, debe in (({}, 'fijo'), ({'email_to': ''}, 'vacio'), ({'submit_actions': ['webhook']}, 'no_avisa'), ({'submit_actions': ['email'], 'email_to': '[field id="email"]'}, 'dinamico')):
+        php(f"update_post_meta({D['ids']['pagina']}, '_elementor_data', wp_slash({json.dumps(wid(s))}));")
+        x = [y['destino'] for y in v2('salud', {})[1]['formularios'] if y['plugin'] == 'Elementor']
+        ok(x == [debe], f'correo: Elementor {debe}', x)
 
 
 def g_registro():

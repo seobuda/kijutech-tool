@@ -8,6 +8,7 @@ import { db } from '@/lib/db/drizzle';
 import { opsInboundEmails, users } from '@/lib/db/schema';
 import { emailMatchRules } from '@/lib/core/clients';
 import { receiveClientReply } from '@/lib/core/comms';
+import { takenByProbe } from '@/lib/core/capabilities';
 
 // Nota que marca un correo del equipo (no de un cliente): el agente también le propone respuesta.
 export const TEAM_NOTE = 'Del equipo';
@@ -53,6 +54,8 @@ export async function ingestInboundEmail(
   source: 'cloudflare' | 'pegado' | 'resend',
   extra: { providerEmailId?: string | null; referencesHeader?: string | null } = {}
 ): Promise<IngestResult> {
+  // La prueba de correo de una web: la recoge su módulo y aquí no queda nada.
+  if (source !== 'pegado' && (await takenByProbe(tenantId, { to: email.toAddress ?? '', subject: email.subject }))) return { ok: true, id: '', duplicate: false, status: 'prueba' };
   // Mismo correo otra vez (Cloudflare reintenta, Gmail duplica): no se guarda de nuevo.
   const [existing] = await db
     .select({ id: opsInboundEmails.id, status: opsInboundEmails.status })

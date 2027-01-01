@@ -4,7 +4,7 @@
 // cambiar de estado (crear/reanudar, comprobar), guardar sin aplicar (simular antes de aplicar) y mensajes tras cada paso.
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, ExternalLink, Globe, KeyRound, Pencil, Plus, RefreshCw, RotateCcw, Settings2, Trash2, Wand2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ExternalLink, Globe, KeyRound, Mail, Pencil, Plus, RefreshCw, RotateCcw, Settings2, Trash2, Wand2 } from 'lucide-react';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,7 @@ import {
   deleteWebTokenAction,
   listBackupsAction,
   previewPatchAction,
+  probarCorreoAction,
   provisionWebSiteAction,
   readPageSchemaAction,
   restoreBackupAction,
@@ -42,6 +43,7 @@ export type SiteRow = {
   notes: string;
   repo: string | null;
   hasConnector: boolean;
+  correo: { puede: boolean; estado: { tono: 'success' | 'danger' | 'neutral'; texto: string } | null };
   connectorKeyId: string | null;
   lastError: string | null;
   humanTasks: { title: string; steps: string[] }[];
@@ -241,6 +243,7 @@ function SiteCard({ site, isAdmin, onEdit }: { site: SiteRow; isAdmin: boolean; 
               {site.status}
             </Badge>
             {site.kind === 'wordpress' && <Badge tone={site.hasConnector ? 'success' : 'warning'}>{site.hasConnector ? `Conector ${site.connectorKeyId}` : 'Sin clave del conector'}</Badge>}
+            {site.correo.estado && <Badge tone={site.correo.estado.tono}>{site.correo.estado.texto}</Badge>}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -321,6 +324,11 @@ function SiteCard({ site, isAdmin, onEdit }: { site: SiteRow; isAdmin: boolean; 
             {site.hasConnector && (
               <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => testConnectorAction(site.id))}>
                 <CheckCircle2 /> Probar conexión
+              </Button>
+            )}
+            {site.correo.puede && (
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => probarCorreoAction(site.id))}>
+                <Mail /> Probar el correo
               </Button>
             )}
           </div>

@@ -94,6 +94,7 @@ export const TECHNIQUES: Technique[] = [
   { key: 'producto_agotado', domain: 'seo', label: 'Proponer otros productos en los agotados', metric: 'clics', windowDays: 56 },
   { key: 'robots_corregido', domain: 'seo', label: 'Abrir la web a los buscadores (robots.txt)', metric: 'impresiones', windowDays: 42 },
   { key: 'formulario_arreglado', domain: 'seo', label: 'Arreglar el formulario o la página de contacto', metric: 'clics', windowDays: 56 },
+  { key: 'avisos_contacto', domain: 'seo', label: 'Hacer que lleguen los contactos', metric: 'clics', windowDays: 56 },
   { key: 'idiomas_unidos', domain: 'seo', label: 'Unir idiomas que no lo están', metric: 'impresiones', windowDays: 56 },
   { key: 'paginas_traducidas', domain: 'seo', label: 'Traducir las páginas que faltan', metric: 'impresiones', windowDays: 90 },
   { key: 'web_cambio', domain: 'web', label: 'Cambio en la web (diseño o funcionalidad)', metric: 'clics', windowDays: 56 },

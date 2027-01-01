@@ -9,7 +9,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Kiju2_Rest {
-	const RUTAS = array( 'resolver', 'contenidos', 'leer', 'operar', 'deshacer', 'comprobar', 'registro', 'rotar', 'estructura', 'ajustes', 'medios', 'salud' );
+	const RUTAS = array( 'resolver', 'contenidos', 'leer', 'operar', 'deshacer', 'comprobar', 'registro', 'rotar', 'estructura', 'ajustes', 'medios', 'salud', 'correo' );
 
 	public static function registrar() {
 		$firma = array( __CLASS__, 'permiso' );
@@ -211,6 +211,10 @@ class Kiju2_Rest {
 
 	private static function salud( $c ) {
 		return Kiju2_Salud::leer();
+	}
+
+	private static function correo( $c ) {
+		return Kiju2_Correo::probar( $c );
 	}
 
 	private static function estructura( $c ) {

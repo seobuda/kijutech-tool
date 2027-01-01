@@ -61,7 +61,7 @@ class Kiju2_Salud {
 			'plugins'            => self::plugins(),
 			'temas'              => self::temas(),
 			'copias'             => array( 'plugin' => self::cual( self::COPIAS ), 'ultima' => self::fecha( is_array( $updraft ) && isset( $updraft['backup_time'] ) ? $updraft['backup_time'] : 0 ), 'propias' => Kiju2_Copias::resumen() ),
-			'correo'             => array( 'plugin_smtp' => self::cual( self::CORREO ) ),
+			'correo'             => array( 'plugin_smtp' => self::cual( self::CORREO ) ) + Kiju2_Correo::leer(),
 			'formularios'        => self::formularios(),
 			'cookies'            => array( 'plugin' => self::cual( self::COOKIES ) ),
 			'cache'              => Kiju_Connector_Cache::detected(),
@@ -119,6 +119,18 @@ class Kiju2_Salud {
 		return implode( ', ', array_unique( $out ) );
 	}
 
+	/** A quién avisa. «fijo»: a una dirección. «dinamico»: según lo que se rellene. «vacio»: debería avisar y no dice a quién. «no_avisa»: solo guarda o lo manda a otro sitio. */
+	private static function destino( $avisos ) {
+		$lleno = false;
+		foreach ( $avisos as $a ) {
+			if ( null !== self::ocultar( $a ) ) {
+				return 'fijo';
+			}
+			$lleno = $lleno || '' !== trim( (string) $a );
+		}
+		return $avisos ? ( $lleno ? 'dinamico' : 'vacio' ) : 'no_avisa';
+	}
+
 	private static function formularios() {
 		$out = array();
 		foreach ( array( 'cf7', 'wpforms', 'gravity', 'fluent', 'en_paginas' ) as $f ) {
@@ -161,7 +173,8 @@ class Kiju2_Salud {
 			}
 			$mail  = (array) get_post_meta( $p->ID, '_mail', true );
 			$hash  = substr( (string) get_post_meta( $p->ID, '_hash', true ), 0, 7 );
-			$out[] = array( 'plugin' => 'Contact Form 7', 'id' => (string) $p->ID, 'nombre' => Kiju2_Html::plano( $p->post_title ), 'campos' => $campos, 'destino_oculto' => self::ocultar( isset( $mail['recipient'] ) ? $mail['recipient'] : '' ), 'paginas' => self::paginas( 'contact-form-7', '~\[contact-form-7[^\]]*\bid="?(' . $p->ID . ( '' !== $hash ? '|' . preg_quote( $hash, '~' ) : '' ) . ')\w*"?|contact-form-selector\s+\{[^}]*"id":' . $p->ID . '\b~' ) );
+			$para  = preg_match( '~^\s*(skip_mail|demo_mode)\s*:\s*(on|true|1)~mi', (string) get_post_meta( $p->ID, '_additional_settings', true ) ) ? array() : array( isset( $mail['recipient'] ) ? $mail['recipient'] : '' );
+			$out[] = array( 'plugin' => 'Contact Form 7', 'id' => (string) $p->ID, 'nombre' => Kiju2_Html::plano( $p->post_title ), 'campos' => $campos, 'destino_oculto' => self::ocultar( isset( $mail['recipient'] ) ? $mail['recipient'] : '' ), 'destino' => self::destino( $para ), 'paginas' => self::paginas( 'contact-form-7', '~\[contact-form-7[^\]]*\bid="?(' . $p->ID . ( '' !== $hash ? '|' . preg_quote( $hash, '~' ) : '' ) . ')\w*"?|contact-form-selector\s+\{[^}]*"id":' . $p->ID . '\b~' ) );
 		}
 		return $out;
 	}
@@ -175,7 +188,8 @@ class Kiju2_Salud {
 				$campos[] = self::campo( isset( $c['type'] ) ? $c['type'] : '', isset( $c['label'] ) ? $c['label'] : '', ! empty( $c['required'] ) );
 			}
 			$a     = isset( $d['settings']['notifications'] ) ? array_column( (array) $d['settings']['notifications'], 'email' ) : array();
-			$out[] = array( 'plugin' => 'WPForms', 'id' => (string) $p->ID, 'nombre' => Kiju2_Html::plano( $p->post_title ), 'campos' => $campos, 'destino_oculto' => self::ocultar( implode( ',', $a ) ), 'paginas' => self::paginas( 'wpforms', '~\[wpforms[^\]]*\bid="?' . $p->ID . '\b|wp:wpforms/form-selector\s+\{[^}]*"formId":"?' . $p->ID . '\b|"form_id":"?' . $p->ID . '\b~' ) );
+			$a     = isset( $d['settings']['notification_enable'] ) && ! $d['settings']['notification_enable'] ? array() : $a;
+			$out[] = array( 'plugin' => 'WPForms', 'id' => (string) $p->ID, 'nombre' => Kiju2_Html::plano( $p->post_title ), 'campos' => $campos, 'destino_oculto' => self::ocultar( implode( ',', $a ) ), 'destino' => self::destino( $a ), 'paginas' => self::paginas( 'wpforms', '~\[wpforms[^\]]*\bid="?' . $p->ID . '\b|wp:wpforms/form-selector\s+\{[^}]*"formId":"?' . $p->ID . '\b|"form_id":"?' . $p->ID . '\b~' ) );
 		}
 		return $out;
 	}
@@ -187,7 +201,13 @@ class Kiju2_Salud {
 			foreach ( (array) $f['fields'] as $c ) {
 				$campos[] = self::campo( $c->type, $c->label, $c->isRequired ); // phpcs:ignore WordPress.NamingConventions
 			}
-			$out[] = array( 'plugin' => 'Gravity Forms', 'id' => (string) $f['id'], 'nombre' => Kiju2_Html::plano( $f['title'] ), 'campos' => $campos, 'destino_oculto' => self::ocultar( implode( ',', array_filter( array_column( (array) $f['notifications'], 'to' ), 'is_string' ) ) ), 'paginas' => self::paginas( 'gravityform', '~\[gravityforms?[^\]]*\bid="?' . intval( $f['id'] ) . '\b|wp:gravityforms/form\s+\{[^}]*"formId":"?' . intval( $f['id'] ) . '\b~' ) );
+			$a = array();
+			foreach ( (array) $f['notifications'] as $x ) {
+				if ( ! isset( $x['isActive'] ) || $x['isActive'] ) {
+					$a[] = isset( $x['toType'] ) && 'email' !== $x['toType'] ? 'campo' : ( isset( $x['to'] ) && is_string( $x['to'] ) ? $x['to'] : '' );
+				}
+			}
+			$out[] = array( 'plugin' => 'Gravity Forms', 'id' => (string) $f['id'], 'nombre' => Kiju2_Html::plano( $f['title'] ), 'campos' => $campos, 'destino_oculto' => self::ocultar( implode( ',', $a ) ), 'destino' => self::destino( $a ), 'paginas' => self::paginas( 'gravityform', '~\[gravityforms?[^\]]*\bid="?' . intval( $f['id'] ) . '\b|wp:gravityforms/form\s+\{[^}]*"formId":"?' . intval( $f['id'] ) . '\b~' ) );
 		}
 		return $out;
 	}
@@ -201,8 +221,14 @@ class Kiju2_Salud {
 			foreach ( isset( $d['fields'] ) ? (array) $d['fields'] : array() as $c ) {
 				$campos[] = self::campo( isset( $c['element'] ) ? $c['element'] : '', isset( $c['settings']['label'] ) ? $c['settings']['label'] : '', ! empty( $c['settings']['validation_rules']['required']['value'] ) );
 			}
-			$n     = json_decode( (string) $wpdb->get_var( $wpdb->prepare( "SELECT value FROM {$wpdb->prefix}fluentform_form_meta WHERE form_id = %d AND meta_key = 'notifications' LIMIT 1", $f->id ) ), true );
-			$out[] = array( 'plugin' => 'Fluent Forms', 'id' => (string) $f->id, 'nombre' => Kiju2_Html::plano( $f->title ), 'campos' => $campos, 'destino_oculto' => self::ocultar( isset( $n['sendTo']['email'] ) ? $n['sendTo']['email'] : '' ), 'paginas' => self::paginas( 'fluentform', '~\[fluentform[^\]]*\bid="?' . intval( $f->id ) . '\b|"formId":"?' . intval( $f->id ) . '\b~' ) );
+			$a = array();
+			foreach ( $wpdb->get_col( $wpdb->prepare( "SELECT value FROM {$wpdb->prefix}fluentform_form_meta WHERE form_id = %d AND meta_key = 'notifications' LIMIT 20", $f->id ) ) as $n ) {
+				$n = json_decode( (string) $n, true );
+				if ( ! empty( $n['enabled'] ) ) {
+					$a[] = isset( $n['sendTo']['type'] ) && 'email' !== $n['sendTo']['type'] ? 'campo' : ( isset( $n['sendTo']['email'] ) ? (string) $n['sendTo']['email'] : '' );
+				}
+			}
+			$out[] = array( 'plugin' => 'Fluent Forms', 'id' => (string) $f->id, 'nombre' => Kiju2_Html::plano( $f->title ), 'campos' => $campos, 'destino_oculto' => self::ocultar( implode( ',', $a ) ), 'destino' => self::destino( $a ), 'paginas' => self::paginas( 'fluentform', '~\[fluentform[^\]]*\bid="?' . intval( $f->id ) . '\b|"formId":"?' . intval( $f->id ) . '\b~' ) );
 		}
 		return $out;
 	}
@@ -227,7 +253,9 @@ class Kiju2_Salud {
 					foreach ( isset( $s['form_fields'] ) ? (array) $s['form_fields'] : array() as $c ) {
 						$campos[] = self::campo( isset( $c['field_type'] ) ? $c['field_type'] : 'text', isset( $c['field_label'] ) ? $c['field_label'] : '', ! empty( $c['required'] ) );
 					}
-					$out[] = array( 'plugin' => 'Elementor', 'id' => (string) $e['id'], 'nombre' => Kiju2_Html::plano( isset( $s['form_name'] ) ? $s['form_name'] : '' ), 'campos' => $campos, 'destino_oculto' => self::ocultar( isset( $s['email_to'] ) ? $s['email_to'] : '' ), 'paginas' => array( (string) get_permalink( intval( $f->ID ) ) ) );
+					// Sin tocar, Elementor escribe a la dirección del administrador.
+					$a     = ! isset( $s['submit_actions'] ) || in_array( 'email', (array) $s['submit_actions'], true ) ? array( isset( $s['email_to'] ) ? $s['email_to'] : '{admin_email}' ) : array();
+					$out[] = array( 'plugin' => 'Elementor', 'id' => (string) $e['id'], 'nombre' => Kiju2_Html::plano( isset( $s['form_name'] ) ? $s['form_name'] : '' ), 'campos' => $campos, 'destino_oculto' => self::ocultar( implode( ',', $a ) ), 'destino' => self::destino( $a ), 'paginas' => array( (string) get_permalink( intval( $f->ID ) ) ) );
 				}
 			}
 		}
@@ -241,7 +269,7 @@ class Kiju2_Salud {
 					$x        = (array) shortcode_parse_atts( $x );
 					$campos[] = self::campo( isset( $x['field_type'] ) ? $x['field_type'] : 'input', isset( $x['field_title'] ) ? $x['field_title'] : '', ! isset( $x['required_mark'] ) || 'off' !== $x['required_mark'] );
 				}
-				$out[] = array( 'plugin' => 'Divi', 'id' => $f->ID . '-' . $i, 'nombre' => Kiju2_Html::plano( isset( $a['title'] ) ? $a['title'] : '' ), 'campos' => $campos, 'destino_oculto' => self::ocultar( isset( $a['email'] ) ? $a['email'] : '' ), 'paginas' => array( (string) get_permalink( intval( $f->ID ) ) ) );
+				$out[] = array( 'plugin' => 'Divi', 'id' => $f->ID . '-' . $i, 'nombre' => Kiju2_Html::plano( isset( $a['title'] ) ? $a['title'] : '' ), 'campos' => $campos, 'destino_oculto' => self::ocultar( empty( $a['email'] ) ? '{admin_email}' : $a['email'] ), 'destino' => self::destino( array( empty( $a['email'] ) ? '{admin_email}' : $a['email'] ) ), 'paginas' => array( (string) get_permalink( intval( $f->ID ) ) ) );
 			}
 		}
 		return $out;

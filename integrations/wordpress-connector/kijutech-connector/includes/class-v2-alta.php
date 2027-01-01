@@ -26,6 +26,7 @@ class Kiju2_Alta {
 		'secciones'      => array( 'Secciones y estilos', array( 'seccion.insertar', 'seccion.borrar', 'estilo', 'migas.poner', 'boton_fijo' ) ),
 		'archivos'       => array( 'Imágenes: recomprimir, subir, poner la portada y ajustar su carga', array( 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga', 'portada.poner' ) ),
 		'medicion'       => array( 'Medición: apuntar los contactos (teléfono, correo, WhatsApp y formularios), sin datos personales', array( 'medicion.contactos' ) ),
+		'correo'         => array( 'Correo: contar si salen los avisos de los formularios y mandar una prueba a Kijutech', array( 'correo.probar' ) ),
 		'copias'         => array( 'Copias de los contenidos y ajustes, sin usuarios', array( 'copia.crear' ) ),
 		'actualizaciones' => array( 'Actualizaciones: poner al día un plugin, con copia y vuelta atrás', array( 'plugin.actualizar' ) ),
 	);
@@ -33,7 +34,7 @@ class Kiju2_Alta {
 	 * Grupos de la 2.1: solo valen si están en «encendidos». Una instalación nueva los enciende (menos las actualizaciones); una
 	 * web que ya tenía el plugin no ha dado permiso para ellos, y al ponerse al día siguen apagados hasta que alguien los marque.
 	 */
-	const NACEN_APAGADOS = array( 'fichas', 'idiomas', 'estructura', 'secciones', 'archivos', 'medicion', 'copias', 'actualizaciones' );
+	const NACEN_APAGADOS = array( 'fichas', 'idiomas', 'estructura', 'secciones', 'archivos', 'medicion', 'correo', 'copias', 'actualizaciones' );
 	/** Permisos del protocolo 1, dentro de su petición firmada. */
 	const PERMISOS_1 = array( 'read', 'edit_posts', 'edit_others_posts', 'edit_published_posts', 'edit_pages', 'edit_others_pages', 'edit_published_pages' );
 

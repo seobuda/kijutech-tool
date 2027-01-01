@@ -63,11 +63,17 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.sin_copias', area: 'mantenimiento', severity: 'info', title: 'Sin copias a la vista', explain: 'WordPress no tiene un plugin de copias. Puede que las haga el alojamiento: hay que confirmarlo.' },
   { kind: 'web.errores_a_la_vista', area: 'mantenimiento', severity: 'importante', title: 'Enseña errores a las visitas', explain: 'WordPress tiene encendidos los avisos de error y puede enseñarlos a cualquiera.' },
   { kind: 'web.tareas_atrasadas', area: 'mantenimiento', severity: 'info', title: 'Trabajos programados de WordPress atrasados', explain: 'WordPress no hace a tiempo sus trabajos programados. Fallan copias, correos y publicaciones programadas.' },
-  { kind: 'web.correo_sin_configurar', area: 'mantenimiento', severity: 'aviso', title: 'Los formularios pueden no llegar', explain: 'La web tiene formularios y ningún plugin de correo. Muchos avisos acaban en correo no deseado.' }
+  { kind: 'web.correo_sin_configurar', area: 'mantenimiento', severity: 'aviso', title: 'Los formularios pueden no llegar', explain: 'La web tiene formularios y ningún plugin de correo. Muchos avisos acaban en correo no deseado.' },
+  { kind: 'web.avisos_fallan', area: 'mantenimiento', severity: 'importante', title: 'Hay avisos de formularios que no salen', explain: 'Alguien ha rellenado un formulario y la web no ha podido mandar el aviso. Ese contacto puede haberse perdido.' },
+  { kind: 'web.formulario_sin_destino', area: 'mantenimiento', severity: 'importante', title: 'Un formulario no avisa a nadie', explain: 'El formulario está hecho para mandar un correo y no dice a qué dirección.' },
+  { kind: 'web.destino_no_recibe', area: 'mantenimiento', severity: 'importante', title: 'Un formulario avisa a una dirección que no existe', explain: 'El dominio de esa dirección no recibe correo. Los avisos se pierden.' },
+  { kind: 'web.correo_no_llega', area: 'mantenimiento', severity: 'importante', title: 'El correo de la web no llega', explain: 'Brain ha pedido dos correos de prueba a la web y no ha llegado ninguno. Los avisos de los formularios pueden perderse igual.' }
 ];
 
 export type PaginaWeb = { url: string; html: string; /** Página que vende: servicio, producto o portada. */ vende: boolean };
-export type Salud = { wp?: { version?: string; disponible?: string | null }; plugins?: { archivo?: string; nombre: string; version: string; disponible?: string | null; activo?: boolean }[]; copias?: { plugin?: string | null }; correo?: { plugin_smtp?: string | null }; cookies?: { plugin?: string | null }; formularios?: unknown[]; depuracion_visible?: boolean; tareas_atrasadas?: number | boolean };
+/** «destino» solo lo dicen los plugins 2.3 o posteriores. */
+export type FormularioWeb = { plugin?: string; id?: string; nombre?: string; destino_oculto?: string | null; destino?: 'fijo' | 'dinamico' | 'vacio' | 'no_avisa'; paginas?: unknown[] };
+export type Salud = { wp?: { version?: string; disponible?: string | null }; plugins?: { archivo?: string; nombre: string; version: string; disponible?: string | null; activo?: boolean }[]; copias?: { plugin?: string | null }; correo?: { plugin_smtp?: string | null; /** Otro plugin ha cambiado el envío entero: no se puede observar. */ sustituido?: boolean; /** Solo correos de formularios. Null: no se cuentan. */ envios?: { bien_30: number; mal_30: number; ultimo_bien: string | null; ultimo_mal: string | null; clase: string | null } | null }; cookies?: { plugin?: string | null }; formularios?: FormularioWeb[]; depuracion_visible?: boolean; tareas_atrasadas?: number | boolean };
 
 const TEL = /(?<![\d./-])(?:\+34[\s.-]?|0034[\s.-]?)?[679]\d{2}[\s.-]?(?:\d{3}[\s.-]?\d{3}|\d{2}[\s.-]?\d{2}[\s.-]?\d{2})(?![\d/-])/g;
 const cifras = (s: string) => s.replace(/\D/g, '').replace(/^(0034|34)(?=\d{9}$)/, '');
@@ -146,11 +152,11 @@ function posicion(body: Nodo, hasta: Nodo): number {
 
 const h = (kind: string, url: string | null, evidence: Record<string, unknown> = {}, value: number | null = null): FindingInput => ({ kind, dedupeKey: `${kind}:${url ?? ''}`.slice(0, 500), url, value, evidence });
 /** Lo que hace falta saber además de las páginas. `contactos`: si Tag Manager los cuenta; null, no se sabe. */
-export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe si se piden en algún sitio. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null };
+export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe si se piden en algún sitio. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null; /** Si cada dominio al que avisan los formularios recibe correo. Null: no se ha podido saber. */ destinos?: Map<string, boolean | null>; /** La última prueba de correo de esta web llegó. */ correoLlega?: boolean };
 /** Se saben sin abrir esa dirección: salen del último repaso o de los mapas. */
 export const SIN_ABRIR = ['web.sin_traducir', 'web.mapa_roto'];
 /** De qué no se puede decir nada, aunque no salga. */
-export const aCiegas = (m: Ademas): string[] => [...(m.filas?.length ? [] : ['web.menu_roto', 'web.fuera_del_menu', 'web.sin_migas', 'web.idiomas_sin_unir', 'web.sin_traducir']), ...(typeof m.contactos === 'boolean' ? [] : ['web.contactos_sin_medir']), ...(m.permiso === null ? ['web.medir_sin_permiso'] : []), ...(m.mapa && !m.mapa.dudoso ? [] : ['web.mapa_roto']), ...(typeof m.mapa?.hreflang === 'boolean' ? [] : ['web.idiomas_sin_unir']), ...(m.preguntas ? [] : ['web.pregunta_sin_respuesta'])];
+export const aCiegas = (m: Ademas): string[] => [...(m.destinos && ![...m.destinos.values()].includes(null) ? [] : ['web.destino_no_recibe']), ...(m.filas?.length ? [] : ['web.menu_roto', 'web.fuera_del_menu', 'web.sin_migas', 'web.idiomas_sin_unir', 'web.sin_traducir']), ...(typeof m.contactos === 'boolean' ? [] : ['web.contactos_sin_medir']), ...(m.permiso === null ? ['web.medir_sin_permiso'] : []), ...(m.mapa && !m.mapa.dudoso ? [] : ['web.mapa_roto']), ...(typeof m.mapa?.hreflang === 'boolean' ? [] : ['web.idiomas_sin_unir']), ...(m.preguntas ? [] : ['web.pregunta_sin_respuesta'])];
 /** Si un contenedor de Tag Manager cuenta pulsaciones o formularios. Null: no se entiende el archivo. */
 export function cuentaContactos(js: string): boolean | null {
   if (!/"arg1":"gtm\./.test(js)) return null;
@@ -191,6 +197,30 @@ function delSitio(casa: string, m: Ademas): FindingInput[] {
   for (const f of sinTraducir(filas, casa, m.venden ?? [])?.abren ?? []) out.push(h('web.sin_traducir', f.url, { faltan: f.faltan }));
   const sueltos = m.mapa?.hreflang === false ? idiomasSueltos(filas, casa) : [];
   if (sueltos.length) out.push(h('web.idiomas_sin_unir', null, { idiomas: sueltos, grupos: paresDeIdioma(filas, m.enlaces ?? [], sueltos) }, sueltos.length));
+  return out;
+}
+
+export const dominiosDe = (oculto: string | null | undefined): string[] => [...new Set([...(oculto ?? '').matchAll(/@([a-z0-9.-]+\.[a-z]{2,})/gi)].map((m) => m[1].toLowerCase()))];
+/** ¿Fallan de verdad? Un visitante que escribe mal su correo también da un error suelto: eso no cuenta. */
+export function avisosFallan(e: NonNullable<NonNullable<Salud['correo']>['envios']>): boolean {
+  if (!e.mal_30 || !e.ultimo_mal) return false;
+  if (e.clase === 'direccion' && e.mal_30 < 3) return false;
+  const loUltimo = !e.ultimo_bien || Date.parse(e.ultimo_mal) > Date.parse(e.ultimo_bien);
+  return loUltimo || (e.mal_30 >= 3 && e.mal_30 / (e.mal_30 + e.bien_30) >= 0.2);
+}
+function delCorreo(salud: Salud, mas: Ademas): FindingInput[] {
+  const out: FindingInput[] = [];
+  const forms = salud.formularios ?? [];
+  // Si la prueba llega, o el envío lo lleva otro plugin, no hay de qué sospechar.
+  if (forms.length && salud.correo && !salud.correo.plugin_smtp && !salud.correo.sustituido && !mas.correoLlega) out.push(h('web.correo_sin_configurar', null));
+  const e = salud.correo?.envios;
+  if (e && avisosFallan(e)) out.push(h('web.avisos_fallan', null, { clase: e.clase, bien: e.bien_30, ultimo: e.ultimo_mal }, e.mal_30));
+  const suyo = (kind: string, f: FormularioWeb, de: string, ev: Record<string, unknown>) => out.push({ ...h(kind, null, { formulario: f.nombre, plugin: f.plugin, ...ev }), dedupeKey: `${kind}:${de}`.slice(0, 500) });
+  for (const f of forms) {
+    // Uno que no está en ninguna página no lo rellena nadie.
+    if (f.destino === 'vacio' && f.paginas?.length) suyo('web.formulario_sin_destino', f, `${f.plugin}:${f.id}`, {});
+    for (const d of dominiosDe(f.destino_oculto)) if (mas.destinos?.get(d) === false && f.destino !== 'no_avisa') suyo('web.destino_no_recibe', f, `${f.plugin}:${f.id}:${d}`, { dominio: d });
+  }
   return out;
 }
 
@@ -244,13 +274,14 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
     if (salud.copias && !salud.copias.plugin) out.push(h('web.sin_copias', null));
     if (salud.depuracion_visible) out.push(h('web.errores_a_la_vista', null));
     if (Number(salud.tareas_atrasadas) > 5) out.push(h('web.tareas_atrasadas', null, {}, Number(salud.tareas_atrasadas)));
-    if (salud.formularios?.length && salud.correo && !salud.correo.plugin_smtp) out.push(h('web.correo_sin_configurar', null));
+    out.push(...delCorreo(salud, mas));
   }
   return out;
 }
 /** Los tipos que esta pasada ha podido mirar: solo esos se dan por resueltos si ya no salen. */
 const DE_SALUD: Record<string, (s: Salud) => boolean> = {
   'web.wordpress_antiguo': (s) => Boolean(s.wp), 'web.plugins_antiguos': (s) => Array.isArray(s.plugins), 'web.sin_copias': (s) => Boolean(s.copias),
-  'web.errores_a_la_vista': (s) => s.depuracion_visible !== undefined, 'web.tareas_atrasadas': (s) => s.tareas_atrasadas !== undefined, 'web.correo_sin_configurar': (s) => Boolean(s.formularios && s.correo)
+  'web.errores_a_la_vista': (s) => s.depuracion_visible !== undefined, 'web.tareas_atrasadas': (s) => s.tareas_atrasadas !== undefined, 'web.correo_sin_configurar': (s) => Boolean(s.formularios && s.correo),
+  'web.avisos_fallan': (s) => Boolean(s.correo?.envios), 'web.formulario_sin_destino': (s) => Boolean(s.formularios?.every((f) => f.destino)), 'web.destino_no_recibe': (s) => Boolean(s.formularios)
 };
 export const mirados = (hayPaginas: boolean, salud: Salud | null): string[] => TIPOS.filter((t) => (t.area === 'mantenimiento' ? Boolean(salud && DE_SALUD[t.kind]?.(salud)) : hayPaginas)).map((t) => t.kind);

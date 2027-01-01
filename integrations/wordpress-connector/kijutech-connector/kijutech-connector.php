@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Kijutech Connector
  * Description:       Conecta esta web con Brain, la herramienta de Kijutech: lee sus páginas y aplica cambios concretos (textos, enlaces, imágenes, datos para Google y redirecciones) con petición firmada, comprobación y vuelta atrás. No ejecuta código ni consultas que lleguen de fuera.
- * Version:           2.2.0
+ * Version:           2.3.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Kijutech
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'KIJU_CONNECTOR_VERSION', '2.2.0' );
+define( 'KIJU_CONNECTOR_VERSION', '2.3.0' );
 define( 'KIJU_CONNECTOR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KIJU_CONNECTOR_ROLE', 'kiju_connector' );
 define( 'KIJU_CONNECTOR_NS', 'kijutech/v1' );
@@ -77,5 +77,7 @@ add_action( 'wp', array( 'Kiju2_Estilos', 'enganchar' ) );
 add_action( 'wp', array( 'Kiju2_Cabeza', 'enganchar' ) );
 add_action( 'deleted_plugin', array( 'Kiju2_Plugins', 'borrado' ), 10, 2 );
 add_action( 'gform_after_submission', array( 'Kiju2_Medicion', 'gravity' ) );
+add_action( 'wp_mail_succeeded', array( 'Kiju2_Correo', 'bien' ) );
+add_action( 'wp_mail_failed', array( 'Kiju2_Correo', 'mal' ) );
 Kiju2_Alta::cerrar_puertas();
 Kiju2_Actualizar::enganchar();

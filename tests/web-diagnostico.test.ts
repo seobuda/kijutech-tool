@@ -99,8 +99,8 @@ describe('Diagnóstico de la web', () => {
       expect(con([], { contactos: false }).map((f) => f.kind)).toEqual(['web.contactos_sin_medir']);
       expect(con([], { contactos: null })).toEqual([]);
       expect(aCiegas({})).toContain('web.contactos_sin_medir');
-      expect(aCiegas({ filas, contactos: true, preguntas: [], mapa: { caidos: [], vale: true, hreflang: false } })).toEqual([]);
-      expect(aCiegas({ filas, contactos: true, preguntas: [], permiso: null, mapa: { caidos: [], vale: true, hreflang: null } })).toEqual(['web.medir_sin_permiso', 'web.idiomas_sin_unir']);
+      expect(aCiegas({ filas, contactos: true, preguntas: [], destinos: new Map(), mapa: { caidos: [], vale: true, hreflang: false } })).toEqual([]);
+      expect(aCiegas({ filas, contactos: true, preguntas: [], destinos: new Map(), permiso: null, mapa: { caidos: [], vale: true, hreflang: null } })).toEqual(['web.medir_sin_permiso', 'web.idiomas_sin_unir']);
     });
   });
   describe('contacto, datos, mapa, idiomas y preguntas', () => {
@@ -186,11 +186,12 @@ describe('Diagnóstico de la web', () => {
   });
   it('las explicaciones van en frases cortas', () => { for (const t of TIPOS) for (const f of t.explain.split(/(?<=[.:])\s+/)) expect(f.split(' ').length, f).toBeLessThan(25); });
   it('sin poder mirar algo no se da por arreglado', () => {
-    const SANA = { wp: {}, plugins: [], copias: {}, correo: {}, formularios: [], depuracion_visible: false, tareas_atrasadas: 0 };
+    const SANA = { wp: {}, plugins: [], copias: {}, correo: { envios: { bien_30: 0, mal_30: 0, ultimo_bien: null, ultimo_mal: null, clase: null } }, formularios: [], depuracion_visible: false, tareas_atrasadas: 0 };
     expect(mirados(false, { wp: {} })).toEqual(['web.wordpress_antiguo']);
     expect(mirados(false, SANA)).not.toContain('web.sin_llamada');
     expect(mirados(true, null)).not.toContain('web.sin_copias');
-    expect(mirados(true, SANA)).toHaveLength(TIPOS.length);
+    // El correo que no llega lo abre y lo cierra su propia prueba.
+    expect(TIPOS.map((t) => t.kind).filter((k) => !mirados(true, SANA).includes(k))).toEqual(['web.correo_no_llega']);
   });
   it('cada tipo acaba en una tarea', () => expect(TIPOS.filter((t) => !KIND_TECHNIQUE[t.kind]).map((t) => t.kind)).toEqual([]));
   it('no lee dos veces igual una página enorme mal cerrada', () => expect(() => mirarPagina('<div>'.repeat(3000))).not.toThrow());

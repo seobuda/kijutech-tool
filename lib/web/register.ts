@@ -18,6 +18,7 @@ import { isIdentifiedPerson, proposeChange, registerChangeExecutor, registerTool
 import { findCoreClient } from '@/lib/core/clients';
 import { registerWebEntradas } from '@/lib/web/entradas';
 import { registerWebRuns } from '@/lib/web/runs/register';
+import { registerWebCorreo } from '@/lib/web/correo/prueba';
 import { registerWebDiagnostico } from '@/lib/web/diagnostico/motor';
 import { compactSchema, markupLost, type PatchOp } from '@/lib/web/page-schema';
 import { isHumanExecutor, mustAskHuman, normalizeDomain, type Ownership } from '@/lib/web/rules';
@@ -317,6 +318,7 @@ export function registerWebCapabilities(): void {
   registerTools([listar, crear, estado, esquema, proponer, copias, restaurar]);
   registerWebRuns(); // «Que lo haga Brain» (30 dic 2026)
   registerWebEntradas(); // los artículos de SEO, con el plugin (1 ene 2027)
+  registerWebCorreo(); // ¿salen y llegan los avisos de cada web? (1 ene 2027)
   registerWebDiagnostico(); // qué le falta a cada web conectada (31 dic 2026)
   registerChangeExecutor('web_crear_sitio', execCreate);
   registerChangeExecutor('web_wp_proponer_parche', execPatch);

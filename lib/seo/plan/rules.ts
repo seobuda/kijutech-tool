@@ -83,6 +83,7 @@ const RECIPES: Record<string, Recipe> = {
   imagen_principal: { technique: 'imagen_principal', title: (n) => `Cargar antes la imagen principal de ${n} página(s)`, how: 'Quita la carga diferida a la primera imagen grande de la página y deja que se pida la primera.', minutesPerUrl: 5, baseHours: 0.25, metric: 'clics', windowDays: 56 },
   pie_corregido: { technique: 'pie_corregido', title: () => 'Poner al día el año del pie', how: 'Cambia el año del pie por el actual o, mejor, por uno que cambie solo.', minutesPerUrl: 0, baseHours: 0.25, metric: 'clics', windowDays: 56 },
   actualizar_web: { technique: 'actualizar_web', title: () => 'Actualizar WordPress y sus plugins', how: 'Haz una copia, actualiza de uno en uno y comprueba la web después de cada paso. Empieza por los que tienen fallos de seguridad.', minutesPerUrl: 0, baseHours: 1, metric: 'clics', windowDays: 56 },
+  avisos_contacto: { technique: 'avisos_contacto', title: () => 'Hacer que lleguen los avisos del formulario', how: 'Mira a qué dirección avisa cada formulario y si el plugin de envío de correo conecta. Corrígelo, envía una prueba y pide al cliente que confirme que le llega.', minutesPerUrl: 0, baseHours: 1, metric: 'clics', windowDays: 56 },
   mantenimiento_web: { technique: 'mantenimiento_web', title: () => 'Revisar el mantenimiento de la web', how: 'Comprueba las copias de seguridad, que lleguen los avisos de los formularios, los trabajos programados de WordPress y que no se enseñen errores.', minutesPerUrl: 0, baseHours: 1, metric: 'clics', windowDays: 56 },
   menu_web: { technique: 'menu_web', title: () => 'Arreglar el menú de la web', how: 'En Apariencia → Menús, quita o cambia los enlaces que dan error y añade los servicios que faltan.', minutesPerUrl: 0, baseHours: 0.5, metric: 'clics', windowDays: 56 },
   migas_web: { technique: 'migas_web', title: () => 'Poner migas de pan en la web', how: 'Actívalas en el plugin de SEO y comprueba que se ven arriba en las páginas interiores.', minutesPerUrl: 0, baseHours: 0.5, metric: 'clics', windowDays: 56 },
@@ -280,11 +281,15 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'web.sin_copias': 'mantenimiento_web',
   'web.errores_a_la_vista': 'mantenimiento_web',
   'web.tareas_atrasadas': 'mantenimiento_web',
-  'web.correo_sin_configurar': 'mantenimiento_web'
+  'web.correo_sin_configurar': 'mantenimiento_web',
+  'web.avisos_fallan': 'avisos_contacto',
+  'web.formulario_sin_destino': 'avisos_contacto',
+  'web.destino_no_recibe': 'avisos_contacto',
+  'web.correo_no_llega': 'avisos_contacto'
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'robots_corregido', 'formulario_arreglado', 'idiomas_unidos', 'producto_agotado']);
+const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);

@@ -4,7 +4,7 @@ Segunda investigación del [plan](PLAN.md), hecha por Fable 5.2 en solo lectura,
 
 | Orden | Hueco | Qué arregla | Esfuerzo | IA |
 |---|---|---|---|---|
-| 1 | Probar los formularios y el correo cada semana | El cliente pierde contactos sin enterarse | Medio | 0 $ |
+| 1 | (construido, [plan](PLAN-FORMULARIOS.md)) Probar los formularios y el correo cada semana | El cliente pierde contactos sin enterarse | Medio | 0 $ |
 | 2 | Capturas de antes y después | Hoy Brain comprueba el texto y las piezas, no el aspecto | Medio | 0 $ |
 | 3 | Publicaciones y horarios en la ficha de Google | La ficha solo se lee | Medio | 0,02 $ por publicación (estimado) |
 | 4 | Botón fijo de llamar o WhatsApp en móvil | El plugin 2.1 ya sabe ponerlo; falta la habilidad | Pequeño | 0 $ |

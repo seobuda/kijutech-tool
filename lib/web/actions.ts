@@ -11,6 +11,7 @@ import { publicError } from '@/lib/errors';
 import type { DecidedBy } from '@/lib/core/decided-by';
 import type { PatchOp } from '@/lib/web/page-schema';
 import { normalizeDomain, type Ownership, type SiteKind } from '@/lib/web/rules';
+import { probarAhora } from '@/lib/web/correo/prueba';
 import { applyPatchVerified, checkDeployment, listBackups, previewPatch, readPageSchema, restoreBackup, runProvision, testConnector, testCredential } from '@/lib/web/service';
 import { createSite, deleteCredential, deleteSite, getSite, getWebSettings, rotateConnectorSecret, saveCredential, saveWebSettings, updateSite, WebError } from '@/lib/web/store';
 
@@ -205,6 +206,18 @@ export async function testConnectorAction(id: string): Promise<Ok<{ text: string
     return { ok: true, text };
   } catch (e) {
     return fail(e, 'El conector no responde.');
+  }
+}
+
+/** Pide a la web un correo de prueba a un buzón de Kijutech. No escribe a nadie más. */
+export async function probarCorreoAction(id: string): Promise<Ok<{ text: string }>> {
+  try {
+    const user = await requirePermission('edit');
+    const text = await probarAhora(user.tenantId, String(id));
+    refresh();
+    return { ok: true, text };
+  } catch (e) {
+    return fail(e, 'No se pudo pedir la prueba.');
   }
 }
 

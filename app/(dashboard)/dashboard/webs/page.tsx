@@ -5,6 +5,8 @@ import { PageContainer, PageHeader } from '@/components/ui/page';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { listCoreClients } from '@/lib/core/clients';
 import { getWebSettings, listCredentialViews, listOperations, listSites } from '@/lib/web/store';
+import { correoDe, puedeProbar } from '@/lib/web/correo/prueba';
+import { resumen } from '@/lib/web/correo/reglas';
 import { WebsView, type SiteRow } from './webs-view';
 
 export const dynamic = 'force-dynamic';
@@ -37,6 +39,7 @@ export default async function WebsPage() {
       notes: s.notes ?? '',
       repo: s.repo,
       hasConnector: Boolean(s.connectorKeyId),
+      correo: { puede: Boolean(s.connectorKeyId) && puedeProbar(s), estado: resumen(correoDe(s)) },
       connectorKeyId: s.connectorKeyId,
       lastError: s.lastError,
       humanTasks: prov.humanTasks ?? [],

@@ -121,3 +121,27 @@ add_action(
 		}
 	}
 );
+
+// Correo: «bien» sale por un programa que no hace nada; «mal», por un servidor que no contesta. Se apunta a quién iba.
+add_filter(
+	'wp_mail',
+	function ( $m ) {
+		update_option( 'kiju_b_correo_a', array( $m['to'], $m['subject'], $m['message'] ), false );
+		return $m;
+	}
+);
+add_action(
+	'phpmailer_init',
+	function ( $m ) {
+		if ( 'bien' === get_option( 'kiju_b_correo' ) ) {
+			$m->Mailer   = 'sendmail';
+			$m->Sendmail = '/bin/true';
+		} elseif ( 'mal' === get_option( 'kiju_b_correo' ) ) {
+			$m->isSMTP();
+			$m->Host    = '127.0.0.1';
+			$m->Port    = 1;
+			$m->Timeout = 2;
+		}
+	},
+	99
+);

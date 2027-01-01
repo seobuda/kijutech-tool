@@ -15,8 +15,10 @@ import { registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { HttpFn } from '@/lib/web/http';
 import { connection, connectorFor, getWebSettings } from '@/lib/web/store';
 import { llamar } from '@/lib/web/runs/protocolo';
+import { correoDe } from '@/lib/web/correo/prueba';
+import { recibe } from '@/lib/web/correo/dominios';
 import { mismaUrl } from '@/lib/web/runs/rules';
-import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, mirados, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
+import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, dominiosDe, mirados, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { DE_MAS, EN_GOOGLE, mirarAgotados } from './agotados';
 import { elegirPaginas } from './paginas';
 import { estadoMapa, idiomasSueltos, NOMBRE_IDIOMA, preguntasDe, sinTraducir, type Busqueda, type EnlaceIdioma, type Mapa } from './sitio';
@@ -124,7 +126,7 @@ async function buscadas(tenantId: string, projectId: string): Promise<Busqueda[]
   return rows.map((r) => ({ url: r.url, busqueda: r.busqueda, impresiones: Number(r.impresiones), posicion: Math.round(Number(r.posicion) * 10) / 10 }));
 }
 
-export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; http?: HttpFn; hoy?: Date; pausa?: number; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
+export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { recibe?: (dominio: string) => Promise<boolean | null>; contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; http?: HttpFn; hoy?: Date; pausa?: number; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
   if (!site.projectId) return null;
   const run = await lastCrawl(site.projectId);
   const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta, xRobots: crawlPages.xRobots, canonical: crawlPages.canonical, lang: crawlPages.lang, hreflang: crawlPages.hreflang }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
@@ -155,6 +157,11 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { co
   if (dep.signal?.aborted) return null;
   const enlaces = run && mapa?.hreflang === false && idiomasSueltos(filas, casa).length ? await enlacesDeIdioma(run.id) : [];
   const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), mapa, enlaces, preguntas, ...(fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : {}) };
+  if (salud?.formularios) {
+    const dominios = [...new Set(salud.formularios.flatMap((f) => dominiosDe(f.destino_oculto)))].slice(0, 20);
+    mas.destinos = new Map(await Promise.all(dominios.map(async (d) => [d, await (dep.recibe ?? recibe)(d).catch(() => null)] as const)));
+  }
+  mas.correoLlega = correoDe(site).ultima?.ok === true;
   // El conector dice si hay un plugin de cookies. Si esta vez no ha contestado, no se sabe.
   if (conn && cuentaSalud(site.env?.version) && !salud && mas.permiso !== true) mas.permiso = null;
   const traducir = sinTraducir(filas, casa, mas.venden ?? []);

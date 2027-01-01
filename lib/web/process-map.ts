@@ -184,10 +184,22 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     tables: ['web_runs', 'web_skill_notes', 'web_sites']
   },
   {
+    id: 'web-correo',
+    lane: 'Brain ejecuta',
+    name: '¿Llega el correo de la web?',
+    description: 'Cada semana pide a la web un correo de prueba a un buzón de Kijutech y espera a verlo. Si no llega, abre una tarea de SEO. También hay un botón en Webs.',
+    status: 'built',
+    file: 'lib/web/correo/prueba.ts',
+    when: 'Cada tres horas mira qué toca. Una web sana, una vez por semana; una que falla, cada día.',
+    ai: 'Nada.',
+    code: 'El código vale una vez y caduca en siete días. Espera cinco horas y repite antes de avisar. Antes de culpar a la web, Brain se escribe a sí mismo: si eso tampoco llega, falla su buzón. No rellena formularios ni escribe a clientes. El plugin 2.3 cuenta además qué avisos de formularios salen y cuáles fallan, sin guardar direcciones ni textos.',
+    tables: ['web_sites']
+  },
+  {
     id: 'web-diagnostico',
     lane: 'Brain ejecuta',
     name: 'Qué le falta a cada web',
-    description: 'Mira cada semana la portada y las páginas que venden de las webs conectadas: teléfonos sin enlace, páginas sin contacto, botones sin nombre, textos legales, medición, imagen principal, formularios que no salen, mapa del sitio, idiomas, preguntas sin responder, datos para Google, productos agotados, versiones, copias y correo.',
+    description: 'Mira cada semana la portada y las páginas que venden de las webs conectadas: teléfonos sin enlace, páginas sin contacto, botones sin nombre, textos legales, medición, imagen principal, formularios que no salen, mapa del sitio, idiomas, preguntas sin responder, datos para Google, productos agotados, versiones, copias, y avisos de formularios que fallan o van a una dirección que no recibe.',
     status: 'built',
     file: 'lib/web/diagnostico/motor.ts',
     when: 'Cada día, solo las webs que llevan una semana sin mirarse.',

@@ -45,6 +45,7 @@ const plain = (html: string) => html.replace(/<\/(p|h2|h3|h4|li|blockquote|tr)>/
 function ArticlePreview({ a }: { a: ArticleData }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const faltan = `${a.title} ${a.meta} ${a.html}`.match(/\[verificar/gi)?.length ?? 0;
   return (
     <div className="rounded-md border bg-muted/30 p-3">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Artículo redactado con IA · {a.words} palabras · {new Date(a.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}</p>
@@ -61,7 +62,7 @@ function ArticlePreview({ a }: { a: ArticleData }) {
         </Button>
       </div>
       {open && <div className="mt-2 max-h-96 overflow-y-auto whitespace-pre-line rounded bg-background p-3 text-sm">{plain(a.html)}</div>}
-      <p className="mt-2 text-xs text-muted-foreground">Revisa los [verificar: …] antes de publicar: son datos que la IA no tenía y no ha inventado.</p>
+      {faltan > 0 && <p className="mt-2 text-sm">{faltan === 1 ? 'Falta un dato' : `Faltan ${faltan} datos`} por confirmar: busca «[verificar» en el texto.</p>}
     </div>
   );
 }

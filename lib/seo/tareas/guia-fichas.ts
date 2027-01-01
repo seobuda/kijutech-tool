@@ -74,6 +74,7 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   sitemap_corregido: 'estructura',
   robots_corregido: 'error',
   formulario_arreglado: 'error',
+  avisos_contacto: 'error',
   idiomas_unidos: 'estructura',
   paginas_traducidas: 'contenido',
   idiomas_corregidos: 'estructura',
@@ -251,6 +252,21 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'El formulario se ve, se envía y el cliente recibe la prueba.',
     error: 'Dar por bueno que se envía sin comprobar que llega.'
+  },
+  avisos_contacto: {
+    para: 'Para que el cliente reciba a quien le escribe.',
+    que: 'La web tiene formularios y sus avisos fallan, no llegan o van a una dirección que no sirve.',
+    gana: 'No perder contactos. No trae visitas nuevas.',
+    concepto: ['¿Qué es un plugin de envío de correo?', 'Conecta WordPress con una cuenta de correo de verdad. Sin él, muchos avisos se pierden o acaban en correo no deseado.'],
+    pasos: [
+      'Pregunta al cliente qué dirección quiere usar.',
+      'En WordPress, abre el formulario y mira a quién avisa.',
+      'Revisa el plugin de envío de correo. Si no hay ninguno, instala uno.',
+      'Envía un formulario de prueba y pide al cliente que confirme que le llega.',
+      'En Brain, en Webs, pulsa «Probar el correo».'
+    ],
+    bien: 'El cliente recibe la prueba y Brain dice que el correo llega.',
+    error: 'Cambiar la dirección sin preguntar al cliente.'
   },
   idiomas_unidos: {
     para: 'Para que cada persona llegue a la web en su idioma.',

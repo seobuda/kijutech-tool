@@ -13,7 +13,7 @@ foreach ( get_posts( array( 'post_type' => array( 'post', 'page', 'attachment', 
 foreach ( array( 'peticiones', 'cambios', 'redirecciones', 'connector_log' ) as $t ) {
 	$wpdb->query( "TRUNCATE TABLE {$wpdb->prefix}kiju_{$t}" );
 }
-foreach ( array( 'kiju_connector_read_only', 'kiju_connector_apagados', 'kiju_connector_medicion', 'kiju_b_falla', 'kiju_b_muere', 'kiju_b_agota', 'kiju_b_cierra', 'kiju_b_idiomas', 'kiju_b_sin_archivos', 'auto_updater.lock' ) as $o ) {
+foreach ( array( 'kiju_connector_read_only', 'kiju_connector_apagados', 'kiju_connector_medicion', 'kiju_b_falla', 'kiju_b_muere', 'kiju_b_agota', 'kiju_b_cierra', 'kiju_b_idiomas', 'kiju_b_sin_archivos', 'kiju_b_correo', 'kiju_b_correo_a', 'kiju_connector_correo', '_transient_kiju_correo_prueba', '_transient_timeout_kiju_correo_prueba', 'auto_updater.lock' ) as $o ) {
 	delete_option( $o );
 }
 $wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'kiju\_l\_%'" ); // Candados de una tanda cortada.
