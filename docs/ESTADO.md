@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Por qué cada página sale o no sale en Google](sessions/2027-01-01-35-brain-marca-search-console.md).** Rama `feature/marca-d-search-console`, migración aditiva 0131 (`gsc_inspections`); el registro de Brain indica si está desplegada. Proceso diario `seo.indexacion`: inspecciona páginas en Search Console, guarda el motivo y abre el trabajo que toca.
+>
 > **1 ene 2027 · [Lo que la tienda le dice a Google](sessions/2027-01-01-34-brain-marca-precio-en-google.md).** Rama `feature/marca-s-avisos-tienda`, sin migración; el registro de Brain indica si está desplegada. Avisa si Google lee el precio sin IVA o el producto dos veces. Los trabajos llevan el nombre del producto.
 >
 > **1 ene 2027 · [La tienda, del aviso a la web](sessions/2027-01-01-33-brain-marca-tienda-de-principio-a-fin.md).** Rama `feature/marca-r-tienda-y-cierre`, sin migración; el registro de Brain indica si está desplegada. Los avisos de la web se ven en Salud web, la tarea lleva nombres y fecha y marca sola lo arreglado. Lo aprobado no espera a lo que se prepara.
