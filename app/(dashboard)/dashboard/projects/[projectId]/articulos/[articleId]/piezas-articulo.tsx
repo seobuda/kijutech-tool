@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { boton } from '@/components/ui/piezas';
+import type { Portadas } from '@/lib/core/entradas';
 import type { ArticleImageView } from '@/lib/seo/articulos/articulos';
 import { ALT_MAX } from '@/lib/seo/articulos/rules';
 import { advanceArticleAction, assignArticleAction, createArticleDraftAction, markArticlePublishedAction, planArticleAction, prepareImagesAction, publishArticleAction, recheckArticleAction, regenerateImageAction, reviewArticlePublishAction, rewriteArticleAction, unpublishArticleAction, saveArticleHtmlAction, withdrawArticleAction, setImageAltAction } from '@/lib/seo/articulos-actions';
@@ -57,17 +58,52 @@ function useVuelta(abierta: boolean) {
   }, [abierta]);
   return boton;
 }
+/** La foto que abrirá el artículo: la que ya tiene o una de la biblioteca de la web. */
+function ElegirPortada({ id, p, elegida, elige, apagado }: { id: string; p: Portadas; elegida: number | null; elige: (foto: number | null) => void; apagado: boolean }) {
+  if (p.actual) {
+    return (
+      <figure className="space-y-1">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={p.actual.url} alt={p.actual.alt} referrerPolicy="no-referrer" className="aspect-video w-48 rounded-lg border object-cover" />
+        <figcaption className="text-sm text-muted-foreground">Su portada</figcaption>
+      </figure>
+    );
+  }
+  if (!p.candidatas.length) return <p className="text-sm text-muted-foreground">No tiene portada, y en su biblioteca no hay fotos del tema. Puedes ponerla en WordPress.</p>;
+  const marco = 'flex min-h-11 cursor-pointer flex-col gap-1 rounded-lg border p-1.5 text-sm has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-ring';
+  const radio = (foto: number | null) => <input type="radio" name={`portada-${id}`} checked={elegida === foto} disabled={apagado} onChange={() => elige(foto)} className="size-4 accent-primary" />;
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">Portada, de su biblioteca</legend>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {p.candidatas.map((f, i) => (
+          <label key={f.id} className={marco}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={f.miniatura} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-video w-full rounded object-cover" />
+            <span className="flex items-start gap-2">
+              {radio(f.id)}
+              <span className="line-clamp-2 min-w-0 wrap-anywhere">{f.alt || `Foto ${i + 1}`}{f.usos > 0 && <span className="text-muted-foreground"> · ya sale en {f.usos === 1 ? 'otra página' : `${f.usos} páginas`}</span>}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      <label className="flex min-h-11 items-center gap-2 text-sm">{radio(null)}Sin portada</label>
+    </fieldset>
+  );
+}
 /** Publicar lo que hay ahora en WordPress. Primero se mira: se aprueba eso y no otra cosa. */
 export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolean }) {
   const { pendiente, lanzar, aviso } = useAccion();
-  const [visto, setVisto] = useState<{ huella: string; cambiado: boolean } | null>(null);
+  const [visto, setVisto] = useState<{ huella: string; cambiado: boolean; portadas: Portadas | null } | null>(null);
+  const [foto, setFoto] = useState<number | null>(null);
   const abre = useVuelta(Boolean(visto));
-  const publica = (huella: string) => lanzar(() => publishArticleAction(id, huella));
+  const publica = (v: { huella: string; portadas: Portadas | null }) => lanzar(() => publishArticleAction(id, v.huella, v.portadas && { hash: v.portadas.hash, poner: foto }));
   const mira = () =>
     lanzar(async () => {
       const r = await reviewArticlePublishAction(id);
       if (!r.ok) return r;
       if (r.yaPublicado) return publishArticleAction(id, r.huella);
+      setFoto(null);
       setVisto(r);
       return { ok: true, message: '' };
     });
@@ -75,9 +111,10 @@ export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolea
     <div className="space-y-2">
       {visto ? (
         <div role="group" aria-label="Publicar" className="space-y-2">
-          <p role="status" className="text-sm">{visto.cambiado ? 'Alguien lo ha corregido en WordPress: se publica esa versión.' : 'Se publica el texto que has leído aquí.'} ¿Ya tiene portada?</p>
+          <p role="status" className="text-sm">{visto.cambiado ? 'Alguien lo ha corregido en WordPress: se publica esa versión.' : 'Se publica el texto que has leído aquí.'}{!visto.portadas && ' ¿Ya tiene portada?'}</p>
+          {visto.portadas && <ElegirPortada id={id} p={visto.portadas} elegida={foto} elige={setFoto} apagado={pendiente} />}
           <div className="flex flex-wrap gap-2">
-            <button type="button" autoFocus disabled={pendiente} onClick={() => { setVisto(null); publica(visto.huella); }} className={boton('principal')}>Sí, publicar</button>
+            <button type="button" autoFocus disabled={pendiente} onClick={() => { setVisto(null); publica(visto); }} className={boton('principal')}>Sí, publicar</button>
             <button type="button" disabled={pendiente} onClick={() => setVisto(null)} className={boton('borde')}>Todavía no</button>
           </div>
         </div>

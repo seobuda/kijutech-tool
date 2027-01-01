@@ -15,6 +15,7 @@ import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
+import type { PortadaVista } from '@/lib/core/entradas';
 import { expireImages, generateImage, imageProviderFor, imageSpentThisMonth } from '@/lib/seo/articulos/imagenes';
 import { ALT_MAX, WRITING_MS, articleChecks, articleStep, blockers, composeArticle, linkTargets, paginasAfines, plainText, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
 
@@ -412,9 +413,9 @@ export async function reviewPublish(tenantId: string, articleId: string) {
   const { projectId, briefId } = await publicable(tenantId, articleId);
   return antesDePublicar(tenantId, projectId, briefId);
 }
-export async function publishArticle(tenantId: string, articleId: string, huella: string, by: string) {
+export async function publishArticle(tenantId: string, articleId: string, huella: string, by: string, portada: PortadaVista | null = null) {
   const { projectId, briefId } = await publicable(tenantId, articleId);
-  return publicarBorrador(tenantId, projectId, briefId, huella, by);
+  return publicarBorrador(tenantId, projectId, briefId, huella, by, portada);
 }
 export async function unpublishArticle(tenantId: string, articleId: string, by: string): Promise<void> {
   const r = await load(tenantId, articleId);

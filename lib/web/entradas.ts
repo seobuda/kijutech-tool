@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { extractPage, sameSite } from '@/lib/core/crawl-extract';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { publicFetch, resolvesPublic } from '@/lib/core/net';
-import { EntradaError, registerEntradasWeb, type EntradaEstado, type EntradasDonde, type EntradasPuede, type EntradasWeb } from '@/lib/core/entradas';
+import { EntradaError, registerEntradasWeb, type EntradaEstado, type EntradasDonde, type EntradasPuede, type EntradasWeb, type FotoWeb } from '@/lib/core/entradas';
 import type { WebSite } from '@/lib/db/schema';
 import { articuloABloques } from '@/lib/web/articulo-bloques';
 import type { ConnectorSite } from '@/lib/web/connector';
@@ -14,7 +14,7 @@ import { norm } from '@/lib/web/habilidades/comun';
 import type { HttpFn } from '@/lib/web/http';
 import { refrescar } from '@/lib/web/runs/entorno';
 import { mirar, webLista } from '@/lib/web/runs/motor';
-import { ConectorError, leer, operar, sabe, type Leido, type Objeto, type Op } from '@/lib/web/runs/protocolo';
+import { ConectorError, leer, llamar, operar, sabe, type Leido, type Objeto, type Op } from '@/lib/web/runs/protocolo';
 import { capacidadesDe, webDeProyecto } from '@/lib/web/runs/register';
 import { connection, connectorFor, getWebSettings, logOperation } from '@/lib/web/store';
 
@@ -24,6 +24,20 @@ export const FASE: 'probada' | 'en_prueba' = 'probada';
 export const CLAVE = 'articulo';
 const NECESITA = ['contenido.crear', 'contenido.estado'];
 const MAX_BLOQUES = 200;
+const MAX_FOTOS = 6;
+const CORTAS = new Set('para como con del las los una uno unos unas por que sus son mas muy sin sobre entre desde hasta ideas idea guia mejor mejores tipos consejos elegir'.split(' '));
+type Medio = { objeto: Objeto; url: string; miniatura?: string; titulo?: string; ancho: number | null; alto: number | null; alt: string; usado_en: unknown[] };
+/** Con qué palabras se busca una foto del tema. */
+export const palabrasDe = (tema: string): string[] => [...new Set(tema.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !CORTAS.has(w)))].slice(0, 10);
+/** Apaisadas; antes las que no salen en ninguna página y las que Google enseña en grande (1.200 px). El resto del orden es el de la web. */
+export function fotosDe(medios: Medio[]): FotoWeb[] {
+  return medios
+    .filter((m) => m.ancho && m.alto && m.ancho >= m.alto * 1.2 && /^https?:\/\//.test(m.url))
+    .map((m, i) => ({ m, i, n: (m.usado_en.length ? 2 : 0) + (m.ancho! < 1200 ? 1 : 0) }))
+    .sort((a, b) => a.n - b.n || a.i - b.i)
+    .slice(0, MAX_FOTOS)
+    .map(({ m }) => ({ id: m.objeto.id, url: m.url, miniatura: m.miniatura || m.url, alt: m.alt || m.titulo || '', usos: m.usado_en.length }));
+}
 type Deps = { http?: HttpFn; fetcher?: Fetcher; espera?: number; /** Lo que WordPress enseña a cualquiera en su API. Null: no contesta o está cerrada. */ publico?: (url: string) => Promise<unknown> };
 type Abierta = { site: WebSite; http: HttpFn; sitio: ConnectorSite };
 
@@ -117,9 +131,9 @@ export function entradas(deps: Deps = {}): EntradasWeb {
     const posts = await (deps.publico ?? publico)(`${a.sitio.origin}/wp-json/wp/v2/posts?per_page=20&_fields=slug,categories&slug=${slugs.map(encodeURIComponent).join(',')}`).catch(() => null);
     return categoriaDe(slugs, posts);
   };
-  const cambiaEstado = (a: Abierta, p: Leido, id: number, estado: 'publish' | 'draft') =>
+  const cambiaEstado = (a: Abierta, p: Leido, id: number, estado: 'publish' | 'draft', antes: Op[] = []) =>
     // Clave nueva cada vez: quien evita repetirlo es el estado leído, que el plugin vuelve a comprobar.
-    operar(a.http, a.sitio, `articulo-${estado}-${resumen(id, p.huella, randomUUID())}`, objetoDe(id), [{ op: 'contenido.estado', estado, hash_estado: p.estado }]);
+    operar(a.http, a.sitio, `articulo-${estado}-${resumen(id, p.huella, randomUUID())}`, objetoDe(id), [...antes, { op: 'contenido.estado', estado, hash_estado: p.estado }]);
 
   return {
     mirar: mira,
@@ -129,7 +143,7 @@ export function entradas(deps: Deps = {}): EntradasWeb {
     },
     crear: (tenantId, d, e, by) =>
       en(tenantId, d, async (a) => {
-        const bloques = articuloABloques(e.html);
+        const bloques = articuloABloques(e.html, sabe(capacidadesDe(a.site), ['bloque.tabla']));
         if (!bloques.length) throw new EntradaError('El artículo no tiene texto.');
         if (bloques.length > MAX_BLOQUES) throw new EntradaError(`El artículo es demasiado largo para crearlo de una vez (${bloques.length} párrafos y títulos). Créalo a mano en WordPress.`);
         // Sin extracto: muchos temas lo escriben como descripción para Google, además de la del plugin de SEO, y saldría dos veces.
@@ -167,7 +181,17 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         const p = await lee(a, id);
         return p ? { estado: estadoDe(p.estado), url: p.estado === 'publish' && sameSite(p.url, a.sitio.origin) ? p.url : null, huella: p.huella, titulo: p.titulo } : { estado: 'borrada', url: null, huella: null, titulo: null };
       }),
-    publicar: (tenantId, d, id, huella, by) =>
+    portadas: (tenantId, d, id, tema) =>
+      en(tenantId, d, async (a) => {
+        if (!sabe(capacidadesDe(a.site), ['portada.poner'])) return null;
+        const suya = (await lee(a, id))?.extras?.portada;
+        if (!suya) return null;
+        const buscar = palabrasDe(tema);
+        // Sin biblioteca se publica igual: la portada no para un artículo.
+        const r = suya.imagen || !buscar.length ? null : await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
+        return { actual: suya.imagen ? { url: suya.imagen.url, alt: suya.imagen.alt } : null, hash: suya.hash, candidatas: fotosDe(r?.medios ?? []) };
+      }),
+    publicar: (tenantId, d, id, huella, by, portada) =>
       en(tenantId, d, async (a) => {
         let p = await lee(a, id);
         if (!p) throw new EntradaError('El borrador ya no está en WordPress.');
@@ -175,7 +199,8 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         if (p.estado !== 'publish') {
           if (estadoDe(p.estado) !== 'borrador') throw new EntradaError('En WordPress está programada o es privada: decídelo allí.');
           if (p.huella !== huella) throw new EntradaError('Alguien acaba de cambiar el borrador en WordPress. Míralo y vuelve a publicar.');
-          await cambiaEstado(a, p, id, 'publish');
+          if (portada && p.extras?.portada?.hash !== portada.hash) throw new EntradaError('Alguien acaba de cambiar la portada en WordPress. Mírala y vuelve a publicar.');
+          await cambiaEstado(a, p, id, 'publish', portada?.poner ? [{ op: 'portada.poner', medio_id: portada.poner, hash: portada.hash }] : []);
           p = (await lee(a, id)) ?? p;
           await logOperation(tenantId, a.site.id, { kind: 'articulo', status: 'ok', summary: `Artículo publicado: ${p.titulo}`.slice(0, 300), detail: { id, url: p.url }, by });
         }

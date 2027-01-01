@@ -749,6 +749,32 @@ class Kiju2_Textos {
 		return str_replace( '<', '&lt;', preg_replace( '~&(?!(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);)~', '&amp;', $s ) );
 	}
 
+	/** Una tabla sencilla: «cabecera» (opcional) y «filas», todas con las mismas celdas. En el móvil se desliza dentro de su caja. */
+	private static function tabla( $b, $gb ) {
+		$cab   = isset( $b['cabecera'] ) ? $b['cabecera'] : array();
+		$filas = isset( $b['filas'] ) ? $b['filas'] : null;
+		if ( ! is_array( $cab ) || ! is_array( $filas ) || ! $filas || count( $filas ) > 100 ) {
+			throw new Kiju2_Error( 'kiju_valor', 'La tabla no tiene filas o tiene más de 100.' );
+		}
+		$n    = count( $cab ? $cab : (array) reset( $filas ) );
+		$fila = function ( $celdas, $et ) use ( $n ) {
+			if ( ! is_array( $celdas ) || count( $celdas ) !== $n || $n < 1 || $n > 10 ) {
+				throw new Kiju2_Error( 'kiju_valor', 'Todas las filas de la tabla llevan las mismas celdas, entre 1 y 10.' );
+			}
+			$out = '';
+			foreach ( $celdas as $c ) {
+				$out .= "<{$et}>" . ( '' === $c ? '' : self::linea_html( $c ) ) . "</{$et}>";
+			}
+			return "<tr>{$out}</tr>";
+		};
+		$t = '<table>' . ( $cab ? '<thead>' . $fila( $cab, 'th' ) . '</thead>' : '' ) . '<tbody>';
+		foreach ( $filas as $f ) {
+			$t .= $fila( $f, 'td' );
+		}
+		$t .= '</tbody></table>';
+		return $gb ? "<!-- wp:table {\"hasFixedLayout\":false} -->\n<figure class=\"wp-block-table\">{$t}</figure>\n<!-- /wp:table -->" : "<figure class=\"wp-block-table\" style=\"overflow:auto\">{$t}</figure>";
+	}
+
 	/** Bloques nuevos con la forma del editor. $suelto: el editor clásico separa párrafos con líneas en blanco, sin <p>. */
 	public static function bloques( $bloques, $editor, $suelto ) {
 		if ( ! is_array( $bloques ) || ! $bloques || count( $bloques ) > 200 ) {
@@ -784,8 +810,10 @@ class Kiju2_Textos {
 					$li[] = $gb ? "<!-- wp:list-item -->\n<li>{$x}</li>\n<!-- /wp:list-item -->" : "<li>{$x}</li>";
 				}
 				$out[] = $gb ? '<!-- wp:list' . ( 'ol' === $t ? ' {"ordered":true}' : '' ) . " -->\n<{$t}{$cl}>" . implode( "\n\n", $li ) . "</{$t}>\n<!-- /wp:list -->" : "<{$t}>\n" . implode( "\n", $li ) . "\n</{$t}>";
+			} elseif ( 'tabla' === $t ) {
+				$out[] = self::tabla( $b, $gb );
 			} else {
-				throw new Kiju2_Error( 'kiju_valor', 'Bloque no válido: p, h2, h3, h4, ul, ol, boton o imagen.' );
+				throw new Kiju2_Error( 'kiju_valor', 'Bloque no válido: p, h2, h3, h4, ul, ol, tabla, boton o imagen.' );
 			}
 		}
 		return implode( 'elementor' === $editor ? "\n" : "\n\n", $out );

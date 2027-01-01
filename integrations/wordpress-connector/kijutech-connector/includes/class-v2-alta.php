@@ -24,7 +24,7 @@ class Kiju2_Alta {
 		'idiomas'        => array( 'Idiomas: decir a Google qué página es la traducción de otra', array( 'hreflang' ) ),
 		'estructura'     => array( 'Menús y plantillas', array( 'menu.anadir', 'menu.editar', 'menu.quitar', 'menu.mover' ) ),
 		'secciones'      => array( 'Secciones y estilos', array( 'seccion.insertar', 'seccion.borrar', 'estilo', 'migas.poner', 'boton_fijo' ) ),
-		'archivos'       => array( 'Imágenes: recomprimir, subir y ajustar su carga', array( 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga' ) ),
+		'archivos'       => array( 'Imágenes: recomprimir, subir, poner la portada y ajustar su carga', array( 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga', 'portada.poner' ) ),
 		'medicion'       => array( 'Medición: apuntar los contactos (teléfono, correo, WhatsApp y formularios), sin datos personales', array( 'medicion.contactos' ) ),
 		'copias'         => array( 'Copias de los contenidos y ajustes, sin usuarios', array( 'copia.crear' ) ),
 		'actualizaciones' => array( 'Actualizaciones: poner al día un plugin, con copia y vuelta atrás', array( 'plugin.actualizar' ) ),
@@ -268,6 +268,9 @@ class Kiju2_Alta {
 					}
 				} else {
 					$out[] = $op;
+				}
+				if ( 'contenido.crear' === $op ) {
+					$out[] = 'bloque.tabla'; // No es una operación: dice que ese tipo de bloque se entiende.
 				}
 			}
 		}

@@ -18,7 +18,7 @@ import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { clickupOf } from '@/lib/seo/equipo/equipo';
 import { markInterventionDone, recordIntervention, reopenIntervention } from '@/lib/core/interventions';
 import { ConnectionError, createWordPressDraft, wordPressPostState } from '@/lib/core/connections';
-import { EntradaError, entradasWeb, type EntradasDonde } from '@/lib/core/entradas';
+import { EntradaError, entradasWeb, type EntradasDonde, type Portadas, type PortadaVista } from '@/lib/core/entradas';
 import { draftHtml } from '@/lib/core/connections-rules';
 import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { notasRedactor, parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
@@ -320,21 +320,22 @@ async function suBorrador(tenantId: string, projectId: string, id: string) {
   return { b: r.b, postId: r.b.wpPostId, plugin, web, donde: { projectId, clientId: r.clientId, webUrl } };
 }
 /** Antes de publicar: cómo está ahora el borrador en WordPress, para aprobar eso y no otra cosa. */
-export async function antesDePublicar(tenantId: string, projectId: string, id: string): Promise<{ huella: string; cambiado: boolean; yaPublicado: boolean }> {
-  const { postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
+export async function antesDePublicar(tenantId: string, projectId: string, id: string): Promise<{ huella: string; cambiado: boolean; yaPublicado: boolean; portadas: Portadas | null }> {
+  const { b, postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
   const e = await dicho(() => web.estado(tenantId, donde, postId));
   if (e.estado === 'borrada' || !e.huella) {
     await db.update(seoBriefs).set({ wpPostId: null, wpEditUrl: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.wpPostId, postId), inArray(seoBriefs.status, ['borrador', 'listo'])));
     throw new BriefError('El borrador ya no está en WordPress. Puedes crear otro.');
   }
   if (e.estado === 'otro') throw new BriefError('En WordPress está programada o es privada: decídelo allí.');
-  return { huella: e.huella, cambiado: e.estado === 'borrador' && e.huella !== plugin.huella, yaPublicado: e.estado === 'publicada' };
+  const portadas = e.estado === 'borrador' ? await dicho(() => web.portadas(tenantId, donde, postId, b.keyword)) : null;
+  return { portadas, huella: e.huella, cambiado: e.estado === 'borrador' && e.huella !== plugin.huella, yaPublicado: e.estado === 'publicada' };
 }
 /** Lo aprueba una persona. Si no se ve bien, queda dicho y no se mide. */
-export async function publicarBorrador(tenantId: string, projectId: string, id: string, huella: string, by: string): Promise<{ url: string; pega: string | null; measured: boolean }> {
+export async function publicarBorrador(tenantId: string, projectId: string, id: string, huella: string, by: string, portada: PortadaVista | null = null): Promise<{ url: string; pega: string | null; measured: boolean }> {
   const { b, postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
   if (!['borrador', 'listo'].includes(b.status)) throw new BriefError('Este artículo ya está publicado.');
-  const r = await dicho(() => web.publicar(tenantId, donde, postId, huella, by));
+  const r = await dicho(() => web.publicar(tenantId, donde, postId, huella, by, portada));
   await guardaPlugin(id, { ...plugin, pega: r.pega });
   return { ...r, measured: r.pega ? false : await markBriefUsed(tenantId, projectId, id, r.url, by) };
 }

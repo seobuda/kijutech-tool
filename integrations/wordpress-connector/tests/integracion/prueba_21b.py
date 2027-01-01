@@ -461,6 +461,85 @@ def g_subir():
     ok(operar(None, op)[0] == 423, 'subir: solo lectura')
 
 
+def g_portada():
+    i = D['ids']['entrada']
+    nueva = lambda n, w=1300, h=700, alt='': operar(None, {'op': 'imagen.subir', 'nombre': n, 'mime': 'image/png', 'datos': base64.b64encode(png(w, h)).decode(), 'alt': alt})[1]
+    s1, s2 = nueva('dormitorio-azul.png', alt='Dormitorio azul'), nueva('logotipo.png', 300, 100)
+    a, b = s1['objeto']['id'], s2['objeto']['id']
+    lee = lambda: leer(i)['extras']['portada']
+    mirar = lambda: php(f"wp_cache_flush(); $r = array(get_post_meta({i}, '_thumbnail_id'), get_post_field('post_content', {i}), get_post_field('post_modified', {i}));")
+    ok(lee()['imagen'] is None, 'portada: sin portada', lee())
+    vacia = lee()['hash']
+    op = {'op': 'portada.poner', 'medio_id': a, 'hash': vacia}
+
+    def comprobar():
+        ok(lee()['imagen']['id'] == a and lee()['imagen']['ancho'] == 1300 and lee()['imagen']['alt'] == 'Dormitorio azul' and lee()['hash'] != vacia, 'portada: se lee', lee())
+        m = {x['objeto']['id']: x for x in v2('medios', {'buscar': ['Dormitorios']})[1]['medios']}
+        ok(a in m and [x['objeto']['id'] for x in m[a]['usado_en']] == [i], 'portada: recién puesta, ya consta como usada', m)
+        ok(deshacer(s1['cambios'][0]['id'])[1].get('motivo') == 'en_uso', 'portada: deshacer la subida no quita la que es portada')
+
+    def otro():
+        php(f"update_post_meta({i}, '_thumbnail_id', '{b}');")
+        return lambda: php(f"update_post_meta({i}, '_thumbnail_id', '{a}');")
+
+    v2('medios', {'buscar': ['dormitorio']})  # deja hecha la memoria de usos, con la foto libre
+    huella = leer(i)['huella']
+    ciclo('portada', obj(i), op, mirar, comprobar, otro)
+    ok(lee()['imagen'] is None and leer(i)['huella'] == huella, 'portada: deshecha, vuelve a no tener', lee())
+    e, r = operar(obj(i), op)
+    ok(leer(i)['huella'] == huella, 'portada: no cambia la huella del texto')
+    e, r2 = operar(obj(i), {'op': 'portada.poner', 'medio_id': None, 'hash': lee()['hash']})
+    ok(e == 200 and lee()['imagen'] is None, 'portada: se quita', r2)
+    ok(deshacer(r2['cambios'][0]['id'])[1]['estado'] == 'deshecho' and lee()['imagen']['id'] == a, 'portada: deshacer repone la anterior', lee())
+    ok(operar(obj(i), {'op': 'portada.poner', 'medio_id': a, 'hash': lee()['hash']})[0] == 422, 'portada: la misma no')
+    deshacer(r['cambios'][0]['id'])
+    svg = php("$d = wp_upload_dir(); file_put_contents($d['path'].'/p.svg', '<svg/>'); $r = wp_insert_attachment(array('post_mime_type'=>'image/svg+xml','post_title'=>'p','post_status'=>'inherit'), $d['path'].'/p.svg');")
+    for n, x in (('que no existe', 999999), ('que no es una imagen', i), ('svg', svg), ('en texto', str(a)), ('negativa', -1)):
+        e, r = operar(obj(i), {**op, 'medio_id': x})
+        ok(e == 422 and lee()['hash'] == vacia, f'portada: rechaza una {n}', r)
+    php(f"wp_trash_post({b});")
+    ok(operar(obj(i), {**op, 'medio_id': b})[0] == 422, 'portada: rechaza una de la papelera')
+    ok(operar(obj(i), {'op': 'portada.poner', 'hash': vacia})[0] == 422, 'portada: falta la imagen')
+    p = php("$x = get_posts(array('post_type'=>'product','numberposts'=>1)); $r = $x ? $x[0]->ID : wp_insert_post(array('post_type'=>'product','post_status'=>'publish','post_title'=>'Prod'));")
+    e, r = operar(obj(p), op)
+    ok(r.get('errores', [{}])[0].get('codigo', r.get('code')) == 'kiju_no_editable' and 'portada' not in leer(p)['extras'], 'portada: nunca en un producto', (e, r))
+    # Borrador nuevo: portada y publicar en una sola petición, y qué pasa al deshacer.
+    e, c = operar(None, {'op': 'contenido.crear', 'subtipo': 'post', 'titulo': 'Con portada', 'bloques': [{'tipo': 'p', 'html': 'Hola'}]})
+    n = c['objeto']['id']
+    e, r = operar(obj(n), {**op}, {'op': 'contenido.estado', 'estado': 'publish', 'hash_estado': 'draft'})
+    x = leer(n)
+    ok(e == 200 and x['estado'] == 'publish' and x['extras']['portada']['imagen']['id'] == a, 'portada: con publicar, en una petición', r)
+    for k in reversed(r['cambios']):
+        ok(deshacer(k['id'])[1]['estado'] == 'deshecho', 'portada: deshacer las dos')
+    e, c = operar(None, {'op': 'contenido.crear', 'subtipo': 'post', 'titulo': 'Con portada, sin publicar', 'bloques': [{'tipo': 'p', 'html': 'Hola'}]})
+    n = c['objeto']['id']
+    e, r = operar(obj(n), {**op})
+    ok(deshacer(c['cambios'][0]['id'])[1]['estado'] == 'deshecho' and php(f"$r = get_post_status({n});") == 'trash', 'portada: deshacer el borrador con la portada puesta lo retira')
+    ok(deshacer(r['cambios'][0]['id'])[1]['estado'] == 'divergido', 'portada: la de un borrador retirado ya no se toca')
+    # La biblioteca: por palabras, sin acentos ni plurales, y solo las anchas.
+    e, r = v2('medios', {'buscar': ['DORMITORIOS', 'azules', 'nada']})
+    ok(r['total'] >= 1 and r['medios'][0]['objeto']['id'] == a and r['medios'][0]['titulo'] and r['medios'][0]['miniatura'].startswith('http'), 'biblioteca: busca por palabras', r)
+    ok(v2('medios', {'buscar': ['dormitorio'], 'minimo_ancho': 1301})[1]['total'] == 0, 'biblioteca: ancho mínimo')
+    ok(v2('medios', {'buscar': ['zzz']})[1]['total'] == 0 and v2('medios', {'buscar': [1]})[0] == 422, 'biblioteca: sin resultados y mal pedida')
+
+
+def g_tabla():
+    t = {'tipo': 'tabla', 'cabecera': ['Medida', 'Para <strong>qué</strong>'], 'filas': [['40 × 60', 'Cabecero & <a href="/contacto/">mesilla</a>'], ['50 × 70', '']]}
+    for ed in ('gutenberg', 'clasico', 'elementor'):
+        e, r = operar(None, {'op': 'contenido.crear', 'subtipo': 'post', 'titulo': f'Tabla {ed}', 'editor': ed, 'bloques': [{'tipo': 'p', 'html': 'Antes'}, t, {'tipo': 'p', 'html': 'Después'}]})
+        ok(e == 200, f'tabla {ed}: se crea', r)
+        n = r['objeto']['id']
+        php(f"wp_update_post(array('ID'=>{n},'post_status'=>'publish'));")
+        h = http(r['url'] if '?' not in r['url'] else f'{ORIGEN}/?p={n}')[2]
+        h = h if 'wp-block-table' in h else http(php(f"$r = get_permalink({n});"))[2]
+        m = re.search(r'<figure[^>]*wp-block-table[^>]*>(.*?)</figure>', h, re.S)
+        ok(m and m[1].count('<tr>') == 3 and m[1].count('<th>') == 2 and '<td></td>' in m[1] and 'Cabecero &amp; <a href=' in m[1], f'tabla {ed}: se pinta entera', m and m[0])
+    for n, x in (('filas desiguales', {**t, 'filas': [['a']]}), ('sin filas', {**t, 'filas': []}), ('código', {**t, 'filas': [['<script>x</script>', 'b']]}), ('once columnas', {'tipo': 'tabla', 'filas': [['x'] * 11]})):
+        e, r = operar(None, {'op': 'contenido.crear', 'subtipo': 'post', 'titulo': 'No', 'bloques': [x]})
+        ok(e == 422, f'tabla: rechaza {n}', r)
+    ok('bloque.tabla' in v2('sitio')[1]['capacidades'], 'tabla: se anuncia')
+
+
 def g_carga():
     id = D['ids']['pagina']
     r = leer(id)

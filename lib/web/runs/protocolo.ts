@@ -28,7 +28,7 @@ export type Leido = {
   /** Solo en categorías y etiquetas. */
   descripcion?: string | null;
   hash_campos?: string;
-  extras?: { hreflang?: { idiomas: { codigo: string; url: string }[] | null; hash: string }; producto?: { descripcion: string; descripcion_corta: string; hash: string } };
+  extras?: { /** Solo en entradas y páginas, desde el plugin 2.2. */ portada?: { imagen: { id: number; url: string; alt: string } | null; hash: string }; hreflang?: { idiomas: { codigo: string; url: string }[] | null; hash: string }; producto?: { descripcion: string; descripcion_corta: string; hash: string } };
 };
 export type Op = { op: string } & Record<string, unknown>;
 export type Cambio = { id: string | number; op: string; ref?: string | null; antes: unknown; despues: unknown; objeto?: Objeto | null };

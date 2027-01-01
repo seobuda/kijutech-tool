@@ -1,7 +1,7 @@
 // El texto de un artículo, en los bloques del plugin: no se pierde ninguna palabra (1 ene 2027).
 import { expect, it } from 'vitest';
 import { articuloABloques } from '@/lib/web/articulo-bloques';
-import { categoriaDe } from '@/lib/web/entradas';
+import { categoriaDe, fotosDe, palabrasDe } from '@/lib/web/entradas';
 
 it('párrafos, títulos y listas, con sus enlaces y negritas', () => {
   expect(articuloABloques('<p>Hola <strong>mundo</strong>.</p>\n<h2>Uno <em>dos</em></h2><ul><li>a</li><li><p>b <a href="https://x.test/c">c</a></p></li></ul><ol><li>1</li></ol>')).toEqual([
@@ -20,6 +20,21 @@ it('una tabla pasa a lista con el nombre de cada columna', () => {
   const t = '<table><thead><tr><th>Medida</th><th>Alto</th><th>Uso</th></tr></thead><tbody><tr><td>Grande</td><td>90 cm</td><td></td></tr><tr><th>Mini</th><td>30 cm</td><td>mesilla</td></tr></tbody></table>';
   expect(articuloABloques(t)).toEqual([{ tipo: 'ul', items: ['<strong>Grande</strong>. Alto: 90 cm', '<strong>Mini</strong>. Alto: 30 cm; Uso: mesilla'] }]);
   expect(articuloABloques('<table><tr><td>a</td><td>b</td></tr></table>')).toEqual([{ tipo: 'ul', items: ['<strong>a</strong>. b'] }]);
+});
+it('con un plugin que sabe de tablas, la tabla va entera y con todas sus celdas', () => {
+  const t = '<table>Medidas<thead><tr><th>Medida</th><th>Alto</th><th>Uso</th></tr></thead><tbody><tr><td>Grande</td><td>90 cm</td><td></td></tr><tr><th>Mini</th><td>30 <strong>cm</strong></td></tr></tbody></table>';
+  expect(articuloABloques(t, true)).toEqual([{ tipo: 'p', html: 'Medidas' }, { tipo: 'tabla', cabecera: ['Medida', 'Alto', 'Uso'], filas: [['Grande', '90 cm', ''], ['<strong>Mini</strong>', '30 <strong>cm</strong>', '']] }]);
+  // Una sola columna, o solo cabecera: se leen mejor como texto.
+  expect(articuloABloques('<table><tr><td>a</td></tr><tr><td>b</td></tr></table>', true)).toEqual([{ tipo: 'ul', items: ['<strong>a</strong>', '<strong>b</strong>'] }]);
+  expect(articuloABloques('<table><tr><th>Uno</th><th>Dos</th></tr></table>', true)).toEqual([{ tipo: 'p', html: 'Uno, Dos' }]);
+  const ancha = `<table><tr>${'<td>x</td>'.repeat(11)}</tr></table>`;
+  expect(articuloABloques(ancha, true)).toEqual(articuloABloques(ancha));
+});
+it('las fotos para la portada: apaisadas, antes las libres y las grandes', () => {
+  const m = (id: number, ancho: number | null, alto: number, usos = 0, x = {}) => ({ objeto: { tipo: 'medio', id }, url: `https://x.test/${id}.jpg`, ancho, alto, alt: '', titulo: `t${id}`, usado_en: Array(usos).fill({}), ...x });
+  expect(fotosDe([m(1, 1600, 900, 2), m(2, 900, 600), m(3, 800, 1200), m(4, 1600, 900), m(5, null, 1), m(6, 1400, 900, 0, { url: 'javascript:x' })]).map((f) => [f.id, f.usos])).toEqual([[4, 0], [2, 0], [1, 2]]);
+  expect(fotosDe([m(1, 1600, 900)])[0]).toEqual({ id: 1, url: 'https://x.test/1.jpg', miniatura: 'https://x.test/1.jpg', alt: 't1', usos: 0 });
+  expect(palabrasDe('Ideas para la habitación del bebé')).toEqual(['habitacion', 'bebe']);
 });
 it('el título de una tabla y una tabla de solo cabecera no se pierden', () => {
   expect(articuloABloques('<table>Medidas<tr><td>a</td><td>b</td></tr></table>')).toEqual([{ tipo: 'p', html: 'Medidas' }, { tipo: 'ul', items: ['<strong>a</strong>. b'] }]);

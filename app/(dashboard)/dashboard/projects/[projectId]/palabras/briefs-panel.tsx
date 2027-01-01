@@ -174,7 +174,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                               {d.score.missing.slice(0, 10).map((m) => (
                                 <li key={m}>Subtema: {m}</li>
                               ))}
-                              {!d.score.missing.length && d.score.queryInTitle && d.score.queryInH1 && !d.score.wordsLow && <li>{d.subtopics?.length ? 'Nada importante: cubre lo que trata la competencia.' : d.references?.length ? 'Nada en el título ni en la extensión. Compara los temas con las webs de abajo.' : 'Nada en el título ni en la extensión.'}</li>}
+                              {!d.score.missing.length && d.score.queryInTitle && d.score.queryInH1 && !d.score.wordsLow && <li>{d.subtopics?.length ? 'Nada importante: cubre lo que trata la competencia.' : d.references?.some((r) => r.indice?.length) ? 'Nada en el título ni en la extensión. Compara los temas con las webs de abajo.' : 'Nada en el título ni en la extensión.'}</li>}
                             </ul>
                           </div>
                         )}

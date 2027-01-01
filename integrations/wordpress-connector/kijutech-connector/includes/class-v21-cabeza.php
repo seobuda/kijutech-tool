@@ -122,6 +122,9 @@ class Kiju2_Cabeza {
 			$out['terminos'][ $tax ] = array( 'terminos' => $ids, 'hash' => Kiju2_Valores::hash( $ids ) );
 		}
 		$out['carga'] = Kiju2_Valores::cargas_por_ref( $x );
+		if ( Kiju2_Portada::admite( $x ) ) {
+			$out['portada'] = Kiju2_Portada::leer( $x );
+		}
 		if ( 'product' === $x->post_type ) {
 			$v               = Kiju2_Valores::leer( 'producto.campos', array( 'post_content', 'post_excerpt' ), $x );
 			$out['producto'] = array( 'descripcion' => $v['post_content'], 'descripcion_corta' => $v['post_excerpt'], 'hash' => Kiju2_Valores::hash( $v ) );

@@ -373,7 +373,7 @@ describe('artículos contra la base', () => {
       expect(web.categorias).toEqual([7]);
       expect(entrada().trozos.some((t) => t.html.includes(`${WEB}/guia`))).toBe(true);
       expect(await plan()).toMatchObject({ step: 'borrador', wpPlugin: { pega: null } });
-      expect(await reviewPublish(A.t, art.id)).toMatchObject({ cambiado: false, yaPublicado: false });
+      expect(await reviewPublish(A.t, art.id)).toMatchObject({ cambiado: false, yaPublicado: false, portadas: null });
       expect(await publica()).toMatchObject({ pega: null, measured: true });
       expect(entrada().estado).toBe('publish');
       expect(await plan()).toMatchObject({ step: 'medicion', publishedUrl: expect.stringContaining(O) });
@@ -389,6 +389,42 @@ describe('artículos contra la base', () => {
       await expect(publishArticle(A.t, art.id, huella, 'Jesus')).rejects.toThrow(/acaba de cambiar/);
       expect(entrada().estado).toBe('draft');
       expect(await reviewPublish(A.t, art.id)).toMatchObject({ cambiado: true });
+    });
+    describe('con un plugin que sabe poner portadas', () => {
+      const foto = (id: number, x = {}) => ({ id, url: `${O}/${id}.jpg`, miniatura: `${O}/${id}-300.jpg`, titulo: 'f', ancho: 1600, alto: 900, alt: 'Una foto', usado_en: [], ...x });
+      const caps = (mas: string[]) => db.update(webSites).set({ env: { capacidades: [...new WebFalsa().capacidades, ...mas] } }).where(eq(webSites.tenantId, A.t));
+      beforeEach(async () => {
+        await caps(['portada.poner']);
+        web.capacidades = [...web.capacidades, 'portada.poner'];
+        web.biblioteca = [foto(50), foto(51)];
+        await createDraft(A.t, art.id);
+      });
+      afterAll(async () => void (await caps([])));
+      it('enseña las de su biblioteca y publica con la elegida, en una sola petición', async () => {
+        const v = await reviewPublish(A.t, art.id);
+        expect(v.portadas).toMatchObject({ actual: null, candidatas: [{ id: 50 }, { id: 51 }] });
+        expect(web.buscado).toEqual(expect.arrayContaining([expect.any(String)]));
+        const antes = web.escrituras;
+        await publishArticle(A.t, art.id, v.huella, 'Jesus', { hash: v.portadas!.hash, poner: 51 });
+        expect(web.escrituras).toBe(antes + 1);
+        expect([entrada().estado, web.portadas.get(entrada().id)]).toEqual(['publish', 51]);
+      });
+      it('si alguien pone otra mientras, no publica; con portada, no propone ninguna', async () => {
+        const v = await reviewPublish(A.t, art.id);
+        web.portadas.set(entrada().id, 50);
+        for (const poner of [51, null]) await expect(publishArticle(A.t, art.id, v.huella, 'Jesus', { hash: v.portadas!.hash, poner })).rejects.toThrow(/cambiar la portada/);
+        expect(entrada().estado).toBe('draft');
+        expect((await reviewPublish(A.t, art.id)).portadas).toMatchObject({ actual: { url: `${O}/50.jpg` }, candidatas: [] });
+      });
+      it('una foto que ya no está: no publica a medias; la biblioteca sin contestar no lo para', async () => {
+        const v = await reviewPublish(A.t, art.id);
+        await expect(publishArticle(A.t, art.id, v.huella, 'Jesus', { hash: v.portadas!.hash, poner: 99 })).rejects.toThrow();
+        expect(entrada().estado).toBe('draft');
+        web.averia = (ruta) => (ruta === '/medios' ? { status: 500, body: '{}' } : null);
+        const w = await reviewPublish(A.t, art.id);
+        expect(w.portadas).toMatchObject({ actual: null, candidatas: [] });
+        expect(await publishArticle(A.t, art.id, w.huella, 'Jesus', { hash: w.portadas!.hash, poner: null })).toMatchObject({ pega: null });
+      });
     });
     it('publicado pero sin verse bien: lo dice, no mide, y la pasada diaria tampoco', async () => {
       await createDraft(A.t, art.id);

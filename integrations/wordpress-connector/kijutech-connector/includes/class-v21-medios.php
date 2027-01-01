@@ -18,6 +18,43 @@ class Kiju2_Medios {
 		return $tope <= 0 || memory_get_usage() + $ancho * $alto * ( 'image/webp' === $mime ? 9 : 5 ) + 24 * MB_IN_BYTES < $tope;
 	}
 
+	/** Lo que queda de una palabra sin acentos, género ni número: «Dormitorios» y «dormitorio» son la misma. */
+	private static function raices( $texto ) {
+		$out = array();
+		foreach ( preg_split( '~[^a-z0-9]+~', strtolower( remove_accents( (string) $texto ) ), -1, PREG_SPLIT_NO_EMPTY ) as $p ) {
+			$out[ strlen( $p ) > 3 ? preg_replace( '~(es|os|as|s|e|a|o)$~', '', $p ) : $p ] = true;
+		}
+		return $out;
+	}
+
+	/** Las que llevan alguna de esas palabras en su título, su archivo o su texto alternativo. Primero las que llevan más. */
+	private static function buscar( $ids, $palabras, $ancho ) {
+		if ( ! is_array( $palabras ) || count( $palabras ) > 20 || array_filter( $palabras, 'is_string' ) !== $palabras ) {
+			throw new Kiju2_Error( 'kiju_valor', 'Hasta 20 palabras que buscar.' );
+		}
+		$pide = self::raices( implode( ' ', $palabras ) );
+		$van  = array();
+		foreach ( array_chunk( $ids, 500 ) as $trozo ) {
+			_prime_post_caches( $trozo, false, true );
+			foreach ( $trozo as $id ) {
+				$p = get_post( $id );
+				$n = $p ? count( array_intersect_key( $pide, self::raices( $p->post_title . ' ' . pathinfo( (string) get_post_meta( $id, '_wp_attached_file', true ), PATHINFO_FILENAME ) . ' ' . get_post_meta( $id, '_wp_attachment_image_alt', true ) ) ) ) : 0;
+				$m = $n && $ancho ? wp_get_attachment_metadata( $id ) : null;
+				if ( $n && ( ! $ancho || ( isset( $m['width'] ) && intval( $m['width'] ) >= $ancho ) ) ) {
+					$van[ $id ] = $n;
+				}
+			}
+		}
+		$orden = array_keys( $van );
+		usort(
+			$orden,
+			function ( $a, $b ) use ( $van ) {
+				return $van[ $b ] === $van[ $a ] ? $b - $a : $van[ $b ] - $van[ $a ];
+			}
+		);
+		return $orden;
+	}
+
 	/** Datos del archivo que se sirve (el «-scaled» si WordPress lo redujo). */
 	public static function ficha( $id ) {
 		$ruta = get_attached_file( $id );
@@ -52,6 +89,9 @@ class Kiju2_Medios {
 				)
 			);
 		}
+		if ( ! empty( $c['buscar'] ) ) {
+			$ids = self::buscar( $ids, $c['buscar'], isset( $c['minimo_ancho'] ) ? intval( $c['minimo_ancho'] ) : 0 );
+		}
 		$total = count( $ids );
 		$ids   = array_slice( $ids, ( $pag - 1 ) * $por, $por );
 		$usos  = $ids ? self::usos() : array();
@@ -59,7 +99,7 @@ class Kiju2_Medios {
 		foreach ( $ids as $id ) {
 			$p     = get_post( $id );
 			$f     = self::ficha( $id );
-			$out[] = array( 'objeto' => Kiju2_Objeto::referencia( $p ), 'url' => (string) wp_get_attachment_url( $id ), 'mime' => $f['mime'], 'ancho' => $f['ancho'], 'alto' => $f['alto'], 'kb' => $f['kb'], 'alt' => (string) get_post_meta( $id, '_wp_attachment_image_alt', true ), 'hash' => $f['hash'], 'usado_en' => self::usado_en( $id, $usos ) );
+			$out[] = array( 'objeto' => Kiju2_Objeto::referencia( $p ), 'url' => (string) wp_get_attachment_url( $id ), 'miniatura' => (string) wp_get_attachment_image_url( $id, 'medium' ), 'titulo' => Kiju2_Html::plano( $p->post_title ), 'mime' => $f['mime'], 'ancho' => $f['ancho'], 'alto' => $f['alto'], 'kb' => $f['kb'], 'alt' => (string) get_post_meta( $id, '_wp_attachment_image_alt', true ), 'hash' => $f['hash'], 'usado_en' => self::usado_en( $id, $usos ) );
 		}
 		return array( 'total' => $total, 'medios' => $out );
 	}

@@ -5,6 +5,7 @@
 import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
+import type { Portadas, PortadaVista } from '@/lib/core/entradas';
 import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, publishArticle, recheck, regenerateImage, reviewPublish, rewriteArticle, saveArticleHtml, setAlt, startArticle, unpublishArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { blockers } from '@/lib/seo/articulos/rules';
 
@@ -156,8 +157,13 @@ export async function createArticleDraftAction(articleId: string): Promise<Res> 
   }
 }
 
+/** Lo que llega del navegador, con su forma. */
+const vista = (p: unknown): PortadaVista | null => {
+  const { hash, poner } = (p ?? {}) as { hash?: unknown; poner?: unknown };
+  return typeof hash === 'string' ? { hash, poner: Number.isInteger(poner) && Number(poner) > 0 ? Number(poner) : null } : null;
+};
 /** Publicar cambia la web de un cliente: pide el mismo permiso que los trabajos en webs. */
-export async function reviewArticlePublishAction(articleId: string): Promise<{ ok: true; huella: string; cambiado: boolean; yaPublicado: boolean } | { ok: false; error: string }> {
+export async function reviewArticlePublishAction(articleId: string): Promise<{ ok: true; huella: string; cambiado: boolean; yaPublicado: boolean; portadas: Portadas | null } | { ok: false; error: string }> {
   try {
     const user = await requirePermission('seo');
     if (!valid(articleId)) return MISSING;
@@ -167,11 +173,11 @@ export async function reviewArticlePublishAction(articleId: string): Promise<{ o
     return { ok: false, error: publicError(e, 'No se pudo leer el borrador') };
   }
 }
-export async function publishArticleAction(articleId: string, huella: string): Promise<Res> {
+export async function publishArticleAction(articleId: string, huella: string, portada: PortadaVista | null = null): Promise<Res> {
   try {
     const user = await requirePermission('seo');
     if (!valid(articleId)) return MISSING;
-    const r = await publishArticle(user.tenantId, articleId, String(huella ?? ''), user.name || user.email);
+    const r = await publishArticle(user.tenantId, articleId, String(huella ?? ''), user.name || user.email, vista(portada));
     refresh();
     return r.pega ? { ok: false, error: 'Está publicado, pero no se ve bien: mira arriba qué le pasa.' } : { ok: true, message: r.measured ? 'Publicado y comprobado. Brain empieza a medirlo.' : 'Publicado y comprobado.' };
   } catch (e) {

@@ -18,6 +18,11 @@ export class WebFalsa {
   escrituras = 0;
   /** Cuántos cambios había al hacer cada copia. */
   copias: number[] = [];
+  /** Fotos de la biblioteca, para «/medios». */
+  biblioteca: { id: number; url: string; miniatura: string; titulo: string; ancho: number; alto: number; alt: string; usado_en: unknown[] }[] = [];
+  /** Qué foto abre cada contenido. */
+  portadas = new Map<number, number>();
+  buscado: unknown = null;
   /** Las de la última entrada creada. */
   categorias: number[] = [];
   capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'datos_estructurados'];
@@ -92,13 +97,17 @@ export class WebFalsa {
     }
     if (ruta === '/estructura') return { status: 200, body: { menus: this.menus.map((m) => ({ objeto: m.bloques ? { tipo: 'entrada', id: m.id, subtipo: 'wp_navigation' } : { tipo: 'menu', id: m.id }, nombre: m.nombre, ubicaciones: m.ubicaciones, hash: this.menuHash(m), elementos: m.elementos.map((e, i) => ({ ...e, orden: i + 1, objeto: null })) })), plantillas: [], portada: null, migas: { pone: this.migasDe } } };
     if (ruta === '/ajustes') return { status: 200, body: { migas: { activo: this.migas, hash: h(`migas${this.migas}`) }, medicion: { activo: this.medicion, hash: h(`medicion${this.medicion}`) } } };
+    if (ruta === '/medios') {
+      this.buscado = b.buscar;
+      return { status: 200, body: { total: this.biblioteca.length, medios: this.biblioteca.map(({ id, ...m }) => ({ ...m, objeto: { tipo: 'medio', id } })) } };
+    }
     if (ruta === '/leer') {
       const e = this.porId((b.objeto as { id: number }).id);
       if (!e) return error(404, 'kiju_no_objeto');
       const [path, p] = e;
       const segmentos = this.segs(p);
       const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
-      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
+      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { ...(this.capacidades.includes('portada.poner') ? { portada: this.suPortada(p.id) } : {}), hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
     }
     if (ruta === '/operar') {
       const clave = String(b.clave);
@@ -131,6 +140,10 @@ export class WebFalsa {
     if (ruta === '/comprobar') return { status: 200, body: { resultados: (b.cambios as number[]).map((id) => ({ id, estado: this.cambios.find((c) => c.id === id)?.deshecho ? 'deshecho' : 'vigente' })) } };
     return error(404, 'rest_no_route');
   }
+  private suPortada(id: number) {
+    const f = this.biblioteca.find((m) => m.id === this.portadas.get(id));
+    return { imagen: f ? { id: f.id, url: f.url, alt: f.alt } : null, hash: h(`portada${f?.id ?? 0}`) };
+  }
   private opera(b: Record<string, unknown>): { cambios: Guardado[] } | { status: number; code: string } {
     const p = b.objeto ? this.porId((b.objeto as { id: number }).id)?.[1] : null;
     const hechos: Guardado[] = [];
@@ -150,12 +163,12 @@ export class WebFalsa {
         continue;
       }
       if (o.op === 'contenido.crear') {
-        const { titulo, bloques } = o as unknown as { titulo: string; bloques: { tipo: string; html?: string; items?: string[] }[] };
+        const { titulo, bloques } = o as unknown as { titulo: string; bloques: { tipo: string; html?: string; items?: string[]; filas?: string[][] }[] };
         const path = `/${o.slug ?? `libre-${this.paginas.size}`}/`;
         this.categorias = (o.categorias as number[] | undefined) ?? [];
         if (this.paginas.has(path)) return { status: 400, code: 'kiju_valor' };
         const id = Math.max(0, ...[...this.paginas.values()].map((x) => x.id)) + 1;
-        this.pagina(path, bloques.map((x) => ({ tipo: x.tipo, html: x.items ? x.items.map((i) => `<li>${i}</li>`).join('') : x.html! })), { id, titulo, estado: 'draft' });
+        this.pagina(path, bloques.map((x) => ({ tipo: x.tipo, html: x.filas ? x.filas.flat().join(' ') : x.items ? x.items.map((i) => `<li>${i}</li>`).join('') : x.html! })), { id, titulo, estado: 'draft' });
         apunta(o.op, null, titulo, () => this.paginas.delete(path));
         hechos.at(-1)!.objeto = { tipo: 'entrada', id };
         continue;
@@ -219,6 +232,14 @@ export class WebFalsa {
         const antes = p.datos;
         p.datos = o.jsonld;
         apunta(o.op, antes ?? null, o.jsonld, () => { p.datos = antes; return true; });
+        continue;
+      }
+      if (o.op === 'portada.poner') {
+        const antes = this.portadas.get(p.id);
+        if (o.hash !== this.suPortada(p.id).hash) return { status: 409, code: 'kiju_cambiada' };
+        if (!this.biblioteca.some((m) => m.id === Number(o.medio_id))) return { status: 422, code: 'kiju_valor' };
+        this.portadas.set(p.id, Number(o.medio_id));
+        apunta(o.op, antes ?? null, o.medio_id, () => { if (antes) this.portadas.set(p.id, antes); else this.portadas.delete(p.id); return true; });
         continue;
       }
       if (o.op === 'contenido.estado') {

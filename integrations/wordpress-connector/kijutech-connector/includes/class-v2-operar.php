@@ -35,6 +35,7 @@ class Kiju2_Operar {
 		'contenido.terminos' => 'Kiju2_Valores',
 		'producto.campos'    => 'Kiju2_Valores',
 		'medicion.contactos' => 'Kiju2_Medicion',
+		'portada.poner'      => 'Kiju2_Portada',
 	);
 	/** De esas, las que valen sin «objeto»: son de toda la web. */
 	const DE_LA_WEB = array( 'estilo', 'migas.poner', 'boton_fijo', 'medicion.contactos' );
