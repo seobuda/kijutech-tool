@@ -51,7 +51,8 @@ describe('artículo: páginas afines sin mapa', () => {
   const web = ['Ideas frescas para decorar habitaciones', 'Cómo decorar la habitación infantil', 'Decorar la cocina', 'Decorar el salón', 'Decorar la terraza', 'Ideas para decorar el baño', 'Decorar con plantas', 'Ideas para decorar en Navidad', 'Decorar la entrada', 'Decorar el despacho'].map((h, i) => page(`a${i}`, `${SITE}/a${i}`, '', { h1: h, mainQuery: null }));
   it('une por lo que distingue a la página, no por lo que repite toda la web', () => {
     expect(paginasAfines({ keyword: 'decoracion habitacion bebe', title: 'Decoración habitación bebé: por dónde empezar' }, web).map((p) => p.id).sort()).toEqual(['a0', 'a1']);
-    expect(palabrasRepetidas(`<p>${'La <strong>fuerza</strong> del Entrenamiento con barra, para empezar. '.repeat(3)}</p><p>Entrenamiento y más entrenamiento</p>`)).toEqual(['entrenamiento', 'fuerza', 'barra']);
+    expect(palabrasRepetidas(`<p>${'La <strong>fuerza</strong> del Entrenamiento con barra, para empezar. '.repeat(3)}</p><p>Entrenamiento y más entrenamiento</p>`)).toEqual({ tema: [], otras: ['entrenamiento', 'fuerza', 'barra'] });
+    expect(palabrasRepetidas('<p>Terraza y barro. Terraza y barro. Terraza y barro.</p>', ['Terrazas pequeñas'])).toEqual({ tema: ['terraza'], otras: ['barro'] });
     expect(paginasAfines({ keyword: 'fuentes de agua', title: 'Ideas de fuentes para decorar' }, web)).toEqual([]);
   });
   it('una palabra que solo está en el título no basta', () => {

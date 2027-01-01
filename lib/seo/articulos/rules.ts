@@ -171,11 +171,16 @@ function repetidas(texto: string): Map<string, number> {
   for (const w of fold(texto).split(/[^\p{L}\p{N}]+/u)) for (const r of w.length >= 4 ? raices(w) : []) if (!COMUNES.has(r)) veces.set(r, (veces.get(r) ?? 0) + 1);
   return new Map([...veces].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 15));
 }
-/** Esas mismas, enteras y sin las de relleno: con qué buscar una foto cuando la búsqueda no está en ninguna. */
-export function palabrasRepetidas(html: string): string[] {
+/**
+ * Esas mismas, enteras: con qué buscar una foto cuando la búsqueda da pocas. `tema` son las que también están en los títulos de
+ * las páginas que el artículo enlaza: «terraza» y «jardín» en uno de maceteros. Esas dicen de qué va; «barra», por sí sola, no.
+ */
+export function palabrasRepetidas(html: string, enlazadas: string[] = []): { tema: string[]; otras: string[] } {
   const texto = fold(html.replace(/<[^>]+>/g, ' '));
   const enteras = texto.split(/[^\p{L}\p{N}]+/u);
-  return [...repetidas(texto).keys()].slice(0, 8).flatMap((r) => enteras.find((w) => w.length >= 4 && w.startsWith(r)) ?? []);
+  const suyas = raices(enlazadas.join(' '));
+  const todas = [...repetidas(texto).keys()].map((r) => ({ r, w: enteras.find((w) => w.length >= 4 && w.startsWith(r)) })).filter((x): x is { r: string; w: string } => Boolean(x.w));
+  return { tema: todas.filter((x) => suyas.has(x.r)).map((x) => x.w), otras: todas.slice(0, 8).filter((x) => !suyas.has(x.r)).map((x) => x.w) };
 }
 /** Lo que puede quedarse una página por detrás de la que mejor encaja. */
 const CERCA = 0.6;

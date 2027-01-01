@@ -26,6 +26,8 @@ export const CLAVE = 'articulo';
 const NECESITA = ['contenido.crear', 'contenido.estado'];
 const MAX_BLOQUES = 200;
 const MAX_FOTOS = 6;
+/** Con menos, se buscan más por lo que dice el texto: a uno de maceteros de exterior solo le salía una piscina. */
+const POCAS = 3;
 const CORTAS = new Set('para como con del las los una uno unos unas por que sus son mas muy sin sobre entre desde hasta ideas idea guia mejor mejores tipos consejos elegir'.split(' '));
 type Medio = { objeto: Objeto; url: string; miniatura?: string; titulo?: string; ancho: number | null; alto: number | null; alt: string; usado_en: unknown[]; /** De 0 a 1, frente a la que más se parece. */ parecido?: number };
 /** Con qué palabras se busca una foto del tema. */
@@ -36,9 +38,11 @@ const nombreDe = (url: string) => (url.split('/').pop() ?? '').replace(/\.\w+$/,
 /** Cuánto puede quedarse por detrás de la que mejor encaja. */
 const PARECIDO = 0.6;
 /** Apaisadas y del tema; antes las que no salen en ninguna página y las que Google enseña en grande (1.200 px). El resto del orden es el de la web. */
-export function fotosDe(todas: Medio[], dos: string[] = []): FotoWeb[] {
-  // Con las palabras que repite el texto hacen falta dos: por «barra» sola salía una barra de labios.
-  const medios = dos.length ? todas.filter((m) => { const t = palabrasDe(`${m.titulo ?? ''} ${m.alt} ${nombreDe(m.url)}`, 60).map(raiz); return new Set(dos.map(raiz).filter((r) => t.includes(r))).size >= 2; }) : todas;
+export function fotosDe(todas: Medio[], texto?: { tema: string[]; otras: string[] }): FotoWeb[] {
+  // De las que solo repite el texto hacen falta dos: por «barra» sola salía una barra de labios.
+  const una = new Set(texto?.tema.map(raiz));
+  const dos = new Set(texto?.otras.map(raiz));
+  const medios = texto ? todas.filter((m) => { const t = new Set(palabrasDe(`${m.titulo ?? ''} ${m.alt} ${nombreDe(m.url)}`, 60).map(raiz)); return [...una].some((r) => t.has(r)) || [...dos].filter((r) => t.has(r)).length >= 2; }) : todas;
   const tope = Math.max(...medios.map((m) => m.parecido ?? 1), 0);
   return medios
     .filter((m) => m.ancho && m.alto && m.ancho >= m.alto * 1.2 && /^https?:\/\//.test(m.url) && (m.parecido ?? 1) >= PARECIDO * tope)
@@ -207,15 +211,21 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         const suya = (await lee(a, id))?.extras?.portada;
         if (!suya || !(await sabeAhora(tenantId, a, 'portada.poner'))) return null;
         // Sin biblioteca se publica igual: la portada no para un artículo.
-        const fotos = async (buscar: string[], dos: boolean) => {
+        const fotos = async (buscar: string[], texto?: { tema: string[]; otras: string[] }) => {
           if (!buscar.length) return [];
           const r = await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, para: 'portada', minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
-          return r && fotosDe(r.medios ?? [], dos ? buscar : []);
+          return r && fotosDe(r.medios ?? [], texto);
         };
         let candidatas: FotoWeb[] | null = [];
         if (!suya.imagen) {
-          candidatas = await fotos(palabrasDe(temas[0]), false);
-          if (candidatas && !candidatas.length) candidatas = await fotos(palabrasDe(temas[1] ?? ''), true);
+          candidatas = await fotos(palabrasDe(temas.busqueda));
+          if (candidatas && candidatas.length < POCAS) {
+            const texto = { tema: temas.tema ?? [], otras: temas.otras ?? [] };
+            const mas = await fotos([...texto.tema, ...texto.otras].slice(0, 10), texto);
+            // Con ninguna y sin poder leer las demás, no se sabe si hay.
+            if (mas) candidatas = [...candidatas, ...mas.filter((m) => !candidatas!.some((c) => c.id === m.id))].slice(0, MAX_FOTOS);
+            else if (!candidatas.length) candidatas = null;
+          }
         }
         return { actual: suya.imagen ? { url: suya.imagen.url, alt: suya.imagen.alt } : null, hash: suya.hash, candidatas };
       }),

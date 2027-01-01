@@ -410,12 +410,12 @@ async function publicable(tenantId: string, articleId: string) {
   if (r.a.decision !== 'aprobada' || !r.b) throw fail('Todavía no hay artículo que publicar.');
   // Va dentro de una página que ya existe: publicarlo aparte haría una segunda.
   if (r.a.targetPageId) throw fail('Este texto va en una página que ya existe: cópialo allí.');
-  return { projectId: r.a.projectId, briefId: r.b.id };
+  return { projectId: r.a.projectId, briefId: r.b.id, enlazadas: ((r.a.links ?? []) as PlacedLink[]).map((l) => l.anchor) };
 }
 /** Lo que va a publicarse, tal como está ahora en WordPress. */
 export async function reviewPublish(tenantId: string, articleId: string) {
-  const { projectId, briefId } = await publicable(tenantId, articleId);
-  return antesDePublicar(tenantId, projectId, briefId);
+  const { projectId, briefId, enlazadas } = await publicable(tenantId, articleId);
+  return antesDePublicar(tenantId, projectId, briefId, enlazadas);
 }
 export async function publishArticle(tenantId: string, articleId: string, huella: string, by: string, con: AlPublicar = {}) {
   const { projectId, briefId } = await publicable(tenantId, articleId);

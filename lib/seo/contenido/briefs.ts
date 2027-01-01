@@ -320,7 +320,7 @@ async function suBorrador(tenantId: string, projectId: string, id: string) {
   return { b: r.b, postId: r.b.wpPostId, plugin, web, donde: { projectId, clientId: r.clientId, webUrl } };
 }
 /** Antes de publicar: cómo está ahora el borrador en WordPress, para aprobar eso y no otra cosa. */
-export async function antesDePublicar(tenantId: string, projectId: string, id: string): Promise<{ huella: string; cambiado: boolean; yaPublicado: boolean; portadas: Portadas | null; categorias: Categorias | null }> {
+export async function antesDePublicar(tenantId: string, projectId: string, id: string, enlazadas: string[] = []): Promise<{ huella: string; cambiado: boolean; yaPublicado: boolean; portadas: Portadas | null; categorias: Categorias | null }> {
   const { b, postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
   const e = await dicho(() => web.estado(tenantId, donde, postId));
   if (e.estado === 'borrada' || !e.huella) {
@@ -328,7 +328,7 @@ export async function antesDePublicar(tenantId: string, projectId: string, id: s
     throw new BriefError('El borrador ya no está en WordPress. Puedes crear otro.');
   }
   if (e.estado === 'otro') throw new BriefError('En WordPress está programada o es privada: decídelo allí.');
-  const [portadas, categorias] = e.estado === 'borrador' ? await dicho(() => Promise.all([web.portadas(tenantId, donde, postId, [b.keyword, palabrasRepetidas((b.data as { article?: Article }).article?.html ?? '').join(' ')]), web.categorias(tenantId, donde, postId)])) : [null, null];
+  const [portadas, categorias] = e.estado === 'borrador' ? await dicho(() => Promise.all([web.portadas(tenantId, donde, postId, { busqueda: b.keyword, ...palabrasRepetidas((b.data as { article?: Article }).article?.html ?? '', enlazadas) }), web.categorias(tenantId, donde, postId)])) : [null, null];
   return { portadas, categorias, huella: e.huella, cambiado: e.estado === 'borrador' && e.huella !== plugin.huella, yaPublicado: e.estado === 'publicada' };
 }
 /** Lo aprueba una persona. Si no se ve bien, queda dicho y no se mide. */
