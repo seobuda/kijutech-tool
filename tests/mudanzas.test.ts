@@ -64,6 +64,11 @@ describe('el rastro de las direcciones', () => {
     // Y avisar dos veces de la vuelta sigue contando.
     expect(await apuntarMudanzas(T, P, [X])).toEqual([X]);
     expect(await apuntarMudanzas(T, P, [X])).toEqual([X]);
+    // Si luego se muda a otro sitio, la vuelta antigua no borra ese rastro.
+    const Z = { de: X.de, a: `${W}/tres/`, deshecha: false };
+    await apuntarMudanzas(T, P, [Z]);
+    expect(await apuntarMudanzas(T, P, [X])).toEqual([]);
+    expect((await direccionDeAhora(P))(X.de)).toBe(Z.a);
   });
   it('SEO pasa lo suyo a la dirección de ahora, conserva la corrección de una persona y vuelve', async () => {
     const [pag] = await db.insert(seoContentPages).values({ tenantId: T, projectId: P, url: A, urlHash: sha1(A), title: 'Reforma', locked: ['role'] } as never).returning();

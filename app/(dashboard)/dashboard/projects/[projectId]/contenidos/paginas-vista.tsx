@@ -100,7 +100,7 @@ function Mudar({ projectId, p }: { projectId: string; p: PageView }) {
       <label className="block text-sm font-medium">Dirección de la página
         <span className="mt-1 flex flex-wrap items-center gap-2 font-normal"><span className="break-all text-muted-foreground">{ruta.slice(0, ruta.length - ahora.length)}</span><input value={final} onChange={(e) => setFinal(e.target.value)} maxLength={120} className={`${campo} mt-0 min-w-0 flex-1 basis-60`} /></span>
       </label>
-      {quedara !== ahora && quedara !== final.trim() && <p className="break-all text-sm">Quedará así: {ruta.slice(0, ruta.length - ahora.length)}{quedara}</p>}
+      <p role="status" className="break-all text-sm empty:hidden">{quedara !== ahora && quedara !== final.trim() && `Quedará así: ${ruta.slice(0, ruta.length - ahora.length)}${quedara}`}</p>
       <p className="text-sm text-muted-foreground">La antigua llevará a la nueva. Cambiarla no mejora puestos. Si hay anuncios que llevan a ella, cámbiala también allí.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={pendiente || !quedara || quedara === ahora} className={boton()}>{pendiente ? 'Preparando…' : 'Preparar el cambio'}</button>

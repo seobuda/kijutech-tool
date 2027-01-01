@@ -47,8 +47,9 @@ export async function apuntarMudanzas(tenantId: string, projectId: string, mudan
     const { de, a, deshecha } = m;
     await db.transaction(async (tx) => {
       if (deshecha) {
-        const hubo = await tx.select({ x: projectPageMoves.fromKey }).from(projectPageMoves).where(and(eq(projectPageMoves.projectId, projectId), or(and(eq(projectPageMoves.fromKey, clave(de)), eq(projectPageMoves.toUrl, a)), and(eq(projectPageMoves.fromKey, clave(a)), eq(projectPageMoves.toUrl, de))))).limit(1);
-        if (!hubo.length) return;
+        const hubo = await tx.select({ de: projectPageMoves.fromKey, a: projectPageMoves.toUrl }).from(projectPageMoves).where(and(eq(projectPageMoves.projectId, projectId), or(eq(projectPageMoves.fromKey, clave(de)), and(eq(projectPageMoves.fromKey, clave(a)), eq(projectPageMoves.toUrl, de)))));
+        // Si después se mudó a otro sitio, esa vuelta ya es historia.
+        if (!hubo.length || hubo.some((h) => h.de === clave(de) && h.a !== a)) return;
       }
       cuentan.push(m);
       // Volver es otra mudanza: lo que se vio en la nueva mientras estuvo allí también es de esta página.
