@@ -19,6 +19,7 @@ import { decrypt, encrypt } from '@/lib/ai/encryption';
 import type { KeywordIdea, ModuleCheck, SerpResult } from '@/lib/core/capabilities';
 import { providerUnavailable } from '@/lib/core/provider-errors';
 import { cleanKeyword, keywordInError, keywordIssue } from '@/lib/agentes/keyword-rules';
+import { desenvuelve, envueltos, sitioDe } from '@/lib/agentes/goto-rules';
 
 export type ProviderKey = 'dataforseo' | 'clarity' | 'google' | 'places' | 'pagespeed';
 
@@ -226,6 +227,22 @@ async function dfs<T>(auth: DfsAuth, path: string, body?: unknown, timeoutMs = 6
   return json as T;
 }
 
+/** Pregunta a dónde llevan los enlaces envueltos: 0,001 $ por cada 100. Si falla, se sigue con la ruta visible. Devuelve lo gastado. */
+async function resuelveGoto(creds: DfsAuth, items: SerpItem[]): Promise<number> {
+  const urls = envueltos(items).slice(0, 100);
+  if (!urls.length) return 0;
+  try {
+    const r = await dfs<{ cost?: number; tasks?: { result?: { goto?: string; url?: string | null }[] | null }[] }>(creds, '/appendix/goto_url_converter', [{ goto_urls: urls }], 30_000);
+    desenvuelve(items, new Map((r.tasks?.[0]?.result ?? []).flatMap((x) => (x.goto && x.url ? [[x.goto, x.url] as const] : []))));
+    return typeof r.cost === 'number' ? r.cost : 0;
+  } catch (e) {
+    console.error('[dataforseo] enlaces envueltos:', e instanceof Error ? e.message : e);
+    return 0;
+  }
+}
+/** Resolver los enlaces añade hasta 40 segundos a una búsqueda en vivo. */
+const SERP_TIMEOUT_MS = 120_000;
+
 export async function testDataForSeo(creds: Record<string, string>): Promise<{ ok: true; detail: string } | { ok: false; error: string }> {
   try {
     const r = await dfs<{ tasks?: { result?: { money?: { balance?: number } }[] }[] }>({ creds, tenantId: null }, '/appendix/user_data');
@@ -238,27 +255,29 @@ export async function testDataForSeo(creds: Record<string, string>): Promise<{ o
 
 export async function dataForSeoSerp(tenantId: string, keyword: string, location: string, language: string, depth: number, onCost?: (usd: number) => Promise<void>): Promise<string> {
   const creds = await dfsAuth(tenantId);
-  type Item = { type: string; rank_absolute: number; title?: string; url?: string; domain?: string };
+  type Item = SerpItem & { rank_absolute: number };
   const r = await dfs<{ cost?: number; tasks?: { result?: { items?: Item[]; se_results_count?: number }[] }[] }>(creds, '/serp/google/organic/live/advanced', [
-    { keyword, location_name: location, language_code: language, depth }
-  ]);
+    { keyword, location_name: location, language_code: language, depth, resolve_goto_urls: true }
+  ], SERP_TIMEOUT_MS);
   const items = (r.tasks?.[0]?.result?.[0]?.items ?? []).filter((i) => i.type === 'organic').slice(0, depth);
-  if (onCost && typeof r.cost === 'number' && r.cost > 0) await onCost(r.cost).catch(() => undefined);
+  const coste = (typeof r.cost === 'number' ? r.cost : 0) + (await resuelveGoto(creds, items));
+  if (onCost && coste > 0) await onCost(coste).catch(() => undefined);
   await markIntegration(tenantId, 'dataforseo', true);
-  return [`SERP de «${keyword}» (${location}, ${language}) · coste ${r.cost ?? '?'} $`, ...items.map((i) => `${i.rank_absolute}. ${i.domain ?? ''} — ${i.title ?? ''} ${i.url ?? ''}`)].join('\n');
+  return [`SERP de «${keyword}» (${location}, ${language}) · coste ${r.cost ?? '?'} $`, ...items.map((i) => `${i.rank_absolute}. ${sitioDe(i)} — ${i.title ?? ''} ${i.url ?? ''}`)].join('\n');
 }
 
 /** SERP estructurada (orgánico y paquete local) para la fuente de búsquedas del núcleo (registerSerpSource, Hito 2 SEO). */
 export async function dataForSeoSerpResult(tenantId: string, q: { keyword: string; location: string; language: string; depth?: number }): Promise<SerpResult> {
   const creds = await dfsAuth(tenantId);
-  type Item = { type: string; rank_absolute: number; rank_group?: number; title?: string; description?: string; url?: string; domain?: string; rating?: { value?: number; votes_count?: number } | null; items?: Item[] };
+  type Item = SerpItem & { rank_absolute: number; description?: string; rating?: { value?: number; votes_count?: number } | null };
   const r = await dfs<{ cost?: number; tasks?: { status_code?: number; status_message?: string; result?: { items?: Item[] }[] }[] }>(creds, '/serp/google/organic/live/advanced', [
-    { keyword: q.keyword.slice(0, 200), location_name: q.location, language_code: q.language, depth: Math.min(q.depth ?? 20, 50) }
-  ]);
+    { keyword: q.keyword.slice(0, 200), location_name: q.location, language_code: q.language, depth: Math.min(q.depth ?? 20, 50), resolve_goto_urls: true }
+  ], SERP_TIMEOUT_MS);
   // Una búsqueda que falla no es una búsqueda sin resultados.
   const t = r.tasks?.[0];
   if (t?.status_code && t.status_code >= 40000) throw new Error(`DataForSEO: ${t.status_code} ${t.status_message ?? ''}`.slice(0, 300));
   const items = t?.result?.[0]?.items ?? [];
+  const extra = await resuelveGoto(creds, items);
   await markIntegration(tenantId, 'dataforseo', true);
   const host = (u: string | undefined) => {
     try {
@@ -268,11 +287,11 @@ export async function dataForSeoSerpResult(tenantId: string, q: { keyword: strin
     }
   };
   return {
-    organic: items.filter((i) => i.type === 'organic' && i.url).map((i) => ({ rank: i.rank_group ?? i.rank_absolute, domain: (i.domain ?? host(i.url) ?? '').replace(/^www\./, ''), url: i.url!, title: i.title ?? '', description: i.description ?? '' })),
+    organic: items.filter((i) => i.type === 'organic' && i.url).map((i) => ({ rank: i.rank_group ?? i.rank_absolute, domain: sitioDe(i), url: i.url!, title: i.title ?? '', description: i.description ?? '' })),
     localPack: items
       .filter((i) => i.type === 'local_pack')
       .map((i, n) => ({ rank: n + 1, title: i.title ?? '', domain: host(i.url) ?? (i.domain ? i.domain.replace(/^www\./, '') : null), rating: i.rating?.value ?? null, reviews: i.rating?.votes_count ?? null })),
-    costUsd: typeof r.cost === 'number' ? r.cost : null
+    costUsd: typeof r.cost === 'number' ? r.cost + extra : null
   };
 }
 
@@ -304,7 +323,7 @@ export async function dataForSeoPostTasks(tenantId: string, tasks: import('@/lib
   return out;
 }
 
-type SerpItem = { type: string; rank_group?: number; rank_absolute?: number; domain?: string; url?: string; title?: string; is_paid?: boolean; items?: SerpItem[]; references?: { domain?: string; url?: string }[] };
+type SerpItem = { type: string; rank_group?: number; rank_absolute?: number; domain?: string; url?: string; breadcrumb?: string | null; website_name?: string | null; title?: string; is_paid?: boolean; items?: SerpItem[]; references?: { domain?: string; url?: string }[] };
 
 /** Resume una SERP avanzada de DataForSEO (puro: se prueba con una respuesta guardada). */
 export function summarizeSerpItems(items: SerpItem[]): Extract<import('@/lib/core/capabilities').SerpTaskResult, { status: 'hecha' }> {
@@ -315,14 +334,14 @@ export function summarizeSerpItems(items: SerpItem[]): Extract<import('@/lib/cor
       return null;
     }
   };
-  const organic = items.filter((i) => i.type === 'organic' && i.url).map((i) => ({ rank: i.rank_group ?? i.rank_absolute ?? 0, domain: (i.domain ?? host(i.url) ?? '').replace(/^www\./, '').toLowerCase(), url: i.url! }));
+  const organic = items.filter((i) => i.type === 'organic' && i.url).map((i) => ({ rank: i.rank_group ?? i.rank_absolute ?? 0, domain: sitioDe(i), url: i.url! }));
   const lp = items.find((i) => i.type === 'local_pack') ? items.filter((i) => i.type === 'local_pack') : [];
   // Algunas respuestas traen el paquete local como un bloque con sus fichas dentro.
   const lpItems = lp.flatMap((b) => (b.items?.length ? b.items : [b]));
   const localPack = lpItems.map((i, n) => ({ rank: n + 1, title: i.title ?? '', domain: host(i.url) ?? (i.domain ? i.domain.replace(/^www\./, '').toLowerCase() : null), paid: Boolean(i.is_paid) }));
   const aioItem = items.find((i) => i.type === 'ai_overview');
   const refs = [...(aioItem?.references ?? []), ...(aioItem?.items ?? []).flatMap((x) => x.references ?? [])];
-  const aio = { present: Boolean(aioItem), domains: [...new Set(refs.map((r) => (r.domain ?? host(r.url) ?? '').replace(/^www\./, '').toLowerCase()).filter(Boolean))].slice(0, 20) };
+  const aio = { present: Boolean(aioItem), domains: [...new Set(refs.map((r) => sitioDe(r)).filter(Boolean))].slice(0, 20) };
   const features = [...new Set(items.map((i) => i.type).filter((t) => t !== 'organic'))].slice(0, 20);
   return { status: 'hecha', organic, localPack, aio, features };
 }

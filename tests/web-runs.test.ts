@@ -587,7 +587,7 @@ describe('direcciones rotas', () => {
     expect((await hasta(run.id)).status).toBe('lista');
     const items = await leerItems(run.id);
     expect(items.map((i) => i.status)).toEqual(['preparado', 'preparado', 'preparado']);
-    expect(items[0].payload).toMatchObject({ vista: [{ antes: '/zzz-limpieza/', despues: 'nuestra limpieza' }] });
+    expect(items[0].payload).toMatchObject({ vista: [{ etiqueta: 'Se quita 1 enlace y queda su texto' }, { etiqueta: '/blog-uno/', url: `${O}/blog-uno/`, despues: 'nuestra limpieza' }] });
     expect(items[2].payload).toMatchObject({ vista: [{ despues: '/consejos/' }] });
     await aprobar(tenantId, run.id, huellaPlan(items), [], by);
     expect((await hasta(run.id)).status).toBe('por_revisar');

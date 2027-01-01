@@ -20,6 +20,8 @@ async function destinoDe(ctx: Ctx, url: string, titulo: string | null): Promise<
   return v.status === 200 && mismaUrl(v.finalUrl, madre) ? { url: madre, titulo: '', exacta: false, seccion: true } : 'ninguna';
 }
 const enlacesA = (html: string, pagina: string, rota: string) => extractPage(html, pagina).links.filter((l) => mismaUrl(l.url, rota)).length;
+/** Los primeros dos y cuántos más. */
+const algunas = (xs: string[]) => (xs.length > 2 ? `${xs.slice(0, 2).join(', ')} y ${xs.length - 2} más` : xs.join(' y '));
 /** No hay adónde llevarla: que no exista está bien, lo que sobra son los enlaces. Se quitan de los textos y queda la frase. Null: no puede. */
 async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<Plan | null> {
   const peticiones: Peticion[] = [];
@@ -39,12 +41,16 @@ async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<P
     quedan[url] = Math.max(0, hay - suyos.length);
     suelto ||= suyos.some((l) => anclaVacia(l.texto));
     peticiones.push({ objeto: a.pagina.objeto, busca: true, ops: suyos.map((l) => ({ op: 'enlace.editar', ref: l.ref, hash: l.hash, quitar: true })) });
-    vista.push(...suyos.map((l) => ({ etiqueta: `En ${ruta(url)}: se quita el enlace y queda el texto`, antes: ruta(rota), despues: l.texto || 'Sin texto' })));
+    vista.push({ etiqueta: ruta(url), url, antes: null, despues: suyos.map((l) => (anclaVacia(l.texto) ? 'Enlace sin texto (imagen o icono)' : l.texto)).join(' · ') });
   }
   if (!peticiones.length) return null;
+  const n = peticiones.reduce((s, p) => s + p.ops.length, 0);
+  const avisos = [aparte.length && `Brain no puede quitar algún enlace en ${algunas(aparte)}: míralo en WordPress.`, suelto && 'Algún texto se queda suelto al quitar su enlace: mira si se entiende.'].filter(Boolean);
   return {
-    tipo: 'cambiar', peticiones, vista, espera: { rota, quedan, tambien: Object.keys(quedan) },
-    dudoso: aparte.length ? `Queda algún enlace que Brain no puede quitar en ${aparte.slice(0, 2).join(' y ')}: míralo en WordPress.` : suelto ? 'Algún texto se queda suelto al quitar su enlace: mira si se entiende.' : null
+    tipo: 'cambiar', peticiones,
+    vista: [{ etiqueta: n === 1 ? 'Se quita 1 enlace y queda su texto' : `Se quitan ${n} enlaces y queda su texto`, antes: null, despues: 'No hay una página a la que llevarla: la dirección sigue sin existir.' }, ...vista],
+    espera: { rota, quedan, tambien: Object.keys(quedan) },
+    dudoso: avisos.join(' ') || null
   };
 }
 
@@ -83,7 +89,13 @@ export const rotas: Receta = {
       const plan = await quitarEnlaces(ctx, e.url, desde);
       if (plan) return plan;
     }
-    if (d === 'ninguna') return falta('Ninguna página publicada se parece lo bastante: elige tú a cuál llevarla.');
+    if (d === 'ninguna') {
+      if (de?.objeto) return falta('WordPress la guarda sin publicar: vuelve a publicarla o elige a cuál llevarla.');
+      if (desde.length > MAX_DESDE) return falta(`La enlazan ${desde.length} páginas y ninguna se le parece: elige tú a cuál llevarla.`);
+      if (desde.length && !ctx.puede('enlace.editar')) return falta('Ninguna página se le parece, y Brain no tiene permiso para quitar enlaces en esta web: elige tú a cuál llevarla.');
+      if (desde.length) return falta('Ninguna página se le parece, y Brain no puede quitar los enlaces que llevan a ella: elige tú a cuál llevarla.');
+      return falta('Ninguna página publicada se parece lo bastante: elige tú a cuál llevarla.');
+    }
     if (d === 'varias') return falta(`Se parecen varias: ${parecidas(e.url, de?.titulo ?? null, await ctx.publicadas()).slice(0, 2).map((x) => ruta(x.url)).join(' y ')}. Elige tú.`);
     const a = await ctx.estado(d.url);
     if (a.status !== 200 || !mismaUrl(a.finalUrl, d.url)) return falta(pedida ? 'La página que has escrito no se abre bien.' : 'La página más parecida no se abre bien: elige tú a cuál llevarla.');
@@ -102,9 +114,9 @@ export const rotas: Receta = {
       // Entre que se preparó y se aprueba pueden haberla recuperado, redirigido o publicado una que se le parece.
       const [de] = await resolver(ctx.http, ctx.sitio, [url]);
       if (mismaUrl(finalUrl, url) && !de?.objeto && (await destinoDe(ctx, url, null)) === 'ninguna') return null;
-      return { hecho: false, motivo: 'Ahora sí hay adónde llevarla. No se ha quitado ningún enlace: pide que Brain lo mire otra vez.' };
+      return { hecho: false, motivo: 'Ahora sí hay adónde llevarla. No se ha quitado ningún enlace: elige la página aquí.' };
     }
-    if (status >= 200 && status < 300) return { hecho: true, motivo: 'Ya no da error: no hacía falta redirigirla.' };
+    if (status >= 200 && status < 300) return { hecho: true, motivo: 'Ya no da error: no hacía falta tocarla.' };
     return { hecho: false, motivo: 'Brain no ha podido comprobar la dirección: la web no responde bien.' };
   },
   comprobar: (p, espera, url) => {

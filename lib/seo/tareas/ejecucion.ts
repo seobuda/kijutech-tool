@@ -37,7 +37,7 @@ async function con404(item: SeoPlanItem, urls: string[]): Promise<string[]> {
 }
 /** Por qué no se ofrece Brain en un trabajo que otras veces sí hace. */
 const NADA: Record<string, string> = {
-  rotas: 'No queda ninguna dirección con error 404 que arreglar: lo demás se arregla a mano.',
+  rotas: 'No queda ninguna dirección con error 404 que arreglar: el resto va a mano.',
   nofollow: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
   cadenas: 'Brain no puede arreglar esos enlaces: míralos a mano en el menú, el pie y las redirecciones.',
   salientes: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',

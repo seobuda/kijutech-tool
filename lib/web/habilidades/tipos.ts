@@ -7,7 +7,7 @@ import type { QuienPide } from '@/lib/web/habilidades/ia';
 
 export type Peticion = { objeto: Objeto | null; ops: Op[]; /** Se hace sobre lo que ha creado una petición anterior del mismo trabajo (runs/borrador.ts). */ nuevo?: true; /** Sus enlaces se buscan por su contenido al escribir: otro cambio del mismo trabajo puede haberlos movido de sitio. */ busca?: true };
 /** Lo que ve la persona que revisa: qué había y qué hay. */
-export type Vista = { etiqueta: string; antes: string | null; despues: string; /** Texto en el que resaltar `despues`. */ contexto?: string; /** Otras propuestas válidas, para cambiarla con un clic. */ otras?: string[]; /** Es lo que nos han contado, no lo que se publica. */ eco?: true };
+export type Vista = { etiqueta: string; antes: string | null; despues: string; /** Texto en el que resaltar `despues`. */ contexto?: string; /** Otras propuestas válidas, para cambiarla con un clic. */ otras?: string[]; /** Es lo que nos han contado, no lo que se publica. */ eco?: true; /** La página donde se ve, si no es la de la tarjeta. */ url?: string };
 export type Plan =
   | { tipo: 'cambiar'; peticiones: Peticion[]; vista: Vista[]; dudoso?: string | null; espera: Record<string, unknown> }
   | { tipo: 'ya'; motivo: string }

@@ -33,8 +33,8 @@ const MAX_SEARCHES = 15;
 /** Cada búsqueda en vivo tarda de 5 a 20 segundos: de una en una no cabían en el tiempo del trabajo. */
 const A_LA_VEZ = 5;
 
-/** Coste estimado de una búsqueda en vivo de DataForSEO cuando el proveedor no lo devuelve [NV]. */
-const SERP_COST_ESTIMATE_USD = 0.002;
+/** Coste de una búsqueda en vivo cuando el proveedor no lo devuelve: 0,088 $ por 15, medido el 1 ene 2027. */
+const SERP_COST_ESTIMATE_USD = 0.006;
 
 export class CompetenciaError extends Error {
   constructor(public userMessage: string) {
@@ -255,5 +255,5 @@ let registered = false;
 export function registerCompetenciaJobs(): void {
   if (registered) return;
   registered = true;
-  registerJobKind({ kind: 'seo.competencia.find', timeoutS: 300, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, payload) => findCompetitors(ctx.tenantId, String(payload.projectId ?? '')) });
+  registerJobKind({ kind: 'seo.competencia.find', timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, payload) => findCompetitors(ctx.tenantId, String(payload.projectId ?? '')) });
 }

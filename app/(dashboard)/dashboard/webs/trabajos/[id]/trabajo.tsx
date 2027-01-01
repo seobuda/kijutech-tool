@@ -11,7 +11,7 @@ import { boton, Caja, Chip, TituloSeccion } from '@/components/ui/piezas';
 import { aceptarTrabajoAction, aprobarTrabajoAction, cancelarTrabajoAction, corregirCambioAction, deshacerCambioAction, deshacerTrabajoAction, pausarTrabajoAction, seguirTrabajoAction } from '@/lib/web/runs-actions';
 import { VIVO } from '../estados';
 
-type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[] };
+type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[]; /** La página donde se ve, si no es la de la tarjeta. */ url?: string };
 export type Cambio = { id: string; url: string | null; /** El borrador recién creado, en el editor de WordPress. */ edita: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean };
 const CAMPO = 'w-full rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-brand';
 const SUAVE = 'inline-flex min-h-11 items-center px-2 text-sm font-medium underline underline-offset-2 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-brand';
@@ -37,7 +37,7 @@ function Vistas({ vista, elige }: { vista: Vista[]; /** Las otras propuestas, de
     <dl className="space-y-3 text-sm [overflow-wrap:anywhere]">
       {vista.map((v, i) => (
         <div key={i} className="space-y-1">
-          <dt className="font-medium text-muted-foreground">{v.etiqueta}</dt>
+          <dt className="font-medium text-muted-foreground">{v.url ? <a href={v.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 underline underline-offset-2 [overflow-wrap:anywhere]">{v.etiqueta}<ExternalLink className="size-4 shrink-0" aria-hidden /><span className="sr-only">(pestaña nueva)</span></a> : v.etiqueta}</dt>
           {v.antes && <dd className="text-muted-foreground line-through decoration-1">{v.antes}</dd>}
           <dd className="max-w-prose">{<Resaltado texto={v.despues} contexto={v.contexto} />}</dd>
           {elige && v.otras && v.otras.length > 0 && <dd className="pt-2">{elige(v)}</dd>}
@@ -72,7 +72,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
     </>
   );
   // La dirección rota no enseña nada: lo que hay que mirar es a dónde lleva.
-  const url = c.edita ?? (c.tocada ? enlaceA(c) : c.lleva ?? (c.elige ? null : enlaceA(c)));
+  const url = c.vista.some((v) => v.url) ? null : c.edita ?? (c.tocada ? enlaceA(c) : c.lleva ?? (c.elige ? null : enlaceA(c)));
   return (
     <li className="space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -89,7 +89,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
           {acciones.deshacer && <button type="button" disabled={a.pendiente} aria-expanded={quita} aria-describedby={`p-${c.id}`} onClick={() => { setQuita(!quita); setAbierto(false); }} className={SUAVE}>Dejarla como estaba</button>}
         </div>
       )}
-      {quita && <Confirmar texto="Se quita lo que puso Brain en esta página." si="Sí, quitarlo" a={a} hace={() => deshacerCambioAction(runId, c.id)} no={() => setQuita(false)} />}
+      {quita && <Confirmar texto="Vuelve a como estaba antes de que Brain la tocara." si="Sí, quitarlo" a={a} hace={() => deshacerCambioAction(runId, c.id)} no={() => setQuita(false)} />}
       {abierto && (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); a.enviar(() => corregirCambioAction(runId, c.id, nota), () => { setAbierto(false); setNota(''); }); }}>
           <label className="block space-y-1 text-sm font-medium">{acciones.destino === 'retirar' ? '¿A qué página debe llevar? Escribe «retirar» para quitarla.' : acciones.destino ? '¿A qué página de esta web debe llevar?' : c.elige ? 'Lo que Brain necesita saber' : '¿Qué cambiarías?'}<textarea autoFocus rows={2} placeholder={acciones.destino ? 'Por ejemplo: /servicios/reformas/' : undefined} maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></label>
