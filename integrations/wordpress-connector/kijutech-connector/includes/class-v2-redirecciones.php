@@ -248,6 +248,28 @@ class Kiju2_Redirecciones {
 		}
 	}
 
+	/** Quita, en los tres almacenes, las que llevan justo de un camino a otro, las haya puesto quien las haya puesto. */
+	public static function quitar_iguales( $r ) {
+		global $wpdb;
+		$wpdb->delete( self::tabla(), array( 'desde_hash' => hash( 'sha256', $r['camino'] ), 'hasta_hash' => hash( 'sha256', $r['fin'] ) ) );
+		$como = '%' . $wpdb->esc_like( basename( $r['camino'] ) ) . '%';
+		if ( self::hay_redirection() ) {
+			foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id, url, action_data FROM {$wpdb->prefix}redirection_items WHERE regex = 0 AND action_type = 'url' AND match_type = 'url' AND url LIKE %s LIMIT 200", $como ) ) as $f ) {
+				if ( self::norma( $f->url ) === $r['camino'] && self::norma( $f->action_data ) === $r['fin'] ) {
+					self::quitar( array( 'almacen' => 'redirection', 'id' => intval( $f->id ) ) );
+				}
+			}
+		}
+		if ( self::hay_rankmath() ) {
+			foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id, sources, url_to FROM {$wpdb->prefix}rank_math_redirections WHERE sources LIKE %s LIMIT 200", $como ) ) as $f ) {
+				$s = maybe_unserialize( $f->sources );
+				if ( is_array( $s ) && 1 === count( $s ) && 'exact' === $s[0]['comparison'] && self::norma( '/' . ltrim( $s[0]['pattern'], '/' ) ) === $r['camino'] && self::norma( $f->url_to ) === $r['fin'] ) {
+					self::quitar( array( 'almacen' => 'rankmath', 'id' => intval( $f->id ) ) );
+				}
+			}
+		}
+	}
+
 	/** Tabla propia: se sirve al principio de template_redirect, antes de la adivinación de direcciones de WordPress. */
 	public static function servir() {
 		if ( is_admin() || empty( $_SERVER['REQUEST_URI'] ) || ! get_option( 'kiju_connector_esquema' ) ) {

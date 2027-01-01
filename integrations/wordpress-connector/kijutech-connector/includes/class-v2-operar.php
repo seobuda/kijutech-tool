@@ -36,6 +36,7 @@ class Kiju2_Operar {
 		'producto.campos'    => 'Kiju2_Valores',
 		'medicion.contactos' => 'Kiju2_Medicion',
 		'portada.poner'      => 'Kiju2_Portada',
+		'contenido.mudar'    => 'Kiju2_Mudanza',
 	);
 	/** De esas, las que valen sin «objeto»: son de toda la web. */
 	const DE_LA_WEB = array( 'estilo', 'migas.poner', 'boton_fijo', 'medicion.contactos' );
@@ -410,7 +411,7 @@ class Kiju2_Operar {
 		return Kiju2_Html::hash( wp_json_encode( array_values( self::campos( $post ) ) ) );
 	}
 
-	private static function slug( $slug, $post ) {
+	public static function slug( $slug, $post ) {
 		$s = is_string( $slug ) ? sanitize_title( $slug ) : '';
 		if ( '' === $s || $s !== $slug || strlen( $s ) > 200 ) {
 			throw new Kiju2_Error( 'kiju_valor', 'La dirección solo lleva minúsculas, números y guiones.' );

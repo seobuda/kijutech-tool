@@ -19,7 +19,7 @@ class Kiju2_Alta {
 		'imagenes'       => array( 'Textos alternativos de imágenes', array( 'imagen.alt' ) ),
 		'seo'            => array( 'Título, descripción y datos para Google', array( 'meta', 'datos_estructurados' ) ),
 		'redirecciones'  => array( 'Redirecciones', array( 'redireccion.crear' ) ),
-		'contenidos'     => array( 'Crear borradores, publicar y despublicar', array( 'contenido.crear', 'contenido.estado', 'contenido.campos' ) ),
+		'contenidos'     => array( 'Crear borradores, publicar y despublicar', array( 'contenido.crear', 'contenido.estado', 'contenido.campos', 'contenido.mudar' ) ),
 		'fichas'         => array( 'Categorías y productos: cambiar sus textos y clasificar los contenidos', array( 'contenido.terminos', 'termino.campos', 'producto.campos' ) ),
 		'idiomas'        => array( 'Idiomas: decir a Google qué página es la traducción de otra', array( 'hreflang' ) ),
 		'estructura'     => array( 'Menús y plantillas', array( 'menu.anadir', 'menu.editar', 'menu.quitar', 'menu.mover' ) ),
@@ -260,7 +260,7 @@ class Kiju2_Alta {
 				if ( ! self::encendida( $op ) || ( 'meta' === $op && count( Kiju2_Seo::activos() ) > 1 ) ) {
 					continue;
 				}
-				if ( ! Kiju2_Estructura::cabe( $op ) ) {
+				if ( ! Kiju2_Estructura::cabe( $op ) || ( 'contenido.mudar' === $op && ( ! self::encendida( 'redireccion.crear' ) || ! get_option( 'permalink_structure' ) ) ) ) {
 					continue;
 				}
 				if ( 0 === strpos( $op, 'texto.' ) || 0 === strpos( $op, 'seccion.' ) ) {

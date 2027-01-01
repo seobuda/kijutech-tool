@@ -58,6 +58,7 @@ clásico, cada bloque separado por línea en blanco). `{ref, tipo:"p|li|h1…h6|
 | `contenido.crear` | `subtipo, titulo, slug?, bloques[]\|desde_objeto, extracto?, padre?, categorias?[]` | Siempre en borrador. Devuelve `objeto` |
 | `contenido.estado` | `hash_estado, estado:"publish"\|"draft"` | `hash_estado` = `estado` leído. Nunca borra |
 | `contenido.campos` | `hash, titulo?, slug?, extracto?` | |
+| `contenido.mudar` | `hash` (`campos_hash`), `slug` | Desde 2.4. Cambia la dirección y pone la redirección, las dos o ninguna. Solo si las redirecciones están encendidas. No en portada, páginas fijas, con páginas dentro ni con otros idiomas. Al deshacer no deja ninguna redirección |
 
 Detalles que fijan las dos partes:
 - `texto.enlace`: `ancla` es texto **ya decodificado** («Más & más», no `&amp;`), distingue mayúsculas y tildes. `n` empieza en **1** y cuenta

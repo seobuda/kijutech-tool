@@ -533,6 +533,118 @@ def g_redirecciones(almacen='conector'):
     ok(http(f'{ORIGEN}/vieja-{s}/')[0] == 404 and estado(ids[0]) == ['deshecho'], nc('ya no redirige'))
 
 
+def dentro(cod):
+    """PHP con WordPress cargado, dentro del propio contenedor (más rápido que wp-cli). Devuelve «$r»."""
+    import subprocess
+    t = "<?php $_SERVER += array('HTTP_HOST'=>'127.0.0.1:8099','REQUEST_URI'=>'/','SERVER_PROTOCOL'=>'HTTP/1.1','REQUEST_METHOD'=>'GET'); $r=null; require '/var/www/html/wp-load.php'; " + cod + ' echo "\\nKIJU_R".wp_json_encode($r);'
+    s = subprocess.run(['docker', 'exec', '-i', '-u', '33:33', 'kiju_wp_test', 'php', '-d', 'memory_limit=512M'], input=t.encode(), capture_output=True, env={**os.environ, 'MSYS_NO_PATHCONV': '1'})
+    return json.loads(s.stdout.decode('utf8').rsplit('KIJU_R', 1)[1])
+
+
+def g_mudar(almacen='conector', vigila=False):
+    """Cambiar la dirección y redirigir la antigua, juntas. «vigila»: el otro plugin pone su propia redirección al ver el cambio."""
+    nc = lambda n: f'mudar {almacen}{" (vigila)" if vigila else ""}: {n}'
+    s = uuid.uuid4().hex[:6]
+    ok('contenido.mudar' in v2('sitio')[1]['capacidades'], nc('se declara'))
+    for tipo, id in (('página', dentro(f"$r = wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Mudo','post_name'=>'vieja-{s}','post_content'=>'Hola mundo'));")), ('entrada', dentro(f"$r = wp_insert_post(array('post_type'=>'post','post_status'=>'publish','post_title'=>'Muda','post_name'=>'antigua-{s}','post_content'=>'Hola'));"))):
+        nt = lambda n: nc(f'{tipo}, {n}')
+        r0 = leer(id)
+        v, n = r0['url'], f'nueva-{tipo[0]}-{s}'
+        nueva = v.rstrip('/').rsplit('/', 1)[0] + f'/{n}/'
+        t0 = contenido(crudo(id))
+        va = lambda u: (lambda q: (q[0], urllib.parse.urljoin(u, q[1].get('Location') or '').rstrip('/')))(http(u))
+        sano = lambda: http(v)[0] == 200 and contenido(crudo(id)) == t0 and http(nueva)[0] != 200
+        op = {'op': 'contenido.mudar', 'slug': n, 'hash': r0['campos_hash']}
+        e, x = operar(id, [op], simular=True)
+        ok(e == 200 and x['cambios'][0]['despues']['url'] == nueva and contenido(crudo(id)) == t0, nt('simular no escribe'), x)
+        ok(operar(id, [{**op, 'hash': '0' * 16}])[0] == 409, nt('hash cambiado'))
+        k = f'mudar:{uuid.uuid4()}'
+        e, x = operar(id, [op], clave=k)
+        ok(e == 200 and x['url'] == nueva, nt('se cambia'), x)
+        if e != 200:
+            continue
+        c = x['cambios'][0]['id']
+        ok(va(v) == (301, nueva.rstrip('/')) and va(v.rstrip('/')) == (301, nueva.rstrip('/')) and http(nueva)[0] == 200, nt('la antigua lleva a la nueva'), (va(v), http(nueva)[0]))
+        ok(estado(c) == ['vigente'], nt('comprobar'))
+        aux('cortar', 0, {'clave': k})
+        e, y = operar(id, [op], clave=k)
+        ok(e == 200 and y['repetido'] and y['cambios'][0]['id'] == c and va(v)[0] == 301, nt('retoma lo ya hecho'), y)
+        # La antigua, ocupada por otra: no se vuelve a «…-2».
+        otra = dentro(f"$r = wp_insert_post(array('post_type'=>'{'page' if tipo == 'página' else 'post'}','post_status'=>'publish','post_title'=>'Otra','post_name'=>'{v.rstrip('/').rsplit('/', 1)[1]}','post_content'=>'x'));")
+        e, y = deshacer(c)
+        ok(e == 409 and y['code'] == 'kiju_cambiada' and http(nueva)[0] == 200 and estado(c) == ['vigente'], nt('deshacer con la antigua ocupada: para'), (e, y))
+        dentro(f"wp_delete_post({otra}, true);")
+        cruzada = dentro(f"$r = wp_insert_post(array('post_type'=>'{'post' if tipo == 'página' else 'page'}','post_status'=>'publish','post_title'=>'Cruzada','post_name'=>'{v.rstrip('/').rsplit('/', 1)[1]}','post_content'=>'x'));")
+        if http(v)[0] != 404 and leer(cruzada)['url'] == v:
+            ok(deshacer(c)[0] == 409 and http(nueva)[0] == 200, nt('deshacer con la antigua ocupada por otro tipo: para'))
+        dentro(f"wp_delete_post({cruzada}, true);")
+        e, y = deshacer(c)
+        ok(e == 200 and y['estado'] == 'deshecho' and sano(), nt('deshacer deja todo igual'), (y, http(v)[0], http(nueva)[0], contenido(crudo(id)) == t0))
+        ok(deshacer(c)[1]['estado'] == 'ya_deshecho', nt('deshacer dos veces'))
+        # Otra vez, cortada con la dirección puesta y sin la redirección.
+        k = f'mudar:{uuid.uuid4()}'
+        e, x = operar(id, [op], clave=k)
+        ok(e == 200, nt('se puede repetir tras deshacer'), x)
+        aux('cortar', 0, {'clave': k})
+        dentro(f"Kiju2_Redirecciones::quitar_iguales(array('camino'=>'{urllib.parse.urlparse(v).path.rstrip('/')}','fin'=>'{urllib.parse.urlparse(nueva).path.rstrip('/')}'));")
+        e, x = operar(id, [op], clave=k)
+        ok(e == 200 and va(v)[0] == 301 and http(nueva)[0] == 200, nt('cortada a medias: se repone y termina'), x)
+        # Una persona cambia luego la dirección: no se toca.
+        dentro(f"wp_update_post(array('ID'=>{id}, 'post_name'=>'de-una-persona-{s}'));")
+        ok(deshacer(x['cambios'][0]['id'])[1]['estado'] == 'divergido', nt('cambiada después por una persona'))
+        dentro(f"wp_delete_post({id}, true);")
+    if almacen != 'conector':
+        return
+    def no(id, slug, que, cod='kiju_no_editable'):
+        e, y = operar(id, [{'op': 'contenido.mudar', 'slug': slug, 'hash': leer(id)['campos_hash']}])
+        ok(y.get('code') == cod, nc(f'para: {que}'), (e, y))
+    i = D['ids']
+    for bad in ('Con Mayúsculas', '', 'a/b', '-x-'):
+        no(i['gutenberg'], bad, f'dirección «{bad}»', 'kiju_valor')
+    no(i['gutenberg'], leer(i['gutenberg'])['slug'], 'la misma', 'kiju_valor')
+    no(i['gutenberg'], leer(i['clasico'])['slug'], 'ocupada', 'kiju_valor')
+    no(i['borrador'], f'x-{s}', 'un borrador')
+    aux('opcion', 0, {'show_on_front': 'page', 'page_on_front': i['gutenberg']})
+    no(i['gutenberg'], f'x-{s}', 'la portada')
+    aux('opcion', 0, {'show_on_front': 'posts', 'page_on_front': 0})
+    madre = dentro(f"$r = wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Madre','post_name'=>'madre-{s}'));")
+    hija = dentro(f"$r = wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'Hija','post_name'=>'hija-{s}','post_parent'=>{madre}));")
+    no(madre, f'x-{s}', 'con páginas dentro')
+    e, x = operar(hija, [{'op': 'contenido.mudar', 'slug': f'hijita-{s}', 'hash': leer(hija)['campos_hash']}])
+    ok(e == 200 and x['url'].endswith(f'/madre-{s}/hijita-{s}/') and http(f'{ORIGEN}/madre-{s}/hija-{s}/')[0] == 301, nc('una página hija'), x)
+    no(hija, f'hija-{s}', 'volver por otro camino haría un bucle', 'kiju_bucle')
+    dentro(f"wp_delete_post({hija}, true); wp_delete_post({madre}, true);")
+    aux('opcion', 0, {'kiju_connector_apagados': ['redirecciones']})
+    no(i['gutenberg'], f'x-{s}', 'sin permiso para redirigir', 'kiju_sin_capacidad')
+    ok('contenido.mudar' not in v2('sitio')[1]['capacidades'], nc('sin redirecciones no se declara'))
+    aux('opcion', 0, {'kiju_connector_apagados': []})
+    # Diez seguidas: diez redirecciones y ninguna cadena.
+    suyas = [dentro(f"$r = wp_insert_post(array('post_type'=>'page','post_status'=>'publish','post_title'=>'D{q}','post_name'=>'d{q}-{s}'));") for q in range(10)]
+    for q, id in enumerate(suyas):
+        ok(operar(id, [{'op': 'contenido.mudar', 'slug': f'n{q}-{s}', 'hash': leer(id)['campos_hash']}])[0] == 200, nc(f'diez: {q}'))
+    saltos = [http(f'{ORIGEN}/d{q}-{s}/') for q in range(10)]
+    ok(all(a == 301 and http(h['Location'])[0] == 200 for a, h, _ in saltos), nc('diez direcciones, diez saltos de un paso'))
+    for id in suyas:
+        dentro(f"wp_delete_post({id}, true);")
+
+
+def g_mudar_plugins():
+    def red():
+        wp('redirection', 'database', 'install')
+        php("red_set_options(array('monitor_post'=>0,'monitor_types'=>array()));")
+        g_mudar('redirection')
+        php("$g = Red_Group::get_all(); red_set_options(array('monitor_post'=>intval($g[0]['id']),'monitor_types'=>array('post','page')));")
+        g_mudar('redirection', True)
+    con_plugin(['redirection'], red)
+
+    def rm():
+        php("update_option('rank_math_modules', array('redirections')); RankMath\\Installer::create_tables(array('redirections'));")
+        for v in ('off', 'on'):
+            php(f"$o = (array) get_option('rank-math-options-general'); $o['redirections_post_redirect'] = '{v}'; update_option('rank-math-options-general', $o);")
+            g_mudar('rankmath', v == 'on')
+    con_plugin(['seo-by-rank-math'], rm)
+
+
 def g_seguridad():
     i = D['ids']
     s = seg(leer(i['clasico']), 'Último párrafo')
