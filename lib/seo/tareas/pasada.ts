@@ -9,6 +9,7 @@ import { demoMode } from '@/lib/core/demo';
 import { enqueueInventory } from '@/lib/seo/inventario/inventario';
 import { matchNews } from '@/lib/seo/novedades/novedades';
 import { orderReadyBriefs } from '@/lib/seo/estrategia/adelantar';
+import { pasadaPiloto } from '@/lib/seo/piloto/piloto';
 import { enqueueMissingChecks } from '@/lib/seo/tareas/comprobar';
 import { madridToday, syncAllTasks } from '@/lib/seo/tareas/tareas';
 
@@ -41,6 +42,7 @@ export async function seoV2Pass(tenantId: string): Promise<void> {
   }
   await orderReadyBriefs(tenantId).catch((e) => console.error('[seo] contenidos listos:', e instanceof Error ? e.message : e));
   await syncAllTasks(tenantId);
+  await pasadaPiloto(tenantId).catch((e) => console.error('[seo] piloto:', e instanceof Error ? e.message : e));
   // Lo que se marcó hecho y nadie ha mirado: se cerró en ClickUp o la web no respondió.
   await enqueueMissingChecks(tenantId).catch((e) => console.error('[seo] comprobar tareas:', e instanceof Error ? e.message : e));
 }

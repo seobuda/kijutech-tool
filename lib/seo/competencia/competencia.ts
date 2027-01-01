@@ -13,6 +13,7 @@ import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { host } from '@/lib/seo/expediente/rules';
+import { semillas } from '@/lib/seo/expediente/semillas';
 import { parseServices } from '@/lib/seo/local/rules';
 import { rankCompetitors, rootDomain, seedQueries } from '@/lib/seo/competencia/rules';
 import {
@@ -61,7 +62,7 @@ export async function findCompetitors(tenantId: string, projectId: string): Prom
   const seeds = seedQueries(
     {
       topics: topics.map((t) => ({ name: t.name, isBrand: Number((t.metrics as Record<string, number | null>).marca ?? 0) > 0, impressions: Number((t.metrics as Record<string, number | null>).impresiones ?? 0) })),
-      services: parseServices(p.offerings),
+      services: parseServices(p.offerings).length ? parseServices(p.offerings) : await semillas(projectId),
       city: loc?.city ?? null
     },
     MAX_SEARCHES

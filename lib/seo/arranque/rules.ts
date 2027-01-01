@@ -104,7 +104,7 @@ export type Facts = {
   /** Rastreo: «reciente» = terminado en los últimos 30 días (no se vuelve a rastrear: auditoría, menor 14). */
   crawl: 'nunca' | 'en_curso' | 'reciente' | 'antiguo' | 'error';
   crawlError: string | null;
-  negocio: { propuesto: boolean; confirmado: boolean };
+  negocio: { propuesto: boolean; confirmado: boolean; /** Una web sin servicios: se trabaja por temas. */ porTemas?: boolean };
   competidores: { confirmados: number; propuestos: number };
   volumenes: number;
   temas: number;
@@ -167,8 +167,8 @@ export function evaluate(f: Facts): StageRow[] {
   else set({ key: 'web', status: 'en_curso', note: f.crawl === 'antiguo' ? 'El último rastreo es antiguo: se rastrea de nuevo.' : 'Se rastrea la web.' });
   // Negocio
   if (!ready('negocio')) set(wait('negocio'));
-  else if (f.negocio.confirmado) set({ key: 'negocio', status: 'hecho', note: 'Servicios y zona confirmados.' });
-  else if (f.negocio.propuesto) set({ key: 'negocio', status: 'esperando_persona', note: 'La IA ha propuesto servicios y zona: confírmalos en el Expediente (1 clic).', who: 'equipo' });
+  else if (f.negocio.confirmado) set({ key: 'negocio', status: 'hecho', note: f.negocio.porTemas ? 'Temas confirmados.' : 'Servicios y zona confirmados.' });
+  else if (f.negocio.propuesto) set({ key: 'negocio', status: 'esperando_persona', note: f.negocio.porTemas ? 'Confirma en el Expediente los temas de la web (1 clic).' : 'La IA ha propuesto servicios y zona: confírmalos en el Expediente (1 clic).', who: 'equipo' });
   else set({ key: 'negocio', status: 'en_curso', note: 'Preparando la propuesta de servicios y zona desde la web.' });
   // Datos propios
   if (!ready('datos')) set(wait('datos'));

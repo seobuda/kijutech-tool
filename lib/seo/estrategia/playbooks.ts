@@ -25,6 +25,8 @@ export type EligibilityContext = {
   hasWeb: boolean;
   hasSearchConsole: boolean;
   servicesConfirmed: number;
+  /** Temas confirmados de una web que no vende servicios. */
+  temasConfirmed?: number;
   zoneConfirmed: boolean;
   hasGoogleProfile: boolean;
   competitorsConfirmed: number;
@@ -119,7 +121,7 @@ export const PLAYBOOKS: Record<PlaybookKey, Playbook> = {
       { key: 'servicioFoco', label: 'Servicio foco (opcional)', kind: 'enum', options: ['todos'], default: 'todos' },
       EVERY
     ],
-    ineligible: (c) => (!c.hasWeb ? 'El proyecto no tiene web.' : c.servicesConfirmed < 1 ? 'Falta confirmar los servicios en el Expediente.' : c.topicsWithDemand < 3 ? 'Hay muy pocos temas con demanda (mapa de palabras o Demanda).' : null),
+    ineligible: (c) => (!c.hasWeb ? 'El proyecto no tiene web.' : c.servicesConfirmed < 1 && !c.temasConfirmed ? 'Falta confirmar los servicios o los temas en el Expediente.' : c.topicsWithDemand < 3 ? 'Hay muy pocos temas con demanda (mapa de palabras o Demanda).' : null),
     units: (p, w) => (every(p) ? Math.max(1, Math.floor(w / every(p)!)) : int(p, 'porSemana', 1) * w),
     everyWeeks: (p) => every(p) ?? 1,
     readMetric: 'Artículos publicados e indexados, impresiones, clics y top 10 de la cohorte, leads en esas URL',

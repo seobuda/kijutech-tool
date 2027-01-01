@@ -2,19 +2,20 @@ import 'server-only';
 
 // SEO · «Que lo haga Brain» (30 dic 2026). Pide el trabajo por el núcleo y se entera de cómo va: no conoce el módulo Web. Si
 // ese módulo falla o está apagado, la tarea se sigue pudiendo hacer a mano.
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { findings, projects, seoPlanItems, seoTaskEvents, seoTasks, type SeoPlanItem, type SeoTask } from '@/lib/db/schema';
+import { clients, findings, projects, seoContentOverlaps, seoContentPages, seoPlanItems, seoTaskEvents, seoTasks, type SeoPlanItem, type SeoTask } from '@/lib/db/schema';
 import { canExecute, executionSummary, onExecution, requestExecution, type ExecBy, type ExecEvent, type ExecState, type ExecSummary } from '@/lib/core/executions';
 import { projectWebUrl } from '@/lib/core/project-web';
 import { destinosDelTexto } from '@/lib/seo/paginas/rules';
 import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
+import { huellaDe, LO_PIDE_EL_PILOTO, trasCaducar } from '@/lib/seo/piloto/rules';
 import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
 import { enlacesParaReforzar, loQueTenian, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
 import { DE_WEB, encargoDeWeb } from '@/lib/seo/tareas/web-brain';
-import { DE_PAGINA, DEJA_BORRADOR, encargoDePagina } from '@/lib/seo/tareas/paginas-brain';
+import { DE_PAGINA, DEJA_BORRADOR, comoVan, encargoDePagina } from '@/lib/seo/tareas/paginas-brain';
 import { claveUrl, puntoHecho } from '@/lib/seo/tareas/rules';
 import { answerTask, conBrainAhora } from '@/lib/seo/tareas/tareas';
 
@@ -66,6 +67,14 @@ async function yaAceptada(t: SeoTask): Promise<string | null> {
   return t.execRef && t.execState === 'aceptada' ? ((await executionSummary('web', t.tenantId, t.execRef))?.recipe ?? null) : null;
 }
 
+/** Las dos páginas que una persona decidió unir, con lo que trae cada una. Con la redirección hecha no queda nada que unir. */
+async function unirSolape(t: SeoTask): Promise<Trabajo | null> {
+  if (!t.originRef || !t.dedupeKey.endsWith(':unir') || puntoHecho(t, 'redirigir')) return null;
+  const urls = (await db.select({ url: seoContentPages.url }).from(seoContentOverlaps).innerJoin(seoContentPages, or(eq(seoContentPages.id, seoContentOverlaps.pageA), eq(seoContentPages.id, seoContentOverlaps.pageB))).where(and(eq(seoContentOverlaps.id, t.originRef), eq(seoContentOverlaps.tenantId, t.tenantId)))).map((p) => p.url).sort();
+  if (urls.length !== 2) return null;
+  const van = await comoVan(t.tenantId, t.projectId, urls);
+  return { receta: 'unir', input: { grupos: [{ busqueda: null, paginas: urls.map((u) => van.get(u)!) }] }, paginas: 1 };
+}
 /** Lo que Brain haría: solo lo que nadie ha marcado ya como hecho. */
 async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   const hecho = new Set(t.points.filter((p) => puntoHecho(t, p.key)).map((p) => p.key.replace(/#\d+$/, '')));
@@ -75,6 +84,7 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
     const links = l.links.filter((x) => falta(x.url));
     return links.length ? { receta: 'enlaces', input: { to: l.to, links }, paginas: links.length } : null;
   }
+  if (t.origin === 'solape') return unirSolape(t);
   if (t.origin !== 'plan' || !t.originRef) return null;
   const [item] = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId))).limit(1);
   const e = ejecutorDe(t.origin, item?.technique);
@@ -145,7 +155,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     if (!t) return null;
     await conBrainAhora(t);
     const ultima = t.execRef ? await executionSummary('web', tenantId, t.execRef) : null;
-    const e = ejecutorDe(t.origin, technique);
+    const e = ejecutorDe(t.origin, technique, t.dedupeKey);
     if (e.quien === 'persona') return { tipo: 'persona', motivo: e.motivo, ultima };
     const w = await trabajoDe(t);
     if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
@@ -159,12 +169,15 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
   }
 }
 
-export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy): Promise<{ ok: true; id: string; projectId: string } | { ok: false; error: string }> {
+/** `piloto`: lo pide el piloto automático. Solo lo de su lista, lo que nadie ha pedido ya y siempre para ver antes. */
+export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy, opts: { piloto?: boolean } = {}): Promise<{ ok: true; id: string; projectId: string } | { ok: false; error: string; /** No merece la pena probar con otra tarea. */ parar?: boolean }> {
   const t = await filaDe(tenantId, taskId);
   if (!t || !['pendiente', 'esperando'].includes(t.status)) return { ok: false, error: 'La tarea ya no está abierta. Recarga la página.' };
   if (await conBrainAhora(t)) return { ok: false, error: 'Brain ya está con esta tarea.' };
   const w = await trabajoDe(t);
   if (!w) return { ok: false, error: 'No queda nada que Brain pueda hacer en esta tarea.' };
+  const huella = huellaDe(w.receta, w.input);
+  if (opts.piloto && (!LO_PIDE_EL_PILOTO.has(w.receta) || t.execTries.includes(huella))) return { ok: false, error: 'Esto lo decide una persona.' };
   if (w.soloPruebas) {
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     if (!d.ok || !d.pruebas) return { ok: false, error: d.ok ? APRENDE : d.message };
@@ -172,18 +185,23 @@ export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy):
   // Lo que sabe SEO viaja con el encargo: quien lo ejecuta no puede preguntárselo.
   const urls = [w.input.pages, w.input.links, w.input.pairs, ...((w.input.grupos as { paginas: unknown }[] | undefined) ?? []).map((g) => g.paginas)].flatMap((x) => (Array.isArray(x) ? (x as { url?: unknown }[]).map((y) => y.url) : [])).filter((u): u is string => typeof u === 'string');
   const contexto = await contextoBrain(tenantId, t.projectId, urls);
-  const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: { ...w.input, contexto, ...(w.soloPruebas ? { soloPruebas: true } : {}) }, by });
-  return r.ok ? { ok: true, id: r.id, projectId: t.projectId } : r;
+  const r = await requestExecution('web', tenantId, { recipe: w.receta, ...(await proyectoDe(t)), title: t.title, origin: { kind: 'seo_task', ref: t.id }, input: { ...w.input, contexto, ...(w.soloPruebas ? { soloPruebas: true } : {}), ...(opts.piloto ? { verAntes: true, piloto: true } : {}) }, by });
+  if (!r.ok) return r;
+  await db.update(seoTasks).set({ execTries: [...t.execTries.filter((h) => h !== huella), huella].slice(-20) }).where(eq(seoTasks.id, t.id));
+  return { ok: true, id: r.id, projectId: t.projectId };
 }
 
-const APUNTA: Partial<Record<ExecState, string>> = { por_revisar: 'brain_por_revisar', pausada: 'brain_parada', aceptada: 'brain_aceptada', deshecha: 'brain_deshecha' };
+const APUNTA: Partial<Record<ExecState, string>> = { por_revisar: 'brain_por_revisar', pausada: 'brain_parada', aceptada: 'brain_aceptada', deshecha: 'brain_deshecha', cancelada: 'brain_cancelada' };
 async function alCambiar(e: ExecEvent): Promise<void> {
   if (!e.origin.ref) return;
   const antes = await filaDe(e.tenantId, e.origin.ref);
   const [t] = await db.update(seoTasks).set({ execRef: e.id, execState: e.state, updatedAt: new Date() }).where(and(eq(seoTasks.id, e.origin.ref), eq(seoTasks.tenantId, e.tenantId))).returning();
   if (!t) return;
   const quien = e.by?.name ?? 'Brain';
-  const kind = e.by && antes?.execRef !== e.id ? 'brain_encargada' : APUNTA[e.state];
+  // Cancelado sin que nadie lo pidiera: caducó esperando el visto bueno.
+  const caduca = e.state === 'cancelada' && !e.by;
+  if (caduca) await db.update(seoTasks).set({ execTries: trasCaducar(t.execTries) }).where(eq(seoTasks.id, t.id));
+  const kind = e.by && antes?.execRef !== e.id ? 'brain_encargada' : caduca ? 'brain_caducada' : APUNTA[e.state];
   if (kind) await db.insert(seoTaskEvents).values({ tenantId: e.tenantId, taskId: t.id, kind, byName: quien.slice(0, 120), userId: e.by?.userId ?? null, note: e.state === 'pausada' ? (e.note?.slice(0, 1000) ?? null) : null });
   if (e.state === 'aceptada') await alAceptar(t, e);
   if (e.state === 'deshecha') await alDeshacer(t, e);
@@ -198,6 +216,8 @@ async function alAceptar(t: SeoTask, e: ExecEvent): Promise<void> {
   const bien = new Set(deOtras ? [] : e.urls.map(claveUrl).filter((k) => !mal.has(k)));
   const base = (k: string) => k.replace(/#\d+$/, '');
   const marca = { by: `Brain, revisado por ${e.by?.name ?? 'el equipo'}`.slice(0, 120), at: new Date().toISOString() };
+  // Al unir, la que se retira queda en borrador (es la copia). Los enlaces hacia ella no los toca: ese punto sigue abierto.
+  if (receta === 'unir' && t.origin === 'solape' && bien.size) for (const k of ['copia', 'pasar', 'redirigir']) bien.add(k);
   const nuevas = Object.fromEntries(t.points.filter((p) => bien.has(base(p.key))).map((p) => [p.key, marca]));
   const [row] = await db.update(seoTasks).set({ marks: sql`${seoTasks.marks} || ${JSON.stringify(nuevas)}::jsonb` }).where(eq(seoTasks.id, t.id)).returning();
   const quedan = row.points.filter((p) => !puntoHecho(row, p.key)).length;
@@ -210,10 +230,20 @@ async function alDeshacer(t: SeoTask, e: ExecEvent): Promise<void> {
   if (suyas.length) await db.update(seoTasks).set({ marks: sql`${seoTasks.marks} - ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(suyas)}::jsonb))` }).where(eq(seoTasks.id, t.id));
   if (['hecha', 'verificada'].includes(t.status)) await answerTask(e.tenantId, t.id, { kind: 'reabrir' }, { name: e.by?.name ?? 'Brain', userId: e.by?.userId ?? null });
 }
-/** Tareas con algo de Brain por mirar, para avisar en el menú. */
-export async function porRevisar(tenantId: string): Promise<number> {
-  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), inArray(seoTasks.execState, ['lista', 'por_revisar', 'pausada'])));
-  return Number(r?.n ?? 0);
+const ESPERAN = ['lista', 'por_revisar', 'pausada'] as const;
+export type Espera = { id: string; ref: string; titulo: string; cliente: string; estado: (typeof ESPERAN)[number] };
+/** Lo que Brain ha preparado o terminado y espera a una persona: primero lo que falta aprobar. */
+export async function brainEspera(tenantId: string, f: { projectId?: string; assigneeId?: string } = {}): Promise<Espera[]> {
+  const rows = await db
+    .select({ id: seoTasks.id, ref: seoTasks.execRef, titulo: seoTasks.title, cliente: sql<string>`coalesce(${clients.name}, ${projects.name})`, estado: seoTasks.execState })
+    .from(seoTasks)
+    .innerJoin(projects, eq(projects.id, seoTasks.projectId))
+    .leftJoin(clients, eq(clients.id, projects.clientId))
+    // Una tarea sin responsable la puede mirar cualquiera: si no, nadie vería lo que hizo el piloto.
+    .where(and(eq(seoTasks.tenantId, tenantId), inArray(seoTasks.execState, [...ESPERAN]), isNotNull(seoTasks.execRef), eq(projects.status, 'active'), f.projectId ? eq(seoTasks.projectId, f.projectId) : undefined, f.assigneeId ? or(eq(seoTasks.assigneeId, f.assigneeId), isNull(seoTasks.assigneeId)) : undefined))
+    .orderBy(seoTasks.updatedAt)
+    .limit(100);
+  return (rows as Espera[]).sort((a, b) => ESPERAN.indexOf(a.estado) - ESPERAN.indexOf(b.estado));
 }
 export function registerSeoEjecuciones(): void {
   onExecution('seo_task', alCambiar);

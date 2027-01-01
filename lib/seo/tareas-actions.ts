@@ -9,6 +9,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { saveProjectSettings, type SettingsInput } from '@/lib/seo/equipo/equipo';
 import { devolverA, pedirADireccion } from '@/lib/seo/tareas/dueno';
+import { ponerPiloto, vuelta } from '@/lib/seo/piloto/piloto';
 import { pedirABrain } from '@/lib/seo/tareas/ejecucion';
 import { acceptTask, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { answerTask, assignTask, commentTask, logMinutes, markPoint, syncTasks, type Answer } from '@/lib/seo/tareas/tareas';
@@ -108,6 +109,20 @@ export async function pedirABrainAction(taskId: string): Promise<Res> {
     return { ok: true, message: 'Brain ya está con ello.' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo encargar a Brain') };
+  }
+}
+
+/** Encender o apagar el piloto de un cliente: a partir de ahí Brain prepara trabajo sin que nadie lo pida. */
+export async function ponerPilotoAction(projectId: string, on: boolean): Promise<Res> {
+  try {
+    const user = await requirePermission('admin');
+    if (!UUID.test(projectId) || !(await ponerPiloto(user.tenantId, projectId, on === true, { userId: user.id, name: user.name ?? user.email }))) return { ok: false, error: 'Proyecto no encontrado' };
+    // La primera vuelta, ya: la siguiente llega con la pasada de cada media hora.
+    if (on === true) await vuelta(user.tenantId, projectId).catch((e) => console.error('[seo] piloto:', e instanceof Error ? e.message : e));
+    refresh(projectId);
+    return { ok: true, message: on === true ? 'Encendido.' : 'Apagado.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo cambiar el piloto') };
   }
 }
 

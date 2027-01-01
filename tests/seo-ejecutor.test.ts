@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, projects, seoPlanItems, seoTaskEvents, seoTasks, tenants, users, type SeoTask } from '@/lib/db/schema';
+import { clients, projects, seoContentOverlaps, seoContentPages, seoPlanItems, seoTaskEvents, seoTasks, tenants, users, type SeoTask } from '@/lib/db/schema';
 import { emitExecution, registerExecutionProvider, type ExecEvent, type ExecRequest } from '@/lib/core/executions';
 import { TECHNIQUES } from '@/lib/core/techniques';
 import { EJECUTOR, EJECUTOR_ORIGEN, ejecutorDe } from '@/lib/seo/tareas/ejecutor';
-import { ejecucionDe, pedirABrain, porRevisar, registerSeoEjecuciones } from '@/lib/seo/tareas/ejecucion';
+import { ejecucionDe, pedirABrain, registerSeoEjecuciones, brainEspera } from '@/lib/seo/tareas/ejecucion';
+import { overlapTask } from '@/lib/seo/tareas/rules';
 import { answerTask, startedIds } from '@/lib/seo/tareas/tareas';
 
 const SLUG = 'seoejec-test';
@@ -68,6 +69,16 @@ describe('«Que lo haga Brain»', () => {
     expect(await pedirABrain(tenantId, t.id, by)).toMatchObject({ ok: true, id: RUN });
     expect(pedido).toMatchObject({ recipe: 'meta', projectId, input: { pages: [{ url: B, titulo: true, descripcion: false }] } });
   });
+  it('dos páginas que alguien decidió unir las prepara Brain; separarlas, no', async () => {
+    const ps = await db.insert(seoContentPages).values([A, B].map((url) => ({ tenantId, projectId, url, urlHash: url }))).returning();
+    const [a, b] = ps.map((p) => p.id).sort();
+    const [o] = await db.insert(seoContentOverlaps).values({ tenantId, projectId, pageA: a, pageB: b, score: 90, suggestion: 'unir', status: 'decidido', decision: 'unir' }).returning();
+    const crea = async (d: 'unir' | 'diferenciar') => (await db.insert(seoTasks).values({ tenantId, projectId, ...overlapTask({ id: o.id, urlA: A, urlB: B, score: 90, suggestion: 'unir', decision: d, queries: [], sharedImpressions: 0 }, projectId)! } as typeof seoTasks.$inferInsert).returning())[0];
+    const t = await crea('unir');
+    expect(await pedirABrain(tenantId, t.id, by)).toMatchObject({ ok: true });
+    expect(pedido).toMatchObject({ recipe: 'unir', input: { grupos: [{ paginas: [{ url: A }, { url: B }] }] } });
+    expect(await ejecucionDe(tenantId, (await crea('diferenciar')).id, null)).toMatchObject({ tipo: 'persona' });
+  });
   it('sin web conectada dice qué falta y la tarea se puede hacer a mano', async () => {
     disponible = { ok: false, reason: 'sin_conectar', message: 'Conecta la web', href: '/x' };
     const t = await tarea();
@@ -81,7 +92,7 @@ describe('«Que lo haga Brain»', () => {
     expect(await answerTask(tenantId, t.id, { kind: 'hecha', completar: true }, by)).toMatchObject({ ok: false });
     expect((await startedIds(db, [await lee(t.id)])).has(t.id)).toBe(true);
     await emitExecution(evento(t, 'por_revisar', { by: null }));
-    expect(await porRevisar(tenantId)).toBe(1);
+    expect(await brainEspera(tenantId, { projectId })).toMatchObject([{ id: t.id, ref: RUN, estado: 'por_revisar', cliente: 'Cliente' }]);
     await emitExecution(evento(t, 'aceptada', { urls: [A, B] }));
     const fin = await lee(t.id);
     expect(fin.status).toBe('hecha');

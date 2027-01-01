@@ -1,7 +1,7 @@
 // SEO parte 2 · alta de la cartera (26 nov 2026; docs/DISENO-SEO-ALTA-CARTERA.md): reglas puras de la propuesta de la
 // IA (nada se acepta sin una cita comprobable), idiomas, páginas candidatas y puesta en marcha.
 import { describe, expect, it } from 'vitest';
-import { candidatePages, promptBlocks, readiness, validateProposal, webLanguages, type AltaInput, type AltaPage } from '@/lib/seo/alta/rules';
+import { candidatePages, promptBlocks, readiness, temasDeSecciones, validateProposal, webLanguages, type AltaInput, type AltaPage } from '@/lib/seo/alta/rules';
 import { questionCandidates } from '@/lib/seo/preguntas/rules';
 import { DOSSIER_FIELD_SET } from '@/lib/seo/expediente/rules';
 
@@ -18,6 +18,22 @@ const input: AltaInput = {
   areaServed: ['Vallès Occidental'],
   gscQueries: ['reformas cocinas sabadell', 'reforma baño terrassa', 'pintor sabadell']
 };
+
+describe('una web sin servicios trabaja por temas', () => {
+  it('los saca de sus categorías y, si no tiene, del menú', () => {
+    const blog = [pg('https://b.com/', { inlinks: 99 }), pg('https://b.com/category/maquillaje/', { anchors: ['Maquillaje'], inlinks: 50 }), pg('https://b.com/category/salud/piel-sana/', { h1: ['Piel sana'], inlinks: 40 }), pg('https://b.com/category/sin-categoria/', { inlinks: 30 }), pg('https://b.com/contacto/', { inlinks: 99 })];
+    expect(temasDeSecciones(blog)).toEqual(['Maquillaje', 'Piel sana']);
+    const menu = [pg('https://b.com/cocinas/', { anchors: ['Cocinas'], inlinks: 60 }), pg('https://b.com/banos/', { anchors: ['Ver más', 'Baños'], inlinks: 58 }), pg('https://b.com/contacto/', { anchors: ['Contacto'], inlinks: 60 }), pg('https://b.com/un-articulo-cualquiera/', { inlinks: 2 })];
+    expect(temasDeSecciones(menu)).toEqual(['Cocinas', 'Baños']);
+    expect(temasDeSecciones([])).toEqual([]);
+  });
+  it('no le pide zona, ficha ni forma de atender', () => {
+    const s = { web: true, gscAssigned: false, gscHasData: false, audited: true, mapBuilt: false, negocio: true, servicios: true, porTemas: true, zona: false, contacto: false, atencion: false, idiomas: true, competencia: 0, ficha: false };
+    expect(readiness(s).items.map((i) => i.key)).not.toEqual(expect.arrayContaining(['zona']));
+    expect(readiness(s).items.find((i) => i.key === 'servicios')).toMatchObject({ ok: true, label: expect.stringContaining('Temas') });
+    expect(readiness({ ...s, porTemas: false }).items.map((i) => i.key)).toEqual(expect.arrayContaining(['zona', 'atencion', 'ficha']));
+  });
+});
 
 describe('alta: propuesta de la IA validada', () => {
   it('acepta servicios con cita en su propia página; rechaza citas inventadas o de otra página', () => {

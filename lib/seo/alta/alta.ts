@@ -15,8 +15,8 @@ import { callAI, getPrompt } from '@/lib/ai/gateway';
 import { extractJsonFromLLMResponse } from '@/lib/ai/parsers/json-extractor';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
-import { brandTokens, isBrandQuery } from '@/lib/seo/expediente/rules';
-import { candidatePages, promptBlocks, readiness, validateProposal, webLanguages, type AltaInput, type AltaPage } from '@/lib/seo/alta/rules';
+import { brandTokens, isBrandQuery, trabajaPorTemas } from '@/lib/seo/expediente/rules';
+import { candidatePages, promptBlocks, readiness, temasDeSecciones, validateProposal, webLanguages, type AltaInput, type AltaPage } from '@/lib/seo/alta/rules';
 
 export const PROPOSE_PROMPT = 'seo_proponer_ficha';
 const PROPOSE_MODEL = 'claude-haiku-5-5';
@@ -34,7 +34,7 @@ async function lastDoneCrawl(projectId: string) {
 }
 
 /** Lo que se le enseña a la IA, sacado del último rastreo y de Search Console. */
-async function buildInput(tenantId: string, projectId: string, runId: string, names: string[]): Promise<AltaInput> {
+async function buildInput(tenantId: string, projectId: string, runId: string, names: string[]): Promise<AltaInput & { temas: string[] }> {
   const rows = await db
     .select({ url: crawlPages.url, urlHash: crawlPages.urlHash, title: crawlPages.title, h1: crawlPages.h1, headings: crawlPages.headings, statusCode: crawlPages.statusCode, contentType: crawlPages.contentType, jsonld: crawlPages.jsonld })
     .from(crawlPages)
@@ -92,15 +92,15 @@ async function buildInput(tenantId: string, projectId: string, runId: string, na
     const tokens = brandTokens(names);
     gscQueries = [...q].map((r) => r.query).filter((x) => !isBrandQuery(x, tokens)).slice(0, 50);
   }
-  return { pages: candidatePages(pages), jsonldText, address, areaServed, gscQueries };
+  return { pages: candidatePages(pages), jsonldText, address, areaServed, gscQueries, temas: temasDeSecciones(pages) };
 }
 
-async function upsertIaFact(tenantId: string, projectId: string, field: string, value: unknown, evidence: unknown) {
+async function upsertIaFact(tenantId: string, projectId: string, field: string, value: unknown, evidence: unknown, source: 'ia' | 'web' = 'ia') {
   const v = JSON.stringify(value);
   const ref = JSON.stringify(evidence).slice(0, 4000);
   await db
     .insert(seoDossierFacts)
-    .values({ tenantId, projectId, field, value: value as object, source: 'ia', sourceRef: ref, confidence: IA_CONFIDENCE, status: 'provisional' })
+    .values({ tenantId, projectId, field, value: value as object, source, sourceRef: ref, confidence: source === 'web' ? 60 : IA_CONFIDENCE, status: 'provisional' })
     .onConflictDoUpdate({
       target: [seoDossierFacts.projectId, seoDossierFacts.field, seoDossierFacts.source],
       set: {
@@ -157,10 +157,13 @@ export async function proposeFicha(tenantId: string, projectId: string, force = 
   const prop = validateProposal(extractJsonFromLLMResponse(res.content), input);
   const ev = (extra: unknown) => ({ run: run.id, ...((extra ?? {}) as object) });
   if (prop.servicios.length) await upsertIaFact(tenantId, projectId, 'servicios', prop.servicios.map((s) => s.nombre), ev({ items: prop.servicios.map((s) => ({ n: s.nombre, u: s.url, c: s.cita })) }));
+  // Un blog o una revista no venden servicios: se trabaja por los temas de sus secciones.
+  const temas = prop.servicios.length ? [] : input.temas;
+  if (temas.length) await upsertIaFact(tenantId, projectId, 'temas', temas, ev(null), 'web');
   if (prop.zona) await upsertIaFact(tenantId, projectId, 'zona', prop.zona.texto, ev({ c: prop.zona.cita }));
   if (prop.negocio) await upsertIaFact(tenantId, projectId, 'negocio', prop.negocio, ev({ sinCita: true }));
   if (prop.publico) await upsertIaFact(tenantId, projectId, 'publico', prop.publico, ev({ sinCita: true }));
-  return { run: run.id, servicios: prop.servicios.length, zona: Boolean(prop.zona), negocio: Boolean(prop.negocio), publico: Boolean(prop.publico), paginas: input.pages.length, busquedas: input.gscQueries.length };
+  return { run: run.id, servicios: prop.servicios.length, temas: temas.length, zona: Boolean(prop.zona), negocio: Boolean(prop.negocio), publico: Boolean(prop.publico), paginas: input.pages.length, busquedas: input.gscQueries.length };
 }
 
 export async function enqueueProposal(tenantId: string, projectId: string, force = false): Promise<void> {
@@ -197,6 +200,7 @@ export async function projectReadiness(tenantId: string, projectId: string) {
   ]);
   // Un dato cuenta si está confirmado (por una persona, el cliente o pasado a la ficha) o viene de la ficha.
   const confirmed = (field: string) => facts.some((f) => f.field === field && (f.status === 'confirmado' || f.source === 'ficha'));
+  const porTemas = trabajaPorTemas(facts);
   return readiness({
     web: Boolean(web),
     gscAssigned: props.length > 0,
@@ -204,7 +208,8 @@ export async function projectReadiness(tenantId: string, projectId: string) {
     audited: Boolean(run),
     mapBuilt: Number(topics[0]?.n ?? 0) > 0,
     negocio: confirmed('negocio'),
-    servicios: confirmed('servicios'),
+    servicios: porTemas ? confirmed('temas') : confirmed('servicios'),
+    porTemas,
     zona: confirmed('zona'),
     atencion: confirmed('atencion'),
     idiomas: confirmed('idiomas'),

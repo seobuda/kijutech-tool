@@ -630,6 +630,18 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     tables: ['seo_tasks', 'seo_task_events']
   },
   {
+    id: 'v2-piloto',
+    lane: 'SEO v2 · el sistema dirige',
+    name: 'Piloto automático de un cliente',
+    description: 'Encarga a Brain, sin que nadie pulse, las tareas que sabe hacer. Siempre para ver antes: nada se publica sin una persona. Lo preparado sale en «Brain te espera».',
+    status: 'built',
+    file: 'lib/seo/piloto/piloto.ts',
+    when: 'Cada 30 minutos, tras recalcular las tareas, y al encenderlo. Nace apagado; lo enciende un administrador en «Qué hacer» del cliente.',
+    ai: 'Nada aquí: la usa el módulo Web al preparar cada página, con una reserva propia (4 $ al día y 35 $ al mes).',
+    code: 'Una tarea por cliente y pasada, de la lista de piloto/rules.ts. Se para con 8 trabajos esperando, 5 preparados en un día, otro trabajo en marcha en la web o si quien lo encendió pierde su permiso. No repite lo que ya pidió; lo que nadie aprueba en siete días caduca y se prepara una vez más.',
+    tables: ['seo_project_settings', 'seo_tasks', 'seo_task_events']
+  },
+  {
     id: 'v2-comprobar',
     lane: 'SEO v2 · el sistema dirige',
     name: 'Comprobar una tarea al marcarla hecha',

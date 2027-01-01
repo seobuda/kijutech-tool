@@ -65,7 +65,9 @@ export function reviewAreas(i: AreaInput): StrategyArea[] {
       ? { state: slow ? 'mal' : speed ? 'flojo' : 'bien', reason: speed ? `${plural(speed, 'aviso', 'avisos')} de velocidad: van a Arreglos.` : 'Sin avisos de velocidad.', reopen: 'Que Google marque páginas lentas con visitas reales.' }
       : noCrawl),
     area('contenido', 'Contenido y páginas de servicio', betOf('paginas_servicio', 'contenido_cadencia', 'paginas_servicio_zona', 'recuperacion_contenido', 'refuerzo_al_alcance'), !i.hasSearchConsole && !i.servicesConfirmed
-      ? { state: 'sin_dato', reason: 'Sin dato: faltan Search Console y los servicios.', reopen: 'Tener las dos cosas.' }
+      ? i.topicsWithDemand
+        ? { state: 'flojo', reason: `${plural(i.topicsWithDemand, 'tema con demanda', 'temas con demanda')} sin página propia.`, reopen: 'Conectar Search Console y ver qué trae Google.' }
+        : { state: 'sin_dato', reason: 'Sin dato: faltan Search Console y los servicios.', reopen: 'Tener las dos cosas.' }
       : { state: i.servicesWithoutPage ? 'mal' : content || i.strikingDistance ? 'flojo' : 'bien', reason: i.servicesWithoutPage ? `${plural(i.servicesWithoutPage, 'servicio sin página propia', 'servicios sin página propia')}.` : i.decliningPages ? `${plural(i.decliningPages, 'página pierde visitas', 'páginas pierden visitas')}.` : i.strikingDistance ? `${plural(i.strikingDistance, 'búsqueda', 'búsquedas')} cerca de los primeros puestos.` : `Cada servicio tiene su página. Quedan ${plural(i.topicsWithDemand, 'tema', 'temas')} con demanda.`, reopen: 'Un servicio nuevo, o páginas que empiezan a perder visitas.', later: Boolean(content) }),
     area('enlaces_internos', 'Enlaces internos', betOf('enlazado_interno'), i.crawled || i.linkTargets
       ? { state: i.linkTargets >= 3 ? 'flojo' : 'bien', reason: i.linkTargets ? `${plural(i.linkTargets, 'página ganaría', 'páginas ganarían')} con enlaces desde otras.` : links ? `${plural(links, 'aviso suelto', 'avisos sueltos')}: van a Arreglos.` : 'Sin páginas aisladas.', reopen: 'Tres páginas o más que necesiten enlaces.', later: i.linkTargets >= 3 }

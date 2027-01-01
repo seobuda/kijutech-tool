@@ -6,11 +6,15 @@ import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
 import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { teamPeople } from '@/lib/seo/equipo/equipo';
+import { estadoPiloto } from '@/lib/seo/piloto/piloto';
+import { brainEspera } from '@/lib/seo/tareas/ejecucion';
 import { ABIERTAS, listTasks, madridToday, recentDone } from '@/lib/seo/tareas/tareas';
 import { upcomingWork } from '@/lib/seo/estrategia/adelantar';
 import { Comprobando } from '../../../seo/_ui/comprobacion';
 import { Historial, Tareas, type Consulta } from '../../../seo/_ui/lista';
 import { comprobandose, leFalta } from '../../../seo/_ui/tarea';
+import { BrainEspera } from '../../../seo/_ui/espera';
+import { Piloto } from './piloto';
 import { ActualizarTareas } from './actualizar';
 import { Adelantar } from './adelantar';
 import { ProjectSeoNav } from '../seo-nav';
@@ -23,7 +27,7 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
   if (!/^[0-9a-f-]{36}$/i.test(projectId)) notFound();
   const [p] = await db.select({ name: projects.name }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, user.tenantId))).limit(1);
   if (!p) notFound();
-  const [people, canEdit] = await Promise.all([teamPeople(user.tenantId), checkPermission('edit').then((r) => r.ok)]);
+  const [people, canEdit, esAdmin, piloto, espera] = await Promise.all([teamPeople(user.tenantId), checkPermission('edit').then((r) => r.ok), checkPermission('admin').then((r) => r.ok), estadoPiloto(user.tenantId, projectId), brainEspera(user.tenantId, { projectId })]);
   const base = `/dashboard/projects/${projectId}/tareas`;
   // «hecho» era el nombre anterior: los enlaces guardados siguen valiendo.
   const historial = q.parte === 'historial' || q.parte === 'hecho';
@@ -33,6 +37,7 @@ export default async function TareasPage({ params, searchParams }: { params: Pro
       <ProjectSeoNav projectId={projectId} active="tareas" />
       <Titulo acciones={canEdit && !historial ? <ActualizarTareas projectId={projectId} /> : undefined}>Qué hacer</Titulo>
       <Vistas etiqueta="Vistas de las tareas" activa={historial ? 'historial' : 'tareas'} items={[{ key: 'tareas', label: 'Tareas', href: base }, { key: 'historial', label: 'Historial', href: `${base}?parte=historial` }]} />
+      {!historial && <><Piloto projectId={projectId} estado={piloto} puede={esAdmin} /><BrainEspera filas={espera} /></>}
       {historial ? <Historial c={{ ...comun, q: { parte: 'historial', quien: q.quien, tipo: q.tipo, texto: q.texto, pagina: q.pagina } }} /> : <Abiertas c={comun} repartir={q.repartir === '1'} />}
     </Pantalla>
   );

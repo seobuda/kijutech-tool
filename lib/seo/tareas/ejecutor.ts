@@ -101,12 +101,14 @@ export const EJECUTOR: Record<string, Ejecutor> = {
 /** Las tareas que no salen del plan. `plan` y `hallazgo` se miran por su técnica. */
 export const EJECUTOR_ORIGEN: Record<Exclude<TaskOrigin, 'plan' | 'hallazgo'>, Ejecutor> = {
   enlaces: brain('enlaces'),
-  solape: luego('Primero una persona decide qué página se queda.'),
+  solape: persona('Brain todavía no sabe separar dos páginas que se parecen.'),
   articulo: persona('Tiene su propio camino en Artículos.'),
   novedad: persona('Es leer una novedad de Google y decidir.'),
   ensayo: persona('Es una prueba que se sigue a mano.')
 };
-export function ejecutorDe(origin: string, technique: string | null | undefined): Ejecutor {
+/** `clave`: un solape que una persona decidió unir ya lo puede hacer Brain; separar dos páginas, todavía no. */
+export function ejecutorDe(origin: string, technique: string | null | undefined, clave = ''): Ejecutor {
+  if (origin === 'solape' && clave.endsWith(':unir')) return brain('unir');
   if (origin !== 'plan' && origin !== 'hallazgo') return EJECUTOR_ORIGEN[origin as keyof typeof EJECUTOR_ORIGEN] ?? persona('Es un encargo a medida.');
   return EJECUTOR[technique ?? 'otra'] ?? EJECUTOR.otra;
 }

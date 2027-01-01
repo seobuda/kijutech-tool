@@ -48,7 +48,7 @@ const TEXTOS: Record<string, string> = {
   kiju_no_objeto: 'No encuentro esa página en WordPress.',
   kiju_no_editable: 'Esta parte de la página no se puede cambiar desde fuera.',
   kiju_cambiada: 'Alguien ha editado la página mientras tanto.',
-  kiju_ocupada: 'Ya se está cambiando esa página.',
+  kiju_ocupada: 'Si alguien tiene la página abierta en WordPress, que la cierre. Después, inténtalo otra vez.',
   kiju_solo_lectura: 'La web está en solo lectura en los ajustes del plugin.',
   kiju_sin_capacidad: 'El plugin de esa web todavía no sabe hacer esto.',
   kiju_valor: 'WordPress no acepta ese valor.',

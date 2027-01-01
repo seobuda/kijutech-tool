@@ -8,6 +8,30 @@ export type AltaPage = { url: string; title: string | null; h1: string[]; h2: st
 /** Páginas que no describen servicios: legales, blog, etiquetas, autores, carrito, cuenta… */
 export const NOT_SERVICE = /\/(aviso-legal|legal|privacidad|privacy|politica|cookies?|terminos|condiciones|blog|noticias|news|tag|etiqueta|category|categoria|author|autor|page|feed|carrito|cart|checkout|mi-cuenta|my-account|wp-json|search|buscar)(\/|$|-)/i;
 
+const SECCION = /\/(category|categoria|categorias|tema|temas|seccion|topics?)\/(?:[^/]+\/)*([^/]+)\/?$/i;
+const NO_TEMA = /^(inicio|home|blog|noticias|news|contacto|contactar|contact|sobre.*|nosotros|quienes somos|about.*|sin categoria|uncategorized|general|otros|varios|todos?|menu|leer mas|ver mas|tienda|shop|portada|presupuesto)$/;
+/**
+ * De qué habla una web sin servicios (un blog, una revista), sin IA: sus categorías o, si no las hay, lo que enlaza toda la
+ * web desde el menú. Como mucho ocho, primero las más enlazadas.
+ */
+export function temasDeSecciones(pages: AltaPage[], max = 8): string[] {
+  const conRuta = pages.flatMap((p) => (URL.canParse(p.url) ? [{ ...p, ruta: new URL(p.url).pathname }] : []));
+  const secciones = conRuta.filter((p) => SECCION.test(p.ruta));
+  const tope = Math.max(0, ...conRuta.filter((p) => p.ruta !== '/').map((p) => p.inlinks));
+  const delMenu = conRuta.filter((p) => /^\/[^/]+\/?$/.test(p.ruta) && !NOT_SERVICE.test(p.ruta) && p.inlinks >= Math.max(5, tope * 0.6));
+  const out = new Map<string, string>();
+  for (const p of (secciones.length >= 2 ? secciones : delMenu).sort((a, b) => b.inlinks - a.inlinks)) {
+    const slug = decodeURIComponent(p.ruta.replace(/\/$/, '').split('/').pop() ?? '').replace(/[-_]+/g, ' ');
+    const corto = (s: string | undefined) => (s && s.trim().length >= 3 && s.trim().length <= 40 && s.trim().split(/\s+/).length <= 4 ? s.trim() : null);
+    const vale = (s: string | null): s is string => Boolean(s && normText(s) && !NO_TEMA.test(normText(s)) && !/^\d+$/.test(normText(s)));
+    // La sección «Sin categoría» no es un tema aunque alguien la enlace con otro texto; un «Ver más» no tapa su nombre.
+    const nombre = NO_TEMA.test(normText(slug)) ? undefined : [...p.anchors, p.h1[0], slug].map(corto).find(vale);
+    if (nombre && !out.has(normText(nombre))) out.set(normText(nombre), nombre);
+    if (out.size >= max) break;
+  }
+  return [...out.values()];
+}
+
 /** Las páginas que se enseñan a la IA: las más enlazadas desde la web (el menú), sin legales ni blog; como mucho `max`. */
 export function candidatePages(pages: AltaPage[], max = 120): AltaPage[] {
   return pages
@@ -123,6 +147,8 @@ export type ReadyState = {
   mapBuilt: boolean;
   negocio: boolean;
   servicios: boolean;
+  /** La web no vende servicios (un blog): en su lugar cuentan los temas de los que habla. */
+  porTemas?: boolean;
   zona: boolean;
   contacto: boolean;
   atencion: boolean;
@@ -144,13 +170,15 @@ export function readiness(s: ReadyState): { items: ReadyItem[]; done: number; to
     { key: 'auditoria', label: 'Primera auditoría hecha', ok: s.audited, auto: true, hint: 'Pulsa «Empezar análisis»: rastrea la web y lo demás va solo, por etapas.' },
     { key: 'mapa', label: 'Mapa de palabras hecho', ok: s.mapBuilt, auto: true, hint: 'Se hace solo tras la auditoría si hay datos de Search Console.' },
     { key: 'negocio', label: 'A qué se dedica (confirmado)', ok: s.negocio, auto: false, hint: 'La IA lo propone tras la auditoría: confírmalo abajo.' },
-    { key: 'servicios', label: 'Servicios (confirmados)', ok: s.servicios, auto: false, hint: 'La IA los propone tras la auditoría: confírmalos abajo y pásalos a la ficha.' },
-    { key: 'zona', label: 'Zona donde trabaja (confirmada)', ok: s.zona, auto: false, hint: 'La IA la propone si la web o Google la dicen; si no, escríbela o pregúntasela al cliente.' },
-    { key: 'atencion', label: 'Cómo atiende (local, a domicilio u online)', ok: s.atencion, auto: false, hint: 'Elige abajo: cambia el sentido de la zona y del mapa de Google.' },
+    s.porTemas
+      ? { key: 'servicios', label: 'Temas de los que habla (confirmados)', ok: s.servicios, auto: false, hint: 'Salen de las secciones de la web: confírmalos abajo.' }
+      : { key: 'servicios', label: 'Servicios (confirmados)', ok: s.servicios, auto: false, hint: 'La IA los propone tras la auditoría: confírmalos abajo y pásalos a la ficha.' },
+    ...(s.porTemas ? [] : [{ key: 'zona', label: 'Zona donde trabaja (confirmada)', ok: s.zona, auto: false, hint: 'La IA la propone si la web o Google la dicen; si no, escríbela o pregúntasela al cliente.' }]),
+    ...(s.porTemas ? [] : [{ key: 'atencion', label: 'Cómo atiende (local, a domicilio u online)', ok: s.atencion, auto: false, hint: 'Elige abajo: cambia el sentido de la zona y del mapa de Google.' }]),
     { key: 'idiomas', label: 'Idiomas en los que le buscan', ok: s.idiomas, auto: false, hint: 'Se deducen de la web: confírmalos abajo.' },
     { key: 'competencia', label: 'Competencia confirmada (3 o más)', ok: s.competencia >= 3, auto: false, hint: 'En Palabras → Competencia: buscar en Google y confirmar los competidores reales.' },
     { key: 'contacto', label: 'Contacto con correo para el informe', ok: s.contacto, auto: false, hint: 'En la ficha del cliente → Contactos: marca quién recibe los informes.' },
-    ...(s.ficha === undefined ? [] : [{ key: 'ficha', label: 'Ficha de Google confirmada', ok: s.ficha, auto: false, hint: 'En la pestaña Local: «Buscar su ficha» y confirmarla (o pegar su enlace de Maps).' }]),
+    ...(s.ficha === undefined || s.porTemas ? [] : [{ key: 'ficha', label: 'Ficha de Google confirmada', ok: s.ficha, auto: false, hint: 'En la pestaña Local: «Buscar su ficha» y confirmarla (o pegar su enlace de Maps).' }]),
     ...(s.accesoWeb === undefined ? [] : [{ key: 'acceso', label: 'Acceso a la web (para hacer los encargos)', ok: s.accesoWeb, auto: false, hint: 'En la ficha del cliente → Activos: marca la web con acceso «sí» (y apunta dónde están los accesos).' }])
   ];
   return { items, done: items.filter((i) => i.ok).length, total: items.length };

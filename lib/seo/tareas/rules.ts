@@ -438,6 +438,8 @@ export const EVENT_LABEL: Record<string, string> = {
   brain_parada: 'Brain se ha parado',
   brain_aceptada: 'Revisó lo que hizo Brain',
   brain_deshecha: 'Se deshizo lo que hizo Brain',
+  brain_cancelada: 'Canceló el trabajo de Brain',
+  brain_caducada: 'Nadie lo aprobó en siete días',
   encargo_cerrado: 'Se cerró su encargo',
   apuesta_retirada: 'Cerrada: ya no está en la estrategia',
   programa_parado: 'Cerrada: se pausó el programa de reseñas',

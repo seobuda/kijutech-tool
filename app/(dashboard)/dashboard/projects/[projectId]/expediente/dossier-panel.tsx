@@ -22,7 +22,7 @@ const STATUS: Record<string, { label: string; tone: 'success' | 'neutral' | 'war
   provisional: { label: 'Provisional', tone: 'warning' },
   descartado: { label: 'Descartado', tone: 'neutral' }
 };
-const EDITABLE = new Set(['nombre', 'negocio', 'web', 'telefono', 'tipo_negocio', 'perfiles', 'logo', 'servicios', 'zona', 'publico', 'atencion', 'idiomas', 'telefonos_antiguos']);
+const EDITABLE = new Set(['nombre', 'negocio', 'web', 'telefono', 'tipo_negocio', 'perfiles', 'logo', 'servicios', 'temas', 'zona', 'publico', 'atencion', 'idiomas', 'telefonos_antiguos']);
 const TO_FICHA = new Set(['tipo_negocio', 'logo', 'servicios', 'zona', 'negocio', 'publico']);
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 

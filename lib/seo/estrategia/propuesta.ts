@@ -133,7 +133,8 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     contacts: contacts?.value ?? null,
     isLocal,
     profileGaps: profile ? profile.gaps.length : null,
-    dropFinding: kinds.has('seo.traffic_drop_diagnosed')
+    dropFinding: kinds.has('seo.traffic_drop_diagnosed'),
+    demanda: ctx.demanda
   });
   const max = maxBets(monthly);
   // En caída y con una sola apuesta: un mes para encontrar la causa, y con ella se decide el resto.
@@ -143,9 +144,11 @@ export async function buildStrategy(tenantId: string, projectId: string, opts: B
     ? [...(!ctx.hasWeb ? ['cimientos:web'] : []), ...(ctx.hasWeb && !traffic ? ['cimientos:gsc'] : []), ...(ctx.hasWeb && !crawl ? ['cimientos:revision'] : []), ...(!ctx.servicesConfirmed ? ['cimientos:expediente'] : []), ...(ctx.hasWeb && !contacts ? ['cimientos:contactos'] : []), 'cimientos:plan']
     : kase.key === 'en_caida'
       ? ['cimientos:caida']
-      : [];
+      : kase.key === 'en_frio'
+        ? [...(!traffic ? ['cimientos:gsc'] : []), ...(!contacts ? ['cimientos:contactos'] : [])]
+        : [];
   const contexto = guardado.contexto?.vigente ?? null;
-  const pools = withManual(aplicaContexto(await loadPools(tenantId, projectId, { services: ctx.services, zone: ctx.zone, profile, foundations, withPlanItems: starter || kase.key === 'en_caida', carryLines: opts.carry?.map((c) => c.lineId), excludeTopics: opts.excludeTopics }), contexto, (u) => sobran.has(urlKey(u))), opts.manual ?? []);
+  const pools = withManual(aplicaContexto(await loadPools(tenantId, projectId, { services: ctx.services, zone: ctx.zone, profile, foundations, withPlanItems: starter || ['en_caida', 'en_frio'].includes(kase.key), carryLines: opts.carry?.map((c) => c.lineId), excludeTopics: opts.excludeTopics }), contexto, (u) => sobran.has(urlKey(u))), opts.manual ?? []);
   if (starter && pools.cimientos) pools.cimientos.sort((a, b) => Number(a.key === 'cimientos:plan') - Number(b.key === 'cimientos:plan'));
 
   const reserve = monthly == null ? r1(reserveHours(ASSUMED_HOURS, months)) : reserveHours(monthly, months);

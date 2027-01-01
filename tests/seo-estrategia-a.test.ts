@@ -43,6 +43,7 @@ import { clientAssets, clients, estObjectives, findings, gscDaily, gscDailyTotal
 import { reviewAreas, type AreaInput } from '@/lib/seo/estrategia/areas-rules';
 import { approveStrategy, editProposal, rejectStrategy, requestChanges, startWaiting } from '@/lib/seo/estrategia/aprobar';
 import { BRAIN_OUT, handoverOf, withHandover } from '@/lib/seo/estrategia/cambio-rules';
+import { demandaSinPagina } from '@/lib/seo/estrategia/temas';
 import { recognizeCase, type CaseInput } from '@/lib/seo/estrategia/caso-rules';
 import { approvePending, cancelCycle, cycleAlerts, materialize, moveTopic, setTopic } from '@/lib/seo/estrategia/ciclos';
 import { searchTraffic, strategyFigures } from '@/lib/seo/estrategia/cifras';
@@ -96,6 +97,14 @@ describe('catálogo: horas y ritmos', () => {
 
 const calm: CaseInput = { hasWeb: true, hasSearchConsole: true, clicks: 300, prevClicks: 300, impressions: 9000, historyDays: 400, contacts: null, isLocal: false, profileGaps: null, dropFinding: false };
 describe('caso', () => {
+  it('sin Search Console pero con demanda conocida, se apuesta ya', () => {
+    const frio = { ...calm, hasSearchConsole: false, clicks: null, demanda: 12 };
+    expect(recognizeCase(frio)).toMatchObject({ key: 'en_frio', months: 3, why: expect.stringContaining('12') });
+    expect(recognizeCase(frio).order.slice(0, 3)).toEqual(['cimientos', 'paginas_servicio', 'contenido_cadencia']);
+    expect(recognizeCase({ ...frio, demanda: 2 }).key).toBe('sin_datos');
+    expect(recognizeCase({ ...frio, hasWeb: false }).key).toBe('sin_datos');
+    expect(demandaSinPagina([{ keyword: 'decorar salón pequeño', volume: 900 }, { keyword: 'cortinas de lino', volume: 300 }], [{ title: 'Cómo decorar un salón pequeño', h1: null, mainQuery: null }]).map((d) => d.keyword)).toEqual(['cortinas de lino']);
+  });
   it('sin web o sin Search Console, un mes de cimientos', () => {
     for (const x of [{ hasWeb: false }, { hasSearchConsole: false, clicks: null }, { clicks: null }]) expect(recognizeCase({ ...calm, ...x })).toMatchObject({ key: 'sin_datos', months: 1 });
   });
@@ -135,10 +144,12 @@ describe('caso', () => {
 const area: AreaInput = { open: new Map(), crawled: true, hasWeb: true, hasSearchConsole: true, isLocal: true, hasGoogleProfile: true, profileGaps: [], votes: 40, rivalVotes: 50, servicesConfirmed: 2, servicesWithoutPage: 0, topicsWithDemand: 3, strikingDistance: 0, decliningPages: 0, linkTargets: 0, linkGapDomains: 0, competitorsConfirmed: 0, contacts: null, bets: [] };
 describe('áreas', () => {
   it('siempre once, con motivo y qué las reabre; lo no medido dice «sin dato»', () => {
-    const none = reviewAreas({ ...area, crawled: false, hasSearchConsole: false, servicesConfirmed: 0, hasGoogleProfile: false, votes: null });
+    const none = reviewAreas({ ...area, crawled: false, hasSearchConsole: false, servicesConfirmed: 0, topicsWithDemand: 0, hasGoogleProfile: false, votes: null });
     expect(none).toHaveLength(11);
     expect(none.every((a) => a.reason.length > 5 && a.reopen.length > 5)).toBe(true);
     expect(none.every((a) => a.state === 'sin_dato')).toBe(true);
+    const temas = reviewAreas({ ...area, hasSearchConsole: false, servicesConfirmed: 0, topicsWithDemand: 7 });
+    expect(temas.find((a) => a.key === 'contenido')).toMatchObject({ state: 'flojo', reason: expect.stringContaining('7 temas') });
     expect(reviewAreas(area)).toHaveLength(11);
   });
   it('«atacar» solo con una apuesta detrás; reseñas y respuestas de la IA, nunca', () => {

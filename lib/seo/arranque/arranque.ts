@@ -19,6 +19,7 @@ import { enqueueProposal } from '@/lib/seo/alta/alta';
 import { enqueueKeywordMap } from '@/lib/seo/mapa/mapa';
 import { enqueueCompetitors } from '@/lib/seo/competencia/competencia';
 import { canSpend } from '@/lib/seo/gasto';
+import { trabajaPorTemas } from '@/lib/seo/expediente/rules';
 import { actionsFor, connections, evaluate, gscClass, gscStuck, MAX_ATTEMPTS, progress, SETTLED, SKIPPABLE, type Facts } from '@/lib/seo/arranque/rules';
 
 export class SetupError extends Error {
@@ -66,6 +67,7 @@ export async function gatherFacts(tenantId: string, projectId: string, skipped: 
   const gscStuckNow = gscStuck({ downloading: gsc === 'sin_descargar', assignedAt: prop?.createdAt ?? null, lastSyncAt: prop?.lastSyncAt ?? null });
   const confirmed = (field: string) => facts.some((f) => f.field === field && f.status !== 'descartado' && (f.status === 'confirmado' || f.source === 'ficha'));
   const proposed = (field: string) => facts.some((f) => f.field === field && f.status !== 'descartado');
+  const porTemas = trabajaPorTemas(facts);
   const isLocal = proposed('zona') || Number(places[0]?.n ?? 0) > 0;
   const cnt = (s: string) => Number((comps as { status: string; n: number }[]).find((c) => c.status === s)?.n ?? 0);
   const fresh = crawl?.status === 'hecho' && crawl.finishedAt && Date.now() - crawl.finishedAt.getTime() < FRESH_DAYS * 86_400_000;
@@ -85,7 +87,7 @@ export async function gatherFacts(tenantId: string, projectId: string, skipped: 
     gohighlevel: conn('gohighlevel') ? (conn('gohighlevel')!.status === 'ok' ? 'ok' : 'error') : 'falta',
     crawl: !crawl ? 'nunca' : crawl.status === 'pendiente' || crawl.status === 'en_curso' ? 'en_curso' : crawl.status === 'error' ? 'error' : fresh ? 'reciente' : 'antiguo',
     crawlError: crawl?.status === 'error' ? (crawl.error ?? null) : null,
-    negocio: { propuesto: proposed('servicios'), confirmado: confirmed('servicios') && (!proposed('zona') || confirmed('zona')) },
+    negocio: { propuesto: proposed('servicios') || proposed('temas'), confirmado: confirmed(porTemas ? 'temas' : 'servicios') && (!proposed('zona') || confirmed('zona')), porTemas },
     competidores: { confirmados: cnt('confirmado'), propuestos: cnt('propuesto') },
     volumenes: Number(demand[0]?.n ?? 0) + Number(rank[0]?.n ?? 0),
     temas: Number(topics[0]?.n ?? 0),

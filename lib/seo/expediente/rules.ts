@@ -16,6 +16,7 @@ export const DOSSIER_FIELDS: { field: string; label: string; client: boolean }[]
   { field: 'perfiles', label: 'Perfiles sociales', client: true },
   { field: 'logo', label: 'Logo', client: true },
   { field: 'servicios', label: 'Servicios principales', client: true },
+  { field: 'temas', label: 'Temas de los que habla (webs sin servicios)', client: false },
   { field: 'zona', label: 'Zona donde trabaja', client: true },
   { field: 'publico', label: 'Público (a quién vende)', client: true },
   { field: 'atencion', label: 'Cómo atiende (local, a domicilio, online)', client: false },
@@ -36,6 +37,9 @@ export const ATENCION_OPTIONS = [
   { value: 'ambos', label: 'Las dos cosas' },
   { value: 'online', label: 'Solo online o a distancia' }
 ] as const;
+
+/** ¿Se trabaja por temas? Solo si nadie ha dicho qué servicios vende y sí de qué habla. */
+export const trabajaPorTemas = (facts: { field: string; status: string }[]) => ['servicios', 'temas'].map((k) => facts.some((f) => f.field === k && f.status !== 'descartado')).join() === 'false,true';
 
 export type FactDraft = { field: string; value: unknown; source: FactSource; sourceRef?: string | null };
 
@@ -108,6 +112,7 @@ export function factKey(field: string, value: unknown): string | null {
     case 'tipo_negocio':
       return typeof value === 'string' ? value : null;
     case 'servicios':
+    case 'temas':
       return Array.isArray(value) ? value.map((x) => normText(x)).filter(Boolean).sort().join('|') || null : null;
     case 'zona':
     case 'negocio':

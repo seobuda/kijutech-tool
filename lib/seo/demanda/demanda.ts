@@ -4,12 +4,12 @@ import 'server-only';
 // volumen (Google Ads) de las búsquedas principales de los temas, SERP en directo de los temas con más valor (intención y
 // tipo de página por la SERP real, URLs del top 10) y hallazgos «misma intención» y «demanda sin página». Las ideas de
 // palabras se piden a mano (botón, con su coste). Todo con el tope de gasto del proyecto.
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, findings, projects, seoDemand, seoDossierFacts, seoRankKeywords, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { serpSource } from '@/lib/core/capabilities';
 import { syncFindings } from '@/lib/core/findings';
-import { serviciosDe } from '@/lib/seo/expediente/servicios-rules';
+import { semillas } from '@/lib/seo/expediente/semillas';
 import { brandTokens, host, normText } from '@/lib/seo/expediente/rules';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
@@ -60,9 +60,15 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
   const home = await projectWebUrl(tenantId, projectId);
   const clientHost = (host(home) ?? '').replace(/^www\./, '');
   const topics = await activeTopics(projectId);
-  if (!topics.length) return { status: 'omitido', summary: 'Aún no hay mapa de palabras (hace falta Search Console).' };
+  // Sin Search Console no hay mapa: la demanda sale de sus servicios o de sus temas, una vez al mes.
+  let ideasNuevas = 0;
+  if (!topics.length) {
+    if (!(await semillas(projectId)).length) return { status: 'omitido', summary: 'Faltan Search Console o confirmar sus servicios o temas.' };
+    const [reciente] = await db.select({ id: seoDemand.id }).from(seoDemand).where(and(eq(seoDemand.projectId, projectId), eq(seoDemand.origin, 'idea'), gte(seoDemand.updatedAt, new Date(Date.now() - DAYS30)))).limit(1);
+    if (!reciente) ideasNuevas = await generateIdeas(tenantId, projectId);
+  }
   const loc = await projectLocation(tenantId, await zona(projectId));
-  const parts: string[] = [];
+  const parts: string[] = ideasNuevas ? [`${ideasNuevas} ideas de búsquedas`] : [];
   // Proveedor en pausa (sin saldo o sin acceso): se para la pasada y se dice en el resumen (2 dic 2026).
   let paused: string | null = null;
   const existing = await db.select().from(seoDemand).where(eq(seoDemand.projectId, projectId));
@@ -138,7 +144,7 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
   ];
   await syncFindings(tenantId, projectId, DEMANDA_SOURCE, found, DEMANDA_KINDS);
   // El mapa toma el volumen y la intención en su próxima pasada: se rehace ahora (usa la caché de embeddings).
-  if (parts.length) await enqueueKeywordMap(tenantId, projectId);
+  if (parts.length && topics.length) await enqueueKeywordMap(tenantId, projectId);
   return { status: found.length ? 'aviso' : 'ok', summary: [...parts, `${found.length} hallazgo(s)`].join(' · ') };
 }
 
@@ -156,9 +162,8 @@ export async function generateIdeas(tenantId: string, projectId: string): Promis
   const [p] = await db.select({ clientId: projects.clientId }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) throw new DemandaError('Proyecto no encontrado');
   const facts = await db.select({ field: seoDossierFacts.field, value: seoDossierFacts.value, status: seoDossierFacts.status }).from(seoDossierFacts).where(eq(seoDossierFacts.projectId, projectId));
-  const services = facts.find((f) => f.field === 'servicios' && f.status === 'confirmado')?.value;
-  const seeds = serviciosDe(services).filter((s) => s.length <= 80).slice(0, 10);
-  if (!seeds.length) throw new DemandaError('Confirma antes sus servicios en el Expediente: son las semillas de las ideas.');
+  const seeds = await semillas(projectId);
+  if (!seeds.length) throw new DemandaError('Confirma antes sus servicios o sus temas en el Expediente: son las semillas de las ideas.');
   const check = await canSpend(projectId, IDEAS_COST);
   if (!check.ok) throw new DemandaError('Se ha llegado al tope de gasto de datos de este mes.');
   const loc = await projectLocation(tenantId, typeof facts.find((f) => f.field === 'zona' && f.status === 'confirmado')?.value === 'string' ? (facts.find((f) => f.field === 'zona' && f.status === 'confirmado')!.value as string) : null);

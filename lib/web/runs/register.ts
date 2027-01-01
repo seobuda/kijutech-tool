@@ -9,7 +9,7 @@ import { registerJobKind, registerProcess } from '@/lib/core/jobs';
 import type { HttpFn } from '@/lib/web/http';
 import { normalizeDomain } from '@/lib/web/rules';
 import { findSiteByDomain, getWebSettings, WebError } from '@/lib/web/store';
-import { avanzar, crearRun, deEstreno, encolar, leerItems, leerRun, pasada, RUN_JOB, RUN_TICK, webLista } from '@/lib/web/runs/motor';
+import { avanzar, crearRun, deEstreno, encolar, huecoPiloto, leerItems, leerRun, pasada, RUN_JOB, RUN_TICK, webLista } from '@/lib/web/runs/motor';
 import { esWordPress } from '@/lib/web/runs/detectar';
 import { refrescar, refrescarViejas } from '@/lib/web/runs/entorno';
 import { sabe } from '@/lib/web/runs/protocolo';
@@ -50,7 +50,7 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   if (no) return { ok: false, reason: 'pausada', message: no };
   if (alEncargar && !sabe(capacidadesDe(site), receta.necesita)) site = await refrescar(tenantId, site, alEncargar.http);
   if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin no puede hacer esto en esta web. Mira en WordPress, en Ajustes → Kijutech, si está al día y con ese permiso. Si lo está, puede que su tema o su editor no lo admitan: hazlo a mano.' };
-  return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, receta)), pruebas: site.testSite, site };
+  return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, site.id, receta)), pruebas: site.testSite, site };
 }
 
 let hecho = false;
@@ -80,7 +80,9 @@ export function registerWebRuns(): void {
     },
     request: async (tenantId, r) => {
       const d = await disponible(tenantId, { projectId: r.projectId, clientId: r.clientId, webUrl: r.webUrl, recipe: r.recipe }, {});
-      if (!d.ok) return { ok: false, error: d.message };
+      if (!d.ok) return { ok: false, error: d.message, parar: d.reason !== 'no_sabe' };
+      const no = r.input.piloto === true ? await huecoPiloto(tenantId, d.siteId, r.recipe, r.input) : null;
+      if (no) return { ok: false, ...no };
       try {
         const run = await crearRun(tenantId, { siteId: d.siteId, projectId: r.projectId, clientId: r.clientId, recipe: r.recipe, title: r.title, origin: r.origin, input: r.input, by: r.by, runAt: r.runAt, revertAt: r.revertAt });
         return { ok: true, id: run.id };

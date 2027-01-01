@@ -337,5 +337,10 @@ let registered = false;
 export function registerMapaJobs(): void {
   if (registered) return;
   registered = true;
-  registerJobKind({ kind: 'seo.mapa.build', timeoutS: 300, maxConcurrent: 1, maxAttempts: 2, run: async (ctx, payload) => buildKeywordMap(ctx.tenantId, String(payload.projectId ?? ''), Number(payload.round ?? 0) || 0) });
+  registerJobKind({ kind: 'seo.mapa.build', timeoutS: 300, maxConcurrent: 1, maxAttempts: 2, run: async (ctx, payload) => {
+    const projectId = String(payload.projectId ?? '');
+    // Se encola tras cada rastreo: sin Search Console no es un fallo, es que todavía no hay de dónde sacarlo.
+    if (!(await gscPropertiesForProject(ctx.tenantId, projectId)).length) return { skipped: 'sin Search Console' };
+    return buildKeywordMap(ctx.tenantId, projectId, Number(payload.round ?? 0) || 0);
+  } });
 }

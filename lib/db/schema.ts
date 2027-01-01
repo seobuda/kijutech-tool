@@ -8792,6 +8792,12 @@ export const seoProjectSettings = pgTable(
     imageProvider: varchar('image_provider', { length: 20 }).notNull().default('ninguno'),
     imageBudgetUsd: decimal('image_budget_usd', { precision: 8, scale: 2 }).notNull().default('0'),
     autoDraft: boolean('auto_draft').notNull().default(false),
+    // Piloto automático (0129): Brain encarga solo lo que sabe hacer y espera el visto bueno.
+    pilotOn: boolean('pilot_on').notNull().default(false),
+    pilotUserId: integer('pilot_user_id'),
+    pilotBy: varchar('pilot_by', { length: 120 }),
+    pilotAt: timestamp('pilot_at'),
+    pilotNote: varchar('pilot_note', { length: 300 }),
     updatedBy: varchar('updated_by', { length: 120 }),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },
@@ -9022,6 +9028,8 @@ export const seoTasks = pgTable(
     // Ejecución de Brain (0127): la última y cómo va. La tarea se lee entera sin preguntar al módulo Web.
     execRef: uuid('exec_ref'),
     execState: varchar('exec_state', { length: 24 }),
+    // Huellas de lo que ya se le pidió (0129): el piloto no lo repite.
+    execTries: jsonb('exec_tries').$type<string[]>().notNull().default([]),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },
@@ -9159,7 +9167,7 @@ export type StrategyDoc = {
   startsOn: string;
   endsOn: string;
   months: number;
-  caseKey: 'web_nueva' | 'estancada' | 'en_caida' | 'ficha_floja' | 'visitas_sin_contactos' | 'crecer' | 'sin_datos';
+  caseKey: 'web_nueva' | 'estancada' | 'en_caida' | 'ficha_floja' | 'visitas_sin_contactos' | 'crecer' | 'sin_datos' | 'en_frio';
   caseWhy: string;
   summary: string;
   goal: StrategyGoal | null;

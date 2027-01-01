@@ -66,7 +66,7 @@ export async function savePersonaFactAction(projectId: string, field: string, ra
     const p = await ownProject(user.tenantId, projectId);
     if (!p) return { ok: false, error: 'Proyecto no encontrado' };
     if (!DOSSIER_FIELD_SET.has(field) || field === 'direccion' || field === 'marca_en_google') return { ok: false, error: 'Ese dato no se escribe a mano aquí' };
-    const text = raw.trim().slice(0, field === 'servicios' ? 1500 : 500);
+    const text = raw.trim().slice(0, field === 'servicios' || field === 'temas' ? 1500 : 500);
     if (!text) return { ok: false, error: 'Escribe el dato' };
     let value: unknown = text;
     if (field === 'telefono') {
@@ -74,7 +74,7 @@ export async function savePersonaFactAction(projectId: string, field: string, ra
       if (!value) return { ok: false, error: 'Teléfono no válido' };
     } else if (field === 'tipo_negocio' && !isBusinessType(text)) return { ok: false, error: 'Tipo de negocio no válido' };
     else if (field === 'perfiles') value = text.split(/[\s,]+/).filter((x) => /^https?:\/\//i.test(x)).slice(0, 12);
-    else if (field === 'servicios') value = [...new Set(cortaServicios(text))].slice(0, 15);
+    else if (field === 'servicios' || field === 'temas') value = [...new Set(cortaServicios(text))].slice(0, 15);
     else if (field === 'atencion' && !ATENCION_OPTIONS.some((o) => o.value === text)) return { ok: false, error: 'Elige una opción' };
     else if (field === 'idiomas') {
       value = [...new Set(text.toLowerCase().split(/[\s,;]+/).filter((x) => /^[a-z]{2}$/.test(x)))].slice(0, 4);

@@ -4,7 +4,7 @@ import 'server-only';
 // mira la página desde fuera y sigue. Si algo se rompe, lo deshace y para. Se puede cortar en cualquier punto: lo que se manda
 // a la web se guarda antes con su clave, y repetir la misma clave no escribe dos veces.
 import { randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lte, notInArray, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { aiJobs, webRunItems, webRuns, webSites, webSkillNotes, type WebRun, type WebRunItem, type WebSite } from '@/lib/db/schema';
 import { AIBudgetError } from '@/lib/ai/budget';
@@ -36,7 +36,10 @@ export const TOPE_MES_USD = 90;
 /** Trabajos aceptados hasta que una habilidad recién estrenada deja de enseñar antes lo que va a publicar. */
 export const ESTRENO = 3;
 /** Puede ser el editor abierto u otro cambio en marcha: para los dos vale esperar y seguir. */
-const ocupada = (url: string | null) => `WordPress está ocupado con ${url && URL.canParse(url) ? `«${new URL(url).pathname}»` : 'esa página'}. Si alguien la tiene abierta, que la cierre. Después, pulsa «Seguir».`;
+const ocupada = (url: string | null, deshaciendo = false) => {
+  const ruta = url && URL.canParse(url) ? new URL(url).pathname : null;
+  return `WordPress está ocupado con ${ruta === null ? 'esa página' : ruta === '/' ? 'la portada' : `«${ruta}»`}. Si alguien la tiene abierta, que la cierre. Después, pulsa «Seguir»${deshaciendo ? ' para terminar de deshacer' : ''}.`;
+};
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
 export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion>; /** Lo que se esperaba en el intento anterior, si la persona pidió cambiarlo. */ previa?: Record<string, unknown>; /** Veces que se deshizo a medias: con la clave de antes el plugin contestaría sin escribir. */ vuelta?: number };
@@ -52,10 +55,10 @@ export async function leerRun(tenantId: string, id: string): Promise<WebRun | nu
 }
 /** ¿Se enseña antes de publicar? Siempre en las que lo piden, y en los primeros trabajos de una recién estrenada. */
 export const veAntes = (run: Pick<WebRun, 'recipe' | 'input'>): boolean => Boolean(RECETAS[run.recipe]?.antes) || run.input.verAntes === true;
-/** Los ensayos en las webs de pruebas no cuentan: en la primera web de un cliente se sigue viendo antes. */
-export async function deEstreno(tenantId: string, receta: Receta): Promise<boolean> {
+/** Se cuenta en cada web: que salga bien en la de un cliente no dice nada del diseño de otra. */
+export async function deEstreno(tenantId: string, siteId: string, receta: Receta): Promise<boolean> {
   if (receta.antes || !receta.estreno) return false;
-  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(webRuns).innerJoin(webSites, eq(webSites.id, webRuns.siteId)).where(and(eq(webRuns.tenantId, tenantId), eq(webRuns.recipe, receta.key), eq(webRuns.status, 'aceptada'), eq(webSites.testSite, false)));
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(webRuns).where(and(eq(webRuns.tenantId, tenantId), eq(webRuns.siteId, siteId), eq(webRuns.recipe, receta.key), eq(webRuns.status, 'aceptada')));
   return Number(r?.n ?? 0) < ESTRENO;
 }
 export const leerItems = (runId: string): Promise<WebRunItem[]> => db.select().from(webRunItems).where(eq(webRunItems.runId, runId)).orderBy(asc(webRunItems.position));
@@ -92,7 +95,7 @@ export async function crearRun(tenantId: string, n: Nuevo): Promise<WebRun> {
   if (!entradas.length) throw new WebError('No hay ninguna página en la que trabajar.');
   if (entradas.length > MAX_PAGINAS) throw new WebError(`Como mucho ${MAX_PAGINAS} páginas de una vez.`);
   const programada = Boolean(n.runAt && n.runAt.getTime() > Date.now());
-  const estreno = await deEstreno(tenantId, receta);
+  const estreno = await deEstreno(tenantId, n.siteId, receta);
   const antes = receta.antes || estreno || n.input.verAntes === true;
   const run = await db.transaction(async (tx) => {
     const [r] = await tx
@@ -250,6 +253,31 @@ async function gastado(run: WebRun, usd: number): Promise<string | null> {
   const hoy = new Date();
   if ((await desde(new Date(hoy.getTime() - 86_400_000))) >= TOPE_DIA_USD) return 'Los trabajos en webs han llegado a su tope de IA de hoy. Sigue mañana.';
   if ((await desde(new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1)))) >= TOPE_MES_USD) return 'Los trabajos en webs han llegado a su tope de IA de este mes. Lo que no usa IA sigue funcionando.';
+  return null;
+}
+
+/** Reserva propia del piloto: preparar solo no puede dejar sin IA a quien pulsa el botón. */
+export const PILOTO_DIA_USD = 4;
+export const PILOTO_MES_USD = 35;
+/** Días que espera un visto bueno lo que preparó el piloto: después, la página ya puede ser otra. */
+const CADUCA_MS = 7 * 86_400_000;
+const sinBarra = (u: string) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/[?#].*$/, '').replace(/\/$/, '').toLowerCase();
+/** ¿Puede el piloto pedir esto ahora? De uno en uno por web y nunca sobre una página que ya espera otro cambio. */
+export async function huecoPiloto(tenantId: string, siteId: string, recipe: string, input: Record<string, unknown>): Promise<{ error: string; parar?: boolean } | null> {
+  const receta = RECETAS[recipe];
+  const abiertos = await db.select({ id: webRuns.id, status: webRuns.status, recipe: webRuns.recipe }).from(webRuns).where(and(eq(webRuns.tenantId, tenantId), eq(webRuns.siteId, siteId), inArray(webRuns.status, [...EXEC_OPEN])));
+  if (abiertos.some((r) => r.status === 'programada' || (EN_MARCHA as string[]).includes(r.status))) return { error: 'Brain está terminando otro trabajo en esta web.', parar: true };
+  if (receta.alcance === 'web' && abiertos.some((r) => RECETAS[r.recipe]?.alcance === 'web')) return { error: 'Ya hay un cambio de toda la web esperando.' };
+  if (abiertos.length) {
+    const suyas = new Set(receta.entradas(input).flatMap((e) => (e.url ? [sinBarra(e.url)] : [])));
+    const ocupadas = await db.select({ url: webRunItems.url }).from(webRunItems).where(and(inArray(webRunItems.runId, abiertos.map((r) => r.id)), isNotNull(webRunItems.url), notInArray(webRunItems.status, ['omitido', 'descartado', 'deshecho'])));
+    if (ocupadas.some((x) => suyas.has(sinBarra(x.url!)))) return { error: 'Alguna de sus páginas ya espera otro cambio.' };
+  }
+  if (receta.piensa === 'codigo') return null;
+  const hoy = new Date();
+  const desde = async (d: Date) => Number((await db.select({ usd: sql<string>`coalesce(sum(${webRuns.costUsd}), 0)` }).from(webRuns).where(and(eq(webRuns.tenantId, tenantId), gte(webRuns.createdAt, d), sql`${webRuns.input}->>'piloto' = 'true'`)))[0]?.usd ?? 0);
+  if ((await desde(new Date(hoy.getTime() - 86_400_000))) >= PILOTO_DIA_USD) return { error: 'El piloto ha usado la IA que tiene para hoy.' };
+  if ((await desde(new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1)))) >= PILOTO_MES_USD) return { error: 'El piloto ha usado la IA que tiene para este mes.' };
   return null;
 }
 
@@ -505,7 +533,7 @@ async function tramoDeshacer(t: Turno, fin: number): Promise<{ sigue: boolean; e
     try {
       await deshacerItem(t, it, quien);
     } catch (e) {
-      if (e instanceof ConectorError && e.code === 'kiju_ocupada') return parar(run, ocupada(it.url));
+      if (e instanceof ConectorError && e.code === 'kiju_ocupada') return parar(run, ocupada(it.url, true));
       throw e;
     }
   }
@@ -672,6 +700,8 @@ export async function pasada(tenantId: string, deps: Deps = {}): Promise<{ arran
       if (s) await encolar(s);
     } else await encolar(r);
   }
+  const caducan = await db.select().from(webRuns).where(and(eq(webRuns.tenantId, tenantId), eq(webRuns.status, 'lista'), lte(webRuns.updatedAt, new Date(ahora.getTime() - CADUCA_MS)), sql`${webRuns.input}->>'piloto' = 'true'`)).limit(20);
+  for (const r of caducan) await mover(r, 'cancelada', { error: 'Nadie lo aprobó en siete días.', input: { ...r.input, caducada: true } });
   // A las 24 h y luego cada semana durante un mes: ¿sigue puesto?
   const mirar = await db.select().from(webRuns).where(and(eq(webRuns.tenantId, tenantId), inArray(webRuns.status, ['por_revisar', 'aceptada']), lte(webRuns.driftAt, ahora))).orderBy(asc(webRuns.driftAt)).limit(5);
   for (const r of mirar) await vigilar(r, deps, ahora).catch(aviso(`vigilar ${r.id}`));

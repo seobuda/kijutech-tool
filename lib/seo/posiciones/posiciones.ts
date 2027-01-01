@@ -45,6 +45,8 @@ export async function confirmedFacts(projectId: string) {
   const langs = best('idiomas') ?? rows.find((r) => r.field === 'idiomas')?.value;
   return {
     services: Array.isArray(services) ? serviciosDe(services).filter((s) => s.split(/\s+/).length <= 4) : [],
+    /** De qué habla una web que no vende servicios. */
+    temas: serviciosDe(best('temas')),
     zona: typeof zona === 'string' ? zona : null,
     langs: Array.isArray(langs) ? langs.map(String) : ['es']
   };

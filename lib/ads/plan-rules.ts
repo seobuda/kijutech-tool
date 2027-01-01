@@ -1123,7 +1123,7 @@ function coherence(a: PlanInput): PlanItemDraft[] {
       for (const no of a.ficha.notOffered) if (no && n.includes(normTerm(no))) lines.push(`«${txt}» (${where}): nombra «${no}», que el cliente no ofrece.`);
       const m = n.match(/hasta el (\d{1,2}) de ([a-z]+)/);
       if (m && MONTHS.includes(m[2])) {
-        if (fechaSinAnio(m[1], MONTHS.indexOf(m[2]) + 1, a.today) < a.today) lines.push(`«${txt}» (${where}): oferta caducada (${m[1]} de ${m[2]}).`);
+        if (fechaSinAnio(m[1], MONTHS.indexOf(m[2]) + 1, a.today) < a.today) lines.push(`«${txt}» (${where}): parece caducada (${m[1]} de ${m[2]}).`);
       }
       if (/\b24 ?h(oras)?\b/.test(n) && a.ficha.hours && !/24/.test(a.ficha.hours)) lines.push(`«${txt}» (${where}): dice 24 horas y la ficha dice «${a.ficha.hours}».`);
     }

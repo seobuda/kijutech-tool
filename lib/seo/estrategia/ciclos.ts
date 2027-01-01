@@ -29,7 +29,7 @@ import { weekWithin } from '@/lib/seo/estrategia/propuesta-rules';
 import { urlKey } from '@/lib/seo/inventario/rules';
 import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
 import { nombraAlguna } from '@/lib/seo/paginas/rules';
-import { contentPages, linkTargetsOf, servicePages, servicesMissing } from '@/lib/seo/estrategia/temas';
+import { contentPages, demandaSinPagina, ideasConDemanda, linkTargetsOf, servicePages, servicesMissing } from '@/lib/seo/estrategia/temas';
 import { closeForStrategy, looseLinkTask } from '@/lib/seo/tareas/tareas';
 import { addVersion, currentDoc, docOfCycle } from '@/lib/seo/estrategia/versiones';
 import { CONTENT_PLAYBOOKS as CONTENT, mondayOf, PLAYBOOKS, type EligibilityContext, type PlaybookKey } from '@/lib/seo/estrategia/playbooks';
@@ -59,7 +59,7 @@ export async function contractOf(tenantId: string, projectId: string): Promise<{
 }
 
 /** Lo que el código sabe del proyecto para el catálogo (sin IA). */
-export async function eligibilityContext(tenantId: string, projectId: string, now = new Date()): Promise<EligibilityContext & { services: string[]; zone: string | null; monthlyHours: number | null; projectHours: number | null; directives: ClientDirectives | null }> {
+export async function eligibilityContext(tenantId: string, projectId: string, now = new Date()): Promise<EligibilityContext & { services: string[]; zone: string | null; monthlyHours: number | null; projectHours: number | null; demanda: number; directives: ClientDirectives | null }> {
   const [p] = await db.select({ clientId: projects.clientId, monthlyHours: projects.monthlyHours }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId))).limit(1);
   if (!p) throw new CycleError('Proyecto no encontrado.');
   const directives = p.clientId ? await clientDirectives(tenantId, p.clientId) : null;
@@ -77,6 +77,7 @@ export async function eligibilityContext(tenantId: string, projectId: string, no
     linkTargetsOf(tenantId, projectId),
     contacts28(tenantId, p.clientId, now)
   ]);
+  const demanda = demandaSinPagina(await ideasConDemanda(tenantId, projectId), pages).length;
   const count = (k: string) => f.filter((x) => x.kind === k).length;
   // Lo que ya no se vende no necesita página, aunque siga escrito en la ficha.
   const noVende = guardado.contexto?.vigente?.noVende.map((x) => x.texto) ?? [];
@@ -85,10 +86,12 @@ export async function eligibilityContext(tenantId: string, projectId: string, no
     hasWeb: Boolean(web),
     hasSearchConsole: props.length > 0,
     servicesConfirmed: facts.services.length,
+    temasConfirmed: facts.services.length ? 0 : facts.temas.length,
     zoneConfirmed: Boolean(facts.zona),
     hasGoogleProfile: Number(places[0]?.n ?? 0) > 0,
     competitorsConfirmed: Number(comps[0]?.n ?? 0),
-    topicsWithDemand: Number(topics[0]?.n ?? 0),
+    topicsWithDemand: Number(topics[0]?.n ?? 0) || demanda,
+    demanda,
     strikingDistance: count('seo.striking_distance'),
     decliningPages: count('seo.content_decay'),
     linkGapDomains: link[0]?.gap?.length ?? 0,

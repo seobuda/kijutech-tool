@@ -1,16 +1,18 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { aiJobs, clients, jobs, projects, tenants, users, webRunItems, webRuns, webSettings, webSites, webSkillNotes, type WebSite } from '@/lib/db/schema';
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
-import { aceptar, aprobar, avanzar, corregir, crearRun, deEstreno, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
+import { aceptar, aprobar, avanzar, corregir, crearRun, deEstreno, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, huecoPiloto, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
 import { buscarAncla, cola, datosInventados, deformada, elegirDestino, forma, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
 import { refrescarViejas } from '@/lib/web/runs/entorno';
 import { disponible } from '@/lib/web/runs/register';
 import { RECETAS } from '@/lib/web/runs/recetas';
+import { LO_PIDE_EL_PILOTO } from '@/lib/seo/piloto/rules';
 import { deleteSite } from '@/lib/web/store';
 import { contextoNegocio } from '@/lib/web/habilidades/contexto';
 import { WebFalsa } from './web-runs-sim';
@@ -113,6 +115,44 @@ describe('reglas de los trabajos', () => {
   it('misma dirección con o sin www, barra o http', () => {
     expect(mismaUrl('http://www.a.com/x', 'https://a.com/x/')).toBe(true);
     expect(mismaUrl('https://a.com/x', 'https://a.com/y')).toBe(false);
+  });
+});
+
+describe('lo que pide el piloto', () => {
+  const piloto = (x: Record<string, unknown>) => ({ ...x, verAntes: true, piloto: true });
+  const meta = (...rutas: string[]) => ({ pages: rutas.map((r) => ({ url: `${O}${r}`, titulo: true })) });
+  it('todo lo suyo existe, y nada llega a la web sin una persona', async () => {
+    for (const k of LO_PIDE_EL_PILOTO) expect(RECETAS, k).toHaveProperty(k);
+    conAncla(2);
+    const antes = web.html('/p1/');
+    const run = await nuevo('enlaces', piloto(enlaces(2)));
+    expect(run).toMatchObject({ status: 'preparando', approvedByUserId: null });
+    expect((await hasta(run.id)).status).toBe('lista');
+    expect(web.html('/p1/')).toBe(antes);
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    expect((await hasta(run.id)).status).toBe('por_revisar');
+    expect(web.html('/p1/')).not.toBe(antes);
+  });
+  it('de uno en uno, y nunca sobre una página que ya espera otro cambio', async () => {
+    conAncla(2);
+    expect(await huecoPiloto(tenantId, site.id, 'meta', meta('/p1/'))).toBeNull();
+    const run = await nuevo('enlaces', piloto(enlaces(2)));
+    expect(await huecoPiloto(tenantId, site.id, 'meta', meta('/otra/'))).toMatchObject({ parar: true });
+    await hasta(run.id);
+    expect(await huecoPiloto(tenantId, site.id, 'meta', meta('/p1'))).toMatchObject({ error: expect.stringContaining('otro cambio') });
+    expect(await huecoPiloto(tenantId, site.id, 'meta', meta('/otra/'))).toBeNull();
+  });
+  it('tiene su propia reserva de IA', async () => {
+    await db.insert(webRuns).values({ tenantId, siteId: site.id, recipe: 'meta', originKind: 'panel', title: 'x', status: 'aceptada', requestedBy: 'x', costUsd: '4.2', input: { piloto: true } });
+    expect(await huecoPiloto(tenantId, site.id, 'meta', meta('/p1/'))).toMatchObject({ error: expect.stringContaining('hoy') });
+    expect(await huecoPiloto(tenantId, site.id, 'nofollow', { pages: [{ url: `${O}/p1/`, to: [`${O}/banos/`] }] })).toBeNull();
+  });
+  it('si nadie lo aprueba en siete días, caduca; lo que pidió una persona, no', async () => {
+    const viejo = new Date(Date.now() - 8 * 86_400_000);
+    const [suyo, mio] = await db.insert(webRuns).values([{ piloto: true }, {}].map((input) => ({ tenantId, siteId: site.id, recipe: 'meta', originKind: 'panel' as const, title: 'x', status: 'lista' as const, requestedBy: 'x', updatedAt: viejo, input }))).returning();
+    await pasada(tenantId, deps());
+    expect((await leerRun(tenantId, suyo.id))!.status).toBe('cancelada');
+    expect((await leerRun(tenantId, mio.id))!.status).toBe('lista');
   });
 });
 
@@ -658,17 +698,13 @@ describe('habilidades', () => {
       expect((await hasta((await nuevo('meta', pide)).id)).status).toBe('por_revisar');
     } finally { delete RECETAS.meta.estreno; }
   });
-  it('los ensayos en una web de pruebas no gastan el estreno', async () => {
-    conMeta();
+  it('el estreno se cuenta en cada web: lo aceptado en una no vale para otra', async () => {
     RECETAS.meta.estreno = true;
-    await db.update(webSites).set({ testSite: true }).where(eq(webSites.id, site.id));
     try {
-      for (let n = 0; n < 3; n++) await db.insert(webRuns).values({ tenantId, siteId: site.id, recipe: 'meta', originKind: 'panel', title: `Ensayo ${n}`, status: 'aceptada', requestedBy: 'x' });
-      expect(await deEstreno(tenantId, RECETAS.meta)).toBe(true);
-    } finally {
-      delete RECETAS.meta.estreno;
-      await db.update(webSites).set({ testSite: false }).where(eq(webSites.id, site.id));
-    }
+      for (let n = 0; n < 3; n++) await db.insert(webRuns).values({ tenantId, siteId: site.id, recipe: 'meta', originKind: 'panel', title: `Aceptado ${n}`, status: 'aceptada', requestedBy: 'x' });
+      expect(await deEstreno(tenantId, site.id, RECETAS.meta)).toBe(false);
+      expect(await deEstreno(tenantId, randomUUID(), RECETAS.meta)).toBe(true);
+    } finally { delete RECETAS.meta.estreno; }
   });
   it('lo que es solo para webs de pruebas se para si la web deja de serlo', async () => {
     conMeta();

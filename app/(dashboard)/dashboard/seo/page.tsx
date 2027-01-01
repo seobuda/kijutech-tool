@@ -6,7 +6,9 @@ import { checkPermission, requirePagePermission } from '@/lib/auth/permissions';
 import { isDemoTenant } from '@/lib/core/demo';
 import { personOfUser, teamPeople } from '@/lib/seo/equipo/equipo';
 import { shortDay } from '@/lib/seo/tareas/rules';
+import { brainEspera } from '@/lib/seo/tareas/ejecucion';
 import { ABIERTAS, listTasks, madridToday, recentDone, type TaskView } from '@/lib/seo/tareas/tareas';
+import { BrainEspera } from './_ui/espera';
 import { Comprobando } from './_ui/comprobacion';
 import { Tareas, UUID, campoCliente, campoPersona, direccion, type Consulta, type Grupo } from './_ui/lista';
 import { comprobandose, leFalta, minutos, terminadaEl } from './_ui/tarea';
@@ -27,7 +29,7 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
   const cliente = p.cliente && UUID.test(p.cliente) ? p.cliente : undefined;
   const today = madridToday();
   const f = elegida ? { assigneeId: elegida.id } : {};
-  const [open, done] = await Promise.all([listTasks(user.tenantId, { ...f, status: ABIERTAS }), recentDone(user.tenantId, elegida ? 2 : 7, f)]);
+  const [espera, open, done] = await Promise.all([brainEspera(user.tenantId, { ...f, projectId: cliente }), listTasks(user.tenantId, { ...f, status: ABIERTAS }), recentDone(user.tenantId, elegida ? 2 : 7, f)]);
   const listo = elegida ? done.filter((t) => terminadaEl(t) === today) : done;
   // El avance del día cuenta lo que hizo la persona, no lo que cerró Brain.
   const hechasHoy = listo.filter((t) => t.doneAt && terminadaEl(t) === today);
@@ -66,6 +68,7 @@ export default async function MiDiaSeoPage({ searchParams }: { searchParams: Pro
       </Titulo>
       <VistasSeo activa={!elegida ? 'departamento' : yo ? 'dia' : ''} sinDia={!me} />
       {listo.some(comprobandose) && <Comprobando texto="Brain está comprobando lo recién terminado." />}
+      <BrainEspera filas={espera} conCliente />
       <Tareas
         c={{ tenantId: user.tenantId, base: BASE, q, tarea: p.tarea, terminar: p.terminar, canEdit, personas: people, today }}
         grupos={grupos}
