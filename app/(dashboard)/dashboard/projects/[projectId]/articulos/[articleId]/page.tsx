@@ -151,7 +151,7 @@ function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEd
     return (
       <Caja tono="foco" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm"><strong>El borrador está en WordPress.</strong> {a.images.some((i) => i.status === 'lista') ? 'Sube allí las imágenes, revísalo y publícalo.' : 'Pon una portada, revísalo y publícalo.'}</p>
+          <p className="text-sm"><strong>El borrador está en WordPress.</strong> {a.pages.target ? 'Guarda una copia de la página actual, pasa a ella el texto nuevo y apunta su dirección.' : a.images.some((i) => i.status === 'lista') ? 'Sube allí las imágenes, revísalo y publícalo.' : 'Pon una portada, revísalo y publícalo.'}</p>
           {url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton('principal')}>Abrir el borrador</a>}
         </div>
         {canEdit && <FormPublicar articleId={a.id} sugerida={a.pages.target} />}

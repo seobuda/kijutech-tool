@@ -1,7 +1,7 @@
 // Módulo Web · el catálogo de una tienda: qué se lee, qué se avisa y qué no. Los casos salen de una tienda real de iluminación.
 import { describe, expect, it } from 'vitest';
 import { buildPlan, KIND_TECHNIQUE, type PlanFinding } from '@/lib/seo/plan/rules';
-import { planTask } from '@/lib/seo/tareas/rules';
+import { claveUrl, isStarted, marcasSolas, planTask } from '@/lib/seo/tareas/rules';
 import { leerCatalogo, type LeerJson } from '@/lib/web/diagnostico/catalogo';
 import { auditarCatalogo, DE_CATALOGO, enganya, leerCategoria, leerProducto, legible, medidas, noCuadra, type Producto } from '@/lib/web/diagnostico/tienda';
 
@@ -85,6 +85,21 @@ describe('catálogo: de aviso a tarea', () => {
     expect(buildPlan([fallo('web.productos_sin_codigo', 0, { url: null })], new Map(), null)[0].title).toBe('Poner marca y código a los productos');
     const t = planTask({ id: '1', title: ds[0].title, technique: 'datos_tienda', recipe: null, description: '', urls: ds[0].urls, estHours: 1, priority: 2, origin: 'reglas', evidence: {}, hypothesis: {}, requestRef: null, perPage: true, detalles: [{ url: `${O}/a/`, detalle: 'Uno' }, { url: `${O}/a/`, detalle: 'Dos' }, { url: null, detalle: 'Falta la marca' }] }, 'p');
     expect(t.points).toMatchObject([{ detail: 'Uno. Dos', url: `${O}/a/` }, { text: 'En toda la tienda', detail: 'Falta la marca' }]);
+  });
+  it('cada punto lleva el nombre del producto, y la tarea la fecha del encargo', () => {
+    const t = planTask({ id: '1', title: 'x', technique: 'datos_tienda', recipe: null, description: '', urls: [`${O}/a/`], estHours: 1, priority: 2, origin: 'reglas', evidence: {}, hypothesis: {}, requestRef: null, dueOn: '2027-01-04', detalles: [{ url: `${O}/a/`, nombre: 'Lámpara de mimbre', detalle: 'No tiene foto' }] }, 'p');
+    expect(t).toMatchObject({ dueOn: '2027-01-04', points: [{ text: 'Lámpara de mimbre', detail: 'No tiene foto' }] });
+  });
+  it('lo ya arreglado se marca solo; si vuelve a fallar se desmarca, y lo de una persona no se toca', () => {
+    const points = ['a', 'b', 'c', 'd'].map((k) => ({ key: claveUrl(`${O}/${k}/`), text: k }));
+    const [a, b, c, d] = points.map((p) => p.key);
+    const marks = { [b]: { by: 'Brain', at: 'x', sola: true as const }, [c]: { by: 'Jesús', at: 'x' } };
+    const r = marcasSolas({ points, marks }, [{ url: `${O}/a/`, abierto: false }, { url: `${O}/b/`, abierto: true }, { url: `${O}/c/`, abierto: true }, { url: `${O}/d/`, abierto: false }, { url: `${O}/d/`, abierto: true }], 'hoy');
+    expect(r).toEqual({ poner: { [a]: { by: 'Brain', at: 'hoy', sola: true } }, quitar: [b] });
+    expect(r.poner[d]).toBeUndefined();
+    const base = { origin: 'plan', status: 'pendiente', waitReason: null, returns: 0, actualMinutes: null };
+    expect(isStarted({ ...base, marks: r.poner }, [])).toBe(false);
+    expect(isStarted({ ...base, marks }, [])).toBe(true);
   });
   it('todo lo que avisa tiene tarea', () => expect(DE_CATALOGO.map((k) => KIND_TECHNIQUE[k])).toEqual(DE_CATALOGO.map(() => 'datos_tienda')));
 });

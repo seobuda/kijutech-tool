@@ -607,7 +607,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es la referencia?', 'El código con el que la tienda distingue cada producto. Tiene que ser única.'],
     pasos: [
       'Mira qué dice la lista de cada producto.',
-      'Pregunta al cliente qué dato es el bueno. La marca y el código, en un listado.',
+      'Pregunta al cliente qué dato es el bueno. Pídele un listado con la marca y el código de cada uno.',
       'Corrígelo en la ficha, en WooCommerce. El código va en Inventario; la marca, en Marcas.',
       'Si dos fichas son el mismo producto, deja una y redirige la otra.',
       'Si solo cambian en color o medida, propón al cliente juntarlas con opciones.'

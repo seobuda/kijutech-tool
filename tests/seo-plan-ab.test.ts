@@ -123,6 +123,7 @@ describe('Plan: aprobar con vista previa, este mes y descartar con motivo (base 
     expect(after.urls).toEqual(['https://w.es/a', 'https://w.es/b']);
     expect(after.findingIds).toHaveLength(2);
     expect(Number(after.estHours)).toBe(1);
+    expect(after.evidence).toMatchObject({ fecha: '2026-12-05' });
     // La página quitada (c) vuelve en una propuesta nueva.
     const again = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, PROJECT), eq(seoPlanItems.technique, 'titulo_reescrito'), eq(seoPlanItems.status, 'pendiente')));
     expect(again.map((i) => i.urls)).toEqual([['https://w.es/c']]);

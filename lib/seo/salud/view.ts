@@ -7,7 +7,7 @@ import { db } from '@/lib/db/drizzle';
 import { clients, crawlPages, jobs, projects, seoPlanItems } from '@/lib/db/schema';
 import { detectTech, SEO_PLUGIN_LABEL, type Tech } from '@/lib/seo/salud/audit-rules-2b';
 import { KIND_TECHNIQUE, NO_PROPOSAL } from '@/lib/seo/plan/rules';
-import { listFindings, openFindingCounts, type Severity } from '@/lib/core/findings';
+import { findingKind, listFindings, openFindingCounts, type Severity } from '@/lib/core/findings';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { latestProjectCrawl, projectWebUrl, SALUD_SOURCE } from '@/lib/seo/salud/audit';
 import type { JsonLdOutput } from '@/lib/seo/salud/jsonld';
@@ -30,6 +30,8 @@ export type SaludFinding = {
   plan: { title: string; status: string; requestUrl: string | null } | null;
   /** Su tipo genera propuestas en el plan (si no, es solo informativo). */
   plannable: boolean;
+  /** Cómo se llama y qué es, si lo ha visto otro módulo (el diagnóstico de la web conectada). */
+  tipo: { title: string; explain: string } | null;
 };
 
 export type SaludView = {
@@ -53,7 +55,15 @@ export type SaludView = {
 };
 
 type PlanRef = SaludFinding['plan'];
+/** Lo que encuentra el módulo Web: sus tipos los registra él en el núcleo. */
+const DE_LA_WEB = 'web.diagnostico';
+const tipoDe = (f: { source: string; kind: string }): SaludFinding['tipo'] => {
+  if (f.source !== DE_LA_WEB) return null;
+  const k = findingKind(f.kind);
+  return { title: k?.title ?? 'Por revisar en la web', explain: k?.explain ?? '' };
+};
 const toFinding = (f: Awaited<ReturnType<typeof listFindings>>[number], planOf: Map<string, NonNullable<PlanRef>> = new Map()): SaludFinding => ({
+  tipo: tipoDe(f),
   plan: planOf.get(f.id) ?? null,
   plannable: Boolean(KIND_TECHNIQUE[f.kind]) && !NO_PROPOSAL.has(f.kind),
   id: f.id,
@@ -85,7 +95,7 @@ export async function getSaludView(tenantId: string, projectId: string, override
     listFindings(tenantId, projectId, { status: ['abierto', 'descartado', 'aceptado'], limit: 3000 }),
     gscPropertiesForProject(tenantId, projectId)
   ]);
-  const mine = findingsAll.filter((f) => f.source === SALUD_SOURCE || f.source === LOCAL_SOURCE || f.source === 'seo.mapa:gsc' || VIGILANCIA_SOURCES.includes(f.source) || f.source === 'seo.salud:externos' || f.source === 'seo.posiciones:serp' || f.source === 'seo.local:ficha' || f.source === 'seo.local:geogrid' || f.source === 'seo.local:nap_antiguo' || f.source === 'seo.salud:puertas' || f.source === 'seo.vigilancia:hackeo' || f.source === 'seo.vigilancia:dinero' || f.source === 'seo.demanda:serp' || f.source === 'seo.vigilancia:diagnostico');
+  const mine = findingsAll.filter((f) => f.source === SALUD_SOURCE || f.source === DE_LA_WEB || f.source === LOCAL_SOURCE || f.source === 'seo.mapa:gsc' || VIGILANCIA_SOURCES.includes(f.source) || f.source === 'seo.salud:externos' || f.source === 'seo.posiciones:serp' || f.source === 'seo.local:ficha' || f.source === 'seo.local:geogrid' || f.source === 'seo.local:nap_antiguo' || f.source === 'seo.salud:puertas' || f.source === 'seo.vigilancia:hackeo' || f.source === 'seo.vigilancia:dinero' || f.source === 'seo.demanda:serp' || f.source === 'seo.vigilancia:diagnostico');
   // Estado real de la auditoría en la cola (antes se suponían 4 minutos tras el rastreo).
   const queue = await db
     .select({ kind: jobs.kind, status: jobs.status, error: jobs.lastError, payload: jobs.payload })

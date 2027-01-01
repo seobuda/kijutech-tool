@@ -97,26 +97,26 @@ export function auditarCatalogo(c: Catalogo, sinMirar: ReadonlySet<string> = new
   const out: FindingInput[] = [];
   const deCategoria = new Map(c.categorias.map((x) => [x.id, x.productos]));
   const peso = (p: Producto) => (p.hay && p.seVende ? 1 + Math.max(0, ...p.categorias.map((x) => deCategoria.get(x) ?? 0)) : 0);
-  if (!sinMirar.has('web.categoria_sin_texto')) for (const x of c.categorias) { const n = palabras(x.texto); if (x.productos > 0 && n < MIN_CATEGORIA) out.push(h('web.categoria_sin_texto', x.url, { peso: x.productos }, n)); }
-  if (!sinMirar.has('web.producto_sin_texto')) for (const p of c.productos) { const n = palabras(p.corta) + palabras(p.larga); if (n < MIN_PRODUCTO) out.push(h('web.producto_sin_texto', p.url, { peso: peso(p) }, n)); }
+  if (!sinMirar.has('web.categoria_sin_texto')) for (const x of c.categorias) { const n = palabras(x.texto); if (x.productos > 0 && n < MIN_CATEGORIA) out.push(h('web.categoria_sin_texto', x.url, { nombre: x.nombre, peso: x.productos }, n)); }
+  if (!sinMirar.has('web.producto_sin_texto')) for (const p of c.productos) { const n = palabras(p.corta) + palabras(p.larga); if (n < MIN_PRODUCTO) out.push(h('web.producto_sin_texto', p.url, { nombre: p.nombre, peso: peso(p) }, n)); }
 
   // Dos fichas del mismo producto: se llaman igual, o comparten referencia. Con atributos distintos son dos productos.
   const repes = new Map<number, string>();
   for (const g of junta(c.productos, (p) => plano(p.nombre))) for (const [i, p] of g.entries()) { const otro = g.slice(0, i).find((y) => y.atributos === p.atributos); if (otro) repes.set(p.id, `Se llama igual que otro producto: ${corto(new URL(otro.url).pathname)}`); }
   for (const g of junta(c.productos, (p) => plano(p.referencia))) for (const p of g.slice(1)) if (!repes.has(p.id)) repes.set(p.id, `Lleva la misma referencia (${corto(p.referencia, 40)}) que «${corto(g[0].nombre)}»`);
-  for (const p of c.productos) if (repes.has(p.id)) out.push(h('web.producto_repetido', p.url, { detalle: repes.get(p.id) }));
+  for (const p of c.productos) if (repes.has(p.id)) out.push(h('web.producto_repetido', p.url, { nombre: p.nombre, detalle: repes.get(p.id) }));
 
-  for (const p of c.productos) { const x = noCuadra(p); if (x) out.push(h('web.medidas_no_cuadran', p.url, { detalle: `${x.que[0].toUpperCase()}${x.que.slice(1)}: el nombre dice ${x.nombre} y la ficha, ${x.ficha}` })); }
+  for (const p of c.productos) { const x = noCuadra(p); if (x) out.push(h('web.medidas_no_cuadran', p.url, { nombre: p.nombre, detalle: `${x.que[0].toUpperCase()}${x.que.slice(1)}: el nombre dice ${x.nombre} y la ficha, ${x.ficha}` })); }
 
   const sueltos = sueltosDe(c);
   const vitrina = esEscaparate(c);
   for (const p of sueltos) {
     const falta = [...(p.fotos ? [] : ['no tiene foto']), ...(!p.seVende && !vitrina ? [`${SIN_COMPRA}: suele ser que falta el precio`] : [])];
-    if (falta.length) out.push(h('web.producto_incompleto', p.url, { detalle: `${falta.join('. Y ')}`.replace(/^./, (x) => x.toUpperCase()) }));
+    if (falta.length) out.push(h('web.producto_incompleto', p.url, { nombre: p.nombre, detalle: `${falta.join('. Y ')}`.replace(/^./, (x) => x.toUpperCase()) }));
   }
   for (const g of junta(c.productos.filter((p) => p.larga.length > 120), (p) => plano(p.larga))) {
     const otros = g.slice(1, 4).map((p) => `«${corto(p.nombre, 60)}»`).join(', ');
-    out.push(h('web.texto_copiado', g[0].url, { detalle: `Mismo texto que ${otros}${g.length > 4 ? ` y ${g.length - 4} más` : ''}. Pregunta si son un solo producto con opciones` }, g.length));
+    out.push(h('web.texto_copiado', g[0].url, { nombre: g[0].nombre, detalle: `Mismo texto que ${otros}${g.length > 4 ? ` y ${g.length - 4} más` : ''}. Pregunta si son un solo producto con opciones` }, g.length));
   }
   const sinCodigo = c.productos.filter((p) => !p.codigo && !p.marca).length;
   if (c.productos.length >= 5 && sinCodigo * 10 >= c.productos.length * 9) out.push(h('web.productos_sin_codigo', null, { productos: sinCodigo, de: c.productos.length }, sinCodigo));

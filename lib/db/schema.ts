@@ -9021,7 +9021,7 @@ export type SeoArticleImage = typeof seoArticleImages.$inferSelect;
 
 export type SeoTaskPoint = { key: string; text: string; detail?: string | null; url?: string | null };
 /** `falta`: Brain lo miró y no estaba bien; el punto cuenta como sin hacer. */
-export type SeoTaskMark = { by: string; at: string; falta?: string };
+export type SeoTaskMark = { by: string; at: string; falta?: string; /** La puso Brain al ver que ya estaba arreglado. */ sola?: true };
 export const seoTasks = pgTable(
   'seo_tasks',
   {

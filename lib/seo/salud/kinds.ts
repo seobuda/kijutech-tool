@@ -2,7 +2,7 @@
 
 export type Severity = 'info' | 'aviso' | 'importante' | 'critico';
 export type SaludKind = { kind: string; title: string; explain: string; severityDefault: Severity; ruleVersion: number; group: SaludGroup };
-export type SaludGroup = 'vigilancia' | 'rastreo' | 'indexacion' | 'contenido' | 'enlazado' | 'datos_estructurados' | 'search_console' | 'local';
+export type SaludGroup = 'vigilancia' | 'rastreo' | 'indexacion' | 'contenido' | 'enlazado' | 'datos_estructurados' | 'search_console' | 'local' | 'web';
 
 export const SALUD_GROUP_LABEL: Record<SaludGroup, string> = {
   vigilancia: 'Vigilancia continua: web caída, velocidad e indexación',
@@ -12,7 +12,8 @@ export const SALUD_GROUP_LABEL: Record<SaludGroup, string> = {
   enlazado: 'Enlazado interno',
   datos_estructurados: 'Datos estructurados',
   search_console: 'Cruce con Search Console',
-  local: 'Local: nombre, dirección, teléfono y servicios'
+  local: 'Local: nombre, dirección, teléfono y servicios',
+  web: 'Contacto, tienda y mantenimiento de la web'
 };
 
 /** Los tipos de hallazgo de Salud. Se registran en el núcleo al arrancar (lib/seo/register.ts). */

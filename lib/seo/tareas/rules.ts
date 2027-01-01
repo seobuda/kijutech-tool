@@ -73,6 +73,22 @@ export function mergePoints(prev: SeoTaskPoint[], marks: Record<string, SeoTaskM
   const order = new Map(prev.map((p, i) => [p.key, i]));
   return [...kept, ...next].sort((a, b) => (order.get(a.key) ?? 999) - (order.get(b.key) ?? 999));
 }
+/**
+ * Las marcas que pone y quita Brain solo, al ver que una página ya no tiene ningún aviso abierto. Nunca quita la de una persona.
+ * `avisos`: los del encargo, abiertos o no.
+ */
+export function marcasSolas(t: Pick<Checklist, 'points' | 'marks'>, avisos: { url: string | null; abierto: boolean }[], at: string): { poner: Record<string, SeoTaskMark>; quitar: string[] } {
+  const quedan = new Map<string, boolean>();
+  for (const a of avisos) { const k = a.url ? claveUrl(a.url) : 'toda-la-tienda'; quedan.set(k, (quedan.get(k) ?? false) || a.abierto); }
+  const poner: Record<string, SeoTaskMark> = {};
+  const quitar: string[] = [];
+  for (const { key } of t.points) {
+    const m = t.marks[key];
+    if (quedan.get(key) === false && (!m || m.falta)) poner[key] = { by: 'Brain', at, sola: true };
+    if (quedan.get(key) === true && m?.sola) quitar.push(key);
+  }
+  return { poner, quitar };
+}
 /** Un punto por enlace. Dos enlaces desde la misma página son dos puntos. */
 export function linkPoints(links: { url: string; anchor: string }[], tituloDe: TituloDe = () => null): SeoTaskPoint[] {
   const seen = new Map<string, number>();
@@ -143,18 +159,19 @@ export type PlanSource = {
   /** El trabajo se repite en cada página. */
   perPage?: boolean;
   /** Qué pasa en cada página, si no es lo mismo en todas. */
-  detalles?: { url: string | null; detalle: string }[];
+  detalles?: Detalle[];
 };
 
 const REVIEW = new Set(['canibalizacion_resuelta', 'unificar_o_diferenciar', 'canonical_corregido', 'redireccion_corregida', 'nueva_landing_servicio', 'pagina_zona', 'retirar_pagina', 'redirigir_pagina']);
 const OWNER = new Set(['limpiar_hackeo', 'https', 'quitar_staging', 'denunciar_spam']);
 
-function puntosDe(ds: { url: string | null; detalle: string }[], tituloDe: TituloDe): SeoTaskPoint[] {
+export type Detalle = { url: string | null; nombre?: string | null; detalle: string };
+function puntosDe(ds: Detalle[], tituloDe: TituloDe): SeoTaskPoint[] {
   const por = new Map<string, SeoTaskPoint>();
   for (const d of ds.slice(0, MAX_POINTS)) {
     const key = d.url ? claveUrl(d.url) : 'toda-la-tienda';
     const ya = por.get(key);
-    por.set(key, ya ? { ...ya, detail: `${(ya.detail ?? '').replace(/[.?]$/, '')}. ${d.detalle}` } : { key, text: d.url ? (tituloDe(d.url) ?? path(d.url)) : 'En toda la tienda', detail: d.detalle, url: d.url });
+    por.set(key, ya ? { ...ya, detail: `${(ya.detail ?? '').replace(/[.?]$/, '')}. ${d.detalle}` } : { key, text: d.url ? (d.nombre || (tituloDe(d.url) ?? path(d.url))) : 'En toda la tienda', detail: d.detalle, url: d.url });
   }
   return [...por.values()];
 }
@@ -398,7 +415,7 @@ export const validMinutes = (m: unknown): m is number => typeof m === 'number' &
 /** ¿Se ha empezado? Alguien la trabajó o pidió algo por ella. Aplazarla o cambiar de responsable no es empezar. */
 export function isStarted(t: { origin: string; status: string; waitReason: string | null; returns: number; actualMinutes: number | null; marks?: Record<string, SeoTaskMark> }, events: string[]): boolean {
   // El texto de un artículo ya está escrito cuando nace su tarea.
-  if (t.origin === 'articulo' || t.status === 'hecha' || t.returns > 0 || t.actualMinutes || Object.keys(t.marks ?? {}).length) return true;
+  if (t.origin === 'articulo' || t.status === 'hecha' || t.returns > 0 || t.actualMinutes || Object.values(t.marks ?? {}).some((m) => !m.sola)) return true;
   if (t.status === 'esperando' && t.waitReason !== 'hoy_no') return true;
   return events.some((e) => ['hecha', 'cliente', 'atascado', 'respondida', 'reabierta'].includes(e));
 }

@@ -18,13 +18,13 @@ import { isReminder, reminderTask } from '@/lib/seo/resenas/programa-rules';
 import { settleBack } from '@/lib/seo/tareas/comprobar';
 import { origenesDe, tecnicasDe, tituloEnlaces, tituloLimpio } from '@/lib/seo/tareas/guia';
 import type { TipoTarea } from '@/components/tareas/tipos';
-import { addDays, articleTask, claveUrl, isStarted, linkTasks, madridToday, mergePoints, nextMove, overlapTask, paceFactor, pacedMinutes, planTask, sinMarcar, sortTasks, validMinutes, verifyDaysOf, type TaskDraft, type TituloDe, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
+import { addDays, articleTask, claveUrl, isStarted, linkTasks, madridToday, mergePoints, nextMove, overlapTask, paceFactor, pacedMinutes, planTask, marcasSolas, sinMarcar, sortTasks, validMinutes, verifyDaysOf, type Detalle, type TaskDraft, type TituloDe, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
 
 export { madridToday };
 export type TaskTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const SYSTEM = 'Brain';
 
-type Source = { draft: TaskDraft; requestDone?: boolean };
+type Source = { draft: TaskDraft; requestDone?: boolean; avisos?: Aviso[] };
 const LINK_KEY = (url: string) => `enlaces:${url}`.slice(0, 200);
 const MAX_LINK_TASKS = 5;
 
@@ -35,20 +35,32 @@ async function pageTitles(tenantId: string, projectId: string): Promise<TituloDe
   return (url) => tituloLimpio(by.get(claveUrl(url)) ?? null);
 }
 
-/** En los datos de la tienda, a cada producto le pasa una cosa distinta: la lista la dice. */
-async function detallesDeTienda(tenantId: string, rows: { id: string; technique: string; findingIds: string[] }[]): Promise<Map<string, { url: string | null; detalle: string }[]>> {
-  const suyas = rows.filter((p) => p.technique === 'datos_tienda' && p.findingIds.length);
+/** La que se eligió al crear el encargo. */
+const fechaDe = (e: unknown): string | null => { const f = (e as { fecha?: unknown } | null)?.fecha; return typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : null; };
+type Aviso = { url: string | null; abierto: boolean };
+/** Los avisos de cada encargo: cuáles siguen abiertos y, en los datos de la tienda, qué le pasa a cada producto. */
+async function avisosDe(tenantId: string, rows: { id: string; technique: string; status: string; findingIds: string[] }[]): Promise<Map<string, { avisos: Aviso[]; detalles?: Detalle[] }>> {
+  const suyas = rows.filter((p) => p.findingIds.length && p.status === 'aprobada');
   if (!suyas.length) return new Map();
-  const fs = await db.select({ id: findings.id, kind: findings.kind, url: findings.url, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, tenantId), inArray(findings.id, suyas.flatMap((p) => p.findingIds))));
-  const dice = (f: (typeof fs)[number]) => { const e = (f.evidence ?? {}) as { detalle?: unknown; productos?: unknown; de?: unknown }; return typeof e.detalle === 'string' ? e.detalle : f.kind === 'web.productos_sin_codigo' ? `${Number(e.productos) || 0} de ${Number(e.de) || 0} productos no tienen marca ni código de barras (EAN)` : null; };
-  return new Map(suyas.map((p) => [p.id, fs.flatMap((f) => { const detalle = p.findingIds.includes(f.id) ? dice(f) : null; return detalle ? [{ url: f.url, detalle }] : []; })]));
+  const ids = [...new Set(suyas.flatMap((p) => p.findingIds))];
+  const fs = new Map((await db.select({ id: findings.id, kind: findings.kind, url: findings.url, status: findings.status, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, tenantId), inArray(findings.id, ids)))).map((f) => [f.id, f]));
+  const detalle = (f: { kind: string; url: string | null; evidence: unknown }): Detalle[] => {
+    const e = (f.evidence ?? {}) as { nombre?: unknown; detalle?: unknown; productos?: unknown; de?: unknown };
+    const dice = typeof e.detalle === 'string' ? e.detalle : f.kind === 'web.productos_sin_codigo' ? `${Number(e.productos) || 0} de ${Number(e.de) || 0} productos no tienen marca ni código de barras (EAN)` : null;
+    return dice ? [{ url: f.url, nombre: typeof e.nombre === 'string' ? e.nombre : null, detalle: dice }] : [];
+  };
+  return new Map(suyas.map((p) => {
+    const mios = p.findingIds.flatMap((id) => fs.get(id) ?? []);
+    return [p.id, { avisos: mios.map((f) => ({ url: f.url, abierto: f.status === 'abierto' })), ...(p.technique === 'datos_tienda' ? { detalles: mios.flatMap(detalle) } : {}) }];
+  }));
 }
 
 async function planSources(tenantId: string, projectId: string, titulo: TituloDe): Promise<Source[]> {
   const rows = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'hecha']))).limit(400);
-  const detalles = await detallesDeTienda(tenantId, rows);
+  const de = await avisosDe(tenantId, rows);
   return rows.map((p) => ({
     requestDone: p.status === 'hecha',
+    avisos: techniquePerPage(p.technique) ? de.get(p.id)?.avisos : undefined,
     draft: isReminder(p) ? reminderTask(p, projectId) : planTask(
       {
         id: p.id,
@@ -66,7 +78,8 @@ async function planSources(tenantId: string, projectId: string, titulo: TituloDe
         requestUrl: p.requestUrl,
         cycleLineId: p.cycleLineId,
         perPage: techniquePerPage(p.technique),
-        detalles: detalles.get(p.id)
+        dueOn: fechaDe(p.evidence),
+        detalles: de.get(p.id)?.detalles
       },
       projectId,
       titulo
@@ -262,7 +275,7 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
   let created = 0;
   let moved = 0;
   let openLinks = existing.filter((t) => t.origin === 'enlaces' && ['pendiente', 'esperando', 'hecha'].includes(t.status) && alive.has(t.dedupeKey)).length;
-  for (const { draft: d, requestDone } of sources) {
+  for (const { draft: d, requestDone, avisos } of sources) {
     const cur = known.get(d.dedupeKey);
     if (!cur) {
       if (requestDone || (d.origin === 'enlaces' && openLinks >= MAX_LINK_TASKS)) continue; // terminado antes de existir la tarea: no se crea para cerrarla
@@ -284,7 +297,11 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
     } else if (cur.status === 'pendiente' || cur.status === 'esperando') {
       // Lo que decidió una persona no se pisa, tampoco «sin asignar». Si nadie la tocó, sigue al responsable del artículo.
       const assigneeId = cur.assignedBy ? cur.assigneeId : (d.assigneeId ?? cur.assigneeId ?? (d.origin === 'articulo' ? who.articles : who.seo));
-      await db.update(seoTasks).set({ ...content(d, cur), dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
+      const nuevo = content(d, cur);
+      // Lo que Brain ve ya arreglado se marca solo. Si vuelve a fallar, se desmarca.
+      const solas = avisos && !d.target && !conBrain(cur) ? marcasSolas({ points: nuevo.points, marks: cur.marks }, avisos, now.toISOString()) : null;
+      const marks = solas && (Object.keys(solas.poner).length || solas.quitar.length) ? { marks: sql`(${seoTasks.marks} || ${JSON.stringify(solas.poner)}::jsonb) - ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(solas.quitar)}::jsonb))` } : {};
+      await db.update(seoTasks).set({ ...nuevo, ...marks, dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
         // Solo si nadie la cambió desde que se leyó; si no, se pone al día en la próxima pasada.
         .where(and(eq(seoTasks.id, cur.id), eq(seoTasks.status, cur.status), sql`${seoTasks.assigneeId} IS NOT DISTINCT FROM ${cur.assigneeId}::uuid`, sql`${seoTasks.assignedBy} IS NOT DISTINCT FROM ${cur.assignedBy}::varchar`));
     } else if (d.cycleLineId && !cur.cycleLineId) await db.update(seoTasks).set({ cycleLineId: d.cycleLineId }).where(eq(seoTasks.id, cur.id));

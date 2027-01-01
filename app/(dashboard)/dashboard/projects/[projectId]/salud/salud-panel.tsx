@@ -149,7 +149,7 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
         </div>
       </Section>
 
-      {view.crawl && (
+      {(view.crawl || view.open.length > 0) && (
         <Section
           title="Hallazgos abiertos"
           description={
@@ -171,7 +171,7 @@ export function SaludPanel({ view, canEdit, businessType, businessTypes }: { vie
             </div>
           }
         >
-          {view.open.length ? <FindingGroups items={view.open} projectId={view.project.id} canEdit={canEdit} /> : <p className="text-sm text-muted-foreground">{view.crawl.status === 'hecho' && !auditing ? 'Sin hallazgos abiertos. 🎉' : 'Aparecerán aquí cuando termine la auditoría.'}</p>}
+          {view.open.length ? <FindingGroups items={view.open} projectId={view.project.id} canEdit={canEdit} /> : <p className="text-sm text-muted-foreground">{view.crawl?.status === 'hecho' && !auditing ? 'Sin hallazgos abiertos. 🎉' : 'Aparecerán aquí cuando termine la auditoría.'}</p>}
         </Section>
       )}
 
@@ -191,7 +191,7 @@ function FindingGroups({ items, projectId, canEdit }: { items: SaludFinding[]; p
   const groups = useMemo(() => {
     const g = new Map<SaludGroup, [string, SaludFinding[]][]>();
     for (const e of byKind) {
-      const grp = SALUD_KIND_BY_KEY.get(e[0])?.group ?? 'rastreo';
+      const grp = e[1][0].tipo ? 'web' : (SALUD_KIND_BY_KEY.get(e[0])?.group ?? 'rastreo');
       g.set(grp, [...(g.get(grp) ?? []), e]);
     }
     return [...g.entries()];
@@ -215,7 +215,7 @@ function FindingGroups({ items, projectId, canEdit }: { items: SaludFinding[]; p
 function KindRow({ kind, items, projectId, canEdit }: { kind: string; items: SaludFinding[]; projectId: string; canEdit: boolean }) {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState(20);
-  const meta = SALUD_KIND_BY_KEY.get(kind);
+  const meta = items[0].tipo ?? SALUD_KIND_BY_KEY.get(kind);
   const sev = SEV[items[0].severity] ?? SEV.info;
   return (
     <li className="rounded-lg border">
@@ -261,6 +261,7 @@ function detail(f: SaludFinding): string {
   if (Array.isArray(e.missing)) parts.push(`falta: ${(e.missing as string[]).join(', ')}`);
   if (Array.isArray(e.urls)) parts.push(`en: ${(e.urls as string[]).slice(0, 6).map(path).join(', ')}${(e.urls as string[]).length > 6 ? '…' : ''}`);
   if (typeof e.error === 'string') parts.push(e.error);
+  if (typeof e.detalle === 'string') parts.push(e.detalle);
   return parts.join(' · ');
 }
 
@@ -355,7 +356,7 @@ function PlanSummary({ items }: { items: SaludFinding[] }) {
           {PLAN_STATUS[p.status]?.label ?? p.status}: {p.title}
         </Badge>
       ))}
-      {outside > 0 && <span>{outside} caso(s) más irán en el siguiente lote (cada propuesta lleva como mucho 40 páginas, las que más se ven primero).</span>}
+      {outside > 0 && <span>{outside === 1 ? 'Queda 1 caso' : `Quedan ${outside} casos`} para la siguiente propuesta. Primero van las páginas que más se ven.</span>}
     </p>
   );
 }
@@ -384,7 +385,7 @@ function Decided({ items, projectId, canEdit }: { items: SaludFinding[]; project
           {items.map((f) => (
             <li key={f.id} className="flex items-center justify-between gap-3 py-2">
               <div className="min-w-0">
-                <span className="font-medium">{SALUD_KIND_BY_KEY.get(f.kind)?.title ?? f.kind}</span> · <span className="font-mono text-xs">{path(f.url)}</span>
+                <span className="font-medium">{f.tipo?.title ?? SALUD_KIND_BY_KEY.get(f.kind)?.title ?? f.kind}</span> · <span className="font-mono text-xs">{path(f.url)}</span>
                 <p className="text-xs text-muted-foreground">
                   {f.status === 'aceptado' ? 'Dejado así' : 'No es un problema'}
                   {f.dismissReason ? `: ${f.dismissReason}` : ''}

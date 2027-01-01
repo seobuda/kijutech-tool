@@ -2,10 +2,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, crawlLinks, crawlPages, crawlRuns, findings, gscPages, gscProperties, gscQueries, projectAssets, projects, tenants, webRunItems, webRuns, webSites } from '@/lib/db/schema';
+import { clientAssets, clients, crawlLinks, crawlPages, crawlRuns, findings, gscPages, gscProperties, gscQueries, projectAssets, projects, seoPlanItems, seoTasks, tenants, webRunItems, webRuns, webSites } from '@/lib/db/schema';
 import { sha1 } from '@/lib/core/crawl-extract';
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { diagnosticarWeb, registerWebDiagnostico, revisarAhora } from '@/lib/web/diagnostico/motor';
+import { getSaludView } from '@/lib/seo/salud/view';
+import { syncTasks } from '@/lib/seo/tareas/tareas';
 import { turno } from '@/lib/web/diagnostico/agotados';
 import type { LeerJson } from '@/lib/web/diagnostico/catalogo';
 import { banco, O } from './web-hab-banco';
@@ -89,6 +91,29 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     expect(await hay()).toEqual(['producto_incompleto /product/f1/']);
     await va(de(...[1, 2, 3, 4, 5, 6].map((i) => caro(i, true))));
     expect(await hay()).toEqual([]);
+  });
+  it('de la tienda a la tarea: se ve en Salud web, lleva nombre y fecha, y lo arreglado se marca solo', async () => {
+    const P = site.projectId!;
+    const ficha = (id: number, foto: boolean) => ({ id, name: `Foco modelo ${id}`, permalink: `${O}/product/f${id}/`, type: 'simple', sku: `R${id}`, global_unique_id: '8', images: foto ? [{}] : [], description: `<p>${`modelo${id} `.repeat(50)}</p>`, short_description: '', is_purchasable: true });
+    const va = (...fotos: boolean[]) => diagnosticarWeb(b.tenantId, site, {
+      fetcher: async () => ({ status: 200, location: null, contentType: 'text/html', xRobots: null, body: '<link href="/wp-content/plugins/woocommerce/x.css"><h1>Tienda</h1><a href="/contacto/">Contacto</a>', bytes: 0, ms: 1 }),
+      contenedor: async () => null, pausa: 0,
+      json: async (u) => ({ status: 200, total: null, datos: u.includes('categories') ? [] : fotos.map((f, i) => ficha(i + 1, f)) })
+    });
+    await va(false, false, true);
+    const fs = await db.select().from(findings).where(and(eq(findings.projectId, P), eq(findings.kind, 'web.producto_incompleto'), eq(findings.status, 'abierto')));
+    expect(fs).toHaveLength(2);
+    expect((await getSaludView(b.tenantId, P, null))!.open.find((f) => f.kind === 'web.producto_incompleto')).toMatchObject({ tipo: { title: expect.stringMatching(/^[A-Z]/) }, evidence: { nombre: expect.stringContaining('Foco modelo') } });
+    await db.insert(seoPlanItems).values({ tenantId: b.tenantId, projectId: P, planKey: 'datos_tienda:p', title: 'Revisar los datos de 2 productos', description: 'x', technique: 'datos_tienda', findingIds: fs.map((f) => f.id), urls: fs.map((f) => f.url!), estHours: '1.0', status: 'aprobada', evidence: { fecha: '2027-01-04' } });
+    const tarea = async () => { await syncTasks(b.tenantId, P); return (await db.select().from(seoTasks).where(and(eq(seoTasks.projectId, P), sql`${seoTasks.title} LIKE '%datos%'`)))[0]; };
+    const t = await tarea();
+    expect(t).toMatchObject({ dueOn: '2027-01-04', marks: {} });
+    expect(t.points.map((p) => p.text).sort()).toEqual(['Foco modelo 1', 'Foco modelo 2']);
+    await va(true, false, true);
+    const marcas = Object.entries((await tarea()).marks);
+    expect(marcas).toMatchObject([[expect.stringMatching(/f1$/), { by: 'Brain', sola: true }]]);
+    await va(false, false, true);
+    expect((await tarea()).marks).toEqual({});
   });
   it('«Revisar la web»: sin proyecto no; si ya está en marcha, no se encola otra vez', async () => {
     await expect(revisarAhora(b.tenantId, '00000000-0000-4000-8000-000000000000', 'Yo')).rejects.toThrow('no existe');

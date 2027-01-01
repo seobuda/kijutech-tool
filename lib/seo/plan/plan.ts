@@ -176,7 +176,9 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
   // Se reclama la propuesta (de pendiente a aprobada) para que dos personas no creen dos encargos.
   const [item] = await db
     .update(seoPlanItems)
-    .set({ status: 'aprobada', decidedBy: by.slice(0, 120), decidedAt: new Date(), requestError: null, updatedAt: new Date() })
+    .set({ status: 'aprobada', decidedBy: by.slice(0, 120), decidedAt: new Date(), requestError: null, updatedAt: new Date(),
+      // La fecha del encargo es también la de su tarea.
+      ...(o.dueDate ? { evidence: sql`coalesce(${seoPlanItems.evidence}, '{}'::jsonb) || jsonb_build_object('fecha', ${o.dueDate}::text)` } : {}) })
     .where(and(eq(seoPlanItems.id, itemId), eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.status, 'pendiente')))
     .returning();
   if (!item) throw new PlanError('Otra persona la acaba de decidir o ya no está pendiente.');
