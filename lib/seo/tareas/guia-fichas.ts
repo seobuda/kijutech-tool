@@ -603,13 +603,14 @@ export const FICHAS: Record<string, Ficha> = {
   },
   datos_producto_google: {
     para: 'Para que Google enseñe el mismo precio que ve el cliente.',
-    que: 'Las fichas llevan un código que le dice a Google el nombre, el precio y si hay existencias. Algo ahí no coincide.',
+    que: 'Cada ficha lleva un código para Google. En él, el precio sale sin IVA o el producto sale dos veces.',
     gana: 'El precio puede salir en Google y nadie se lleva una sorpresa al entrar.',
     concepto: ['¿Quién escribe esos datos?', 'WooCommerce los pone solo. Algunos plugins de SEO ponen los suyos encima, a veces sin el IVA.'],
     pasos: [
-      'Abre un producto en la «Prueba de resultados enriquecidos» de Google.',
+      'Pega la dirección de un producto en search.google.com/test/rich-results.',
       'Compara el precio que lee con el que ve el cliente, con IVA.',
-      'Si hay otro plugin escribiendo el producto, apaga ahí los datos de producto.',
+      'Si sale también el producto de un plugin de SEO, apaga ahí los datos de producto.',
+      'Si solo escribe WooCommerce, mira con quien lleva la tienda cómo se guardan los impuestos.',
       'Vacía la caché y repite la prueba.',
       'Comprueba otros dos productos.'
     ],

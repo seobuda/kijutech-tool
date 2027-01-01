@@ -353,6 +353,11 @@ function content(d: TaskDraft, cur?: SeoTask) {
   return { points, title: title.slice(0, 300), why: d.why, gain: d.gain, steps: d.steps, doneWhen: d.doneWhen, evidence: d.evidence, prepared: d.prepared, confidence: d.confidence, level: d.level, priority: d.priority, minutes: d.minutes, requestRef: d.requestRef ?? null, requestUrl: d.requestUrl ?? null, cycleLineId: d.cycleLineId ?? null };
 }
 
+/** Acaban de revisar la web: lo que ya está arreglado se marca ahora, no mañana. */
+export async function trasRevision(tenantId: string, projectId: string): Promise<void> {
+  const [p] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId), eq(projects.service, 'seo'), eq(projects.status, 'active'))).limit(1);
+  if (p) await syncTasks(tenantId, projectId);
+}
 /** Pasada de toda la cuenta (planificador). Un proyecto que falla no para a los demás. */
 export async function syncAllTasks(tenantId: string): Promise<{ projects: number; created: number; moved: number; failed: number }> {
   const rows = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.tenantId, tenantId), eq(projects.service, 'seo'), eq(projects.status, 'active')));

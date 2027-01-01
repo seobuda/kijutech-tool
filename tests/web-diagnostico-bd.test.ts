@@ -7,6 +7,7 @@ import { sha1 } from '@/lib/core/crawl-extract';
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { diagnosticarWeb, registerWebDiagnostico, revisarAhora } from '@/lib/web/diagnostico/motor';
 import { getSaludView } from '@/lib/seo/salud/view';
+import { registerTaskChecks } from '@/lib/seo/tareas/comprobar';
 import { markPoint, syncTasks } from '@/lib/seo/tareas/tareas';
 import { turno } from '@/lib/web/diagnostico/agotados';
 import type { LeerJson } from '@/lib/web/diagnostico/catalogo';
@@ -128,8 +129,11 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     await tarea();
     const [s] = await db.select().from(seoTasks).where(eq(seoTasks.originRef, otra.id));
     expect(s.points.map((p) => p.text).sort()).toEqual(['Foco modelo 1', 'Foco modelo 2']);
+    // Al acabar la revisión, la tarea ya está al día: nadie tiene que pulsar «Actualizar tareas».
+    await db.update(projects).set({ service: 'seo', status: 'active' }).where(eq(projects.id, P));
+    registerTaskChecks();
     await va(true, false, true);
-    const marcas = Object.entries((await tarea()).marks);
+    const marcas = Object.entries((await db.select().from(seoTasks).where(eq(seoTasks.id, t.id)))[0].marks);
     expect(marcas).toMatchObject([[expect.stringMatching(/f1$/), { by: 'Brain', sola: true }]]);
     await va(false, false, true);
     expect((await tarea()).marks).toEqual({});

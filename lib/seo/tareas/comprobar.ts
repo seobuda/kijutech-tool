@@ -7,7 +7,7 @@ import 'server-only';
 import { and, desc, eq, gte, inArray, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { crawlPages, crawlRuns, findings, seoContentOverlaps, seoContentPages, seoCycleSlots, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
-import { workSource } from '@/lib/core/capabilities';
+import { registerReviewListener, workSource } from '@/lib/core/capabilities';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { normalizeUrl } from '@/lib/core/crawl-extract';
 import { markInterventionDone, reopenIntervention } from '@/lib/core/interventions';
@@ -18,7 +18,7 @@ import { destinosDelTexto, QUITAN } from '@/lib/seo/paginas/rules';
 import { PLAN_SOURCE } from '@/lib/seo/plan/plan';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { claveUrl } from '@/lib/seo/tareas/rules';
-import { articlePending, brainLaTiene } from '@/lib/seo/tareas/tareas';
+import { articlePending, brainLaTiene, trasRevision } from '@/lib/seo/tareas/tareas';
 import { busquedaDelTexto, comprobarCambio, comprobarEnlaces, comprobarHallazgos, comprobarRetirada, comprobarUnion, enlacesDelTexto, mismaPagina, notaDe, paginasDe, sameSite, type Enlace, type Foto, type Hallazgo, type Leida, type Resultado } from '@/lib/seo/tareas/comprobar-rules';
 
 export const CHECK_JOB = 'seo.tarea.comprobar';
@@ -329,5 +329,6 @@ let registered = false;
 export function registerTaskChecks(): void {
   if (registered) return;
   registered = true;
+  registerReviewListener('seo.tareas', (a) => trasRevision(a.tenantId, a.projectId));
   registerJobKind({ kind: CHECK_JOB, timeoutS: 240, maxConcurrent: 2, maxAttempts: 1, run: async (ctx, payload) => runCheck(ctx.tenantId, String(payload.taskId ?? '')) });
 }

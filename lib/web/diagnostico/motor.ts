@@ -5,6 +5,7 @@ import 'server-only';
 import { and, eq, isNotNull, notInArray, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { crawlLinks, crawlPages, findings, projects, webSites, type WebSite } from '@/lib/db/schema';
+import { emitReview } from '@/lib/core/capabilities';
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { lastCrawl, safeFetcher, type Fetcher } from '@/lib/core/crawler';
 import { sameSite } from '@/lib/core/crawl-extract';
@@ -147,10 +148,11 @@ async function mirarTienda(casa: string, leer: LeerJson, pausa: number, bajarla:
     if (paginas.length < 2 || enganya(paginas.map((p) => mirarPagina(p.html)), minimo)) porPaginas.add(kind);
   }
   // Tres fichas repartidas por el catálogo: lo que lee Google, ¿es lo que ve el cliente?
-  const venta = c.productos.filter((p) => p.hay && p.seVende && p.precio);
+  const sencillos = c.productos.filter((p) => p.hay && p.seVende && p.precio);
+  const venta = sencillos.length >= 2 ? sencillos : c.productos;
   const tres = [...new Set([0, Math.floor(venta.length / 2), venta.length - 1])].flatMap((i) => venta[i] ?? []);
   const abiertas = tres.length >= 2 ? (await bajarla(tres.map((p) => ({ url: p.url, vende: true })))).paginas : [];
-  const google = auditarDatos(abiertas.flatMap((a) => { const p = tres.find((x) => x.url === a.url); return p ? [{ nombre: p.nombre, html: a.html, precio: p.precio! }] : []; }));
+  const google = auditarDatos(abiertas.flatMap((a) => { const p = tres.find((x) => x.url === a.url); return p ? [{ nombre: p.nombre, html: a.html, precio: p.precio }] : []; }));
   return { fallos: [...fallos.filter((f) => !porPaginas.has(f.kind)), ...google.fallos], entero: c.entero, escaparate: esEscaparate(c), porPaginas, datos: google.mirados };
 }
 
@@ -216,6 +218,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   const ciegos = new Set(aCiegas(mas));
   await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => (loDice(f.kind) ? cierraCatalogo(f) : deTienda === null && DE_LOS_DOS.includes(f.kind) ? false : [DE_MAS, EN_GOOGLE].includes(f.kind) ? Boolean(agotados?.resuelto(f.kind, f.url)) : !ciegos.has(f.kind) && !(f.kind === 'web.sin_traducir' && sinTraducirAun(f.url)) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url))));
   if (deTienda === null) await logOperation(tenantId, site.id, { kind: 'catálogo', status: 'aviso', summary: 'El catálogo de la tienda no ha contestado. Brain solo ha mirado unas cuantas páginas.', by: 'Brain' });
+  await emitReview({ tenantId, projectId: site.projectId });
   return { paginas: paginas.length, salud: Boolean(salud), fallos: fallos.length };
 }
 

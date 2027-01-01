@@ -92,7 +92,7 @@ export const TECHNIQUES: Technique[] = [
   { key: 'boton_contacto', domain: 'seo', label: 'Poner un botón de contacto en el móvil', metric: 'clics', windowDays: 56 },
   { key: 'categoria_presentada', domain: 'seo', label: 'Presentar una categoría de la tienda', metric: 'impresiones', windowDays: 56 },
   { key: 'producto_descrito', domain: 'seo', label: 'Describir un producto', metric: 'impresiones', windowDays: 56 },
-  { key: 'datos_producto_google', domain: 'seo', label: 'Datos de producto para Google', metric: 'impresiones', windowDays: 56 },
+  { key: 'datos_producto_google', domain: 'seo', label: 'Corregir datos de producto para Google', metric: 'impresiones', windowDays: 56 },
   { key: 'datos_tienda', domain: 'seo', label: 'Revisar datos de los productos', metric: 'impresiones', windowDays: 56 },
   { key: 'producto_agotado', domain: 'seo', label: 'Proponer otros productos en los agotados', metric: 'clics', windowDays: 56 },
   { key: 'robots_corregido', domain: 'seo', label: 'Abrir la web a los buscadores (robots.txt)', metric: 'impresiones', windowDays: 42 },

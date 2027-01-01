@@ -6,7 +6,7 @@ import { leerProducto } from '@/lib/web/diagnostico/tienda';
 
 const ld = (d: unknown, mas = '') => `<script type="application/ld+json"${mas}>${JSON.stringify(d)}</script>`;
 const producto = (name: string, price: unknown, o: Record<string, unknown> = {}) => ({ '@type': 'Product', '@id': `https://t.es/${name}#p`, name, offers: { '@type': 'Offer', price }, ...o });
-const ficha = (nombre: string, precio: number, ...ds: unknown[]) => ({ nombre, precio, html: ds.map((d) => ld(d)).join('') });
+const ficha = (nombre: string, precio: number | null, ...ds: unknown[]) => ({ nombre, precio, html: ds.map((d) => ld(d)).join('') });
 const avisos = (...fs: ReturnType<typeof ficha>[]) => auditarDatos(fs).fallos.map((f) => [f.kind, f.evidence?.detalle]);
 
 describe('precio que lee Google', () => {
@@ -34,7 +34,9 @@ describe('precio que lee Google', () => {
 describe('el mismo producto dos veces', () => {
   it('avisa si lo escriben dos por separado; el mismo @id, un parecido o JSON roto no cuentan', () => {
     const doble = (n: string) => ficha(n, 5, producto(n, '5'), producto(n, '5', { '@id': 'otro' }));
-    expect(avisos(doble('A'), doble('B'))).toEqual([['web.producto_dos_veces', 'Pasa en 2 de las 2 fichas que Brain ha abierto, como «A»']]);
+    expect(avisos(doble('A'), doble('B'))).toEqual([['web.producto_dos_veces', 'Google lee el producto dos veces en 2 de las 2 fichas abiertas, como «A»']]);
+    const opciones = (n: string) => ficha(n, null, producto(n, '5'), producto(n, '5', { '@id': 'otro' }));
+    expect(auditarDatos([opciones('A'), opciones('B')])).toMatchObject({ fallos: [{ kind: 'web.producto_dos_veces' }], mirados: ['web.producto_dos_veces'] });
     const mismo = (n: string) => ficha(n, 5, producto(n, '5'), producto(n, '5'));
     expect(avisos(mismo('A'), mismo('B'))).toEqual([]);
     const parecido = (n: string) => ficha(n, 5, producto(n, '5', { isSimilarTo: producto(n, '5', { '@id': 'z' }) }));

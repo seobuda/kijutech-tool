@@ -1090,6 +1090,19 @@ export async function emitProjectAlert(a: ProjectAlert): Promise<void> {
   }
 }
 
+// --- Web revisada (1 ene 2027) ------------------------------------------------------------------------------------------
+// Quien revisa una web (módulo Web) lo dice al terminar; quien lleva las tareas (SEO) las pone al día en el momento.
+type ReviewListener = (a: { tenantId: string; projectId: string }) => Promise<void>;
+const GWR = globalThis as unknown as { __kijuReviewListeners?: Map<string, ReviewListener> };
+export function registerReviewListener(key: string, fn: ReviewListener): void {
+  (GWR.__kijuReviewListeners ??= new Map()).set(key, fn);
+}
+export async function emitReview(a: { tenantId: string; projectId: string }): Promise<void> {
+  for (const [key, fn] of GWR.__kijuReviewListeners ?? new Map<string, ReviewListener>()) {
+    await fn(a).catch((e) => console.error(`[núcleo] web revisada ${key}:`, e instanceof Error ? e.message : e));
+  }
+}
+
 // --- Preguntas al cliente (25 nov 2026) -----------------------------------------------------------------------------
 // El núcleo lleva el banco de preguntas y el envío; lo que no es suyo lo pregunta a quien se haya registrado:
 //   - qué servicios le hacemos a cada cliente y cuáles hay (Operaciones: ops_services y ops_client_services);

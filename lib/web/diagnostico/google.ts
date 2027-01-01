@@ -23,7 +23,7 @@ export function productosDeclarados(html: string): Dato[] {
     const pila: unknown[] = [d];
     while (pila.length && out.length < 50) {
       const x = pila.pop();
-      if (Array.isArray(x)) { pila.push(...x); continue; }
+      if (Array.isArray(x)) { for (const y of x) pila.push(y); continue; }
       if (!x || typeof x !== 'object') continue;
       const o = x as Record<string, unknown>;
       if (esProducto(o['@type'])) out.push({ id: String(o['@id'] ?? ''), nombre: String(o.name ?? '').toLowerCase().replace(/\s+/g, ' ').trim(), precio: precioDe(o.offers) });
@@ -36,7 +36,7 @@ export function productosDeclarados(html: string): Dato[] {
 /** IVA general, reducido y superreducido. */
 const IVA = [1.21, 1.1, 1.04];
 const euros = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;
-export type Ficha = { nombre: string; html: string; /** El que ve el cliente. */ precio: number };
+export type Ficha = { nombre: string; html: string; /** El que ve el cliente. Null: tiene varios. */ precio: number | null };
 /** `mirados`: avisos que esta pasada puede dar por arreglados. Con una sola ficha no se sabe nada. */
 export function auditarDatos(fichas: Ficha[]): { fallos: FindingInput[]; mirados: string[] } {
   const con = fichas.map((f) => ({ ...f, datos: productosDeclarados(f.html) })).filter((f) => f.datos.length);
@@ -45,8 +45,8 @@ export function auditarDatos(fichas: Ficha[]): { fallos: FindingInput[]; mirados
   const mirados = ['web.producto_dos_veces'];
   // Dos veces el mismo, con otra identidad: dos plugins lo escriben cada uno por su lado.
   const dobles = con.filter((f) => f.datos.some((a, i) => a.nombre && f.datos.slice(i + 1).some((b) => b.nombre === a.nombre && (!a.id || a.id !== b.id))));
-  if (dobles.length >= 2) fallos.push(aviso('web.producto_dos_veces', { detalle: `Pasa en ${dobles.length} de las ${con.length} fichas que Brain ha abierto, como «${dobles[0].nombre.slice(0, 80)}»` }, dobles.length));
-  const precios = con.flatMap((f) => { const p = f.datos.flatMap((d) => d.precio ?? []); return p.length ? [{ ...f, dato: Math.min(...p) }] : []; });
+  if (dobles.length >= 2) fallos.push(aviso('web.producto_dos_veces', { detalle: `Google lee el producto dos veces en ${dobles.length} de las ${con.length} fichas abiertas, como «${dobles[0].nombre.slice(0, 80)}»` }, dobles.length));
+  const precios = con.flatMap((f) => { const p = f.datos.flatMap((d) => d.precio ?? []); return p.length && f.precio ? [{ ...f, precio: f.precio, dato: Math.min(...p) }] : []; });
   if (precios.length >= 2) {
     mirados.push('web.precio_sin_iva');
     const mal = (r: number) => precios.filter((p) => p.precio - p.dato > 0.05 && Math.abs(p.dato * r - p.precio) <= 0.011);

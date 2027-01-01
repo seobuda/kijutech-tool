@@ -41,14 +41,14 @@ export function Checklist({ puntos, avance, puedeMarcar, marcar }: { puntos: Pun
           <li key={p.clave} className="py-1.5 pr-4 pl-1.5 text-sm">
             <label className={cn('flex min-h-11 items-start', puedeMarcar && 'cursor-pointer')}>
               <span className="grid size-11 shrink-0 place-items-center">
-                <input type="checkbox" checked={p.hecho} disabled={!puedeMarcar} onChange={(e) => alCambiar(p.clave, e.target.checked)} aria-describedby={p.falta && !p.hecho ? `${id}-${i}` : undefined} className="size-5 cursor-[inherit] accent-success" />
+                <input type="checkbox" checked={p.hecho} disabled={!puedeMarcar} onChange={(e) => alCambiar(p.clave, e.target.checked)} aria-describedby={(p.falta && !p.hecho) || p.nota ? `${id}-${i}` : undefined} className="size-5 cursor-[inherit] accent-success" />
               </span>
               <span className={cn('min-w-0 py-3 font-medium [overflow-wrap:anywhere]', p.hecho && 'text-muted-foreground line-through')}>{p.texto}</span>
             </label>
             <div className="space-y-1 pl-11 empty:hidden">
               {p.detalle && <p className="[overflow-wrap:anywhere] whitespace-pre-line">{p.detalle}</p>}
               {p.falta && !p.hecho && <p id={`${id}-${i}`} className="flex items-start gap-1.5 font-medium text-destructive"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="min-w-0"><span className="sr-only">Falta: </span>{p.falta}</span></p>}
-              {p.nota && <p className="text-muted-foreground">{p.nota}</p>}
+              {p.nota && <p id={p.falta && !p.hecho ? undefined : `${id}-${i}`} className="text-muted-foreground">{p.nota}</p>}
               {p.url && <Direccion url={p.url} />}
             </div>
           </li>
