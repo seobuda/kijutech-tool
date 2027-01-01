@@ -1,7 +1,7 @@
 # ¿Llegan los contactos? Plugin 2.3
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-n-formularios  
-**Commit:** 8008f70720f12ce31badeae3a22710e51e6f7883
+**Commit:** cd5802d4abd7c5834d056e82dd4dea3d86485dcf
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `aca6a313` (en producción). Construye Opus 5.6. Decisión y alternativas en [el plan](../web/habilidades/PLAN-FORMULARIOS.md), auditada por Fable 5.2.
@@ -17,7 +17,7 @@ Encargo BRAIN-MARCA, base `aca6a313` (en producción). Construye Opus 5.6. Decis
 - Tarea nueva, «Hacer que lleguen los avisos del formulario», con su guía.
 - Webs: botón «Probar el correo» y su resultado en la tarjeta.
 - `lib/web/entradas.ts`: con pocas fotos para la portada, mira también el texto y los enlaces confirmados.
-- Briefs: «Revisar y publicar» lleva lo redactado a Artículos. Antes, un borrador creado desde aquí no se podía revisar ni publicar en Brain. Visto al usarlo con «habitación infantil».
+- Briefs: «Revisar en Artículos» lleva lo redactado a Artículos. Antes, un borrador creado desde aquí no se podía revisar ni publicar en Brain. Visto al usarlo con «habitación infantil».
 - Briefs: el aviso de «[verificar» solo sale si falta algún dato.
 - Mapa Visual: paso «¿Llega el correo de la web?». Comprobación pasada.
 
@@ -43,4 +43,8 @@ Primera vuelta, sobre `efe23b01`:
 - `revisor-codigo` (Sonnet 5.6), CORREGIR. Un servidor de correo que no contesta dejaba la prueba en el aire para siempre. Un fallo se cerraba solo a los 30 días sin formularios. «Conectar» borraba la prueba en curso. Dos pruebas a la vez podían pisarse. Los cuatro están arreglados, con su prueba.
 - `auditor-ux` (Fable 5.2), APROBAR, con seis mejoras de texto aplicadas.
 
-Segunda vuelta: el veredicto de la versión publicada queda en el registro de Brain.
+Segunda vuelta, sobre `c469dc76`:
+- `revisor-codigo`, CORREGIR. Un borrador creado desde Briefs podía publicarse con datos «[verificar». Ahora se lee el texto de WordPress al revisar y al publicar. Además, un cortafuegos parecía un correo colgado y un brief rechazado se quedaba sin salida.
+- `auditor-ux`, APROBAR.
+
+Tercera vuelta: el veredicto de la versión publicada queda en el registro de Brain.
