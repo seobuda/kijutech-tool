@@ -59,6 +59,18 @@ describe('artículo: páginas afines sin mapa', () => {
     expect(paginasAfines({ keyword: 'cuadros para dormitorios', title: 'Cuadros para dormitorios: medidas, altura y estilos' }, mas).map((p) => p.id)).toEqual(['dor']);
     expect(paginasAfines({ keyword: 'decoracion habitacion bebe', title: 'Decoración habitación bebé: por dónde empezar y qué evitar' }, mas).map((p) => p.id).sort()).toEqual(['a0', 'a1']);
   });
+  it('con los apartados de cada página, no une por una palabra suelta', () => {
+    const con = (id: string, h1: string, headings: string[]) => ({ ...page(id, `${SITE}/${id}`, '', { h1, mainQuery: null }), headings });
+    const sitio = [
+      con('ext', 'Renueva tu espacio exterior', ['Materiales que aguantan', 'Plantas para el jardín']),
+      con('ter', 'Terrazas pequeñas: cómo aprovechar el espacio', ['Plantas y color', 'Muebles de exterior']),
+      con('esc', 'Cómo elegir la escalera de caracol exterior ideal', ['Materiales', 'En el jardín', 'En la terraza']),
+      ...['Cocinas blancas', 'Salón nórdico', 'Baños con ducha', 'Alfombras de lana', 'Cortinas o estores', 'Lámparas de pie', 'Despachos en casa', 'Recibidores estrechos', 'Cuadros grandes', 'Suelos vinílicos', 'Papel pintado', 'Espejos redondos'].map((t, i) => con(`o${i}`, t, ['Medidas', 'Precio']))
+    ];
+    const texto = 'Maceteros de exterior para tu terraza o jardín. El espacio, las plantas y los materiales del macetero importan. Plantas de terraza y jardín: renueva la tierra. Materiales para la terraza. Plantas, jardín y materiales. En terrazas pequeñas hay que aprovechar cada rincón.';
+    expect(paginasAfines({ keyword: 'maceteros exterior', title: 'Maceteros de exterior', texto }, sitio).map((p) => p.id).sort()).toEqual(['ext', 'ter']);
+    expect(paginasAfines({ keyword: 'seguro de coche', title: 'Seguro de coche', texto: 'Seguro, coche, póliza. '.repeat(4) }, sitio)).toEqual([]);
+  });
   it('si la búsqueda no sale en ninguna página, une por lo que el texto repite, con dos palabras en común', () => {
     const gim = ['Cómo ganar masa muscular en casa', 'Cremas para piel seca', 'El ejercicio de fuerza prolonga la juventud', 'Antes de elegir champú: lo que conviene', 'Maquillaje de noche', 'Dieta sin gluten', 'Cuidar las uñas', 'Peinados fáciles', 'Aceites para el pelo', 'Dormir mejor', 'Rutina de manos', 'Ropa de verano'].map((h, i) => page(`g${i}`, `${SITE}/g${i}`, '', { h1: h, mainQuery: null }));
     const texto = 'Antes conviene saber que ganar masa muscular pide fuerza. '.repeat(3) + 'El ejercicio con barra. '.repeat(3);

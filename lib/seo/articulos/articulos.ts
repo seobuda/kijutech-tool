@@ -60,11 +60,15 @@ async function inventoryOf(tenantId: string, projectId: string): Promise<Invento
 const asPage = (p: SeoContentPage | undefined): InventoryPage | null => (p ? { id: p.id, url: p.url, title: p.title, h1: p.h1, mainQuery: p.mainQuery, topic: p.topic, service: p.service } : null);
 
 /** H2 de cada página en el último rastreo, para comparar encabezados. */
-async function headingsByUrl(projectId: string): Promise<Map<string, string[]>> {
+async function headingsByUrl(projectId: string, conH3 = false): Promise<Map<string, string[]>> {
   const [run] = await db.select({ id: crawlRuns.id }).from(crawlRuns).where(and(eq(crawlRuns.projectId, projectId), eq(crawlRuns.target, 'propio'), eq(crawlRuns.status, 'hecho'))).orderBy(desc(crawlRuns.createdAt)).limit(1);
   if (!run) return new Map();
   const rows = await db.select({ url: crawlPages.url, headings: crawlPages.headings }).from(crawlPages).where(eq(crawlPages.runId, run.id)).limit(3000);
-  return new Map(rows.map((r) => [r.url, ((r.headings as { h2?: string[] } | null)?.h2 ?? []).slice(0, 30)]));
+  return new Map(rows.map((r) => {
+    const h = r.headings as { h2?: string[]; h3?: string[] } | null;
+    // Casi una de cada tres entradas de una web hecha a mano solo lleva H3.
+    return [r.url, [...(h?.h2 ?? []).slice(0, 30), ...(conH3 ? (h?.h3 ?? []).slice(0, 30) : [])]];
+  }));
 }
 
 // --- Pasos ------------------------------------------------------------------------------------------------------------------
@@ -142,14 +146,14 @@ const sameText = (briefId: string, at: string | undefined) => sql`EXISTS (SELECT
 async function compose(tenantId: string, r: Row): Promise<boolean> {
   const art = bodyOf(r.b).article;
   if (!r.b || !art) return false;
-  const inv = await inventoryOf(tenantId, r.a.projectId);
+  const [inv, heads] = await Promise.all([inventoryOf(tenantId, r.a.projectId), headingsByUrl(r.a.projectId, true)]);
   const byId = new Map(inv.pages.map((p) => [p.id, p]));
   const pillar = byId.get(r.a.pillarPageId ?? '');
   const siblings = pillar ? inv.pages.filter((p) => p.parentId === pillar.id).sort((x, y) => (y.clicks ?? 0) - (x.clicks ?? 0)).slice(0, 12) : [];
   const exclude = [r.a.targetPageId, r.a.mergePageId].map((id) => byId.get(id ?? '')?.url).filter((x): x is string => Boolean(x));
   const portada = new URL(inv.site ?? 'https://x.invalid').pathname;
   const candidatas = inv.pages.filter((p) => p.indexable && ['articulo', 'transaccional'].includes(p.pageType) && !exclude.includes(p.url) && URL.canParse(p.url) && new URL(p.url).pathname !== portada);
-  const afines = paginasAfines({ keyword: r.a.keyword, title: art.title, texto: plainText(art.html) }, candidatas.map((p) => ({ ...asPage(p)!, clicks: p.clicks })));
+  const afines = paginasAfines({ keyword: r.a.keyword, title: art.title, texto: plainText(art.html) }, candidatas.map((p) => ({ ...asPage(p)!, clicks: p.clicks, headings: heads.get(p.url) ?? [] })));
   const targets = linkTargets({ pillar: asPage(pillar), service: asPage(byId.get(r.a.servicePageId ?? '')), siblings: siblings.map((p) => asPage(p)!), afines, exclude });
   const out = composeArticle({ html: art.html, targets, inventory: inv.urls, site: inv.site });
   const done = await db.update(seoArticles).set({ finalHtml: out.html, links: out.links, checks: [], checkedAt: null, updatedAt: new Date() }).where(and(eq(seoArticles.id, r.a.id), sameText(r.b.id, art.at))).returning({ id: seoArticles.id });

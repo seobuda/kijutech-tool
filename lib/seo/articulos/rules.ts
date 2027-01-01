@@ -177,6 +177,39 @@ export function palabrasRepetidas(html: string): string[] {
   const enteras = texto.split(/[^\p{L}\p{N}]+/u);
   return [...repetidas(texto).keys()].slice(0, 8).flatMap((r) => enteras.find((w) => w.length >= 4 && w.startsWith(r)) ?? []);
 }
+/** Lo que puede quedarse una página por detrás de la que mejor encaja. */
+const CERCA = 0.6;
+/**
+ * Con los apartados de cada página (1 ene 2027). Tres palabras en común con la búsqueda o con lo que el texto repite, alguna en
+ * su título y que no salga en media web. Y al revés: de lo que trata esa página tiene que hablar el artículo. A uno de maceteros
+ * de exterior le salían tres de escaleras de caracol, solo por «exterior».
+ */
+function afinesPorContenido(a: { keyword: string; title: string; texto: string }, pages: (InventoryPage & { clicks?: number | null })[]): InventoryPage[] {
+  const suyas = pages.map((p) => {
+    const titulo = raices([p.h1, cleanTitle(p.title), p.mainQuery].filter(Boolean).join(' '));
+    return { p, titulo, dentro: raices((p.headings ?? []).join(' ')) };
+  });
+  const pide = new Map([...repetidas(a.texto)].map(([w, n]) => [w, Math.log(1 + n)]));
+  for (const w of raices(a.keyword)) pide.set(w, Math.max(pide.get(w) ?? 0, 2.5));
+  const raro = new Map([...pide.keys()].flatMap((w) => {
+    const n = suyas.filter((x) => x.titulo.has(w) || x.dentro.has(w)).length;
+    // En media web: es el pie o el lateral, no lo que trata la página.
+    return n && n <= pages.length / 2 ? [[w, Math.log((pages.length + 1) / n)] as const] : [];
+  }));
+  const articulo = raices(`${a.title} ${a.texto}`);
+  const notas = suyas.map((x) => {
+    const comunes = [...raro].filter(([w]) => x.titulo.has(w) || x.dentro.has(w));
+    if (comunes.length < 3 || !comunes.some(([w, v]) => x.titulo.has(w) && v >= Math.log(5))) return { ...x, n: 0 };
+    const trata = [...x.titulo].filter((w) => articulo.has(w)).length / x.titulo.size;
+    return { ...x, n: trata * comunes.reduce((s, [w, v]) => s + v * pide.get(w)! * (x.titulo.has(w) ? 1 : 0.4), 0) };
+  });
+  const mejor = Math.max(0, ...notas.map((x) => x.n));
+  return notas
+    .filter((x) => x.n > 0 && x.n >= CERCA * mejor)
+    .sort((x, y) => y.n - x.n || (y.p.clicks ?? 0) - (x.p.clicks ?? 0) || x.p.url.localeCompare(y.p.url))
+    .slice(0, MAX_AFINES)
+    .map((x) => x.p);
+}
 /**
  * Páginas de la web que hablan de lo mismo, aunque nadie haya montado aún un mapa con pilares (1 ene 2027). Cuenta más una
  * palabra que sale en pocas páginas: en una web de decoración, «decorar» no une nada y «dormitorio» sí. Tiene que coincidir algo
@@ -184,6 +217,7 @@ export function palabrasRepetidas(html: string): string[] {
  * Si la búsqueda no sale en ninguna («body pump»), cuenta lo que el texto repite y hacen falta dos palabras en común.
  */
 export function paginasAfines(a: { keyword: string; title: string; texto?: string }, pages: (InventoryPage & { clicks?: number | null })[]): InventoryPage[] {
+  if (a.texto && pages.filter((p) => p.headings?.length).length >= pages.length / 2) return afinesPorContenido({ ...a, texto: a.texto }, pages);
   const suyas = pages.map((p) => ({ p, r: raices([p.h1, cleanTitle(p.title), p.mainQuery].filter(Boolean).join(' ')) }));
   const en = (w: string) => suyas.reduce((n, x) => n + (x.r.has(w) ? 1 : 0), 0);
   const peso = new Map([...raices(`${a.keyword} ${a.title}`)].map((w) => [w, en(w)] as const).filter(([, n]) => n > 0).map(([w, n]) => [w, Math.log((pages.length + 1) / n)] as const));
