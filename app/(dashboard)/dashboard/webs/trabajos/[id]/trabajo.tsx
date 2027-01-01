@@ -65,6 +65,8 @@ function alCambio(caja: HTMLElement) {
   const [antes, despues] = [...caja.querySelectorAll('img')];
   if (!antes?.naturalHeight || !despues?.naturalHeight || !despues.clientHeight || antes.naturalWidth !== despues.naturalWidth || caja.dataset.puesta) return;
   caja.dataset.puesta = '1';
+  // Quien ya se ha movido manda.
+  if (antes.parentElement!.scrollTop > 0 || despues.parentElement!.scrollTop > 0) return;
   const [a, b] = [puntos(antes), puntos(despues)];
   const fila = a && b && primeraFilaDistinta(a, b, MUESTRA);
   if (fila) for (const im of [antes, despues]) im.parentElement!.scrollTop = Math.max(0, fila - 40) * (im.clientHeight / im.naturalHeight);
@@ -73,6 +75,8 @@ function alCambio(caja: HTMLElement) {
 function AntesDespues({ c }: { c: Cambio }) {
   const fotosRef = useRef<HTMLDivElement>(null);
   const colocar = () => { if (fotosRef.current) alCambio(fotosRef.current); };
+  // Una captura ya guardada en el navegador puede cargar antes de que esto escuche.
+  useEffect(colocar, []);
   const a = c.aspecto;
   if (!a) return null;
   if (a.mirando) return <p role="status" className="text-sm text-muted-foreground">Brain está mirando cómo ha quedado…</p>;
