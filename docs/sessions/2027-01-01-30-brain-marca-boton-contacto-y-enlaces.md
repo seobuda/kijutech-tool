@@ -1,7 +1,7 @@
 # Botón de contacto en el móvil y enlaces de artículos
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-o-contenido-y-movil  
-**Commit:** c0f210e8154dc3adbea50ed279b213f409c2cec8
+**Commit:** de1d6aa77de816e7261c7189753183aa8e43d16c
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `693f70dd` (en producción). Construye Opus 5.6.
@@ -9,7 +9,7 @@ Encargo BRAIN-MARCA, base `693f70dd` (en producción). Construye Opus 5.6.
 **Habilidad nueva, `boton_contacto`** (en prueba: solo webs de pruebas)
 - `lib/web/habilidades/conversion/boton_contacto/`: pone en el móvil un botón fijo para llamar. Si la web solo tiene WhatsApp, usa ese. Sin IA. El plugin ya sabía pintarlo desde la 2.1.
 - `lib/web/habilidades/comun/telefonos.ts`: lee los teléfonos y los WhatsApp que se pueden pulsar y reconoce los botones y chats que ya flotan.
-- `lib/web/diagnostico/reglas.ts`: fallo «Sin botón para llamar en el móvil». Sale si el mismo teléfono está en media web o más. No sale en tiendas ni en blogs.
+- `lib/web/diagnostico/reglas.ts`: fallo «Sin botón de contacto en el móvil». Sale si el mismo teléfono está en media web o más. No sale en tiendas ni en blogs.
 - Tarea «Poner un botón de contacto en el móvil», con su guía.
 
 **Artículos**, tras usarlos de verdad en DecoranWo
@@ -19,6 +19,11 @@ Encargo BRAIN-MARCA, base `693f70dd` (en producción). Construye Opus 5.6.
 - Página del artículo: «Enlaces», «Imágenes» y «Control» no salen hechos si no se han pasado.
 
 Mapa Visual: comprobación pasada.
+
+**Revisiones**
+- `revisor-codigo` (Sonnet 5.6), sobre `ccbad6fd`: «fastidio» contaba como un chat (Tidio) y un fax podía pasar por teléfono. Corregidos.
+- `auditor-ux` (Fable 5.2), sobre `ccbad6fd`: «Enlaces» salía sin hacer en el flujo normal y el aviso del borrador no decía las dos salidas. Corregidos, con cuatro textos más.
+- Mirando muynoni.com: una regla de estilo de Divi parecía un botón flotante. Corregido.
 
 ## Migraciones aplicadas
 Ninguna.
