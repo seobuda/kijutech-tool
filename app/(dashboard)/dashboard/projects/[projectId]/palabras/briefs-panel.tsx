@@ -22,7 +22,7 @@ const STATUS: Record<string, { label: string; tone: 'neutral' | 'info' | 'succes
 };
 const INTENT: Record<string, string> = { local: 'local (mapa)', transaccional: 'contratar / comprar', informacional: 'informarse', mixta: 'mixta' };
 type Sub = { label: string; sites: number };
-type D = { query?: string; related?: string[]; intent?: string | null; pageType?: string | null; volume?: number | null; words?: number | null; subtopics?: Sub[]; questions?: string[]; references?: { url: string; words: number }[]; readable?: number; client?: Record<string, unknown>; target?: string | null; links?: { from: string; anchor: string }[]; score?: { score: number; missing: string[]; wordsLow: boolean; queryInTitle: boolean; queryInH1: boolean; words: number } | null };
+type D = { query?: string; related?: string[]; intent?: string | null; pageType?: string | null; volume?: number | null; words?: number | null; subtopics?: Sub[]; questions?: string[]; references?: { url: string; words: number; indice?: string[] }[]; readable?: number; client?: Record<string, unknown>; target?: string | null; links?: { from: string; anchor: string }[]; score?: { score: number; missing: string[]; wordsLow: boolean; queryInTitle: boolean; queryInH1: boolean; words: number } | null };
 
 const path = (u: string) => {
   try {
@@ -155,8 +155,15 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                         <p className="text-muted-foreground">
                           {d.intent ? `Intención: ${INTENT[d.intent] ?? d.intent}. ` : ''}
                           {d.words ? `Extensión orientativa: unas ${d.words} palabras. ` : ''}
-                          {d.readable != null ? `${d.readable} webs de la competencia leídas.` : ''}
+                          {d.readable != null ? (d.readable === 1 ? '1 web de la competencia leída.' : `${d.readable} webs de la competencia leídas.`) : ''}
                         </p>
+                        {canEdit && d.readable === 0 && b.status === 'borrador' && !b.wpEditUrl && !(b.data as { article?: unknown }).article && (
+                          <div>
+                            <Button size="sm" variant="outline" disabled={pending} onClick={() => act(() => retryBriefAction(projectId, b.id))}>
+                              Volver a leer la competencia
+                            </Button>
+                          </div>
+                        )}
                         {d.score && (
                           <div className="rounded-md bg-muted/40 p-2">
                             <p className="font-medium">Lo que le falta a la página</p>
@@ -167,7 +174,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                               {d.score.missing.slice(0, 10).map((m) => (
                                 <li key={m}>Subtema: {m}</li>
                               ))}
-                              {!d.score.missing.length && d.score.queryInTitle && d.score.queryInH1 && !d.score.wordsLow && <li>Nada importante: cubre lo que trata la competencia.</li>}
+                              {!d.score.missing.length && d.score.queryInTitle && d.score.queryInH1 && !d.score.wordsLow && <li>{d.subtopics?.length ? 'Nada importante: cubre lo que trata la competencia.' : 'Nada en el título ni en la extensión. Compara los temas con las webs de abajo.'}</li>}
                             </ul>
                           </div>
                         )}
@@ -186,6 +193,21 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                             ))}
                           </ul>
                         </details>
+                        {(d.references ?? []).some((r) => r.indice?.length) && (
+                          <details>
+                            <summary className="cursor-pointer font-medium">Qué trata cada web ({d.references!.filter((r) => r.indice?.length).length})</summary>
+                            <ul className="mt-1 flex flex-col gap-2">
+                              {d.references!.filter((r) => r.indice?.length).map((r) => (
+                                <li key={r.url}>
+                                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-2">
+                                    {new URL(r.url).hostname.replace(/^www\./, '')}
+                                  </a>{' '}
+                                  <span className="text-muted-foreground">{r.indice!.join(' · ')}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
                         {(d.links?.length ?? 0) > 0 && (
                           <details>
                             <summary className="cursor-pointer font-medium">Enlazar desde ({d.links!.length} páginas)</summary>
@@ -208,7 +230,7 @@ export function BriefsPanel({ projectId, briefs, canEdit, topics }: { projectId:
                               {ad.previousWpEditUrl && ad.article && !b.wpEditUrl && <p className="text-xs text-muted-foreground">Ya había un borrador anterior en WordPress: bórralo allí si ya no lo quieres.</p>}
                               {canEdit && (b.status === 'borrador' || b.status === 'listo') && (
                                 <div>
-                                  <Button size="sm" disabled={pending || state === 'redactando'} onClick={() => act(() => requestArticleAction(projectId, b.id))} title="Sonnet redacta el artículo completo (título con gancho, meta, slug y texto, sin imágenes) desde este brief y la ficha del cliente. Unos 0,05-0,08 $.">
+                                  <Button size="sm" disabled={pending || state === 'redactando'} onClick={() => act(() => requestArticleAction(projectId, b.id))} title="Brain redacta el artículo completo (título, descripción, dirección y texto, sin imágenes) desde este brief y la ficha del cliente.">
                                     {state === 'redactando' ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
                                     {state === 'redactando' ? 'Redactando… (2-3 min)' : ad.article ? 'Volver a redactar con IA' : 'Redactar artículo con IA'}
                                   </Button>

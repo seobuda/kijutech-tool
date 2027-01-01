@@ -11,6 +11,8 @@ export type BriefData = {
   volume?: number | null;
   words?: number | null;
   subtopics?: Sub[];
+  /** Las webs leídas, con su índice. */
+  references?: { url: string; words: number; indice?: string[] }[];
   questions?: string[];
   client?: Record<string, unknown>;
   target?: string | null;
@@ -42,6 +44,7 @@ export function briefToText(keyword: string, d: BriefData): string {
     '',
     'Subtemas que trata la competencia:',
     ...(d.subtopics ?? []).map((s) => `- ${s.label} (${s.sites} webs)`),
+    ...(d.references ?? []).filter((r) => r.indice?.length).map((r) => `- ${r.url}: ${r.indice!.join(' · ')}`),
     '',
     'Preguntas:',
     ...(d.questions ?? []).map((q) => `- ${q}`),

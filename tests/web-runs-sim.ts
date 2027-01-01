@@ -18,6 +18,8 @@ export class WebFalsa {
   escrituras = 0;
   /** Cuántos cambios había al hacer cada copia. */
   copias: number[] = [];
+  /** Las de la última entrada creada. */
+  categorias: number[] = [];
   capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'datos_estructurados'];
   /** Otras direcciones: webs ajenas o variantes, por dirección completa. Estado 0: no contesta. */
   fuera = new Map<string, { status: number; location?: string }>();
@@ -148,8 +150,9 @@ export class WebFalsa {
         continue;
       }
       if (o.op === 'contenido.crear') {
-        const { titulo, slug, bloques } = o as unknown as { titulo: string; slug: string; bloques: { tipo: string; html?: string; items?: string[] }[] };
-        const path = `/${slug}/`;
+        const { titulo, bloques } = o as unknown as { titulo: string; bloques: { tipo: string; html?: string; items?: string[] }[] };
+        const path = `/${o.slug ?? `libre-${this.paginas.size}`}/`;
+        this.categorias = (o.categorias as number[] | undefined) ?? [];
         if (this.paginas.has(path)) return { status: 400, code: 'kiju_valor' };
         const id = Math.max(0, ...[...this.paginas.values()].map((x) => x.id)) + 1;
         this.pagina(path, bloques.map((x) => ({ tipo: x.tipo, html: x.items ? x.items.map((i) => `<li>${i}</li>`).join('') : x.html! })), { id, titulo, estado: 'draft' });

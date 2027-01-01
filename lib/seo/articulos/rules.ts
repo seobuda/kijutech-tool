@@ -163,26 +163,46 @@ export function linkTargets(i: { pillar: InventoryPage | null; service: Inventor
 const VACIAS = new Set('idea ideas guia tipo tipos consejo consejos mejor mejores claves trucos paso pasos elegir como hacer hogar casa todo nuevo nueva'.split(' '));
 const raices = (s: string) => new Set([...words(s)].filter((w) => !VACIAS.has(w) && !/^\d+$/.test(w)).map((w) => w.slice(0, 6)));
 export const MAX_AFINES = 4;
+/** Palabras que cualquier artículo repite: no dicen de qué va. */
+const COMUNES = new Set('antes solo suele conviene cada puede puedes poco empezar empieza decidir frecuente frecuentes opcion opciones pequeno pequena grande tambien aunque todos toda todas otro otra otros mismo misma semana manera forma siempre necesitas quieres tiene tienes hace debe dudas habituales principal principales ser estar'.split(' ').map((w) => w.slice(0, 6)));
+/** Lo que el propio texto repite, de más a menos: las quince palabras que más salen, al menos tres veces. */
+function repetidas(texto: string): Map<string, number> {
+  const veces = new Map<string, number>();
+  for (const w of fold(texto).split(/[^\p{L}\p{N}]+/u)) for (const r of w.length >= 4 ? raices(w) : []) if (!COMUNES.has(r)) veces.set(r, (veces.get(r) ?? 0) + 1);
+  return new Map([...veces].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 15));
+}
 /**
  * Páginas de la web que hablan de lo mismo, aunque nadie haya montado aún un mapa con pilares (1 ene 2027). Cuenta más una
  * palabra que sale en pocas páginas: en una web de decoración, «decorar» no une nada y «dormitorio» sí. Tiene que coincidir algo
  * de la búsqueda: por «medidas» o «evitar», que solo están en el título, salían alfombras y locales comerciales.
+ * Si la búsqueda no sale en ninguna («body pump»), cuenta lo que el texto repite y hacen falta dos palabras en común.
  */
-export function paginasAfines(a: { keyword: string; title: string }, pages: (InventoryPage & { clicks?: number | null })[]): InventoryPage[] {
+export function paginasAfines(a: { keyword: string; title: string; texto?: string }, pages: (InventoryPage & { clicks?: number | null })[]): InventoryPage[] {
   const suyas = pages.map((p) => ({ p, r: raices([p.h1, cleanTitle(p.title), p.mainQuery].filter(Boolean).join(' ')) }));
   const en = (w: string) => suyas.reduce((n, x) => n + (x.r.has(w) ? 1 : 0), 0);
   const peso = new Map([...raices(`${a.keyword} ${a.title}`)].map((w) => [w, en(w)] as const).filter(([, n]) => n > 0).map(([w, n]) => [w, Math.log((pages.length + 1) / n)] as const));
   const tema = raices(a.keyword);
-  return suyas
+  const elige = (xs: { p: (typeof pages)[number]; n: number }[]) =>
+    xs
+      .filter((x) => x.n > 0)
+      .sort((x, y) => y.n - x.n || (y.p.clicks ?? 0) - (x.p.clicks ?? 0) || x.p.url.localeCompare(y.p.url))
+      .slice(0, MAX_AFINES)
+      .map((x) => x.p);
+  const porBusqueda = elige(suyas
     .map((x) => {
       const comunes = [...peso].filter(([w]) => x.r.has(w));
       // Al menos una palabra de la búsqueda que esté como mucho en una de cada cinco páginas.
       return { ...x, n: comunes.some(([w, v]) => tema.has(w) && v >= Math.log(5)) ? comunes.reduce((s, [, v]) => s + v, 0) : 0 };
-    })
-    .filter((x) => x.n > 0)
-    .sort((x, y) => y.n - x.n || (y.p.clicks ?? 0) - (x.p.clicks ?? 0) || x.p.url.localeCompare(y.p.url))
-    .slice(0, MAX_AFINES)
-    .map((x) => x.p);
+    }));
+  if (porBusqueda.length || !a.texto) return porBusqueda;
+  const pesos = [...repetidas(a.texto)].flatMap(([w, n]) => {
+    const v = Math.log((pages.length + 1) / en(w));
+    return en(w) > 0 && v >= Math.log(5) ? [[w, v * Math.log(1 + n)] as const] : [];
+  });
+  return elige(suyas.map((x) => {
+    const comunes = pesos.filter(([w]) => x.r.has(w));
+    return { ...x, n: comunes.length >= 2 ? comunes.reduce((s, [, v]) => s + v, 0) : 0 };
+  }));
 }
 
 function findAnchor(text: string, anchor: string): number {

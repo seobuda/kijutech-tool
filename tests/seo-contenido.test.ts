@@ -1,7 +1,7 @@
 // SEO parte 9a (contenido): contenido principal (núcleo) y reglas puras del brief, la nota, el enlazado y el decay.
 import { describe, expect, it } from 'vitest';
 import { extractMain } from '@/lib/core/crawl-extract';
-import { contentDecay, linkSuggestions, questions, recommendedWords, scorePage, subtopics } from '@/lib/seo/contenido/rules';
+import { indices, contentDecay, linkSuggestions, questions, recommendedWords, scorePage, subtopics } from '@/lib/seo/contenido/rules';
 import { SEO_KINDS } from '@/lib/seo/salud/kinds';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { TECHNIQUE_BY_KEY } from '@/lib/core/techniques';
@@ -19,6 +19,10 @@ describe('contenido principal', () => {
 
 const comp = (url: string, h2: string[], words = 900) => ({ url, h2, h3: [], words });
 describe('brief', () => {
+  it('el índice de cada web va limpio y usa los h3 si apenas hay h2', () => {
+    const p = (h2: string[], h3: string[] = []) => ({ url: 'https://a.test', h2, h3, words: 500 });
+    expect(indices([p(['Colores', 'Contacto', 'Muebles', 'Muebles', 'Lámparas'], ['No sale']), p(['Uno solo'], ['Telas', 'Suelos'])])).toEqual([['Colores', 'Muebles', 'Lámparas'], ['Uno solo', 'Telas', 'Suelos']]);
+  });
   it('subtemas en 2+ webs, sin las palabras de la búsqueda y sin genéricos', () => {
     const s = subtopics(
       [

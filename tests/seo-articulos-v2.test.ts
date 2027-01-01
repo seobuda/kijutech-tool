@@ -58,6 +58,13 @@ describe('artículo: páginas afines sin mapa', () => {
     expect(paginasAfines({ keyword: 'cuadros para dormitorios', title: 'Cuadros para dormitorios: medidas, altura y estilos' }, mas).map((p) => p.id)).toEqual(['dor']);
     expect(paginasAfines({ keyword: 'decoracion habitacion bebe', title: 'Decoración habitación bebé: por dónde empezar y qué evitar' }, mas).map((p) => p.id).sort()).toEqual(['a0', 'a1']);
   });
+  it('si la búsqueda no sale en ninguna página, une por lo que el texto repite, con dos palabras en común', () => {
+    const gim = ['Cómo ganar masa muscular en casa', 'Cremas para piel seca', 'El ejercicio de fuerza prolonga la juventud', 'Antes de elegir champú: lo que conviene', 'Maquillaje de noche', 'Dieta sin gluten', 'Cuidar las uñas', 'Peinados fáciles', 'Aceites para el pelo', 'Dormir mejor', 'Rutina de manos', 'Ropa de verano'].map((h, i) => page(`g${i}`, `${SITE}/g${i}`, '', { h1: h, mainQuery: null }));
+    const texto = 'Antes conviene saber que ganar masa muscular pide fuerza. '.repeat(3) + 'El ejercicio con barra. '.repeat(3);
+    const a = { keyword: 'body pump', title: 'Body pump: qué es' };
+    expect(paginasAfines({ ...a, texto }, gim).map((p) => p.id).sort()).toEqual(['g0', 'g2']);
+    expect(paginasAfines(a, gim)).toEqual([]);
+  });
   it('van detrás de las del mapa, sin repetir', () => {
     expect(linkTargets({ pillar: web[0], service: null, siblings: [], afines: [web[0], web[1]], exclude: [] }).map((t) => t.url)).toEqual([web[0].url, web[1].url]);
   });
@@ -349,7 +356,7 @@ describe('artículos contra la base', () => {
     });
     beforeEach(async () => {
       web = new WebFalsa(O);
-      registerEntradasWeb(entradas({ http: web.http, fetcher: web.fetcher, espera: 1 }));
+      registerEntradasWeb(entradas({ http: web.http, fetcher: web.fetcher, espera: 1, publico: async () => [{ slug: 'guia', categories: [7] }] }));
       await ajustes(A, 'ninguno', '0');
       art = await conTexto(A);
       await advanceArticle(A.t, art.id);
@@ -363,6 +370,7 @@ describe('artículos contra la base', () => {
     it('crea el borrador, lo publica quien lo aprueba, empieza a medir y se puede quitar', async () => {
       expect(await createDraft(A.t, art.id, 'Jesus')).toMatchObject({ created: true, editUrl: expect.stringContaining('/wp-admin/post.php?post=') });
       expect(entrada()).toMatchObject({ estado: 'draft' });
+      expect(web.categorias).toEqual([7]);
       expect(entrada().trozos.some((t) => t.html.includes(`${WEB}/guia`))).toBe(true);
       expect(await plan()).toMatchObject({ step: 'borrador', wpPlugin: { pega: null } });
       expect(await reviewPublish(A.t, art.id)).toMatchObject({ cambiado: false, yaPublicado: false });

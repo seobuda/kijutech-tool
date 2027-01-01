@@ -16,7 +16,7 @@ import { keywordKey } from '@/lib/seo/demanda/rules';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { expireImages, generateImage, imageProviderFor, imageSpentThisMonth } from '@/lib/seo/articulos/imagenes';
-import { ALT_MAX, WRITING_MS, articleChecks, articleStep, blockers, composeArticle, linkTargets, paginasAfines, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
+import { ALT_MAX, WRITING_MS, articleChecks, articleStep, blockers, composeArticle, linkTargets, paginasAfines, plainText, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
 
 /** Error con texto para la persona (el mismo tipo que los briefs, para que la acción lo enseñe tal cual). */
 const fail = (msg: string) => new BriefError(msg);
@@ -148,7 +148,7 @@ async function compose(tenantId: string, r: Row): Promise<boolean> {
   const exclude = [r.a.targetPageId, r.a.mergePageId].map((id) => byId.get(id ?? '')?.url).filter((x): x is string => Boolean(x));
   const portada = new URL(inv.site ?? 'https://x.invalid').pathname;
   const candidatas = inv.pages.filter((p) => p.indexable && ['articulo', 'transaccional'].includes(p.pageType) && !exclude.includes(p.url) && URL.canParse(p.url) && new URL(p.url).pathname !== portada);
-  const afines = paginasAfines({ keyword: r.a.keyword, title: art.title }, candidatas.map((p) => ({ ...asPage(p)!, clicks: p.clicks })));
+  const afines = paginasAfines({ keyword: r.a.keyword, title: art.title, texto: plainText(art.html) }, candidatas.map((p) => ({ ...asPage(p)!, clicks: p.clicks })));
   const targets = linkTargets({ pillar: asPage(pillar), service: asPage(byId.get(r.a.servicePageId ?? '')), siblings: siblings.map((p) => asPage(p)!), afines, exclude });
   const out = composeArticle({ html: art.html, targets, inventory: inv.urls, site: inv.site });
   const done = await db.update(seoArticles).set({ finalHtml: out.html, links: out.links, checks: [], checkedAt: null, updatedAt: new Date() }).where(and(eq(seoArticles.id, r.a.id), sameText(r.b.id, art.at))).returning({ id: seoArticles.id });

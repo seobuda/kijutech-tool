@@ -81,7 +81,7 @@ export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolea
             <button type="button" disabled={pendiente} onClick={() => setVisto(null)} className={boton('borde')}>Todavía no</button>
           </div>
         </div>
-      ) : <button ref={abre} type="button" aria-disabled={pendiente} aria-busy={pendiente} onClick={() => !pendiente && mira()} className={boton('principal')}>{pendiente ? 'Un momento…' : publicado ? 'Comprobar otra vez' : 'Publicar en la web'}</button>}
+      ) : <button ref={abre} type="button" aria-disabled={pendiente} aria-busy={pendiente} onClick={() => !pendiente && mira()} className={`${boton('principal')} aria-disabled:opacity-60`}>{pendiente ? 'Un momento…' : publicado ? 'Comprobar otra vez' : 'Publicar en la web'}</button>}
       {aviso?.text && <Mensaje aviso={aviso} />}
     </div>
   );

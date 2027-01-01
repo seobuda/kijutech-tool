@@ -5,6 +5,7 @@ import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import { extractPage, sameSite } from '@/lib/core/crawl-extract';
 import { safeFetcher, type Fetcher } from '@/lib/core/crawler';
+import { publicFetch, resolvesPublic } from '@/lib/core/net';
 import { EntradaError, registerEntradasWeb, type EntradaEstado, type EntradasDonde, type EntradasPuede, type EntradasWeb } from '@/lib/core/entradas';
 import type { WebSite } from '@/lib/db/schema';
 import { articuloABloques } from '@/lib/web/articulo-bloques';
@@ -17,19 +18,33 @@ import { ConectorError, leer, operar, sabe, type Leido, type Objeto, type Op } f
 import { capacidadesDe, webDeProyecto } from '@/lib/web/runs/register';
 import { connection, connectorFor, getWebSettings, logOperation } from '@/lib/web/store';
 
-/** Como las demás habilidades: hasta que pase su prueba real, solo en las webs de prueba. */
-export const FASE: 'probada' | 'en_prueba' = 'en_prueba';
+/** Probada en real el 1 ene 2027 con Elementor (decoranwo.com) y con Divi (muynoni.com): crear, publicar, quitar y volver a publicar. */
+export const FASE: 'probada' | 'en_prueba' = 'probada';
 /** El nombre con el que se apaga en una web. */
 export const CLAVE = 'articulo';
 const NECESITA = ['contenido.crear', 'contenido.estado'];
 const MAX_BLOQUES = 200;
-type Deps = { http?: HttpFn; fetcher?: Fetcher; espera?: number };
+type Deps = { http?: HttpFn; fetcher?: Fetcher; espera?: number; /** Lo que WordPress enseña a cualquiera en su API. Null: no contesta o está cerrada. */ publico?: (url: string) => Promise<unknown> };
 type Abierta = { site: WebSite; http: HttpFn; sitio: ConnectorSite };
 
 const objetoDe = (id: number): Objeto => ({ tipo: 'entrada', id, subtipo: 'post' });
 const resumen = (...x: unknown[]) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 32);
 /** WordPress cambia las comillas, los puntos suspensivos y los guiones al pintar. */
 const igualable = (s: string | null | undefined) => norm(s).replace(/[«»"“”„'‘’`´]/g, '').replace(/…/g, '...').replace(/[–—]|--+/g, '-').replace(/\s+/g, ' ');
+const publico = async (url: string): Promise<unknown> => {
+  if (!(await resolvesPublic(url))) return null;
+  const r = await publicFetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
+  return r.ok ? r.json() : null;
+};
+/** La categoría que más se repite entre los artículos a los que enlaza este; si empatan, la del primero. */
+export function categoriaDe(slugs: string[], posts: unknown): number | null {
+  const suyas = (Array.isArray(posts) ? posts : []).flatMap((p: { slug?: unknown; categories?: unknown }) => {
+    const i = slugs.indexOf(String(p?.slug ?? ''));
+    return i < 0 || !Array.isArray(p.categories) ? [] : p.categories.filter((c): c is number => Number.isInteger(c)).map((c) => ({ c, i }));
+  });
+  const veces = (c: number) => suyas.filter((x) => x.c === c).length;
+  return suyas.sort((a, b) => veces(b.c) - veces(a.c) || a.i - b.i)[0]?.c ?? null;
+}
 const estadoDe = (e: string): EntradaEstado['estado'] => (e === 'publish' ? 'publicada' : e === 'draft' || e === 'pending' ? 'borrador' : 'otro');
 
 export function entradas(deps: Deps = {}): EntradasWeb {
@@ -86,6 +101,14 @@ export function entradas(deps: Deps = {}): EntradasWeb {
     }
     return pega;
   };
+  /** Sin categoría no pasa nada: WordPress pone la suya. */
+  const categoria = async (a: Abierta, html: string): Promise<number | null> => {
+    const suyos = extractPage(html, `${a.sitio.origin}/`).links.filter((l) => sameSite(l.url, a.sitio.origin));
+    const slugs = [...new Set(suyos.map((l) => decodeURI(new URL(l.url).pathname).split('/').filter(Boolean).pop() ?? '').filter((x) => /^[\p{L}\p{N}_-]+$/u.test(x)))].slice(0, 10);
+    if (!slugs.length) return null;
+    const posts = await (deps.publico ?? publico)(`${a.sitio.origin}/wp-json/wp/v2/posts?per_page=20&_fields=slug,categories&slug=${slugs.map(encodeURIComponent).join(',')}`).catch(() => null);
+    return categoriaDe(slugs, posts);
+  };
   const cambiaEstado = (a: Abierta, p: Leido, id: number, estado: 'publish' | 'draft') =>
     // Clave nueva cada vez: quien evita repetirlo es el estado leído, que el plugin vuelve a comprobar.
     operar(a.http, a.sitio, `articulo-${estado}-${resumen(id, p.huella, randomUUID())}`, objetoDe(id), [{ op: 'contenido.estado', estado, hash_estado: p.estado }]);
@@ -101,7 +124,9 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         const bloques = articuloABloques(e.html);
         if (!bloques.length) throw new EntradaError('El artículo no tiene texto.');
         if (bloques.length > MAX_BLOQUES) throw new EntradaError(`El artículo es demasiado largo para crearlo de una vez (${bloques.length} párrafos y títulos). Créalo a mano en WordPress.`);
-        const opsDe = (slug: string | null): Op[] => [{ op: 'contenido.crear', subtipo: 'post', titulo: e.titulo, ...(slug ? { slug } : {}), ...(e.descripcion ? { extracto: e.descripcion } : {}), bloques }];
+        // Sin extracto: muchos temas lo escriben como descripción para Google, además de la del plugin de SEO, y saldría dos veces.
+        const cat = await categoria(a, e.html);
+        const opsDe = (slug: string | null): Op[] => [{ op: 'contenido.crear', subtipo: 'post', titulo: e.titulo, ...(slug ? { slug } : {}), ...(cat ? { categorias: [cat] } : {}), bloques }];
         let ops = opsDe(e.slug);
         // La clave es la de lo que se envía: un corte no crea dos borradores, y un texto corregido es otra petición.
         const crea = () => operar(a.http, a.sitio, `articulo-${resumen(e.ref, ops)}`, null, ops);

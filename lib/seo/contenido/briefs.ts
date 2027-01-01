@@ -5,7 +5,7 @@ import 'server-only';
 // como mucho 5 webs de la competencia legibles (respetando su robots.txt), su contenido principal (sin menú ni pie),
 // subtemas, preguntas, palabras recomendadas, datos del cliente, enlazado interno sugerido y la nota de la página de
 // destino. Sin IA. Al marcarlo «usado» con la URL publicada se registra la intervención (la parte 8 la mide).
-import { and, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, crawlPages, crawlRuns, projects, seoArticles, seoBriefs, seoCycleLines, seoCycles, seoCycleSlots, seoDemand, seoDossierFacts, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { serpSource, workSource } from '@/lib/core/capabilities';
@@ -33,7 +33,7 @@ import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { projectLocation } from '@/lib/seo/posiciones/posiciones';
 import { zoneTowns } from '@/lib/seo/posiciones/rules';
 import { envuelta, isNoise, keywordKey } from '@/lib/seo/demanda/rules';
-import { linkSuggestions, questions, recommendedWords, scorePage, subtopics, type CompetitorPage } from '@/lib/seo/contenido/rules';
+import { indices, linkSuggestions, questions, recommendedWords, scorePage, subtopics, type CompetitorPage } from '@/lib/seo/contenido/rules';
 
 const UA = 'Mozilla/5.0 (compatible; KijutechBot/1.0; +https://kijutech.com)';
 const SERP_COST = 0.002;
@@ -241,7 +241,7 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
     words,
     subtopics: subs,
     questions: qs,
-    references: comp.map((c) => ({ url: c.url, words: c.words })),
+    references: indices(comp).map((indice, i) => ({ url: comp[i].url, words: comp[i].words, indice })),
     readable: comp.length,
     client: { servicios: fact('servicios'), zona: fact('zona'), negocio: fact('negocio'), publico: fact('publico'), atencion: fact('atencion') },
     target,
@@ -316,7 +316,7 @@ async function suBorrador(tenantId: string, projectId: string, id: string) {
   const web = entradasWeb();
   if (!r?.b.wpPostId || !plugin || !web) throw new BriefError('Este borrador no lo ha puesto Brain: publícalo en WordPress.');
   const webUrl = await projectWebUrl(tenantId, projectId);
-  if (host(webUrl) !== plugin.web) throw new BriefError('El proyecto ha cambiado de web: este borrador está en la anterior.');
+  if (host(webUrl) !== plugin.web) throw new BriefError('El proyecto ha cambiado de web: este borrador está en la anterior. Crea otro.');
   return { b: r.b, postId: r.b.wpPostId, plugin, web, donde: { projectId, clientId: r.clientId, webUrl } };
 }
 /** Antes de publicar: cómo está ahora el borrador en WordPress, para aprobar eso y no otra cosa. */
@@ -413,7 +413,7 @@ export async function briefToWordPress(tenantId: string, projectId: string, id: 
 export const ARTICLE_MODEL = 'claude-opus-5-6';
 export const ARTICLE_PROMPT = 'seo_redactar_articulo';
 const ARTICLE_JOB = 'seo.brief.articulo';
-const untrusted = (s: string) => `<<<DATO NO FIABLE\n${s}\nFIN>>>`;
+const untrusted = (s: string) => `<<<DATO NO FIABLE\n${s.replace(/<<<|>>>/g, '')}\nFIN>>>`;
 
 export async function requestArticle(tenantId: string, projectId: string, id: string, by: string): Promise<void> {
   const mode = await demoMode(tenantId);
@@ -472,7 +472,7 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
     volumen: d.volume != null ? String(d.volume) : 'sin datos',
     palabras: d.words != null ? String(d.words) : 'sin datos',
     destino: b.targetUrl ? `${b.targetUrl}${d.mergeUrl ? ` (absorbe el contenido de ${d.mergeUrl})` : ''}` : 'página nueva',
-    subtemas: (d.subtopics ?? []).length ? untrusted((d.subtopics ?? []).slice(0, 25).map((s) => `- ${s.label} (${s.sites} webs)`).join('\n')) : '(no se pudieron leer: decide tú los apartados según la intención)',
+    subtemas: temasDe(d),
     preguntas: (d.questions ?? []).length ? untrusted((d.questions ?? []).slice(0, 15).map((q) => `- ${q}`).join('\n')) : '(sin datos: incluye las dudas típicas de quien busca esto)',
     falta: d.score?.missing?.length ? untrusted(d.score.missing.slice(0, 15).join(', ')) : '—'
   };
@@ -562,8 +562,21 @@ export async function checkWordPressDrafts(tenantId: string): Promise<{ checked:
 /** Por qué se salta un hueco de la estrategia cuando falla su guion. Al volver a prepararlo, el hueco vuelve. */
 export const SIN_GUION = 'No se pudo preparar el guion';
 /** Volver a preparar un brief fallido. */
+/** Lo que trata la competencia, para quien escribe: lo que repiten varias webs y el índice de cada una. */
+export function temasDe(d: BriefData): string {
+  const comunes = (d.subtopics ?? []).slice(0, 25).map((s) => `- ${s.label} (${s.sites} webs)`);
+  const webs = (d.references ?? []).map((r) => r.indice ?? []).filter((x) => x.length).slice(0, 6);
+  if (!comunes.length && !webs.length) return '(no se pudieron leer: decide tú los apartados según la intención)';
+  return [
+    ...(comunes.length ? [untrusted(comunes.join('\n'))] : []),
+    ...(webs.length ? ['Índice de cada web. Úsalo para no dejarte nada importante: no copies sus títulos ni su orden, y quita lo que no sirva a quien busca esto.', untrusted(webs.map((x, i) => `Web ${i + 1}: ${x.join(' · ')}`).join('\n'))] : [])
+  ].join('\n');
+}
+
+/** El que falló y el que salió sin leer ninguna web, si aún no tiene texto. */
+const repetible = or(eq(seoBriefs.status, 'fallido'), and(eq(seoBriefs.status, 'borrador'), isNull(seoBriefs.wpPostId), sql`${seoBriefs.data}->>'readable' = '0' AND ${seoBriefs.data}->'article' IS NULL AND ${seoBriefs.data}->'request' IS NULL AND coalesce(${seoBriefs.data}->'articleStatus'->>'state', '') <> 'redactando'`));
 export async function retryBrief(tenantId: string, projectId: string, id: string): Promise<boolean> {
-  const r = await db.update(seoBriefs).set({ status: 'preparando', error: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.status, 'fallido'))).returning({ id: seoBriefs.id });
+  const r = await db.update(seoBriefs).set({ status: 'preparando', error: null, updatedAt: new Date() }).where(and(eq(seoBriefs.id, id), eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), repetible)).returning({ id: seoBriefs.id });
   if (!r.length) return false;
   // Sin esto el guion se hacía, pero nadie escribía el artículo: su hueco seguía saltado.
   const enMarcha = db.select({ id: seoCycleLines.id }).from(seoCycleLines).innerJoin(seoCycles, eq(seoCycles.id, seoCycleLines.cycleId)).where(and(eq(seoCycles.tenantId, tenantId), eq(seoCycles.projectId, projectId), eq(seoCycles.status, 'activo'), eq(seoCycleLines.status, 'activa')));

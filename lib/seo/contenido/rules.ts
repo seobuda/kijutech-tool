@@ -48,6 +48,15 @@ export function subtopics(pages: CompetitorPage[], query: string, minSites = 2, 
     .map((g) => ({ label: [...g.heads].sort((a, b) => a.length - b.length)[0], sites: g.sites.size, examples: [...new Set(g.heads)].slice(0, 3) }));
 }
 
+/** El índice de cada web, en su orden y sin lo que no es del tema: dos webs cuentan lo mismo con títulos distintos. */
+export function indices(pages: CompetitorPage[], max = 14): string[][] {
+  return pages.map((p) => {
+    const limpia = (xs: string[]) => [...new Set(xs.map((h) => h.replace(/\s+/g, ' ').trim()))].filter((h) => h.length >= 4 && h.length <= 120 && !GENERIC.test(normText(h)));
+    const h2 = limpia(p.h2);
+    return (h2.length >= 3 ? h2 : limpia([...p.h2, ...p.h3])).slice(0, max);
+  });
+}
+
 const QUESTION = /^(qué|que|cómo|como|cuánto|cuanto|cuándo|cuando|dónde|donde|por qué|porque|cuál|cual|quién|quien|què|com|quant|quan|on|per què)\b/i;
 /** Preguntas: encabezados con «?» o que empiezan como pregunta (es y ca), sin repetir. */
 export function questions(pages: CompetitorPage[], max = 15): string[] {
