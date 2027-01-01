@@ -1,7 +1,7 @@
 # Portada y tablas: plugin 2.2
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-l-portada  
-**Commit:** a645df3d39228f0905cf3a07c906a57bf7eb876d
+**Commit:** e4fca6ddab61af6c8e73af92bbcd687e19a72486
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `879a1a84` (en producción). Construye Opus 5.6.
@@ -13,6 +13,13 @@ Encargo BRAIN-MARCA, base `879a1a84` (en producción). Construye Opus 5.6.
 - `lib/web/articulo-bloques.ts`: la tabla va entera si el plugin de esa web sabe de tablas.
 - `piezas-articulo.tsx`: la portada se elige al confirmar «Publicar en la web».
 - Protocolo del conector, Mapa Visual y ESTADO al día. La comprobación del mapa pasó.
+
+## Pruebas
+- Plugin: las dos baterías antiguas, 764 y 1.242 bien, antes de los últimos cambios en la búsqueda de fotos. La nueva, entera sobre una web limpia: 482 bien y un fallo de la propia prueba (copias hechas en el mismo segundo), arreglado; repetidos copias y portada, 76 bien.
+- Búsqueda de fotos en una biblioteca de 30.000 imágenes: 0,27 segundos y unos 15 MB.
+
+## Revisiones, primera vuelta sobre `d24c9380`
+`revisor-codigo` (Sonnet 5.6) y `auditor-ux` (Fable 5.2): aprobar con cambios. Aplicado: la búsqueda lee solo los textos que necesita; si la biblioteca no contesta se dice; el foco va a la primera foto; color de selección de la plataforma; cómo cambiar la portada que ya tiene. Sin aplicar: «Ver grande» en cada foto.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -34,6 +41,7 @@ Ninguna.
 - Con el plugin 2.2 en la web, «Publicar en la web» enseña las fotos y el artículo sale con la elegida.
 
 ## Pendientes detectados
+- **Categoría equivocada en un caso real:** body pump (MuyNoni) cayó en «Artes Marciales», porque ahí están dos de los tres artículos que enlaza. Siguiente tanda: verla y cambiarla al publicar.
 - Falta probarlo en real con Elementor y Divi: primero hay que poner el plugin 2.2 en las dos webs.
 - Portada generada con IA: espera al proveedor de imágenes (Enric).
 - WPML y Polylang pueden copiar la portada a las traducciones; deshacer solo repondría una. Sin verificar.
