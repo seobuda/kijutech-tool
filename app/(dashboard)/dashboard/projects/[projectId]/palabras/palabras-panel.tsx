@@ -139,7 +139,7 @@ export function PalabrasPanel({
     return (
       <div className="flex flex-col gap-6">
         {msg && <p className={msg.type === 'error' ? 'text-sm text-destructive' : 'text-sm text-success'}>{msg.text}</p>}
-        <CompetitorsSection projectId={projectId} competitors={competitors} job={compJob} canEdit={canEdit} pending={pending} run={run} hasTopics={topics.length > 0} />
+        <CompetitorsSection clientId={clientId} projectId={projectId} competitors={competitors} job={compJob} canEdit={canEdit} pending={pending} run={run} hasTopics={topics.length > 0} />
         <ComparisonSection projectId={projectId} data={comparison} canEdit={canEdit} pending={pending} run={run} />
       </div>
     );
@@ -271,8 +271,10 @@ function CompetitorsSection({
   canEdit,
   pending,
   run,
-  hasTopics
+  hasTopics,
+  clientId
 }: {
+  clientId: string | null;
   projectId: string;
   competitors: CompetitorView[];
   job: CompJob | null;
@@ -302,12 +304,12 @@ function CompetitorsSection({
       {job?.status === 'fallido' && <p className="mb-3 text-sm text-destructive">{job.error?.slice(0, 240) ?? 'La búsqueda falló'}</p>}
       {job?.status === 'hecho' && r?.candidates === 0 && (
         <p className="mb-3 text-sm text-muted-foreground">
-          Ninguna web se repite en estas búsquedas.{vistos.length > 0 ? ` Las que más salen: ${vistos.join(', ')}.` : ''} Añade su competencia en la ficha del cliente.
+          Ninguna web se repite en {typeof r.searches === 'number' ? `las ${r.searches}` : 'estas'} búsquedas.{vistos.length > 0 ? ` Las que más salen: ${vistos.join(', ')}.` : ''} {clientId ? <Link href={`/dashboard/clientes/${clientId}`} className="font-medium text-foreground underline underline-offset-2">Añade su competencia en la ficha</Link> : 'Añade su competencia en la ficha del cliente'}.
         </p>
       )}
       {!hasTopics && <p className="mb-3 text-sm text-muted-foreground">Sin mapa de palabras: se busca con los servicios o temas confirmados.</p>}
       {list.length === 0 ? (
-        r || running ? null : <p className="text-sm text-muted-foreground">Sin competidores todavía.{canEdit ? ' Pulsa «Buscar competencia».' : ''}</p>
+        running ? <p className="text-sm text-muted-foreground">Buscando la competencia…</p> : r ? null : <p className="text-sm text-muted-foreground">Sin competidores todavía.{canEdit ? ' Pulsa «Buscar competencia».' : ''}</p>
       ) : (
         <ul className="divide-y">
           {list.map((c) => {

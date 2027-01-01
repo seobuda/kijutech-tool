@@ -30,7 +30,7 @@ import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { projectLocation } from '@/lib/seo/posiciones/posiciones';
 import { zoneTowns } from '@/lib/seo/posiciones/rules';
-import { isNoise, keywordKey } from '@/lib/seo/demanda/rules';
+import { envuelta, isNoise, keywordKey } from '@/lib/seo/demanda/rules';
 import { linkSuggestions, questions, recommendedWords, scorePage, subtopics, type CompetitorPage } from '@/lib/seo/contenido/rules';
 
 const UA = 'Mozilla/5.0 (compatible; KijutechBot/1.0; +https://kijutech.com)';
@@ -140,7 +140,7 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
   const clientHost = (host(home) ?? '').replace(/^www\./, '');
   // 1. Top 10: el guardado (demanda) o una SERP en directo con el tope de gasto.
   const [d] = await db.select({ top10: seoDemand.top10Urls, intent: seoDemand.intent, pageType: seoDemand.pageType, volume: seoDemand.volume }).from(seoDemand).where(and(eq(seoDemand.projectId, projectId), eq(seoDemand.keywordKey, keywordKey(b.keyword)))).limit(1);
-  let top10 = d?.top10 ?? [];
+  let top10 = (d?.top10 ?? []).filter((u) => !envuelta(u));
   if (!top10.length) {
     const src = serpSource();
     if (!src || !(await src.isConnected(tenantId).catch(() => false))) return fail('DataForSEO no está conectado y no hay resultados guardados de esta búsqueda.');
@@ -149,7 +149,7 @@ export async function buildBrief(ctx: Pick<JobContext, 'heartbeat'>, tenantId: s
     const loc = await projectLocation(tenantId, typeof z?.value === 'string' ? z.value : null);
     const r = await src.search(tenantId, { keyword: b.keyword, location: loc.name, language: 'es', depth: 10 });
     await recordDataSpend(tenantId, projectId, 'serp', 'contenido: brief', r.costUsd ?? SERP_COST);
-    top10 = r.organic.filter((o) => o.rank <= 10).sort((a, x) => a.rank - x.rank).map((o) => o.url);
+    top10 = r.organic.filter((o) => o.rank <= 10).sort((a, x) => a.rank - x.rank).map((o) => o.url).filter(Boolean);
   }
   // 2. Como mucho 5 webs legibles de la competencia (sin directorios, redes ni la web del cliente; respetando robots.txt).
   const cands = top10.filter((u) => !isNoise(u) && !(host(u) ?? '').replace(/^www\./, '').endsWith(clientHost || '@@'));

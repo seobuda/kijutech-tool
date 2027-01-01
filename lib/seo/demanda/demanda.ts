@@ -19,7 +19,7 @@ import { kwKey, MAX_KEYWORDS } from '@/lib/seo/posiciones/rules';
 import { enqueueKeywordMap, valueContext } from '@/lib/seo/mapa/mapa';
 import { ordenarIdeas, temasGuardados } from '@/lib/seo/demanda/agrupar';
 import { TEMAS_JOB } from '@/lib/seo/demanda/agrupar-rules';
-import { buscaPagina, closestTopic, DEMANDA_KINDS, DEMANDA_SOURCE, demandWithoutPage, filterIdeas, keywordKey, sameIntentPairs, serpIntent } from '@/lib/seo/demanda/rules';
+import { envuelta, buscaPagina, closestTopic, DEMANDA_KINDS, DEMANDA_SOURCE, demandWithoutPage, filterIdeas, keywordKey, sameIntentPairs, serpIntent } from '@/lib/seo/demanda/rules';
 import { isProviderUnavailable } from '@/lib/core/provider-errors';
 
 type Outcome = { status: 'ok' | 'aviso' | 'omitido'; summary: string };
@@ -111,15 +111,14 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
 
   // 2. SERP de la búsqueda principal de los temas con más valor y de las ideas seguidas.
   const followed = existing.filter((e) => e.origin === 'idea' && e.status === 'seguida').map((e) => ({ q: e.keyword, topicKey: e.topicKey }));
-  const serpList = [...topics.slice(0, MAX_SERP_TOPICS).filter((t) => t.queries[0]).map((t) => ({ q: t.queries[0], topicKey: t.topicKey })), ...followed.slice(0, 10)].filter((x) => !fresh(byKey.get(keywordKey(x.q))?.serpAt));
+  const serpList = [...topics.slice(0, MAX_SERP_TOPICS).filter((t) => t.queries[0]).map((t) => ({ q: t.queries[0], topicKey: t.topicKey })), ...followed.slice(0, 10)].filter((x) => { const d = byKey.get(keywordKey(x.q)); return !fresh(d?.serpAt) || d?.top10Urls?.some(envuelta); });
   let serps = 0;
-  for (const x of serpList) {
-    if (paused) break;
-    if (!(await canSpend(projectId, SERP_COST)).ok) break;
+  const A_LA_VEZ = 5;
+  const leer = async (x: (typeof serpList)[number]) => {
     try {
       const r = await src.search(tenantId, { keyword: x.q, location: loc.name, language: 'es', depth: 10 });
       await recordDataSpend(tenantId, projectId, 'serp', 'demanda: intención por la SERP', r.costUsd ?? SERP_COST);
-      const urls = r.organic.filter((o) => o.rank <= 10).sort((a, b) => a.rank - b.rank).map((o) => o.url);
+      const urls = r.organic.filter((o) => o.rank <= 10).sort((a, b) => a.rank - b.rank).map((o) => o.url).filter(Boolean);
       const it = serpIntent(urls, r.localPack.length ? ['local_pack'] : [], x.q);
       await upsertDemand(tenantId, projectId, x.q, { top10Urls: urls, intent: it.intent, pageType: it.pageType, serpAt: new Date(), topicKey: x.topicKey }, { topicKey: x.topicKey });
       serps++;
@@ -127,10 +126,16 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
       // Sin saldo o sin acceso: parar la pasada (antes seguía con las 40 búsquedas y anotaba 40 errores, 28 nov 2026).
       if (isProviderUnavailable(e)) {
         paused = e.message;
-        break;
+        return;
       }
       console.error('[seo] demanda: SERP:', e instanceof Error ? e.message : e);
     }
+  };
+  // De cinco en cinco: cada una tarda de 5 a 40 segundos y de una en una no cabían en el tiempo del trabajo.
+  for (let i = 0; i < serpList.length && !paused; i += A_LA_VEZ) {
+    const lote = serpList.slice(i, i + A_LA_VEZ);
+    if (!(await canSpend(projectId, SERP_COST * lote.length)).ok) break;
+    await Promise.all(lote.map(leer));
     await heartbeat();
   }
   if (serps) parts.push(`${serps} SERP leídas`);

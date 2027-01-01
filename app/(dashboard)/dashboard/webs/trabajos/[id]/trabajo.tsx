@@ -89,7 +89,7 @@ function Tarjeta({ runId, c, casilla, acciones }: { runId: string; c: Cambio; ca
           {acciones.deshacer && <button type="button" disabled={a.pendiente} aria-expanded={quita} aria-describedby={`p-${c.id}`} onClick={() => { setQuita(!quita); setAbierto(false); }} className={SUAVE}>Dejarla como estaba</button>}
         </div>
       )}
-      {quita && <Confirmar texto="Vuelve a como estaba antes de que Brain la tocara." si="Sí, quitarlo" a={a} hace={() => deshacerCambioAction(runId, c.id)} no={() => setQuita(false)} />}
+      {quita && <Confirmar texto="Vuelve a como estaba antes de que Brain la tocara." si="Sí, dejarla como estaba" a={a} hace={() => deshacerCambioAction(runId, c.id)} no={() => setQuita(false)} />}
       {abierto && (
         <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); a.enviar(() => corregirCambioAction(runId, c.id, nota), () => { setAbierto(false); setNota(''); }); }}>
           <label className="block space-y-1 text-sm font-medium">{acciones.destino === 'retirar' ? '¿A qué página debe llevar? Escribe «retirar» para quitarla.' : acciones.destino ? '¿A qué página de esta web debe llevar?' : c.elige ? 'Lo que Brain necesita saber' : '¿Qué cambiarías?'}<textarea autoFocus rows={2} placeholder={acciones.destino ? 'Por ejemplo: /servicios/reformas/' : undefined} maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} className={CAMPO} /></label>

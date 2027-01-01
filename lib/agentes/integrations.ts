@@ -19,7 +19,7 @@ import { decrypt, encrypt } from '@/lib/ai/encryption';
 import type { KeywordIdea, ModuleCheck, SerpResult } from '@/lib/core/capabilities';
 import { providerUnavailable } from '@/lib/core/provider-errors';
 import { cleanKeyword, keywordInError, keywordIssue } from '@/lib/agentes/keyword-rules';
-import { desenvuelve, envueltos, sitioDe } from '@/lib/agentes/goto-rules';
+import { desenvuelve, envueltos, paginaDe, sitioDe } from '@/lib/agentes/goto-rules';
 
 export type ProviderKey = 'dataforseo' | 'clarity' | 'google' | 'places' | 'pagespeed';
 
@@ -275,7 +275,8 @@ export async function dataForSeoSerpResult(tenantId: string, q: { keyword: strin
   ], SERP_TIMEOUT_MS);
   // Una búsqueda que falla no es una búsqueda sin resultados.
   const t = r.tasks?.[0];
-  if (t?.status_code && t.status_code >= 40000) throw new Error(`DataForSEO: ${t.status_code} ${t.status_message ?? ''}`.slice(0, 300));
+  // 40102 es «no hay resultados»: contesta bien y vacía.
+  if (t?.status_code && t.status_code >= 40000 && t.status_code !== 40102) throw new Error(`DataForSEO: ${t.status_code} ${t.status_message ?? ''}`.slice(0, 300));
   const items = t?.result?.[0]?.items ?? [];
   const extra = await resuelveGoto(creds, items);
   await markIntegration(tenantId, 'dataforseo', true);
@@ -287,10 +288,10 @@ export async function dataForSeoSerpResult(tenantId: string, q: { keyword: strin
     }
   };
   return {
-    organic: items.filter((i) => i.type === 'organic' && i.url).map((i) => ({ rank: i.rank_group ?? i.rank_absolute, domain: sitioDe(i), url: i.url!, title: i.title ?? '', description: i.description ?? '' })),
+    organic: items.filter((i) => i.type === 'organic' && i.url).map((i) => ({ rank: i.rank_group ?? i.rank_absolute, domain: sitioDe(i), url: paginaDe(i), title: i.title ?? '', description: i.description ?? '' })),
     localPack: items
       .filter((i) => i.type === 'local_pack')
-      .map((i, n) => ({ rank: n + 1, title: i.title ?? '', domain: host(i.url) ?? (i.domain ? i.domain.replace(/^www\./, '') : null), rating: i.rating?.value ?? null, reviews: i.rating?.votes_count ?? null })),
+      .map((i, n) => ({ rank: n + 1, title: i.title ?? '', domain: sitioDe(i) || null, rating: i.rating?.value ?? null, reviews: i.rating?.votes_count ?? null })),
     costUsd: typeof r.cost === 'number' ? r.cost + extra : null
   };
 }
@@ -334,11 +335,11 @@ export function summarizeSerpItems(items: SerpItem[]): Extract<import('@/lib/cor
       return null;
     }
   };
-  const organic = items.filter((i) => i.type === 'organic' && i.url).map((i) => ({ rank: i.rank_group ?? i.rank_absolute ?? 0, domain: sitioDe(i), url: i.url! }));
+  const organic = items.filter((i) => i.type === 'organic' && i.url).map((i) => ({ rank: i.rank_group ?? i.rank_absolute ?? 0, domain: sitioDe(i), url: paginaDe(i) }));
   const lp = items.find((i) => i.type === 'local_pack') ? items.filter((i) => i.type === 'local_pack') : [];
   // Algunas respuestas traen el paquete local como un bloque con sus fichas dentro.
   const lpItems = lp.flatMap((b) => (b.items?.length ? b.items : [b]));
-  const localPack = lpItems.map((i, n) => ({ rank: n + 1, title: i.title ?? '', domain: host(i.url) ?? (i.domain ? i.domain.replace(/^www\./, '').toLowerCase() : null), paid: Boolean(i.is_paid) }));
+  const localPack = lpItems.map((i, n) => ({ rank: n + 1, title: i.title ?? '', domain: sitioDe(i) || null, paid: Boolean(i.is_paid) }));
   const aioItem = items.find((i) => i.type === 'ai_overview');
   const refs = [...(aioItem?.references ?? []), ...(aioItem?.items ?? []).flatMap((x) => x.references ?? [])];
   const aio = { present: Boolean(aioItem), domains: [...new Set(refs.map((r) => sitioDe(r)).filter(Boolean))].slice(0, 20) };
@@ -354,7 +355,9 @@ export async function dataForSeoGetTask(tenantId: string, id: string): Promise<i
   // 40601 (en manos del sistema) y 40602 (en cola): aún no está.
   if (t.status_code === 40601 || t.status_code === 40602) return { status: 'pendiente' };
   if (t.status_code !== 20000) return { status: 'error', error: `${t.status_code}: ${t.status_message ?? ''}`.slice(0, 300) };
-  return summarizeSerpItems(t.result?.[0]?.items ?? []);
+  const items = t.result?.[0]?.items ?? [];
+  const costUsd = await resuelveGoto(creds, items);
+  return { ...summarizeSerpItems(items), costUsd };
 }
 
 // --- Google Maps en cola (SEO parte 5b, geo-grid) -----------------------------------------------------------------------

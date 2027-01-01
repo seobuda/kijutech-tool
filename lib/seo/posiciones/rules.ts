@@ -161,15 +161,15 @@ export function readSerp(serp: SerpForClient, clientDomain: string, brandTokens:
   const inPack = lp.find((l) => sameDomain(l.domain, clientDomain) || nameMatch(l.title));
   return {
     position: mine[0]?.rank ?? null,
-    url: mine[0]?.url ?? null,
-    clientUrls: [...new Set(mine.map((m) => m.url))].slice(0, 10),
+    url: mine[0]?.url || null,
+    clientUrls: [...new Set(mine.map((m) => m.url).filter(Boolean))].slice(0, 10),
     localPack: lp.length > 0,
     localRank: inPack ? lp.indexOf(inPack) + 1 : null,
     aio: serp.aio.present,
     aioCites: serp.aio.domains.some((d) => sameDomain(d, clientDomain)),
     features: serp.features,
     top10: serp.organic.filter((o) => o.rank <= 10).sort((a, b) => a.rank - b.rank).map((o) => o.domain),
-    top10Urls: serp.organic.filter((o) => o.rank <= 10).sort((a, b) => a.rank - b.rank).map((o) => o.url)
+    top10Urls: serp.organic.filter((o) => o.rank <= 10).sort((a, b) => a.rank - b.rank).map((o) => o.url).filter(Boolean)
   };
 }
 

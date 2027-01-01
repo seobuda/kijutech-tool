@@ -911,6 +911,8 @@ export type SerpTaskResult =
       localPack: { rank: number; title: string; domain: string | null; paid: boolean }[];
       aio: { present: boolean; domains: string[] };
       features: string[];
+      /** Lo que ha costado saber a dónde llevan los enlaces envueltos de Google. */
+      costUsd?: number;
     };
 const GSERP = globalThis as unknown as { __kijuSerpSource?: SerpSource | null };
 export function registerSerpSource(s: SerpSource): void {

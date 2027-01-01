@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { desenvuelve, envueltos, esGoto, sitioDe } from '@/lib/agentes/goto-rules';
-import { summarizeSerpItems } from '@/lib/agentes/integrations';
+import { dataForSeoSerpResult, summarizeSerpItems } from '@/lib/agentes/integrations';
+import { phoneHits } from '@/lib/seo/local/citas-zonas-rules';
+import { readSerp } from '@/lib/seo/posiciones/rules';
 
+/** Una cuenta que no existe: no hay credenciales ni se guarda nada. */
+const TENANT = '00000000-0000-4000-8000-000000000000';
 const G = 'https://google.com/goto?url=CAES';
 describe('resultados de Google envueltos en un enlace suyo', () => {
   it('reconoce el envoltorio de cualquier país y no confunde una página de Google', () => {
@@ -27,6 +31,19 @@ describe('resultados de Google envueltos en un enlace suyo', () => {
   });
   it('las posiciones ven la web del cliente aunque venga envuelta', () => {
     const r = summarizeSerpItems([{ type: 'organic', rank_group: 4, domain: 'google.com', url: `${G}a`, breadcrumb: 'https://cliente.es › servicios' }]);
-    expect(r.organic).toEqual([{ rank: 4, domain: 'cliente.es', url: `${G}a` }]);
+    expect(r.organic).toEqual([{ rank: 4, domain: 'cliente.es', url: '' }]);
+    // Sin saber qué página es, la posición cuenta y el enlace de Google no se guarda como si lo fuera.
+    expect(readSerp(r, 'cliente.es', [])).toMatchObject({ position: 4, url: null, clientUrls: [], top10: ['cliente.es'], top10Urls: [] });
+  });
+  it('un teléfono publicado se cuenta aunque solo se sepa la web', () => {
+    expect(phoneHits([{ url: '', domain: 'directorio.es', title: 'Llama al 600 111 222' }, { url: '', domain: '', title: '600111222' }], '600111222', 'cliente.es')).toEqual(['https://directorio.es/']);
+  });
+  it('sin resultados es una respuesta buena; un error del proveedor, no', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ cost: 0.002, tasks: [{ status_code: codigo, status_message: 'x', result: null }] })));
+    let codigo = 40102;
+    expect(await dataForSeoSerpResult(TENANT, { keyword: 'x', location: 'Spain', language: 'es' })).toEqual({ organic: [], localPack: [], costUsd: 0.002 });
+    codigo = 50000;
+    await expect(dataForSeoSerpResult(TENANT, { keyword: 'x', location: 'Spain', language: 'es' })).rejects.toThrow('50000');
+    vi.unstubAllGlobals();
   });
 });

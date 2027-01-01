@@ -72,6 +72,8 @@ export function serpIntent(top10: string[], features: string[], query: string): 
 
 // --- Validación de temas con la SERP --------------------------------------------------------------------------------
 
+/** Guardada entre octubre de 2026 y enero de 2027 con el enlace de Google en vez de la página: no sirve y se vuelve a mirar. */
+export const envuelta = (u: string) => /^https?:\/\/(www\.)?google\.[a-z.]+\/goto\?/i.test(u);
 export type TopicSerp = { topicKey: string; name: string; url: string | null; position: number | null; top10: string[] };
 const clean = (urls: string[], clientHost: string) => urls.filter((u) => !isNoise(u) && host(u) !== clientHost && !host(u).endsWith(`.${clientHost}`)).map((u) => u.replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase());
 

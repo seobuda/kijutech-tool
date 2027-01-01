@@ -41,7 +41,7 @@ async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<P
     quedan[url] = Math.max(0, hay - suyos.length);
     suelto ||= suyos.some((l) => anclaVacia(l.texto));
     peticiones.push({ objeto: a.pagina.objeto, busca: true, ops: suyos.map((l) => ({ op: 'enlace.editar', ref: l.ref, hash: l.hash, quitar: true })) });
-    vista.push({ etiqueta: ruta(url), url, antes: null, despues: suyos.map((l) => (anclaVacia(l.texto) ? 'Enlace sin texto (imagen o icono)' : l.texto)).join(' · ') });
+    vista.push({ etiqueta: ruta(url), url, antes: null, despues: suyos.map((l) => l.texto.trim() || 'Enlace sin texto (imagen o icono)').join(' · ') });
   }
   if (!peticiones.length) return null;
   const n = peticiones.reduce((s, p) => s + p.ops.length, 0);

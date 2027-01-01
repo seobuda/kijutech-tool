@@ -22,8 +22,9 @@ export type ConDireccion = { url?: string | null; domain?: string | null; breadc
 /** De qué web es un resultado. Vacío: no se sabe, y no se inventa. */
 export function sitioDe(i: ConDireccion): string {
   if (!esGoto(i.url)) {
+    // Primero la dirección: es el destino ya resuelto.
     try {
-      return limpio(i.domain || (i.url ? new URL(i.url).hostname : ''));
+      return limpio(i.url ? new URL(i.url).hostname : (i.domain ?? ''));
     } catch {
       return '';
     }
@@ -32,6 +33,8 @@ export function sitioDe(i: ConDireccion): string {
   if (visible) return limpio(visible[1]);
   return POR_NOMBRE[(i.website_name ?? '').trim().toLowerCase()] ?? '';
 }
+/** Su página. Vacía: se sabe qué web es, pero no cuál de sus páginas. */
+export const paginaDe = (i: ConDireccion): string => (i.url && !esGoto(i.url) ? i.url : '');
 
 type Nodo = ConDireccion & { items?: Nodo[] | null; references?: Nodo[] | null };
 const todos = (items: Nodo[]): Nodo[] => items.flatMap((i) => [i, ...todos(i.items ?? []), ...todos(i.references ?? [])]);

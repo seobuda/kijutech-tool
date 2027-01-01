@@ -235,6 +235,7 @@ export async function collectPositions(tenantId: string, projectId: string): Pro
   const sent = await db.select({ id: seoRankChecks.id, taskId: seoRankChecks.taskId }).from(seoRankChecks).where(and(eq(seoRankChecks.projectId, projectId), eq(seoRankChecks.status, 'enviada')));
   let done = 0;
   let pending = 0;
+  let coste = 0;
   for (const c of sent) {
     if (!c.taskId) continue;
     const r = await src.getTask(tenantId, c.taskId).catch((e) => ({ status: 'pendiente' as const, e }));
@@ -246,6 +247,7 @@ export async function collectPositions(tenantId: string, projectId: string): Pro
       await db.update(seoRankChecks).set({ status: 'fallida', error: r.error, checkedAt: new Date() }).where(eq(seoRankChecks.id, c.id));
       continue;
     }
+    coste += r.costUsd ?? 0;
     const row = readSerp(r, domain, tokens);
     await db
       .update(seoRankChecks)
@@ -253,6 +255,7 @@ export async function collectPositions(tenantId: string, projectId: string): Pro
       .where(eq(seoRankChecks.id, c.id));
     done++;
   }
+  if (coste > 0) await recordDataSpend(tenantId, projectId, 'serp', 'posiciones: a dónde llevan los resultados', coste).catch((e) => console.error('[seo] gasto de datos:', e instanceof Error ? e.message : e));
   if (pending) await enqueueCollect(tenantId, projectId, 10);
   else await evaluateFindings(tenantId, projectId);
   return { recogidas: done, pendientes: pending };

@@ -27,7 +27,9 @@ export function phoneHits(results: { url: string; domain: string; title: string;
   return results
     .filter((r) => !clientDomain || !(r.domain === clientDomain || r.domain.endsWith(`.${clientDomain}`)))
     .filter((r) => digits(`${r.title} ${r.description ?? ''}`).includes(p9))
-    .map((r) => r.url)
+    // De algunos resultados solo se sabe la web, no la página.
+    .map((r) => r.url || (r.domain ? `https://${r.domain}/` : ''))
+    .filter(Boolean)
     .slice(0, 10);
 }
 
