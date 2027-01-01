@@ -40,7 +40,7 @@ const fechaDe = (e: unknown): string | null => { const f = (e as { fecha?: unkno
 type Aviso = { url: string | null; abierto: boolean };
 /** Los avisos de cada encargo: cuáles siguen abiertos y, en los datos de la tienda, qué le pasa a cada producto. */
 async function avisosDe(tenantId: string, rows: { id: string; technique: string; status: string; findingIds: string[] }[]): Promise<Map<string, { avisos: Aviso[]; nombres: Map<string, string>; detalles?: Detalle[] }>> {
-  const suyas = rows.filter((p) => p.findingIds.length && p.status === 'aprobada');
+  const suyas = rows.filter((p) => p.findingIds.length);
   if (!suyas.length) return new Map();
   const ids = [...new Set(suyas.flatMap((p) => p.findingIds))];
   const fs = new Map((await db.select({ id: findings.id, kind: findings.kind, url: findings.url, status: findings.status, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, tenantId), inArray(findings.id, ids)))).map((f) => [f.id, f]));
@@ -61,7 +61,7 @@ async function planSources(tenantId: string, projectId: string, titulo: TituloDe
   const de = await avisosDe(tenantId, rows);
   return rows.map((p) => ({
     requestDone: p.status === 'hecha',
-    avisos: techniquePerPage(p.technique) ? de.get(p.id)?.avisos : undefined,
+    avisos: p.status === 'aprobada' && techniquePerPage(p.technique) ? de.get(p.id)?.avisos : undefined,
     draft: isReminder(p) ? reminderTask(p, projectId) : planTask(
       {
         id: p.id,
@@ -301,7 +301,7 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
       const nuevo = content(d, cur);
       // Lo que Brain ve ya arreglado se marca solo. Si vuelve a fallar, se desmarca.
       const solas = avisos && !d.target && !conBrain(cur) ? marcasSolas({ points: nuevo.points, marks: cur.marks }, avisos, now.toISOString()) : null;
-      const marks = solas && (Object.keys(solas.poner).length || solas.quitar.length) ? { marks: sql`(${seoTasks.marks} || ${JSON.stringify(solas.poner)}::jsonb) - ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(solas.quitar)}::jsonb))` } : {};
+      const marks = solas && (Object.keys(solas.poner).length || solas.quitar.length) ? { marks: sql`(${JSON.stringify(solas.poner)}::jsonb || ${seoTasks.marks}) - ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(solas.quitar)}::jsonb))` } : {};
       await db.update(seoTasks).set({ ...nuevo, ...marks, dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
         // Solo si nadie la cambió desde que se leyó; si no, se pone al día en la próxima pasada.
         .where(and(eq(seoTasks.id, cur.id), eq(seoTasks.status, cur.status), sql`${seoTasks.assigneeId} IS NOT DISTINCT FROM ${cur.assigneeId}::uuid`, sql`${seoTasks.assignedBy} IS NOT DISTINCT FROM ${cur.assignedBy}::varchar`));
@@ -566,10 +566,12 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
 /** Marca o desmarca un punto. Solo con la tarea abierta: lo terminado se reabre antes. */
 export async function markPoint(tenantId: string, taskId: string, key: string, on: boolean, by: { name: string }): Promise<{ ok: boolean; error?: string; projectId?: string }> {
   const marca = JSON.stringify({ [key]: { by: by.name.slice(0, 120), at: new Date().toISOString() } });
+  // Quitar la que puso Brain es decir que sigue mal: se apunta, o la volvería a poner.
+  const sigue = JSON.stringify({ [key]: { by: by.name.slice(0, 120), at: new Date().toISOString(), falta: 'Desmarcado a mano: sigue pendiente' } });
   // En una sola orden: dos personas marcando a la vez no se pisan.
   const [row] = await db
     .update(seoTasks)
-    .set({ marks: on ? sql`${seoTasks.marks} || ${marca}::jsonb` : sql`${seoTasks.marks} - ${key}::text` })
+    .set({ marks: on ? sql`${seoTasks.marks} || ${marca}::jsonb` : sql`CASE WHEN ${seoTasks.marks}->${key}::text->>'sola' = 'true' THEN ${seoTasks.marks} || ${sigue}::jsonb ELSE ${seoTasks.marks} - ${key}::text END` })
     .where(and(eq(seoTasks.id, taskId), eq(seoTasks.tenantId, tenantId), inArray(seoTasks.status, ABIERTAS), sql`${seoTasks.points} @> ${JSON.stringify([{ key }])}::jsonb`))
     .returning({ projectId: seoTasks.projectId });
   return row ? { ok: true, projectId: row.projectId } : { ok: false, error: 'Este punto ha cambiado. Hemos actualizado la tarea.' };

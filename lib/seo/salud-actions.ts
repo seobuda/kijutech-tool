@@ -11,10 +11,9 @@ import { updateCoreClient } from '@/lib/core/clients';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import { decideFinding } from '@/lib/core/findings';
-import { SaludError, SALUD_SOURCE, startProjectAudit } from '@/lib/seo/salud/audit';
+import { SaludError, startProjectAudit } from '@/lib/seo/salud/audit';
+import { ORIGENES } from '@/lib/seo/salud/origenes';
 import { acceptMoneyBaseline } from '@/lib/seo/cambios/dinero';
-import { LOCAL_SOURCE } from '@/lib/seo/local/rules';
-import { VIGILANCIA_SOURCES } from '@/lib/seo/vigilancia/rules';
 
 type Ok<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -57,7 +56,7 @@ export async function decideSaludFindingAction(projectId: string, findingId: str
     const [f] = await db
       .select({ id: findings.id, source: findings.source, url: findings.url, kind: findings.kind })
       .from(findings)
-      .where(and(eq(findings.id, findingId), eq(findings.projectId, projectId), eq(findings.tenantId, user.tenantId), inArray(findings.source, [SALUD_SOURCE, LOCAL_SOURCE, 'seo.mapa:gsc', 'seo.salud:externos', 'seo.posiciones:serp', 'seo.local:ficha', 'seo.local:geogrid', 'seo.local:nap_antiguo', 'seo.salud:puertas', 'seo.vigilancia:hackeo', 'seo.vigilancia:dinero', 'seo.demanda:serp', 'seo.vigilancia:diagnostico', ...VIGILANCIA_SOURCES])))
+      .where(and(eq(findings.id, findingId), eq(findings.projectId, projectId), eq(findings.tenantId, user.tenantId), inArray(findings.source, ORIGENES)))
       .limit(1);
     if (!f) return { ok: false, error: 'Hallazgo no encontrado' };
     await decideFinding(user.tenantId, findingId, status, user.name || user.email, reason);

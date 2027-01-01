@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { webSites } from '@/lib/db/schema';
+import { norm } from '@/lib/web/habilidades/comun';
 import { noConsta, pegaDe, perdidos } from '@/lib/web/habilidades/comun/tienda';
 import { banco, O, todoVale } from './web-hab-banco';
 
@@ -135,5 +136,12 @@ it('lo que no consta, en castellano y catalán, y sin confundir palabras', () =>
   expect(noConsta('Taula de fusta amb potes de ferro', 'Taula de menjador')).toEqual(['fusta', 'ferro']);
   expect(noConsta('Mesas de madera ante todo prácticas', 'mesa de madera')).toEqual([]);
   expect(pegaDe('Cuesta poco €', 'mesa')).toContain('€');
+  // «45 cm» ya es una medida: se puede nombrar, pero no cambiar.
+  expect(noConsta('Mira las medidas en centímetros antes de colgarla', 'Diámetro 45 cm')).toEqual([]);
+  expect(noConsta('Mira las medidas', 'Cojín de 45x45')).toEqual([]);
+  expect(noConsta('Mira las medidas y su peso en kilos', 'Diámetro grande, 24 W')).toEqual(['kilos']);
+  // WordPress lo enseña con ×, comillas curvas y guiones largos: es el mismo texto.
+  expect(norm('Lino de 45&#215;45, per a l&#8217;hivern &#8211; i més&#8230;')).toBe(norm("Lino de 45x45, per a l'hivern - i més..."));
+  expect(pegaDe('Mide 50 cm', 'Diámetro 45 cm')).toContain('50');
   expect(perdidos('Roble, 140 cm', 'De roble')).toEqual(['140']);
 });

@@ -262,6 +262,7 @@ function detail(f: SaludFinding): string {
   if (Array.isArray(e.urls)) parts.push(`en: ${(e.urls as string[]).slice(0, 6).map(path).join(', ')}${(e.urls as string[]).length > 6 ? '…' : ''}`);
   if (typeof e.error === 'string') parts.push(e.error);
   if (typeof e.detalle === 'string') parts.push(e.detalle);
+  if (typeof e.productos === 'number' && typeof e.de === 'number') parts.push(`${e.productos} de ${e.de} productos`);
   return parts.join(' · ');
 }
 
@@ -289,7 +290,8 @@ function FindingItem({ f, projectId, canEdit }: { f: SaludFinding; projectId: st
         ) : (
           <span className="text-xs text-muted-foreground">Toda la web</span>
         )}
-        {detail(f) && <p className="truncate text-xs text-muted-foreground">{detail(f)}</p>}
+        {typeof f.evidence.nombre === 'string' && <p className="text-sm font-medium">{f.evidence.nombre}</p>}
+        {detail(f) && <p className={cn('text-xs text-muted-foreground', !f.tipo && 'truncate')}>{detail(f)}</p>}
         {f.plan && (
           <p className="text-xs">
             <Badge tone={PLAN_STATUS[f.plan.status]?.tone ?? 'neutral'}>{PLAN_STATUS[f.plan.status]?.label ?? f.plan.status}</Badge>{' '}

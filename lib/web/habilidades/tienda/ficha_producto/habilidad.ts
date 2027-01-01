@@ -71,7 +71,7 @@ export const ficha_producto: Receta = {
         espera: { textos: [corta2, ...ps, ...cs] }
       };
     }
-    return { tipo: 'manual', motivo: `Brain no ha dado con una ficha que valga (${pega}).` };
+    return { tipo: 'manual', elige: true, motivo: `Brain no ha dado con una ficha que valga (${pega}). Escribe algún dato más del producto y lo intenta otra vez.` };
   },
   comprobar: (p, espera) => seVen(p.html, espera.textos as string[], 'Los textos nuevos no se ven en la página del producto.')
 };

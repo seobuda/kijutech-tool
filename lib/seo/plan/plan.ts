@@ -19,11 +19,10 @@ import { registerJobKind } from '@/lib/core/jobs';
 import { linkFindingToRequest } from '@/lib/core/findings';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { cancelIntervention, completeHypothesis, interventionsBySource, recordIntervention } from '@/lib/core/interventions';
-import { SALUD_SOURCE, startProjectAudit } from '@/lib/seo/salud/audit';
+import { startProjectAudit } from '@/lib/seo/salud/audit';
+import { ORIGENES } from '@/lib/seo/salud/origenes';
 import { enqueueKeywordMap } from '@/lib/seo/mapa/mapa';
 import { SEO_KINDS } from '@/lib/seo/salud/kinds';
-import { LOCAL_SOURCE } from '@/lib/seo/local/rules';
-import { VIGILANCIA_SOURCES } from '@/lib/seo/vigilancia/rules';
 import { techniqueWorkType, buildPlan, scheduleMonths, type PlanFinding, type PlanSeverity } from '@/lib/seo/plan/rules';
 import { urlKey } from '@/lib/seo/inventario/rules';
 import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
@@ -70,7 +69,7 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
     db
       .select({ id: findings.id, kind: findings.kind, severity: findings.severity, url: findings.url, query: findings.query, evidence: findings.evidence })
       .from(findings)
-      .where(and(eq(findings.projectId, projectId), eq(findings.tenantId, tenantId), inArray(findings.source, [SALUD_SOURCE, LOCAL_SOURCE, 'seo.mapa:gsc', 'seo.salud:externos', 'seo.posiciones:serp', 'seo.local:ficha', 'seo.local:geogrid', 'seo.local:nap_antiguo', 'seo.salud:puertas', 'seo.vigilancia:hackeo', 'seo.vigilancia:dinero', 'seo.demanda:serp', 'seo.vigilancia:diagnostico', 'web.diagnostico', ...VIGILANCIA_SOURCES]), eq(findings.status, 'abierto'))),
+      .where(and(eq(findings.projectId, projectId), eq(findings.tenantId, tenantId), inArray(findings.source, ORIGENES), eq(findings.status, 'abierto'))),
     db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.tenantId, tenantId))),
     impressionsByUrl(tenantId, projectId),
     paginasQueSobran(tenantId, projectId),
@@ -178,7 +177,7 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
     .update(seoPlanItems)
     .set({ status: 'aprobada', decidedBy: by.slice(0, 120), decidedAt: new Date(), requestError: null, updatedAt: new Date(),
       // La fecha del encargo es también la de su tarea.
-      ...(o.dueDate ? { evidence: sql`coalesce(${seoPlanItems.evidence}, '{}'::jsonb) || jsonb_build_object('fecha', ${o.dueDate}::text)` } : {}) })
+      evidence: o.dueDate ? sql`${seoPlanItems.evidence} || jsonb_build_object('fecha', ${o.dueDate}::text)` : sql`${seoPlanItems.evidence} - 'fecha'` })
     .where(and(eq(seoPlanItems.id, itemId), eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.status, 'pendiente')))
     .returning();
   if (!item) throw new PlanError('Otra persona la acaba de decidir o ya no está pendiente.');

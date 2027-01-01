@@ -4,7 +4,7 @@ import 'server-only';
 import { isGenericAnchor } from '@/lib/core/anclas';
 import { normalizeUrl, sameSite } from '@/lib/core/crawl-extract';
 import { leer, resolver, type Leido } from '@/lib/web/runs/protocolo';
-import { decodificar, plano, soloVisibles } from '@/lib/web/runs/rules';
+import { decodificar, plano, sinAdornos, soloVisibles } from '@/lib/web/runs/rules';
 import type { Repaso } from '@/lib/web/habilidades/ia';
 import type { Ctx, Plan } from '@/lib/web/habilidades/tipos';
 
@@ -25,7 +25,7 @@ export const listaWeb = (v: unknown): string[] => (Array.isArray(v) ? [...new Se
 export const mismoDominio = sameSite;
 /** «Aquí», «leer más»… */
 export const anclaVacia = isGenericAnchor;
-export const norm = (s: string | null | undefined) => plano(decodificar(s ?? '')).replace(/\s+/g, ' ').trim();
+export const norm = (s: string | null | undefined) => plano(sinAdornos(decodificar(s ?? ''))).replace(/\s+/g, ' ').trim();
 
 /** Encuentra la página en WordPress. */
 export async function abrir(ctx: Ctx, url: string): Promise<{ pagina: Leido } | { plan: Plan }> {

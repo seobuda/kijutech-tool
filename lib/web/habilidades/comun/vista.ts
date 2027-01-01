@@ -1,7 +1,7 @@
 // Módulo Web · lo que se ve en una página desde fuera: sus enlaces, si se sabe adónde llevan sin verlos, y cómo carga sus
 // imágenes. PURO. Mismo criterio que el diagnóstico (lib/web/diagnostico/reglas.ts), que es quien encuentra los fallos.
 import { parse } from 'parse5';
-import { decodificar, plano } from '@/lib/web/runs/rules';
+import { decodificar, plano, sinAdornos } from '@/lib/web/runs/rules';
 
 type Nodo = { nodeName: string; tagName?: string; value?: string; attrs?: { name: string; value: string }[]; childNodes?: Nodo[]; parentNode?: Nodo };
 const at = (n: Nodo, k: string): string | null => n.attrs?.find((a) => a.name === k)?.value ?? null;
@@ -49,7 +49,7 @@ export function claveImagen(src: string, base: string): string | null {
 }
 export const imagenesVistas = (html: string, base: string) => todos(arbol(html)).filter((n) => n.tagName === 'img').map((n) => ({ clave: claveImagen(at(n, 'src') ?? '', base), tarde: at(n, 'loading') === 'lazy', prioritaria: at(n, 'fetchpriority') === 'high' }));
 
-const letras = (s: string) => plano(decodificar(s)).replace(/[^\p{L}\p{N}]+/gu, '');
+const letras = (s: string) => plano(sinAdornos(decodificar(s))).replace(/[^\p{L}\p{N}]+/gu, '');
 /** ¿Se lee ese texto en la página? Sin fijarse en espacios, signos ni etiquetas por medio. */
 export const seLee = (html: string, t: string): boolean => letras(todos(arbol(html), (x) => FUERA.has(x.nodeName)).map((x) => (x.nodeName === '#text' ? x.value : '')).join('')).includes(letras(t));
 

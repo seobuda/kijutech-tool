@@ -74,7 +74,7 @@ export function mergePoints(prev: SeoTaskPoint[], marks: Record<string, SeoTaskM
   return [...kept, ...next].sort((a, b) => (order.get(a.key) ?? 999) - (order.get(b.key) ?? 999));
 }
 /**
- * Las marcas que pone y quita Brain solo, al ver que una página ya no tiene ningún aviso abierto. Nunca quita la de una persona.
+ * Las marcas que pone y quita Brain solo, al ver que una página ya no tiene ningún aviso abierto. No toca lo que ha dicho una persona ni lo que la comprobación ha visto mal.
  * `avisos`: los del encargo, abiertos o no.
  */
 export function marcasSolas(t: Pick<Checklist, 'points' | 'marks'>, avisos: { url: string | null; abierto: boolean }[], at: string): { poner: Record<string, SeoTaskMark>; quitar: string[] } {
@@ -84,7 +84,7 @@ export function marcasSolas(t: Pick<Checklist, 'points' | 'marks'>, avisos: { ur
   const quitar: string[] = [];
   for (const { key } of t.points) {
     const m = t.marks[key];
-    if (quedan.get(key) === false && (!m || m.falta)) poner[key] = { by: 'Brain', at, sola: true };
+    if (quedan.get(key) === false && !m) poner[key] = { by: 'Brain', at, sola: true };
     if (quedan.get(key) === true && m?.sola) quitar.push(key);
   }
   return { poner, quitar };

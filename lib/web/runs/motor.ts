@@ -220,7 +220,7 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     };
     const fin = Date.now() + (deps.tramoMs ?? TRAMO_MS);
     const r = run.status === 'deshaciendo' ? await tramoDeshacer(t, fin) : await tramoHacer(t, fin);
-    queda = r.sigue;
+    queda = r.sigue && r.estado !== 'cede';
     return r;
   } catch (e) {
     if (e instanceof AIBudgetError) return parar(run, 'Se ha llegado al tope de gasto de IA. Sigue cuando se renueve.');
@@ -233,9 +233,17 @@ export async function avanzar(tenantId: string, runId: string, deps: Deps = {}, 
     if (!queda) await despertar(run).catch(aviso('siguiente trabajo de la web'));
   }
 }
-/** Al acabar uno, el siguiente de la misma web no espera a la pasada. */
+/** Un trabajo aprobado, o que se está deshaciendo, que se quedó sin turno en esta web. El que espera una foto ya tiene el suyo en la cola. */
+async function alguienEspera(run: WebRun): Promise<boolean> {
+  const [x] = await db.select({ id: webRuns.id }).from(webRuns).where(and(
+    eq(webRuns.siteId, run.siteId), sql`${webRuns.id} <> ${run.id}`, inArray(webRuns.status, ['aplicando', 'deshaciendo']), isNull(webRuns.leaseUntil),
+    sql`NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = ${RUN_JOB} AND j.status IN ('pendiente', 'en_curso') AND j.payload->>'runId' = ${webRuns.id}::text)`
+  )).limit(1);
+  return Boolean(x);
+}
+/** Al acabar uno, el siguiente de la misma web no espera a la pasada: antes lo aprobado que lo que se está preparando. */
 async function despertar(run: WebRun): Promise<void> {
-  const [otro] = await db.select({ id: webRuns.id, tenantId: webRuns.tenantId }).from(webRuns).where(and(eq(webRuns.siteId, run.siteId), sql`${webRuns.id} <> ${run.id}`, inArray(webRuns.status, [...EN_MARCHA]), isNull(webRuns.leaseUntil))).orderBy(asc(webRuns.createdAt)).limit(1);
+  const [otro] = await db.select({ id: webRuns.id, tenantId: webRuns.tenantId }).from(webRuns).where(and(eq(webRuns.siteId, run.siteId), sql`${webRuns.id} <> ${run.id}`, inArray(webRuns.status, [...EN_MARCHA]), isNull(webRuns.leaseUntil))).orderBy(sql`(${webRuns.status} = 'preparando')`, asc(webRuns.createdAt)).limit(1);
   if (otro) await encolar(otro);
 }
 async function parar(run: WebRun, motivo: string): Promise<{ sigue: boolean; estado: string }> {
@@ -286,11 +294,13 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
   const { run, receta } = t;
   const preparando = run.status === 'preparando';
   let seguidos = run.failures;
-  for (;;) {
+  for (let hechas = 0; ; hechas++) {
     const items = await leerItems(run.id);
     const it = items.find((i) => (preparando ? i.status === 'pendiente' : (POR_HACER as string[]).includes(i.status)));
     if (!it) break;
     if (Date.now() > fin) return { sigue: true, estado: run.status };
+    // Preparar es largo: lo que una persona ya ha aprobado en esta web va antes. Siempre tras hacer una, para no pararse.
+    if (preparando && hechas > 0 && (await alguienEspera(run))) return { sigue: true, estado: 'cede' };
     if (!(await t.sigue())) return { sigue: false, estado: 'cortado' };
     t.usd = 0;
     t.ctx.nota = it.note;

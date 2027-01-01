@@ -114,11 +114,12 @@ export async function syncFindings(
 export async function listFindings(
   tenantId: string,
   projectId: string,
-  opts: { status?: Finding['status'][]; kind?: string; limit?: number } = {}
+  opts: { status?: Finding['status'][]; kind?: string; sources?: string[]; limit?: number } = {}
 ): Promise<Finding[]> {
   const conds = [eq(findings.tenantId, tenantId), eq(findings.projectId, projectId)];
   if (opts.status?.length) conds.push(inArray(findings.status, opts.status));
   if (opts.kind) conds.push(eq(findings.kind, opts.kind));
+  if (opts.sources) conds.push(inArray(findings.source, opts.sources));
   return db
     .select()
     .from(findings)

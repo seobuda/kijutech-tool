@@ -13,7 +13,7 @@ export const SALUD_GROUP_LABEL: Record<SaludGroup, string> = {
   datos_estructurados: 'Datos estructurados',
   search_console: 'Cruce con Search Console',
   local: 'Local: nombre, dirección, teléfono y servicios',
-  web: 'Contacto, tienda y mantenimiento de la web'
+  web: 'Lo que Brain ve en la web conectada'
 };
 
 /** Los tipos de hallazgo de Salud. Se registran en el núcleo al arrancar (lib/seo/register.ts). */

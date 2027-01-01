@@ -7,7 +7,7 @@ import { sha1 } from '@/lib/core/crawl-extract';
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { diagnosticarWeb, registerWebDiagnostico, revisarAhora } from '@/lib/web/diagnostico/motor';
 import { getSaludView } from '@/lib/seo/salud/view';
-import { syncTasks } from '@/lib/seo/tareas/tareas';
+import { markPoint, syncTasks } from '@/lib/seo/tareas/tareas';
 import { turno } from '@/lib/web/diagnostico/agotados';
 import type { LeerJson } from '@/lib/web/diagnostico/catalogo';
 import { banco, O } from './web-hab-banco';
@@ -118,6 +118,11 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     expect(marcas).toMatchObject([[expect.stringMatching(/f1$/), { by: 'Brain', sola: true }]]);
     await va(false, false, true);
     expect((await tarea()).marks).toEqual({});
+    // Si una persona quita la marca de Brain, no se vuelve a poner sola.
+    await va(true, false, true);
+    const [clave] = Object.keys((await tarea()).marks);
+    await markPoint(b.tenantId, t.id, clave, false, { name: 'Jesús' });
+    expect((await tarea()).marks[clave]).toMatchObject({ by: 'Jesús', falta: expect.stringContaining('sigue pendiente') });
   });
   it('«Revisar la web»: sin proyecto no; si ya está en marcha, no se encola otra vez', async () => {
     await expect(revisarAhora(b.tenantId, '00000000-0000-4000-8000-000000000000', 'Yo')).rejects.toThrow('no existe');

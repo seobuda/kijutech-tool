@@ -9,13 +9,24 @@ import { datosInventados, decodificar, palabrasClave, plano, promesasNuevas, rai
 // Una por concepto, en castellano y catalán. Lo que lleva cifras ya lo mira datosInventados.
 const MATERIAL = 'algodon|coto|lana|llana|lino|seda|poliester|nailon|nylon|licra|elastano|viscosa|cuero|piel|pell|polipiel|madera|fusta|roble|pino|haya|nogal|bambu|contrachapado|metal|metalic[oa]s?|acero|acer|hierro|ferro|aluminio|alumini|laton|cobre|bronce|oro|plata|platino|titanio|ceramica|porcelana|vidrio|vidre|cristal|marmol|granito|piedra|cuarzo|plastico|plastic|silicona|goma|caucho|resina|carton|papel|fibra|espuma|viscoelastic[oa]s?|latex|terciopelo|gres|mdf|pvc|inox';
 const TIENDA = 'precio|preu|euros?|ofertas?|descuentos?|rebajas?|rebajad[oa]s?|stock|existencias|agotad[oa]s?|disponibles?|disponibilidad|envios?|enviaments?|entrega|devolucion(?:es)?|unidades';
-const CUALIDAD = 'impermeables?|resistentes?|ecologic[oa]s?|organic[oa]s?|vegan[oa]s?|hipoalergenic[oa]s?|artesanal(?:es)?|artesan[oa]s?|reciclad[oa]s?|reciclables?|sostenibles?|antideslizantes?|ignifug[oa]s?|lavables?|inoxidables?|macizo|maciza|natural(?:es)?|original(?:es)?|oficial(?:es)?|exclusiv[oa]s?|importad[oa]s?|espana|italia|europe[oa]s?|homologad[oa]s?|centimetros|milimetros|metros|kilos|gramos|litros|pulgadas|tallas?|talles?|medidas?';
+const CUALIDAD = 'impermeables?|resistentes?|ecologic[oa]s?|organic[oa]s?|vegan[oa]s?|hipoalergenic[oa]s?|artesanal(?:es)?|artesan[oa]s?|reciclad[oa]s?|reciclables?|sostenibles?|antideslizantes?|ignifug[oa]s?|lavables?|inoxidables?|macizo|maciza|natural(?:es)?|original(?:es)?|oficial(?:es)?|exclusiv[oa]s?|importad[oa]s?|espana|italia|europe[oa]s?|homologad[oa]s?|centimetros|milimetros|metros|kilos|gramos|litros|pulgadas|tallas?|talles?|medida';
 const MATERIALES = new RegExp(`(?<![\\p{L}\\p{N}])(${MATERIAL})(?![\\p{L}\\p{N}])`, 'gu');
 const SENSIBLE = new RegExp(`(?<![\\p{L}\\p{N}])(${MATERIAL}|${TIENDA}|${CUALIDAD})(?![\\p{L}\\p{N}])|€`, 'gu');
 
+/** Escribir «medidas» o «centímetros» no inventa nada si la ficha ya dice «45 cm». La cifra la mira datosInventados. */
+const UNIDADES: [RegExp, string[]][] = [
+  [/\d\s*(?:cm|mm|m|mts?|centimetros|milimetros|metros)(?![\p{L}\p{N}])|\d\s*[x×]\s*\d/u, ['medidas', 'medida']],
+  [/\d\s*cm(?![\p{L}\p{N}])/u, ['centimetros']],
+  [/\d\s*mm(?![\p{L}\p{N}])/u, ['milimetros']],
+  [/\d\s*(?:m|mts?)(?![\p{L}\p{N}])/u, ['metros']],
+  [/\d\s*kgs?(?![\p{L}\p{N}])/u, ['kilos']],
+  [/\d\s*grs?(?![\p{L}\p{N}])|\d\s*g(?![\p{L}\p{N}])/u, ['gramos']],
+  [/\d\s*l(?![\p{L}\p{N}])/u, ['litros']]
+];
 /** Precio, existencias, medidas, materiales o cualidades que nadie ha dicho. */
 export function noConsta(texto: string, conocido: string): string[] {
-  const sabe = new Set([...palabrasClave(conocido), ...(conocido.includes('€') ? ['€'] : [])].map(raiz));
+  const claro = plano(conocido);
+  const sabe = new Set([...palabrasClave(conocido), ...UNIDADES.flatMap(([re, palabras]) => (re.test(claro) ? palabras : [])), ...(conocido.includes('€') ? ['€'] : [])].map(raiz));
   return [...new Set((plano(texto).match(SENSIBLE) ?? []).filter((w) => !sabe.has(raiz(w))))];
 }
 /** Cifras y materiales que estaban y ya no están. */

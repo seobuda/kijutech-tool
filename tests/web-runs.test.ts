@@ -843,6 +843,24 @@ describe('frenos', () => {
     await db.update(webRuns).set({ leaseToken: 'x', leaseUntil: new Date(Date.now() + 60_000) }).where(eq(webRuns.id, uno.id));
     expect((await avanzar(tenantId, dos.id, deps())).estado).toBe('ocupado');
   });
+  it('lo aprobado no espera a que termine de prepararse otro', async () => {
+    conAncla(5);
+    const largo = await nuevo('enlaces', { ...enlaces(4), verAntes: true });
+    expect(largo.status).toBe('preparando');
+    const aprobado = await nuevo('retirar', { pages: [{ url: `${O}/p5/` }] });
+    await db.update(webRuns).set({ status: 'aplicando' }).where(eq(webRuns.id, aprobado.id));
+    const pendientes = async () => (await estados(largo.id)).filter((x) => x === 'pendiente').length;
+    const suyos = async () => (await db.select().from(jobs).where(eq(jobs.tenantId, tenantId))).filter((x) => (x.payload as { runId?: string }).runId === aprobado.id).length;
+    await db.delete(jobs).where(eq(jobs.tenantId, tenantId));
+    // Hace una página, cede el turno y llama al aprobado.
+    expect(await avanzar(tenantId, largo.id, deps())).toEqual({ sigue: true, estado: 'cede' });
+    expect(await pendientes()).toBe(3);
+    expect(await suyos()).toBe(1);
+    // Si el aprobado ya está en la cola, no hace falta ceder.
+    await avanzar(tenantId, largo.id, deps());
+    expect(await pendientes()).toBe(0);
+    expect(await suyos()).toBe(1);
+  });
   it('un trabajo atascado se retoma en la pasada y nadie ve los de otra cuenta', async () => {
     conAncla(1);
     const run = await nuevo('enlaces', enlaces(1));

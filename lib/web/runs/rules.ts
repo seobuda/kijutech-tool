@@ -87,6 +87,8 @@ export function plano(s: string): string {
   }
   return out;
 }
+/** WordPress embellece lo escrito al enseñarlo: 45x45 sale 45×45 y l'hivern, l’hivern. Para comparar, como se escribió. */
+export const sinAdornos = (s: string): string => s.replace(/(\d\s*)×(?=\s*\d)/g, '$1x').replace(/[‘’‚′]/g, "'").replace(/[“”„″]/g, '"').replace(/[–—]/g, '-').replace(/-{2,}/g, '-').replace(/…/g, '...');
 const LETRA = /[\p{L}\p{N}]/u;
 const VACIAS = new Set('a al ante con de del el en entre es la las lo los o para por que se sin su sus un una y tu tus nuestro nuestra mas i amb per els les dels una'.split(' '));
 /** Lo que comparten «baño» y «baños», «reforma» y «reformas»: para ver si dos palabras hablan de lo mismo. */
@@ -318,7 +320,7 @@ export function rota(status: number, html: string | null, antes: number | null, 
 /** Quita los textos que la página pública no enseña (módulos ocultos en Divi o Elementor). Si casi nada coincide, el dudoso es el método: se dejan todos. */
 export function soloVisibles<T extends { texto: string }>(segmentos: T[], html: string | null): T[] {
   if (!html) return segmentos;
-  const letras = (x: string) => plano(decodificar(x)).replace(/[^\p{L}\p{N}]+/gu, '');
+  const letras = (x: string) => plano(sinAdornos(decodificar(x))).replace(/[^\p{L}\p{N}]+/gu, '');
   const pagina = letras(html.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' '));
   // Basta con el principio o el final: por medio puede haber un código que la web cambia por otra cosa.
   const visto = segmentos.map((s) => { const t = letras(s.texto); return !t || pagina.includes(t.slice(0, 18)) || pagina.includes(t.slice(-18)); });

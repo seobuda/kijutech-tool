@@ -97,6 +97,7 @@ describe('catálogo: de aviso a tarea', () => {
     const r = marcasSolas({ points, marks }, [{ url: `${O}/a/`, abierto: false }, { url: `${O}/b/`, abierto: true }, { url: `${O}/c/`, abierto: true }, { url: `${O}/d/`, abierto: false }, { url: `${O}/d/`, abierto: true }], 'hoy');
     expect(r).toEqual({ poner: { [a]: { by: 'Brain', at: 'hoy', sola: true } }, quitar: [b] });
     expect(r.poner[d]).toBeUndefined();
+    expect(marcasSolas({ points, marks: { [a]: { by: 'Jesús', at: 'x', falta: 'Sigue mal' } } }, [{ url: `${O}/a/`, abierto: false }], 'hoy').poner).toEqual({});
     const base = { origin: 'plan', status: 'pendiente', waitReason: null, returns: 0, actualMinutes: null };
     expect(isStarted({ ...base, marks: r.poner }, [])).toBe(false);
     expect(isStarted({ ...base, marks }, [])).toBe(true);
