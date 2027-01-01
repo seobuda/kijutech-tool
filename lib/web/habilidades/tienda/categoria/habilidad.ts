@@ -8,8 +8,9 @@ import { escribirCategoria, repasar } from '@/lib/web/runs/ia';
 import type { Contenido } from '@/lib/web/runs/protocolo';
 import { contarPalabras, mismaUrl } from '@/lib/web/runs/rules';
 
-const MIN = 45;
-const MAX = 180;
+const MIN = 40;
+/** En el móvil va encima de los productos: más largo, los esconde. Lo que ya había escrito se respeta. */
+const MAX = 110;
 /** Lo que se enlaza en la propia lista: ni el menú, ni el pie, ni la columna, que enseñan otras cosas. */
 function loQueHay(html: string, url: string, publicadas: Contenido[]): string[] {
   const enlaces = extractPage(html.replace(/<(nav|footer|aside)\b[\s\S]*?<\/\1>/gi, ' '), url).links;
@@ -47,10 +48,10 @@ export const categoria: Receta = {
     const falla = (t: string) => {
       const n = contarPalabras(t);
       const faltan = perdidos(actual, t);
-      return n < MIN || n > MAX ? `tenía ${n} palabras` : faltan.length ? `perdía datos que ya estaban: ${faltan.join(', ')}` : pegaDe(t, conocido);
+      return n < MIN || n > Math.max(MAX, Math.round(contarPalabras(actual) * 1.3)) ? `tenía ${n} palabras` : faltan.length ? `perdía datos que ya estaban: ${faltan.join(', ')}` : pegaDe(t, conocido);
     };
     let pega = '';
-    for (let intento = 0; intento < 2; intento++) {
+    for (let intento = 0; intento < 3; intento++) {
       const ia = await escribirCategoria(ctx.q, { nombre: p.titulo, ruta: ruta(e.url), actual, dentro, busqueda }, [ctx.nota, pega && `La versión anterior no valía: ${pega}`].filter(Boolean).join('. ') || null);
       ctx.gasto(ia.usd);
       const v = (ia.valor ?? {}) as Record<string, unknown>;
@@ -73,7 +74,7 @@ export const categoria: Receta = {
         espera: { textos: quedan }
       };
     }
-    return { tipo: 'manual', motivo: `Brain no ha dado con una descripción que valga (${pega}).` };
+    return { tipo: 'manual', elige: true, motivo: `Brain no ha dado con una descripción que valga (${pega}). Escribe qué hay en la categoría y lo intenta otra vez.` };
   },
   // Muchos temas (Divi, Elementor) no enseñan la descripción de una categoría.
   siNoSeVe: 'quitar',

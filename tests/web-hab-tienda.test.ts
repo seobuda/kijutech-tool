@@ -53,7 +53,7 @@ describe('categoria', () => {
   ])('no publica %s', async (_q, malo) => {
     dice(malo, DOS);
     expect(await item()).toMatchObject({ status: 'manual' });
-    expect(ia.categoria).toHaveBeenCalledTimes(2);
+    expect(ia.categoria).toHaveBeenCalledTimes(3);
     expect(b.web.escrituras).toBe(0);
   });
   it('lo que corrige el repaso también pasa por el código', async () => {

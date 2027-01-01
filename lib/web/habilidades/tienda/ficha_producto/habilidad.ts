@@ -40,7 +40,7 @@ export const ficha_producto: Receta = {
     const total = (textos: string[]) => { const van = perdidos([corta, conLarga ? larga : ''].join(' '), `${textos.join(' ')} ${caracteristicas} ${conLarga ? '' : larga}`); return van.length ? `perdía datos que ya estaban: ${van.join(', ')}` : ''; };
     const cabe = (id: string, t: string) => id !== 'corta' || (contarPalabras(t) >= 8 && contarPalabras(t) <= 60);
     let pega = '';
-    for (let intento = 0; intento < 2; intento++) {
+    for (let intento = 0; intento < 3; intento++) {
       const ia = await escribirFicha(ctx.q, { nombre: p.titulo, ruta: ruta(e.url), corta, larga, caracteristicas, busqueda, conLarga }, [ctx.nota, pega && `La versión anterior no valía: ${pega}`].filter(Boolean).join('. ') || null);
       ctx.gasto(ia.usd);
       const v = (ia.valor ?? {}) as Record<string, unknown>;
