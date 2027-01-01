@@ -1,7 +1,7 @@
 # Repasar lo que no ha ido bien, y lo que Google marca con error
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-h-repaso  
-**Commit:** d6755d9d6be6283aa7197e3ef3893067312fb540
+**Commit:** d6c506947bcd53bb29898873116f3f28644ba99f
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, tanda H (primera parte) y resto de D, base `299995ce`. Construye Opus 5.6.
@@ -19,11 +19,17 @@ Mapa Visual actualizado en los pasos de indexación y detectores. Comprobación 
 ## Migraciones aplicadas
 Ninguna.
 
+## Revisiones
+Primera vuelta sobre `89bf1342`, 1 ene 2027:
+- `revisor-codigo` (Sonnet 5.6): aprobar con cambios. Cuatro medios, todos avisos que se cerraban sin estar arreglados. Corregidos, con prueba en base de datos.
+- `auditor-ux` (Fable 5.2): con cambios. Un medio: en Salud web se cortaba lo que dice Google. Corregido, y cuatro de los bajos.
+
 ## Decisiones técnicas tomadas en auto mode
 - **El repaso espera a los 56 días** y pide una medición válida y sin otros cambios a la vez. A los 28 días puede ser el vaivén normal.
-- **Repasado es repasado:** medir otra vez a los 90 días no lo reabre.
+- **Repasado es repasado, cambio a cambio:** medir otra vez a los 90 días no lo reabre, y un repaso no cierra los demás.
+- **Una medición posterior con otro cambio a la vez no cierra el aviso:** manda la última limpia.
 - **Que no haya ningún mapa enviado no avisa.** Google solo lista los de esa misma propiedad: daría falsas alarmas. Si falta en la web, ya lo dice la auditoría.
-- **Un error que deja de salir solo se cierra si se ha mirado al menos la mitad de la web.**
+- **Un error de datos solo se cierra si sus páginas se han vuelto a mirar y siguen en Google.** Un mapa reenviado y sin leer tampoco se da por bueno.
 - **Brain no deshace solo:** la bajada puede ser por otra causa.
 
 ## Qué verificar manualmente
