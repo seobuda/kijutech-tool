@@ -39,7 +39,7 @@ async function pageTitles(tenantId: string, projectId: string): Promise<TituloDe
 const fechaDe = (e: unknown): string | null => { const f = (e as { fecha?: unknown } | null)?.fecha; return typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f) ? f : null; };
 type Aviso = { url: string | null; abierto: boolean };
 /** Los avisos de cada encargo: cuáles siguen abiertos y, en los datos de la tienda, qué le pasa a cada producto. */
-async function avisosDe(tenantId: string, rows: { id: string; technique: string; status: string; findingIds: string[] }[]): Promise<Map<string, { avisos: Aviso[]; detalles?: Detalle[] }>> {
+async function avisosDe(tenantId: string, rows: { id: string; technique: string; status: string; findingIds: string[] }[]): Promise<Map<string, { avisos: Aviso[]; nombres: Map<string, string>; detalles?: Detalle[] }>> {
   const suyas = rows.filter((p) => p.findingIds.length && p.status === 'aprobada');
   if (!suyas.length) return new Map();
   const ids = [...new Set(suyas.flatMap((p) => p.findingIds))];
@@ -51,7 +51,8 @@ async function avisosDe(tenantId: string, rows: { id: string; technique: string;
   };
   return new Map(suyas.map((p) => {
     const mios = p.findingIds.flatMap((id) => fs.get(id) ?? []);
-    return [p.id, { avisos: mios.map((f) => ({ url: f.url, abierto: f.status === 'abierto' })), ...(p.technique === 'datos_tienda' ? { detalles: mios.flatMap(detalle) } : {}) }];
+    const nombres = new Map(mios.flatMap((f): [string, string][] => { const n = (f.evidence as { nombre?: unknown } | null)?.nombre; return f.url && typeof n === 'string' && n ? [[claveUrl(f.url), n]] : []; }));
+    return [p.id, { nombres, avisos: mios.map((f) => ({ url: f.url, abierto: f.status === 'abierto' })), ...(p.technique === 'datos_tienda' ? { detalles: mios.flatMap(detalle) } : {}) }];
   }));
 }
 
@@ -82,7 +83,7 @@ async function planSources(tenantId: string, projectId: string, titulo: TituloDe
         detalles: de.get(p.id)?.detalles
       },
       projectId,
-      titulo
+      (u) => de.get(p.id)?.nombres.get(claveUrl(u)) ?? titulo(u)
     )
   }));
 }

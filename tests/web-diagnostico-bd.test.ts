@@ -109,6 +109,10 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     const t = await tarea();
     expect(t).toMatchObject({ dueOn: '2027-01-04', marks: {} });
     expect(t.points.map((p) => p.text).sort()).toEqual(['Foco modelo 1', 'Foco modelo 2']);
+    const [otra] = await db.insert(seoPlanItems).values({ tenantId: b.tenantId, projectId: P, planKey: 'producto_descrito:p', title: 'Describir 2 productos de la tienda', description: 'x', technique: 'producto_descrito', findingIds: fs.map((f) => f.id), urls: fs.map((f) => f.url!), estHours: '1.0', status: 'aprobada' }).returning();
+    await tarea();
+    const [s] = await db.select().from(seoTasks).where(eq(seoTasks.originRef, otra.id));
+    expect(s.points.map((p) => p.text).sort()).toEqual(['Foco modelo 1', 'Foco modelo 2']);
     await va(true, false, true);
     const marcas = Object.entries((await tarea()).marks);
     expect(marcas).toMatchObject([[expect.stringMatching(/f1$/), { by: 'Brain', sola: true }]]);
