@@ -39,7 +39,7 @@ export const mudar: Receta = {
     if (!SLUG.test(slug)) return manual('La dirección nueva solo puede llevar minúsculas sin tildes, números y guiones.');
     if (ruta(e.url) === '/') return manual('La dirección de la portada no se cambia.');
     if (u.search || /\.[a-z0-9]{2,5}$/i.test(u.pathname)) return manual('Esa dirección lleva parámetros o una extensión: cámbiala a mano en WordPress.');
-    if (GRACIAS.test(u.pathname)) return manual('Parece una página de gracias: la medición de contactos puede depender de su dirección.');
+    if (GRACIAS.test(u.pathname)) return manual('Parece una página de gracias: la medición de contactos puede depender de su dirección. Mejor déjala como está.');
     const a = await abrir(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;
@@ -50,10 +50,10 @@ export const mudar: Receta = {
     if (v.status !== 200 || !mismaUrl(v.finalUrl, p.url)) return manual('Su dirección de ahora no se abre bien: hay que arreglar eso antes.');
     const [otra] = await resolver(ctx.http, ctx.sitio, [nueva]);
     const n = await ctx.estado(nueva);
-    if (otra?.objeto || (n.status === 200 && mismaUrl(n.finalUrl, nueva))) return manual(`${ruta(nueva)} ya la usa otra página: elige otra dirección.`);
+    if (otra?.objeto || (n.status === 200 && mismaUrl(n.finalUrl, nueva))) return manual(`${ruta(nueva)} ya la usa otra página. Pide otra en Contenidos → Páginas.`);
 
     const peticiones: Peticion[] = [{ objeto: p.objeto, ops: [{ op: 'contenido.mudar', slug, hash: p.campos_hash }] }];
-    const vista: Vista[] = [{ etiqueta: 'Dirección nueva', antes: ruta(p.url), despues: ruta(nueva), contexto: p.titulo }];
+    const vista: Vista[] = [{ etiqueta: 'Dirección nueva', antes: ruta(p.url), despues: ruta(nueva), contexto: p.titulo }, { etiqueta: 'La dirección antigua', antes: null, despues: 'Seguirá funcionando: lleva sola a la nueva.' }];
     const quedan: Record<string, number> = {};
     const aparte: string[] = [];
     const desde = (e.datos.desde as string[]).filter((x) => mismoDominio(x, p.url));
@@ -71,7 +71,7 @@ export const mudar: Receta = {
     const canon = p.meta.guardado?.canonical;
     const sinTocar = aparte.length + Math.max(0, desde.length - MAX_DESDE);
     const avisos = [
-      canon && mismaUrl(canon, p.url) && 'La página tiene puesta a mano su dirección principal (canonical): cámbiala después.',
+      canon && mismaUrl(canon, p.url) && 'La página tiene puesta a mano su dirección principal (canonical): cámbiala después en WordPress, en su plugin de SEO.',
       sinTocar && `${sinTocar === 1 ? 'Una página seguirá' : `${sinTocar} páginas seguirán`} enlazando a la antigua. La redirección lo cubre.`
     ].filter(Boolean);
     return { tipo: 'cambiar', peticiones, vista, dudoso: avisos.join(' ') || null, espera: { muda: { de: p.url, a: nueva }, quedan, tambien: [nueva, ...Object.keys(quedan)] } };

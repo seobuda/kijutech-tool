@@ -75,8 +75,8 @@ export async function mover(run: WebRun, a: ExecState, patch: Partial<typeof web
 }
 async function avisar(r: WebRun, by: ExecBy | null): Promise<void> {
   const items = await leerItems(r.id);
-  const movidas = mudanzasDe(items);
-  if (movidas.length && r.projectId) await apuntarMudanzas(r.tenantId, r.projectId, movidas).catch(aviso('direcciones nuevas'));
+  let movidas = mudanzasDe(items);
+  if (movidas.length && r.projectId) movidas = await apuntarMudanzas(r.tenantId, r.projectId, movidas).catch((e) => (aviso('direcciones nuevas')(e), movidas));
   await emitExecution({
     tenantId: r.tenantId, id: r.id, origin: { kind: r.originKind as ExecOrigin['kind'], ref: r.originRef }, state: r.status as ExecState, counts: contar(items), by, note: r.error,
     urls: items.filter((i) => ['comprobado', 'aceptado'].includes(i.status) && i.url).map((i) => i.url!),
@@ -542,7 +542,9 @@ async function deshacerCambios(t: Pick<Turno, 'ctx'>, it: Pick<WebRunItem, 'id'>
 async function deshacerItem(t: Pick<Turno, 'ctx'>, it: WebRunItem, by: string): Promise<boolean> {
   const cambios = await deshacerCambios(t, it, it.changes as unknown as Hecho[]);
   const bien = cambios.every((c) => c.deshecho);
-  await guarda(it.id, { changes: cambios as Record<string, unknown>[], decidedBy: by, decidedAt: new Date(), ...(bien ? { status: 'deshecho', reason: 'Se ha dejado como estaba.' } : { status: 'falta', reason: cambios.some((c) => c.divergido) ? 'Alguien ha editado esa parte después: deshazlo a mano en WordPress.' : `No se ha podido deshacer. ${cambios.find((c) => c.fallo)?.fallo ?? ''}`.trim() }) });
+  // La página ha vuelto y un enlace ya corregido se queda apuntando a donde no hay nada.
+  const suelto = cambios.some((c) => c.op === 'contenido.mudar' && c.deshecho) && cambios.some((c) => c.op === 'enlace.editar' && !c.deshecho);
+  await guarda(it.id, { changes: cambios as Record<string, unknown>[], decidedBy: by, decidedAt: new Date(), ...(bien ? { status: 'deshecho', reason: 'Se ha dejado como estaba.' } : { status: 'falta', reason: suelto ? 'La página ha vuelto a su dirección, pero un enlace quedó en la que ya no existe. Corrígelo a mano en WordPress.' : cambios.some((c) => c.divergido) ? 'Alguien ha editado esa parte después: deshazlo a mano en WordPress.' : `No se ha podido deshacer. ${cambios.find((c) => c.fallo)?.fallo ?? ''}`.trim() }) });
   return bien;
 }
 const conCambios = (i: WebRunItem) => (i.changes as unknown as Hecho[]).some((c) => !c.deshecho);
@@ -707,7 +709,12 @@ export async function corregir(tenantId: string, id: string, itemId: string, not
   if (limpia.length < 2) throw new RunError('Escribe qué quieres cambiar.');
   const { run, it } = await unItem(tenantId, id, itemId, ['por_revisar', 'lista']);
   if (it.attempts >= 5) throw new RunError('Ya se ha repetido cinco veces. Hazlo a mano en WordPress.');
-  if (conCambios(it) && !(await deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120)).catch(diFallo))) throw new RunError('No se ha podido dejar esa página como estaba: cámbiala a mano en WordPress.');
+  if (conCambios(it)) {
+    const bien = await deshacerItem(await contextoSuelto(run, deps), it, by.name.slice(0, 120)).catch(diFallo);
+    // Antes de vaciar lo hecho: quien guarda direcciones tiene que saber que la página ha vuelto.
+    if (mudanzasDe([it]).length) await avisar(run, by);
+    if (!bien) throw new RunError('No se ha podido dejar esa página como estaba: cámbiala a mano en WordPress.');
+  }
   const antes = veAntes(run);
   const previa = (it.payload as Guardado).espera ?? (it.payload as Guardado).previa;
   await apuntar(run, [it], 'corregido', by, limpia);

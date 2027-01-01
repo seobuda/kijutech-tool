@@ -6,7 +6,8 @@ import { clientAssets, clients, interventions, projectAssets, projectPageMoves, 
 import { sha1 } from '@/lib/core/crawl-extract';
 import { apuntarMudanzas, direccionDeAhora, rastro } from '@/lib/core/page-moves';
 import { setProjectScope, unirSearchConsole } from '@/lib/projects/scope';
-import { alMudar, comoDireccion } from '@/lib/seo/paginas/mudar';
+import { comoDireccion } from '@/lib/seo/inventario/vista';
+import { alMudar } from '@/lib/seo/paginas/mudar';
 
 const SLUG = 'mudanzas-test';
 const W = 'https://mudanzas.test';
@@ -54,6 +55,15 @@ describe('el rastro de las direcciones', () => {
     expect((await direccionDeAhora(P))(A)).toBe(A);
     await apuntarMudanzas(T, P, [ida]);
     expect(await db.select({ de: projectPageMoves.fromUrl }).from(projectPageMoves).where(eq(projectPageMoves.projectId, P))).toEqual([{ de: A }]);
+  });
+  it('si se deshizo antes de quedar apuntada, no deja rastro', async () => {
+    const X = { de: `${W}/uno/`, a: `${W}/dos/`, deshecha: true };
+    expect(await apuntarMudanzas(T, P, [X])).toEqual([]);
+    expect((await direccionDeAhora(P))(X.a)).toBe(X.a);
+    await apuntarMudanzas(T, P, [{ ...X, deshecha: false }]);
+    // Y avisar dos veces de la vuelta sigue contando.
+    expect(await apuntarMudanzas(T, P, [X])).toEqual([X]);
+    expect(await apuntarMudanzas(T, P, [X])).toEqual([X]);
   });
   it('SEO pasa lo suyo a la dirección de ahora, conserva la corrección de una persona y vuelve', async () => {
     const [pag] = await db.insert(seoContentPages).values({ tenantId: T, projectId: P, url: A, urlHash: sha1(A), title: 'Reforma', locked: ['role'] } as never).returning();

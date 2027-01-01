@@ -12,11 +12,8 @@ import { urlVariants } from '@/lib/core/measure';
 import { cambiaEn } from '@/lib/core/page-moves';
 import { projectWebUrl } from '@/lib/core/project-web';
 import { enqueueInventory } from '@/lib/seo/inventario/inventario';
-import { pageName } from '@/lib/seo/inventario/vista';
+import { comoDireccion, pageName } from '@/lib/seo/inventario/vista';
 import { desdeDonde } from '@/lib/seo/tareas/origenes';
-
-/** «Reformas de baños» → «reformas-de-banos». */
-export const comoDireccion = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120);
 
 export async function encargarMudanza(tenantId: string, projectId: string, pageId: string, final: string, by: ExecBy): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const slug = comoDireccion(final);

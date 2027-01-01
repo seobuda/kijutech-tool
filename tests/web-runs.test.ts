@@ -515,6 +515,26 @@ describe('cambiar la dirección de una página', () => {
     expect(web.redir.size).toBe(0);
     expect([web.html('/reforma/'), web.html('/a/')]).toEqual(antes);
   });
+  it('al repetir con una indicación, avisa de que la página ha vuelto a su dirección', async () => {
+    montar();
+    const { run, it } = await mudar();
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    await hasta(run.id);
+    const n = eventos.length;
+    await corregir(tenantId, run.id, it.id, 'Más corta', by, deps());
+    expect(eventos[n].movidas).toEqual([{ de: `${O}/reforma/`, a: `${O}/reformas-de-banos/`, deshecha: true }]);
+    expect(web.redir.size).toBe(0);
+  });
+  it('si un enlace no se puede devolver, dice que ha quedado llevando a una dirección que no existe', async () => {
+    montar();
+    const { run, it } = await mudar();
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    await hasta(run.id);
+    web.divergen.add('enlace.editar');
+    expect(await deshacerUno(tenantId, run.id, it.id, by, deps())).toBe(false);
+    web.divergen.clear();
+    expect((await leerItems(run.id))[0].reason).toContain('ya no existe');
+  });
   it('para si la dirección está mal escrita u ocupada, o es la portada o una de gracias', async () => {
     montar();
     web.pagina('/', [relleno]);

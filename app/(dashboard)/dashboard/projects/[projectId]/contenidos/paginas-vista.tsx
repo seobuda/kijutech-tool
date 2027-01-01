@@ -5,7 +5,7 @@ import { Fragment, useMemo, useState, useTransition, type FormEvent } from 'reac
 import { useRouter } from 'next/navigation';
 import { Chip, ChipBorde, Tabla, Vacio, boton } from '@/components/ui/piezas';
 import type { PageView } from '@/lib/seo/inventario/inventario';
-import { INTENT_LABEL, pageName, ROLE_LABEL, shortUrl, TYPE_LABEL } from '@/lib/seo/inventario/vista';
+import { comoDireccion, INTENT_LABEL, pageName, ROLE_LABEL, shortUrl, TYPE_LABEL } from '@/lib/seo/inventario/vista';
 import { correctPageAction } from '@/lib/seo/inventario-actions';
 import { mudarPaginaAction } from '@/lib/seo/paginas-actions';
 import { useAccion } from './usar-accion';
@@ -85,8 +85,10 @@ function Mudar({ projectId, p }: { projectId: string; p: PageView }) {
   const [error, setError] = useState<string | null>(null);
   const [pendiente, start] = useTransition();
   if (!ahora) return null;
+  const quedara = comoDireccion(final);
   const enviar = (e: FormEvent) => {
     e.preventDefault();
+    setError(null);
     start(async () => {
       const r = await mudarPaginaAction(projectId, p.id, final).catch(() => ({ ok: false as const, error: 'No se pudo conectar. Prueba otra vez.' }));
       if (r.ok) router.push(`/dashboard/webs/trabajos/${r.id}`);
@@ -98,9 +100,10 @@ function Mudar({ projectId, p }: { projectId: string; p: PageView }) {
       <label className="block text-sm font-medium">Dirección de la página
         <span className="mt-1 flex flex-wrap items-center gap-2 font-normal"><span className="break-all text-muted-foreground">{ruta.slice(0, ruta.length - ahora.length)}</span><input value={final} onChange={(e) => setFinal(e.target.value)} maxLength={120} className={`${campo} mt-0 min-w-0 flex-1 basis-60`} /></span>
       </label>
-      <p className="text-sm text-muted-foreground">Cambiarla no mejora puestos. Si hay anuncios que llevan a ella, cámbiala también allí.</p>
+      {quedara !== ahora && quedara !== final.trim() && <p className="break-all text-sm">Quedará así: {ruta.slice(0, ruta.length - ahora.length)}{quedara}</p>}
+      <p className="text-sm text-muted-foreground">La antigua llevará a la nueva. Cambiarla no mejora puestos. Si hay anuncios que llevan a ella, cámbiala también allí.</p>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={pendiente || !final.trim() || final.trim() === ahora} className={boton()}>{pendiente ? 'Preparando…' : 'Preparar el cambio'}</button>
+        <button type="submit" disabled={pendiente || !quedara || quedara === ahora} className={boton()}>{pendiente ? 'Preparando…' : 'Preparar el cambio'}</button>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </div>
     </form>

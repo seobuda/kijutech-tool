@@ -14,6 +14,9 @@ Encargo BRAIN-MARCA, tanda H (segunda parte), base `386bc0a0`. Construye Opus 5.
 - **Search Console se une solo al proyecto** al añadirlo a la ficha (`unirSearchConsole`). En MuyNoni se había quedado sin unir y el proyecto no tenía datos.
 - **Cuota de visibilidad:** salía 136 % porque una web repetida en los diez primeros contaba dos veces.
 
+- **Tras la primera revisión** (`revisor-codigo`, BLOQUEAR sobre `657262ac`): «Repetir con mi indicación» avisa de que la página ha vuelto; si un enlace no se puede devolver, el trabajo lo dice; una mudanza que se deshizo al publicar no deja rastro.
+- **Tras la auditoría** (`auditor-ux`, aprobada): se dice que la antigua lleva a la nueva, en el formulario y en el trabajo, y el formulario enseña cómo quedará la dirección.
+
 ## Migraciones aplicadas
 `0132_mudanzas.sql`, aditiva. En local, con copia previa en `backups/backup_pre_mudanzas_20270101.sql`.
 

@@ -12,6 +12,8 @@ const h = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 1
 export class WebFalsa {
   paginas = new Map<string, Pagina>();
   redir = new Map<string, string>();
+  /** Lo que alguien ha editado después: ya no se puede devolver. */
+  divergen = new Set<string>();
   cambios: Guardado[] = [];
   claves = new Map<string, unknown>();
   pedidos = new Map<string, string>();
@@ -139,7 +141,7 @@ export class WebFalsa {
       const c = this.cambios.find((x) => x.id === b.cambio);
       if (!c) return error(404, 'kiju_no_objeto');
       if (c.deshecho) return { status: 200, body: { ok: true, estado: 'ya_deshecho' } };
-      c.deshecho = c.repone();
+      c.deshecho = !this.divergen.has(c.op) && c.repone();
       return { status: 200, body: { ok: c.deshecho, estado: c.deshecho ? 'deshecho' : 'divergido' } };
     }
     if (ruta === '/comprobar') return { status: 200, body: { resultados: (b.cambios as number[]).map((id) => ({ id, estado: this.cambios.find((c) => c.id === id)?.deshecho ? 'deshecho' : 'vigente' })) } };

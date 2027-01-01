@@ -3,7 +3,7 @@ import 'server-only';
 // Núcleo · páginas que han cambiado de dirección (1 ene 2027). Search Console y el último rastreo siguen hablando de la antigua
 // durante semanas: sin esto, una página recién mudada parecería otra, sin visitas ni historia. Quien cambia la dirección lo
 // apunta aquí; quien lee páginas pregunta cuál es la de ahora.
-import { and, arrayOverlaps, eq, gt, ne } from 'drizzle-orm';
+import { and, arrayOverlaps, eq, gt, ne, or } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { interventions, projectPageMoves } from '@/lib/db/schema';
 import { urlVariants } from '@/lib/core/measure';
@@ -40,10 +40,17 @@ export async function direccionDeAhora(projectId: string, desde?: Date): Promise
   return rastro(await db.select({ fromKey: projectPageMoves.fromKey, toUrl: projectPageMoves.toUrl }).from(projectPageMoves).where(and(eq(projectPageMoves.projectId, projectId), desde ? gt(projectPageMoves.movedAt, desde) : undefined)));
 }
 
-/** Apunta lo que se ha movido o ha vuelto. Se puede repetir sin efecto. */
-export async function apuntarMudanzas(tenantId: string, projectId: string, mudanzas: Mudanza[]): Promise<void> {
-  for (const { de, a, deshecha } of mudanzas) {
+/** Apunta lo que se ha movido o ha vuelto. Se puede repetir sin efecto. Devuelve lo que cuenta: si se deshizo antes de quedar apuntada, no hubo mudanza. */
+export async function apuntarMudanzas(tenantId: string, projectId: string, mudanzas: Mudanza[]): Promise<Mudanza[]> {
+  const cuentan: Mudanza[] = [];
+  for (const m of mudanzas) {
+    const { de, a, deshecha } = m;
     await db.transaction(async (tx) => {
+      if (deshecha) {
+        const hubo = await tx.select({ x: projectPageMoves.fromKey }).from(projectPageMoves).where(and(eq(projectPageMoves.projectId, projectId), or(and(eq(projectPageMoves.fromKey, clave(de)), eq(projectPageMoves.toUrl, a)), and(eq(projectPageMoves.fromKey, clave(a)), eq(projectPageMoves.toUrl, de))))).limit(1);
+        if (!hubo.length) return;
+      }
+      cuentan.push(m);
       // Volver es otra mudanza: lo que se vio en la nueva mientras estuvo allí también es de esta página.
       const [desde, hasta] = deshecha ? [a, de] : [de, a];
       // La que vuelve a usarse deja de ser «antigua»: si no, llevaría a otra o daría vueltas.
@@ -58,4 +65,5 @@ export async function apuntarMudanzas(tenantId: string, projectId: string, mudan
       }
     });
   }
+  return cuentan;
 }

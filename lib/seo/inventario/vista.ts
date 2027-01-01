@@ -63,3 +63,5 @@ export function clusters(d: { pages: PageView[]; links: LinkView[]; overlaps: Ov
     loose: d.pages.filter((p) => p.role === 'suelta' && p.pageType === 'articulo').length
   };
 }
+/** «Reformas de baños» → «reformas-de-banos». */
+export const comoDireccion = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 120).replace(/^-+|-+$/g, '');
