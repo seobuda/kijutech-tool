@@ -519,6 +519,11 @@ def g_portada():
     # La biblioteca: por palabras, sin acentos ni plurales, y solo las anchas.
     e, r = v2('medios', {'buscar': ['DORMITORIOS', 'azules', 'nada']})
     ok(r['total'] >= 1 and r['medios'][0]['objeto']['id'] == a and r['medios'][0]['titulo'] and r['medios'][0]['miniatura'].startswith('http'), 'biblioteca: busca por palabras', r)
+    salas = [nueva(f'decoracion-salon-{k}.png', 900 + k, 500)['objeto']['id'] for k in range(4)]
+    cuna = nueva('habitacion-clara.png', 950, 500)['objeto']['id']
+    m = v2('medios', {'buscar': ['decoracion', 'habitacion', 'bebe']})[1]['medios']
+    ok(m[0]['objeto']['id'] == cuna and m[0]['parecido'] == 1 and {x['objeto']['id'] for x in m[1:]} == set(salas) and all(x['parecido'] < 1 for x in m[1:]), 'biblioteca: la palabra rara cuenta más que la que está en todas', [(x['titulo'], x['parecido']) for x in m])
+    ok('parecido' not in v2('medios', {'pagina': 1})[1]['medios'][0], 'biblioteca: sin buscar, como siempre')
     ok(v2('medios', {'buscar': ['dormitorio'], 'minimo_ancho': 1301})[1]['total'] == 0, 'biblioteca: ancho mínimo')
     ok(v2('medios', {'buscar': ['zzz']})[1]['total'] == 0 and v2('medios', {'buscar': [1]})[0] == 422, 'biblioteca: sin resultados y mal pedida')
 
@@ -858,8 +863,9 @@ def g_copias():
     cortar(k)
     ok(operar(None, op, clave=k)[1]['cambios'][0]['id'] == id and cajas('copia') == hay, 'copia: tras un corte retoma la hecha, no duplica')
     s = v2('salud', {})[1]['copias']['propias']
-    ok(s['cuantas'] == n + 2 and s['tope_mb'] == 200, 'copia: sale en salud', s)
-    ids = [operar(None, op)[1]['cambios'][0] for _ in range(6)]
+    ok(s['cuantas'] == min(5, n + 2) and s['tope_mb'] == 200, 'copia: sale en salud', s)
+    # Una por segundo: se ordenan por la hora de su nombre, y en el mismo segundo es azar cuál se queda.
+    ids = [(time.sleep(1.1), operar(None, op)[1]['cambios'][0])[1] for _ in range(6)]
     ok(len(cajas('copia')) == 5 and ids[-1]['despues']['nombre'] in cajas('copia') and estado(id) == 'divergido', 'copia: se guardan las 5 últimas', cajas('copia'))
     c = ids[-1]
     sh('sh', '-c', f'printf x >> {carpeta()}/{c["despues"]["nombre"]}')

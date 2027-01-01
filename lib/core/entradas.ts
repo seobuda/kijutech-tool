@@ -10,8 +10,8 @@ export type EntradaNueva = { titulo: string; /** Ya limpio: solo texto y enlaces
 export type EntradaEstado = { estado: 'borrador' | 'publicada' | 'otro' | 'borrada'; url: string | null; /** Cambia si alguien toca el texto, el título o la dirección. */ huella: string | null; titulo: string | null };
 /** Una foto de la biblioteca de la web. `usos`: en cuántas páginas sale ya. */
 export type FotoWeb = { id: number; url: string; miniatura: string; alt: string; usos: number };
-/** La portada que tiene y las que hablan del tema. El hash es de lo que se ha visto: si cambia, no se publica. */
-export type Portadas = { actual: { url: string; alt: string } | null; hash: string; candidatas: FotoWeb[] };
+/** La portada que tiene y las que hablan del tema. `candidatas` null: no se ha podido leer la biblioteca. El hash es de lo que se ha visto: si cambia, no se publica. */
+export type Portadas = { actual: { url: string; alt: string } | null; hash: string; candidatas: FotoWeb[] | null };
 /** `poner` null: se queda como está. */
 export type PortadaVista = { hash: string; poner: number | null };
 export type EntradasWeb = {

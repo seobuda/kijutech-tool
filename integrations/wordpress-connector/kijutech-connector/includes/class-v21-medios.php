@@ -8,6 +8,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Kiju2_Medios {
+	/** Cuántas fotos devuelve como mucho una búsqueda. */
+	const MAX_BUSCADAS = 200;
+
 	public static function hash_archivo( $ruta ) {
 		return $ruta && is_file( $ruta ) ? substr( hash_file( 'sha256', $ruta ), 0, 16 ) : null;
 	}
@@ -27,32 +30,72 @@ class Kiju2_Medios {
 		return $out;
 	}
 
-	/** Las que llevan alguna de esas palabras en su título, su archivo o su texto alternativo. Primero las que llevan más. */
+	/**
+	 * Las que llevan alguna de esas palabras en su título, su archivo o su texto alternativo: número → parecido, de 1 (la que
+	 * más) a 0. Una palabra que sale en pocas fotos cuenta más: en una web de decoración, «decoración» no distingue nada.
+	 * Lee solo esos tres textos, sin pasar por la memoria de WordPress: una biblioteca puede tener decenas de miles.
+	 */
 	private static function buscar( $ids, $palabras, $ancho ) {
+		global $wpdb;
 		if ( ! is_array( $palabras ) || count( $palabras ) > 20 || array_filter( $palabras, 'is_string' ) !== $palabras ) {
 			throw new Kiju2_Error( 'kiju_valor', 'Hasta 20 palabras que buscar.' );
 		}
 		$pide = self::raices( implode( ' ', $palabras ) );
-		$van  = array();
+		$van   = array();
+		$veces = array();
 		foreach ( array_chunk( $ids, 500 ) as $trozo ) {
-			_prime_post_caches( $trozo, false, true );
-			foreach ( $trozo as $id ) {
-				$p = get_post( $id );
-				$n = $p ? count( array_intersect_key( $pide, self::raices( $p->post_title . ' ' . pathinfo( (string) get_post_meta( $id, '_wp_attached_file', true ), PATHINFO_FILENAME ) . ' ' . get_post_meta( $id, '_wp_attachment_image_alt', true ) ) ) ) : 0;
-				$m = $n && $ancho ? wp_get_attachment_metadata( $id ) : null;
-				if ( $n && ( ! $ancho || ( isset( $m['width'] ) && intval( $m['width'] ) >= $ancho ) ) ) {
+			$en     = implode( ',', array_map( 'intval', $trozo ) );
+			$textos = array();
+			foreach ( $wpdb->get_results( "SELECT ID, post_title FROM {$wpdb->posts} WHERE ID IN ({$en})" ) as $f ) {
+				$textos[ intval( $f->ID ) ] = $f->post_title;
+			}
+			foreach ( $wpdb->get_results( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN ({$en}) AND meta_key IN ('_wp_attached_file', '_wp_attachment_image_alt')" ) as $f ) {
+				$id = intval( $f->post_id );
+				if ( isset( $textos[ $id ] ) ) {
+					$textos[ $id ] .= ' ' . ( '_wp_attached_file' === $f->meta_key ? pathinfo( $f->meta_value, PATHINFO_FILENAME ) : $f->meta_value );
+				}
+			}
+			$wpdb->flush();
+			foreach ( $textos as $id => $texto ) {
+				$n = array_keys( array_intersect_key( $pide, self::raices( $texto ) ) );
+				foreach ( $n as $r ) {
+					$veces[ $r ] = isset( $veces[ $r ] ) ? $veces[ $r ] + 1 : 1;
+				}
+				if ( $n ) {
 					$van[ $id ] = $n;
 				}
+			}
+		}
+		foreach ( $van as $id => $n ) {
+			$van[ $id ] = 0;
+			foreach ( $n as $r ) {
+				$van[ $id ] += log( ( count( $ids ) + 1 ) / $veces[ $r ] );
 			}
 		}
 		$orden = array_keys( $van );
 		usort(
 			$orden,
 			function ( $a, $b ) use ( $van ) {
-				return $van[ $b ] === $van[ $a ] ? $b - $a : $van[ $b ] - $van[ $a ];
+				return $van[ $b ] === $van[ $a ] ? $b - $a : ( $van[ $b ] > $van[ $a ] ? 1 : -1 );
 			}
 		);
-		return $orden;
+		// Las medidas pesan más que los textos: solo de las que mejor encajan, y hasta tener bastantes.
+		$out = array();
+		$max = 0;
+		foreach ( array_slice( $orden, 0, 5 * self::MAX_BUSCADAS ) as $id ) {
+			if ( $ancho ) {
+				$m = wp_get_attachment_metadata( $id );
+				if ( ! isset( $m['width'] ) || intval( $m['width'] ) < $ancho ) {
+					continue;
+				}
+			}
+			$max        = $max > 0 ? $max : $van[ $id ];
+			$out[ $id ] = $max > 0 ? round( $van[ $id ] / $max, 2 ) : 1;
+			if ( count( $out ) >= self::MAX_BUSCADAS ) {
+				break;
+			}
+		}
+		return $out;
 	}
 
 	/** Datos del archivo que se sirve (el «-scaled» si WordPress lo redujo). */
@@ -90,7 +133,8 @@ class Kiju2_Medios {
 			);
 		}
 		if ( ! empty( $c['buscar'] ) ) {
-			$ids = self::buscar( $ids, $c['buscar'], isset( $c['minimo_ancho'] ) ? intval( $c['minimo_ancho'] ) : 0 );
+			$van = self::buscar( $ids, $c['buscar'], isset( $c['minimo_ancho'] ) ? intval( $c['minimo_ancho'] ) : 0 );
+			$ids = array_keys( $van );
 		}
 		$total = count( $ids );
 		$ids   = array_slice( $ids, ( $pag - 1 ) * $por, $por );
@@ -99,7 +143,7 @@ class Kiju2_Medios {
 		foreach ( $ids as $id ) {
 			$p     = get_post( $id );
 			$f     = self::ficha( $id );
-			$out[] = array( 'objeto' => Kiju2_Objeto::referencia( $p ), 'url' => (string) wp_get_attachment_url( $id ), 'miniatura' => (string) wp_get_attachment_image_url( $id, 'medium' ), 'titulo' => Kiju2_Html::plano( $p->post_title ), 'mime' => $f['mime'], 'ancho' => $f['ancho'], 'alto' => $f['alto'], 'kb' => $f['kb'], 'alt' => (string) get_post_meta( $id, '_wp_attachment_image_alt', true ), 'hash' => $f['hash'], 'usado_en' => self::usado_en( $id, $usos ) );
+			$out[] = array( 'objeto' => Kiju2_Objeto::referencia( $p ), 'url' => (string) wp_get_attachment_url( $id ), 'miniatura' => (string) wp_get_attachment_image_url( $id, 'medium' ), 'titulo' => Kiju2_Html::plano( $p->post_title ), 'mime' => $f['mime'], 'ancho' => $f['ancho'], 'alto' => $f['alto'], 'kb' => $f['kb'], 'alt' => (string) get_post_meta( $id, '_wp_attachment_image_alt', true ), 'hash' => $f['hash'], 'usado_en' => self::usado_en( $id, $usos ) ) + ( isset( $van[ $id ] ) ? array( 'parecido' => $van[ $id ] ) : array() );
 		}
 		return array( 'total' => $total, 'medios' => $out );
 	}

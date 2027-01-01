@@ -65,13 +65,14 @@ function ElegirPortada({ id, p, elegida, elige, apagado }: { id: string; p: Port
       <figure className="space-y-1">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={p.actual.url} alt={p.actual.alt} referrerPolicy="no-referrer" className="aspect-video w-48 rounded-lg border object-cover" />
-        <figcaption className="text-sm text-muted-foreground">Su portada</figcaption>
+        <figcaption className="text-sm text-muted-foreground">Su portada. Para cambiarla, en WordPress.</figcaption>
       </figure>
     );
   }
+  if (!p.candidatas) return <p className="text-sm text-muted-foreground">No tiene portada, y no se han podido ver las fotos de su biblioteca. Puedes ponerla en WordPress.</p>;
   if (!p.candidatas.length) return <p className="text-sm text-muted-foreground">No tiene portada, y en su biblioteca no hay fotos del tema. Puedes ponerla en WordPress.</p>;
-  const marco = 'flex min-h-11 cursor-pointer flex-col gap-1 rounded-lg border p-1.5 text-sm has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-ring';
-  const radio = (foto: number | null) => <input type="radio" name={`portada-${id}`} checked={elegida === foto} disabled={apagado} onChange={() => elige(foto)} className="size-4 accent-primary" />;
+  const marco = 'flex min-h-11 cursor-pointer flex-col gap-1 rounded-lg border p-1.5 text-sm has-checked:border-brand has-checked:ring-2 has-checked:ring-brand has-focus-visible:outline-2 has-focus-visible:outline-ring';
+  const radio = (foto: number | null, primero = false) => <input type="radio" autoFocus={primero} name={`portada-${id}`} checked={elegida === foto} disabled={apagado} onChange={() => elige(foto)} className="size-4 shrink-0 accent-brand" />;
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">Portada, de su biblioteca</legend>
@@ -81,8 +82,8 @@ function ElegirPortada({ id, p, elegida, elige, apagado }: { id: string; p: Port
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={f.miniatura} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-video w-full rounded object-cover" />
             <span className="flex items-start gap-2">
-              {radio(f.id)}
-              <span className="line-clamp-2 min-w-0 wrap-anywhere">{f.alt || `Foto ${i + 1}`}{f.usos > 0 && <span className="text-muted-foreground"> · ya sale en {f.usos === 1 ? 'otra página' : `${f.usos} páginas`}</span>}</span>
+              {radio(f.id, i === 0)}
+              <span className="line-clamp-2 min-w-0 wrap-anywhere">{f.alt}{f.usos > 0 && <span className="text-muted-foreground"> · ya sale en {f.usos === 1 ? 'otra página' : `${f.usos} páginas`}</span>}</span>
             </span>
           </label>
         ))}
@@ -114,7 +115,7 @@ export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolea
           <p role="status" className="text-sm">{visto.cambiado ? 'Alguien lo ha corregido en WordPress: se publica esa versión.' : 'Se publica el texto que has leído aquí.'}{!visto.portadas && ' ¿Ya tiene portada?'}</p>
           {visto.portadas && <ElegirPortada id={id} p={visto.portadas} elegida={foto} elige={setFoto} apagado={pendiente} />}
           <div className="flex flex-wrap gap-2">
-            <button type="button" autoFocus disabled={pendiente} onClick={() => { setVisto(null); publica(visto); }} className={boton('principal')}>Sí, publicar</button>
+            <button type="button" autoFocus={!visto.portadas?.candidatas?.length} disabled={pendiente} onClick={() => { setVisto(null); publica(visto); }} className={boton('principal')}>Sí, publicar</button>
             <button type="button" disabled={pendiente} onClick={() => setVisto(null)} className={boton('borde')}>Todavía no</button>
           </div>
         </div>

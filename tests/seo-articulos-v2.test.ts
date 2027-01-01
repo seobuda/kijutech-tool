@@ -422,7 +422,7 @@ describe('artículos contra la base', () => {
         expect(entrada().estado).toBe('draft');
         web.averia = (ruta) => (ruta === '/medios' ? { status: 500, body: '{}' } : null);
         const w = await reviewPublish(A.t, art.id);
-        expect(w.portadas).toMatchObject({ actual: null, candidatas: [] });
+        expect(w.portadas).toMatchObject({ actual: null, candidatas: null });
         expect(await publishArticle(A.t, art.id, w.huella, 'Jesus', { hash: w.portadas!.hash, poner: null })).toMatchObject({ pega: null });
       });
     });

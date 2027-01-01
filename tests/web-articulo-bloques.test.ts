@@ -34,6 +34,8 @@ it('las fotos para la portada: apaisadas, antes las libres y las grandes', () =>
   const m = (id: number, ancho: number | null, alto: number, usos = 0, x = {}) => ({ objeto: { tipo: 'medio', id }, url: `https://x.test/${id}.jpg`, ancho, alto, alt: '', titulo: `t${id}`, usado_en: Array(usos).fill({}), ...x });
   expect(fotosDe([m(1, 1600, 900, 2), m(2, 900, 600), m(3, 800, 1200), m(4, 1600, 900), m(5, null, 1), m(6, 1400, 900, 0, { url: 'javascript:x' })]).map((f) => [f.id, f.usos])).toEqual([[4, 0], [2, 0], [1, 2]]);
   expect(fotosDe([m(1, 1600, 900)])[0]).toEqual({ id: 1, url: 'https://x.test/1.jpg', miniatura: 'https://x.test/1.jpg', alt: 't1', usos: 0 });
+  // Una libre que apenas es del tema no adelanta a otra ya usada que sí lo es.
+  expect(fotosDe([m(1, 1600, 900, 1, { parecido: 1 }), m(2, 1600, 900, 0, { parecido: 0.4 }), m(3, 1600, 900, 0, { parecido: 0.7 })]).map((f) => f.id)).toEqual([3, 1]);
   expect(palabrasDe('Ideas para la habitación del bebé')).toEqual(['habitacion', 'bebe']);
 });
 it('el título de una tabla y una tabla de solo cabecera no se pierden', () => {

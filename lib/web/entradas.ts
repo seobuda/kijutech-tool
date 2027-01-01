@@ -26,17 +26,19 @@ const NECESITA = ['contenido.crear', 'contenido.estado'];
 const MAX_BLOQUES = 200;
 const MAX_FOTOS = 6;
 const CORTAS = new Set('para como con del las los una uno unos unas por que sus son mas muy sin sobre entre desde hasta ideas idea guia mejor mejores tipos consejos elegir'.split(' '));
-type Medio = { objeto: Objeto; url: string; miniatura?: string; titulo?: string; ancho: number | null; alto: number | null; alt: string; usado_en: unknown[] };
+type Medio = { objeto: Objeto; url: string; miniatura?: string; titulo?: string; ancho: number | null; alto: number | null; alt: string; usado_en: unknown[]; /** De 0 a 1, frente a la que más se parece. */ parecido?: number };
 /** Con qué palabras se busca una foto del tema. */
 export const palabrasDe = (tema: string): string[] => [...new Set(tema.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !CORTAS.has(w)))].slice(0, 10);
-/** Apaisadas; antes las que no salen en ninguna página y las que Google enseña en grande (1.200 px). El resto del orden es el de la web. */
+/** Cuánto puede quedarse por detrás de la que mejor encaja. */
+const PARECIDO = 0.6;
+/** Apaisadas y del tema; antes las que no salen en ninguna página y las que Google enseña en grande (1.200 px). El resto del orden es el de la web. */
 export function fotosDe(medios: Medio[]): FotoWeb[] {
   return medios
-    .filter((m) => m.ancho && m.alto && m.ancho >= m.alto * 1.2 && /^https?:\/\//.test(m.url))
+    .filter((m) => m.ancho && m.alto && m.ancho >= m.alto * 1.2 && /^https?:\/\//.test(m.url) && (m.parecido ?? 1) >= PARECIDO)
     .map((m, i) => ({ m, i, n: (m.usado_en.length ? 2 : 0) + (m.ancho! < 1200 ? 1 : 0) }))
     .sort((a, b) => a.n - b.n || a.i - b.i)
     .slice(0, MAX_FOTOS)
-    .map(({ m }) => ({ id: m.objeto.id, url: m.url, miniatura: m.miniatura || m.url, alt: m.alt || m.titulo || '', usos: m.usado_en.length }));
+    .map(({ m }) => ({ id: m.objeto.id, url: m.url, miniatura: m.miniatura || m.url, alt: m.alt || m.titulo || (m.url.split('/').pop() ?? '').replace(/\.\w+$/, '').replace(/[-_]+/g, ' '), usos: m.usado_en.length }));
 }
 type Deps = { http?: HttpFn; fetcher?: Fetcher; espera?: number; /** Lo que WordPress enseña a cualquiera en su API. Null: no contesta o está cerrada. */ publico?: (url: string) => Promise<unknown> };
 type Abierta = { site: WebSite; http: HttpFn; sitio: ConnectorSite };
@@ -188,8 +190,8 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         if (!suya) return null;
         const buscar = palabrasDe(tema);
         // Sin biblioteca se publica igual: la portada no para un artículo.
-        const r = suya.imagen || !buscar.length ? null : await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
-        return { actual: suya.imagen ? { url: suya.imagen.url, alt: suya.imagen.alt } : null, hash: suya.hash, candidatas: fotosDe(r?.medios ?? []) };
+        const r = suya.imagen || !buscar.length ? { medios: [] } : await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
+        return { actual: suya.imagen ? { url: suya.imagen.url, alt: suya.imagen.alt } : null, hash: suya.hash, candidatas: r && fotosDe(r.medios ?? []) };
       }),
     publicar: (tenantId, d, id, huella, by, portada) =>
       en(tenantId, d, async (a) => {
