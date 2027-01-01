@@ -121,7 +121,7 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     when: 'Al pulsar «Crear borrador en WordPress», «Publicar en la web» o «Quitar de la web» en un artículo de SEO. Una vez al día se miran los que se publicaron en WordPress.',
     ai: 'Nada.',
     code: 'Solo en webs de prueba hasta pasar su ensayo real. Web parada: se dice y no se prueba otra vía. Publica solo si el borrador sigue como lo vio quien lo aprueba. Sin abrirse, sin su título o con «noindex» no se mide.',
-    tables: ['web_sites', 'web_operations', 'seo_briefs']
+    tables: ['web_sites', 'web_operations']
   },
   {
     id: 'web-conectar',
