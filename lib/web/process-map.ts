@@ -120,7 +120,7 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/web/entradas.ts',
     when: 'Al pulsar «Crear borrador en WordPress», «Publicar en la web» o «Quitar de la web» en un artículo de SEO. Una vez al día se miran los que se publicaron en WordPress.',
     ai: 'Nada.',
-    code: 'Probado en real con Elementor y Divi: vale en webs de clientes con el plugin y publica siempre una persona. Web parada: se dice y no se prueba otra vía. Publica solo si el borrador y su portada siguen como los vio quien lo aprueba. Con el plugin 2.2 propone hasta seis fotos del tema de la biblioteca de la web. Sin abrirse, sin su título o con «noindex» no se mide.',
+    code: 'Probado en real con Elementor y Divi: vale en webs de clientes con el plugin y publica siempre una persona. Web parada: se dice y no se prueba otra vía. Publica solo si el borrador y su portada siguen como los vio quien lo aprueba. Con el plugin 2.2 propone hasta seis fotos del tema de la biblioteca de la web. La categoría se ve y se puede cambiar antes de publicar. Sin abrirse, sin su título o con «noindex» no se mide.',
     tables: ['web_sites', 'web_operations']
   },
   {

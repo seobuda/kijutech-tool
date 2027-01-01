@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { boton } from '@/components/ui/piezas';
-import type { Portadas } from '@/lib/core/entradas';
+import type { Categorias, Portadas } from '@/lib/core/entradas';
 import type { ArticleImageView } from '@/lib/seo/articulos/articulos';
 import { ALT_MAX } from '@/lib/seo/articulos/rules';
 import { advanceArticleAction, assignArticleAction, createArticleDraftAction, markArticlePublishedAction, planArticleAction, prepareImagesAction, publishArticleAction, recheckArticleAction, regenerateImageAction, reviewArticlePublishAction, rewriteArticleAction, unpublishArticleAction, saveArticleHtmlAction, withdrawArticleAction, setImageAltAction } from '@/lib/seo/articulos-actions';
@@ -72,17 +72,17 @@ function ElegirPortada({ id, p, elegida, elige, apagado }: { id: string; p: Port
   if (!p.candidatas) return <p className="text-sm text-muted-foreground">No tiene portada, y no se han podido ver las fotos de su biblioteca. Puedes ponerla en WordPress.</p>;
   if (!p.candidatas.length) return <p className="text-sm text-muted-foreground">No tiene portada, y en su biblioteca no hay fotos del tema. Puedes ponerla en WordPress.</p>;
   const marco = 'flex min-h-11 cursor-pointer flex-col gap-1 rounded-lg border p-1.5 text-sm has-checked:border-brand has-checked:ring-2 has-checked:ring-brand has-focus-visible:outline-2 has-focus-visible:outline-ring';
-  const radio = (foto: number | null, primero = false) => <input type="radio" autoFocus={primero} name={`portada-${id}`} checked={elegida === foto} disabled={apagado} onChange={() => elige(foto)} className="size-4 shrink-0 accent-brand" />;
+  const radio = (foto: number | null) => <input type="radio" name={`portada-${id}`} checked={elegida === foto} disabled={apagado} onChange={() => elige(foto)} className="size-4 shrink-0 accent-brand" />;
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">Portada, de su biblioteca</legend>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {p.candidatas.map((f, i) => (
+        {p.candidatas.map((f) => (
           <label key={f.id} className={marco}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={f.miniatura} alt="" loading="lazy" referrerPolicy="no-referrer" className="aspect-video w-full rounded object-cover" />
             <span className="flex items-start gap-2">
-              {radio(f.id, i === 0)}
+              {radio(f.id)}
               <span className="line-clamp-2 min-w-0 wrap-anywhere">{f.alt}{f.usos > 0 && <span className="text-muted-foreground"> · ya sale en {f.usos === 1 ? 'otra página' : `${f.usos} páginas`}</span>}</span>
             </span>
           </label>
@@ -92,30 +92,56 @@ function ElegirPortada({ id, p, elegida, elige, apagado }: { id: string; p: Port
     </fieldset>
   );
 }
+/** En muchas webs la categoría va en la dirección: se decide antes de publicar. */
+function ElegirCategoria({ c, elegida, elige, apagado }: { c: Categorias; elegida: number | null; elige: (id: number | null) => void; apagado: boolean }) {
+  const ahora = c.actuales.map((id) => c.opciones.find((o) => o.id === id)?.nombre).join(', ');
+  return (
+    <label className="block space-y-1 text-sm">
+      <span className="font-medium">Categoría</span>
+      <select value={elegida ?? ''} disabled={apagado} onChange={(e) => elige(Number(e.target.value) || null)} className="block min-h-11 w-full max-w-sm rounded-lg border border-input bg-background px-3 text-sm">
+        <option value="">{ahora || 'Sin categoría'}</option>
+        {c.opciones.filter((o) => c.actuales.length !== 1 || o.id !== c.actuales[0]).map((o) => <option key={o.id} value={o.id}>{o.nombre}</option>)}
+      </select>
+    </label>
+  );
+}
+type Visto = { huella: string; cambiado: boolean; portadas: Portadas | null; categorias: Categorias | null };
 /** Publicar lo que hay ahora en WordPress. Primero se mira: se aprueba eso y no otra cosa. */
 export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolean }) {
   const { pendiente, lanzar, aviso } = useAccion();
-  const [visto, setVisto] = useState<{ huella: string; cambiado: boolean; portadas: Portadas | null } | null>(null);
+  const [visto, setVisto] = useState<Visto | null>(null);
+  const [categoria, setCategoria] = useState<number | null>(null);
   const [foto, setFoto] = useState<number | null>(null);
   const abre = useVuelta(Boolean(visto));
-  const publica = (v: { huella: string; portadas: Portadas | null }) => lanzar(() => publishArticleAction(id, v.huella, v.portadas && { hash: v.portadas.hash, poner: foto }));
+  const grupo = useRef<HTMLDivElement>(null);
+  // Al abrirse, los controles aún están apagados y no cogen el foco: se espera. A la primera foto si hay que elegir; si no, al botón.
+  const porEnfocar = useRef(false);
+  useEffect(() => {
+    if (!visto || pendiente || !porEnfocar.current) return;
+    porEnfocar.current = false;
+    (grupo.current?.querySelector<HTMLElement>('input[type=radio]') ?? grupo.current?.querySelector<HTMLElement>('[data-publica]'))?.focus();
+  }, [visto, pendiente]);
+  const publica = (v: Visto) => lanzar(() => publishArticleAction(id, v.huella, { portada: v.portadas && { hash: v.portadas.hash, poner: foto }, categoria: v.categorias && { hash: v.categorias.hash, poner: categoria } }));
   const mira = () =>
     lanzar(async () => {
       const r = await reviewArticlePublishAction(id);
       if (!r.ok) return r;
       if (r.yaPublicado) return publishArticleAction(id, r.huella);
       setFoto(null);
+      setCategoria(null);
+      porEnfocar.current = true;
       setVisto(r);
       return { ok: true, message: '' };
     });
   return (
     <div className="space-y-2">
       {visto ? (
-        <div role="group" aria-label="Publicar" className="space-y-2">
+        <div ref={grupo} role="group" aria-label="Publicar" className="space-y-2">
           <p role="status" className="text-sm">{visto.cambiado ? 'Alguien lo ha corregido en WordPress: se publica esa versión.' : 'Se publica el texto que has leído aquí.'}{!visto.portadas && ' ¿Ya tiene portada?'}</p>
           {visto.portadas && <ElegirPortada id={id} p={visto.portadas} elegida={foto} elige={setFoto} apagado={pendiente} />}
+          {visto.categorias && <ElegirCategoria c={visto.categorias} elegida={categoria} elige={setCategoria} apagado={pendiente} />}
           <div className="flex flex-wrap gap-2">
-            <button type="button" autoFocus={!visto.portadas?.candidatas?.length} disabled={pendiente} onClick={() => { setVisto(null); publica(visto); }} className={boton('principal')}>Sí, publicar</button>
+            <button type="button" data-publica disabled={pendiente} onClick={() => { setVisto(null); publica(visto); }} className={boton('principal')}>Sí, publicar</button>
             <button type="button" disabled={pendiente} onClick={() => setVisto(null)} className={boton('borde')}>Todavía no</button>
           </div>
         </div>

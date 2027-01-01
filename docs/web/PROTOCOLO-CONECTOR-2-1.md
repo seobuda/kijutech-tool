@@ -89,7 +89,7 @@ si entretanto alguien lo ha borrado o ha instalado otra versión (o la misma, a 
 `extras.hreflang` y `/ajustes` los suyos. Lo puesto con `imagen.carga` se lee en `extras.carga`.
 
 Lecturas de estado de web entera (`estilo`, `migas`, `boton_fijo`, `medicion`): `/ajustes` `{}` → `{estilo:{css, hash}, migas:{activo, hash}, boton_fijo:{…, hash}, medicion:{activo, hash}}`.
-Desde la 2.2, `/medios` acepta `buscar` (hasta 20 palabras, sin acentos ni plurales; una palabra que sale en pocas fotos cuenta más) y `minimo_ancho`, y devuelve además `parecido`, de 0 a 1, de las 200 que mejor encajan como mucho. Cada foto lleva `titulo` y `miniatura`.
+Desde la 2.2, `/medios` acepta `buscar` (hasta 20 palabras, sin acentos ni plurales; una palabra que sale en pocas fotos cuenta más) y `minimo_ancho`, y devuelve además `parecido`, de 0 a 1, de las 200 que mejor encajan como mucho. Con `para:"portada"` solo cuentan las apaisadas de un formato que `portada.poner` admite. Cada foto lleva `titulo` y `miniatura`.
 El bloque `{tipo:"tabla", cabecera?:[…], filas:[[…]]}` (hasta 10 columnas y 100 filas, todas iguales) vale donde valen los demás; la web lo anuncia con la capacidad `bloque.tabla`, que no es una operación.
 En `/leer`, `extras.portada` es `{imagen:{id,url,ancho,alto,alt}|null, hash}`.
 

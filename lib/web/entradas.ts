@@ -11,6 +11,7 @@ import type { WebSite } from '@/lib/db/schema';
 import { articuloABloques } from '@/lib/web/articulo-bloques';
 import type { ConnectorSite } from '@/lib/web/connector';
 import { norm } from '@/lib/web/habilidades/comun';
+import { sinHtml } from '@/lib/web/habilidades/comun/tienda';
 import type { HttpFn } from '@/lib/web/http';
 import { refrescar } from '@/lib/web/runs/entorno';
 import { mirar, webLista } from '@/lib/web/runs/motor';
@@ -190,10 +191,19 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         if (!suya) return null;
         const buscar = palabrasDe(tema);
         // Sin biblioteca se publica igual: la portada no para un artículo.
-        const r = suya.imagen || !buscar.length ? { medios: [] } : await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
+        const r = suya.imagen || !buscar.length ? { medios: [] } : await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, para: 'portada', minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
         return { actual: suya.imagen ? { url: suya.imagen.url, alt: suya.imagen.alt } : null, hash: suya.hash, candidatas: r && fotosDe(r.medios ?? []) };
       }),
-    publicar: (tenantId, d, id, huella, by, portada) =>
+    categorias: (tenantId, d, id) =>
+      en(tenantId, d, async (a) => {
+        if (!sabe(capacidadesDe(a.site), ['contenido.terminos'])) return null;
+        const suyas = (await lee(a, id))?.extras?.terminos?.category;
+        const todas = suyas && (await (deps.publico ?? publico)(`${a.sitio.origin}/wp-json/wp/v2/categories?per_page=100&orderby=count&order=desc&_fields=id,name`).catch(() => null));
+        const opciones = (Array.isArray(todas) ? todas : []).flatMap((c: { id?: unknown; name?: unknown }) => (Number.isInteger(c?.id) && typeof c.name === 'string' ? [{ id: Number(c.id), nombre: sinHtml(c.name).slice(0, 80) }] : []));
+        // Si falta el nombre de la suya no se sabe qué se está cambiando.
+        return suyas && suyas.terminos.every((t) => opciones.some((o) => o.id === t)) && opciones.length > 1 ? { actuales: suyas.terminos, hash: suyas.hash, opciones } : null;
+      }),
+    publicar: (tenantId, d, id, huella, by, { portada, categoria: cat } = {}) =>
       en(tenantId, d, async (a) => {
         let p = await lee(a, id);
         if (!p) throw new EntradaError('El borrador ya no está en WordPress.');
@@ -202,7 +212,11 @@ export function entradas(deps: Deps = {}): EntradasWeb {
           if (estadoDe(p.estado) !== 'borrador') throw new EntradaError('En WordPress está programada o es privada: decídelo allí.');
           if (p.huella !== huella) throw new EntradaError('Alguien acaba de cambiar el borrador en WordPress. Míralo y vuelve a publicar.');
           if (portada && p.extras?.portada?.hash !== portada.hash) throw new EntradaError('Alguien acaba de cambiar la portada en WordPress. Mírala y vuelve a publicar.');
-          await cambiaEstado(a, p, id, 'publish', portada?.poner ? [{ op: 'portada.poner', medio_id: portada.poner, hash: portada.hash }] : []);
+          if (cat && p.extras?.terminos?.category?.hash !== cat.hash) throw new EntradaError('Alguien acaba de cambiar la categoría en WordPress. Mírala y vuelve a publicar.');
+          await cambiaEstado(a, p, id, 'publish', [
+            ...(cat?.poner ? [{ op: 'contenido.terminos', taxonomia: 'category', terminos: [cat.poner], hash: cat.hash }] : []),
+            ...(portada?.poner ? [{ op: 'portada.poner', medio_id: portada.poner, hash: portada.hash }] : [])
+          ]);
           p = (await lee(a, id)) ?? p;
           await logOperation(tenantId, a.site.id, { kind: 'articulo', status: 'ok', summary: `Artículo publicado: ${p.titulo}`.slice(0, 300), detail: { id, url: p.url }, by });
         }

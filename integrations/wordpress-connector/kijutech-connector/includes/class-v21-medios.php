@@ -35,7 +35,7 @@ class Kiju2_Medios {
 	 * más) a 0. Una palabra que sale en pocas fotos cuenta más: en una web de decoración, «decoración» no distingue nada.
 	 * Lee solo esos tres textos, sin pasar por la memoria de WordPress: una biblioteca puede tener decenas de miles.
 	 */
-	private static function buscar( $ids, $palabras, $ancho ) {
+	private static function buscar( $ids, $palabras, $ancho, $portada ) {
 		global $wpdb;
 		if ( ! is_array( $palabras ) || count( $palabras ) > 20 || array_filter( $palabras, 'is_string' ) !== $palabras ) {
 			throw new Kiju2_Error( 'kiju_valor', 'Hasta 20 palabras que buscar.' );
@@ -46,7 +46,10 @@ class Kiju2_Medios {
 		foreach ( array_chunk( $ids, 500 ) as $trozo ) {
 			$en     = implode( ',', array_map( 'intval', $trozo ) );
 			$textos = array();
-			foreach ( $wpdb->get_results( "SELECT ID, post_title FROM {$wpdb->posts} WHERE ID IN ({$en})" ) as $f ) {
+			foreach ( $wpdb->get_results( "SELECT ID, post_title, post_mime_type FROM {$wpdb->posts} WHERE ID IN ({$en})" ) as $f ) {
+				if ( $portada && ! in_array( $f->post_mime_type, Kiju2_Portada::FORMATOS, true ) ) {
+					continue;
+				}
 				$textos[ intval( $f->ID ) ] = $f->post_title;
 			}
 			foreach ( $wpdb->get_results( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN ({$en}) AND meta_key IN ('_wp_attached_file', '_wp_attachment_image_alt')" ) as $f ) {
@@ -83,9 +86,9 @@ class Kiju2_Medios {
 		$out = array();
 		$max = 0;
 		foreach ( array_slice( $orden, 0, 5 * self::MAX_BUSCADAS ) as $id ) {
-			if ( $ancho ) {
+			if ( $ancho || $portada ) {
 				$m = wp_get_attachment_metadata( $id );
-				if ( ! isset( $m['width'] ) || intval( $m['width'] ) < $ancho ) {
+				if ( ! isset( $m['width'], $m['height'] ) || intval( $m['width'] ) < $ancho || ( $portada && intval( $m['width'] ) < 1.2 * intval( $m['height'] ) ) ) {
 					continue;
 				}
 			}
@@ -133,7 +136,7 @@ class Kiju2_Medios {
 			);
 		}
 		if ( ! empty( $c['buscar'] ) ) {
-			$van = self::buscar( $ids, $c['buscar'], isset( $c['minimo_ancho'] ) ? intval( $c['minimo_ancho'] ) : 0 );
+			$van = self::buscar( $ids, $c['buscar'], isset( $c['minimo_ancho'] ) ? intval( $c['minimo_ancho'] ) : 0, isset( $c['para'] ) && 'portada' === $c['para'] );
 			$ids = array_keys( $van );
 		}
 		$total = count( $ids );

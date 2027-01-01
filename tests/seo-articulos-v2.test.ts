@@ -345,6 +345,7 @@ describe('artículos contra la base', () => {
 
   describe('con el plugin de Brain en la web', () => {
     let web: WebFalsa;
+    let cats: unknown;
     const O = new URL(WEB).origin;
     const plan = () => getArticle(A.t, art.id).then((a) => a!);
     let art: { id: string; briefId: string };
@@ -356,7 +357,8 @@ describe('artículos contra la base', () => {
     });
     beforeEach(async () => {
       web = new WebFalsa(O);
-      registerEntradasWeb(entradas({ http: web.http, fetcher: web.fetcher, espera: 1, publico: async () => [{ slug: 'guia', categories: [7] }] }));
+      registerEntradasWeb(entradas({ http: web.http, fetcher: web.fetcher, espera: 1, publico: async (u) => (u.includes('/categories') ? cats : [{ slug: 'guia', categories: [7] }]) }));
+      cats = [{ id: 7, name: 'Deporte &amp; salud' }, { id: 9, name: 'Fitness' }, { id: 'x' }];
       await ajustes(A, 'ninguno', '0');
       art = await conTexto(A);
       await advanceArticle(A.t, art.id);
@@ -390,6 +392,25 @@ describe('artículos contra la base', () => {
       expect(entrada().estado).toBe('draft');
       expect(await reviewPublish(A.t, art.id)).toMatchObject({ cambiado: true });
     });
+    it('enseña su categoría y publica en la elegida; si la cambian mientras, se para', async () => {
+      await db.update(webSites).set({ env: { capacidades: [...new Set([...new WebFalsa().capacidades, 'contenido.terminos'])] } }).where(eq(webSites.tenantId, A.t));
+      web.capacidades = [...new Set([...web.capacidades, 'contenido.terminos'])];
+      await createDraft(A.t, art.id);
+      const v = await reviewPublish(A.t, art.id);
+      expect(v.categorias).toMatchObject({ actuales: [7], opciones: [{ id: 7, nombre: 'Deporte & salud' }, { id: 9, nombre: 'Fitness' }] });
+      const con = { categoria: { hash: v.categorias!.hash, poner: 9 } };
+      web.categorias = [8];
+      await expect(publishArticle(A.t, art.id, v.huella, 'Jesus', con)).rejects.toThrow(/cambiar la categoría/);
+      expect(entrada().estado).toBe('draft');
+      // Está en una que la web no enseña, o no contesta: no se ofrece cambiarla.
+      expect((await reviewPublish(A.t, art.id)).categorias).toBeNull();
+      cats = null;
+      web.categorias = [7];
+      expect((await reviewPublish(A.t, art.id)).categorias).toBeNull();
+      const antes = web.escrituras;
+      await publishArticle(A.t, art.id, v.huella, 'Jesus', con);
+      expect([web.escrituras - antes, web.categorias, entrada().estado]).toEqual([1, [9], 'publish']);
+    });
     describe('con un plugin que sabe poner portadas', () => {
       const foto = (id: number, x = {}) => ({ id, url: `${O}/${id}.jpg`, miniatura: `${O}/${id}-300.jpg`, titulo: 'f', ancho: 1600, alto: 900, alt: 'Una foto', usado_en: [], ...x });
       const caps = (mas: string[]) => db.update(webSites).set({ env: { capacidades: [...new WebFalsa().capacidades, ...mas] } }).where(eq(webSites.tenantId, A.t));
@@ -405,25 +426,25 @@ describe('artículos contra la base', () => {
         expect(v.portadas).toMatchObject({ actual: null, candidatas: [{ id: 50 }, { id: 51 }] });
         expect(web.buscado).toEqual(expect.arrayContaining([expect.any(String)]));
         const antes = web.escrituras;
-        await publishArticle(A.t, art.id, v.huella, 'Jesus', { hash: v.portadas!.hash, poner: 51 });
+        await publishArticle(A.t, art.id, v.huella, 'Jesus', { portada: { hash: v.portadas!.hash, poner: 51 } });
         expect(web.escrituras).toBe(antes + 1);
         expect([entrada().estado, web.portadas.get(entrada().id)]).toEqual(['publish', 51]);
       });
       it('si alguien pone otra mientras, no publica; con portada, no propone ninguna', async () => {
         const v = await reviewPublish(A.t, art.id);
         web.portadas.set(entrada().id, 50);
-        for (const poner of [51, null]) await expect(publishArticle(A.t, art.id, v.huella, 'Jesus', { hash: v.portadas!.hash, poner })).rejects.toThrow(/cambiar la portada/);
+        for (const poner of [51, null]) await expect(publishArticle(A.t, art.id, v.huella, 'Jesus', { portada: { hash: v.portadas!.hash, poner } })).rejects.toThrow(/cambiar la portada/);
         expect(entrada().estado).toBe('draft');
         expect((await reviewPublish(A.t, art.id)).portadas).toMatchObject({ actual: { url: `${O}/50.jpg` }, candidatas: [] });
       });
       it('una foto que ya no está: no publica a medias; la biblioteca sin contestar no lo para', async () => {
         const v = await reviewPublish(A.t, art.id);
-        await expect(publishArticle(A.t, art.id, v.huella, 'Jesus', { hash: v.portadas!.hash, poner: 99 })).rejects.toThrow();
+        await expect(publishArticle(A.t, art.id, v.huella, 'Jesus', { portada: { hash: v.portadas!.hash, poner: 99 } })).rejects.toThrow();
         expect(entrada().estado).toBe('draft');
         web.averia = (ruta) => (ruta === '/medios' ? { status: 500, body: '{}' } : null);
         const w = await reviewPublish(A.t, art.id);
         expect(w.portadas).toMatchObject({ actual: null, candidatas: null });
-        expect(await publishArticle(A.t, art.id, w.huella, 'Jesus', { hash: w.portadas!.hash, poner: null })).toMatchObject({ pega: null });
+        expect(await publishArticle(A.t, art.id, w.huella, 'Jesus', { portada: { hash: w.portadas!.hash, poner: null } })).toMatchObject({ pega: null });
       });
     });
     it('publicado pero sin verse bien: lo dice, no mide, y la pasada diaria tampoco', async () => {

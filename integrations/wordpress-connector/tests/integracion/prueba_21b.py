@@ -524,6 +524,12 @@ def g_portada():
     m = v2('medios', {'buscar': ['decoracion', 'habitacion', 'bebe']})[1]['medios']
     ok(m[0]['objeto']['id'] == cuna and m[0]['parecido'] == 1 and {x['objeto']['id'] for x in m[1:]} == set(salas) and all(x['parecido'] < 1 for x in m[1:]), 'biblioteca: la palabra rara cuenta más que la que está en todas', [(x['titulo'], x['parecido']) for x in m])
     ok('parecido' not in v2('medios', {'pagina': 1})[1]['medios'][0], 'biblioteca: sin buscar, como siempre')
+    alta = nueva('bebe-habitacion-alta.png', 600, 900)['objeto']['id']
+    m = v2('medios', {'buscar': ['decoracion', 'habitacion', 'bebe']})[1]['medios']
+    ok(m[0]['objeto']['id'] == alta and next(x['parecido'] for x in m if x['objeto']['id'] == cuna) < 1, 'biblioteca: la vertical gana si no se pide para portada', [(x['titulo'], x['parecido']) for x in m])
+    php(f"$wpdb->update($wpdb->posts, array('post_mime_type' => 'image/gif'), array('ID' => {salas[0]})); clean_post_cache({salas[0]});")
+    m = v2('medios', {'buscar': ['decoracion', 'habitacion', 'bebe'], 'para': 'portada'})[1]['medios']
+    ok(m[0]['objeto']['id'] == cuna and m[0]['parecido'] == 1 and {x['objeto']['id'] for x in m[1:]} == set(salas[1:]), 'biblioteca: para portada, ni verticales ni gif, y no rebajan a las demás', [(x['titulo'], x['parecido']) for x in m])
     ok(v2('medios', {'buscar': ['dormitorio'], 'minimo_ancho': 1301})[1]['total'] == 0, 'biblioteca: ancho mínimo')
     ok(v2('medios', {'buscar': ['zzz']})[1]['total'] == 0 and v2('medios', {'buscar': [1]})[0] == 422, 'biblioteca: sin resultados y mal pedida')
 

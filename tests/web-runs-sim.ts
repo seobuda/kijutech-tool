@@ -25,6 +25,7 @@ export class WebFalsa {
   buscado: unknown = null;
   /** Las de la última entrada creada. */
   categorias: number[] = [];
+  private clase = () => ({ terminos: this.categorias, hash: h(`cat${this.categorias}`) });
   capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'datos_estructurados'];
   /** Otras direcciones: webs ajenas o variantes, por dirección completa. Estado 0: no contesta. */
   fuera = new Map<string, { status: number; location?: string }>();
@@ -107,7 +108,7 @@ export class WebFalsa {
       const [path, p] = e;
       const segmentos = this.segs(p);
       const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
-      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { ...(this.capacidades.includes('portada.poner') ? { portada: this.suPortada(p.id) } : {}), hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
+      return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { ...(this.capacidades.includes('contenido.terminos') ? { terminos: { category: this.clase() } } : {}), ...(this.capacidades.includes('portada.poner') ? { portada: this.suPortada(p.id) } : {}), hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
     }
     if (ruta === '/operar') {
       const clave = String(b.clave);
@@ -232,6 +233,13 @@ export class WebFalsa {
         const antes = p.datos;
         p.datos = o.jsonld;
         apunta(o.op, antes ?? null, o.jsonld, () => { p.datos = antes; return true; });
+        continue;
+      }
+      if (o.op === 'contenido.terminos') {
+        const antes = this.categorias;
+        if (o.hash !== this.clase().hash) return { status: 409, code: 'kiju_cambiada' };
+        this.categorias = o.terminos as unknown as number[];
+        apunta(o.op, antes, o.terminos, () => { this.categorias = antes; return true; });
         continue;
       }
       if (o.op === 'portada.poner') {

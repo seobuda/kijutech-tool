@@ -12,16 +12,21 @@ export type EntradaEstado = { estado: 'borrador' | 'publicada' | 'otro' | 'borra
 export type FotoWeb = { id: number; url: string; miniatura: string; alt: string; usos: number };
 /** La portada que tiene y las que hablan del tema. `candidatas` null: no se ha podido leer la biblioteca. El hash es de lo que se ha visto: si cambia, no se publica. */
 export type Portadas = { actual: { url: string; alt: string } | null; hash: string; candidatas: FotoWeb[] | null };
-/** `poner` null: se queda como está. */
-export type PortadaVista = { hash: string; poner: number | null };
+/** En qué categorías está y las que tiene la web. `opciones` va de la más usada a la menos. */
+export type Categorias = { actuales: number[]; hash: string; opciones: { id: number; nombre: string }[] };
+/** Lo que se vio de la portada o de la categoría y lo que se elige. `poner` null: se queda como está. */
+export type Elegido = { hash: string; poner: number | null };
+export type AlPublicar = { portada?: Elegido | null; categoria?: Elegido | null };
 export type EntradasWeb = {
   puede: (tenantId: string, d: EntradasDonde) => Promise<EntradasPuede>;
   crear: (tenantId: string, d: EntradasDonde, e: EntradaNueva, by: string) => Promise<{ id: number; editUrl: string; huella: string }>;
   estado: (tenantId: string, d: EntradasDonde, id: number) => Promise<EntradaEstado>;
   /** Null: en esa web la portada se pone en WordPress. */
   portadas: (tenantId: string, d: EntradasDonde, id: number, tema: string) => Promise<Portadas | null>;
+  /** Null: no se pueden cambiar desde aquí o no se han podido leer. */
+  categorias: (tenantId: string, d: EntradasDonde, id: number) => Promise<Categorias | null>;
   /** Solo si sigue como la vio quien lo aprueba. Devuelve su dirección y, si no se ve bien, qué le pasa. */
-  publicar: (tenantId: string, d: EntradasDonde, id: number, huella: string, by: string, portada?: PortadaVista | null) => Promise<{ url: string; pega: string | null }>;
+  publicar: (tenantId: string, d: EntradasDonde, id: number, huella: string, by: string, con?: AlPublicar) => Promise<{ url: string; pega: string | null }>;
   retirar: (tenantId: string, d: EntradasDonde, id: number, by: string) => Promise<void>;
   /** Como la ve cualquiera. Null: bien. */
   mirar: (url: string, titulo: string | null) => Promise<string | null>;
