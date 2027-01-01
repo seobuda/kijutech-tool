@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **1 ene 2027 · [Portada y categoría, afinadas](sessions/2027-01-01-28-brain-marca-portada-afinada.md).** Rama `feature/marca-m-portada-despues`, sin migración; el registro de Brain indica si está desplegada. Busca fotos también por lo que repite el texto.
+>
 > **1 ene 2027 · [Portada y tablas: plugin 2.2](sessions/2027-01-01-27-brain-marca-portada-y-tablas.md).** Rama `feature/marca-l-portada`, sin migración; el registro de Brain indica si está desplegada. Al publicar un artículo se elige la portada entre las fotos de la web. También se ve su categoría y se puede cambiar. Las tablas llegan como tablas.
 >
 > **1 ene 2027 · [Artículos: categoría, enlaces y competencia](sessions/2027-01-01-26-brain-marca-articulos-mejor.md).** Rama `feature/marca-k-portada-categoria`, sin migración; el registro de Brain indica si está desplegada. Llevar un artículo a la web queda probado en real con Elementor y Divi. Brain elige la categoría, enlaza aunque la búsqueda no salga en ningún título y lee el índice de cada web de la competencia. Falta la portada.

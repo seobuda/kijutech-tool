@@ -1,0 +1,33 @@
+# Portada y categoría, afinadas tras usarlas
+**Fecha:** 2027-01-01  
+**Rama:** feature/marca-m-portada-despues  
+**Commit:** 07d2fe2a00d3eb45f55e8c484c72ab6a24b1077f
+
+## Qué se construyó
+Encargo BRAIN-MARCA, base `2ca35c53` (en producción). Construye Opus 5.6. Sale de publicar dos artículos haciendo de Jesús.
+
+- `lib/web/entradas.ts`: si ninguna foto lleva la búsqueda, se buscan las palabras que repite el texto y hacen falta dos en común. Si la página admite portada y Brain no lo sabía, pregunta al plugin en ese momento. Más de cien categorías ya no esconden la del artículo.
+- `lib/seo/articulos/rules.ts`: `palabrasRepetidas`.
+- `piezas-articulo.tsx`: el foco va al primer control, también a la categoría; avisa si se sustituyen varias.
+
+## Pruebas en real de la tanda anterior (plugin 2.2.0 en las dos webs)
+| Qué | Resultado, mirado en la web |
+|---|---|
+| [Habitación del bebé](https://decoranwo.com/decoracion-habitacion-bebe/) (Elementor), con portada elegida en Brain | Portada puesta y en la imagen para redes, una descripción, categoría correcta |
+| [Body pump](https://muynoni.com/fitness/body-pump/) (Divi), cambiando Artes Marciales por Fitness | Dirección, migas y categoría en Fitness. Sin portada: deja un hueco |
+| «Volver a leer la competencia» en dos guiones | De 0 a 3 webs leídas |
+
+## Migraciones aplicadas
+Ninguna.
+
+## Decisiones técnicas tomadas en auto mode
+- **Dos palabras en común al buscar por el texto.** Con una sola, «barra» propondría una barra de labios en una web de belleza.
+- **Preguntar al plugin como mucho una vez por minuto** cuando la página admite algo que no consta.
+
+## Qué verificar manualmente
+- «Publicar en la web» en un artículo cuya búsqueda no salga en ninguna foto.
+
+## Pendientes detectados
+- Tablas: falta verlas en real.
+- «Ver grande» en cada foto.
+- Las bibliotecas sin texto alternativo ni nombre útil no dan candidatas: depende de la portada generada (proveedor, Enric).
