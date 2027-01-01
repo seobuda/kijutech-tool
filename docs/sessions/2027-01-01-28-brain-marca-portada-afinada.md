@@ -1,13 +1,13 @@
 # Portada y categoría, afinadas tras usarlas
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-m-portada-despues  
-**Commit:** 07d2fe2a00d3eb45f55e8c484c72ab6a24b1077f
+**Commit:** f9a2ecd32e284ab18b533b331d1f731f06bbd5c3
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, base `2ca35c53` (en producción). Construye Opus 5.6. Sale de publicar dos artículos haciendo de Jesús.
 
 - `lib/web/entradas.ts`: si ninguna foto lleva la búsqueda, se buscan las palabras que repite el texto y hacen falta dos en común. Si la página admite portada y Brain no lo sabía, pregunta al plugin en ese momento. Más de cien categorías ya no esconden la del artículo.
-- `lib/seo/articulos/rules.ts`: `palabrasRepetidas`.
+- `lib/seo/articulos/rules.ts`: `palabrasRepetidas`; los enlaces de un artículo cuentan también los apartados (H2 y H3) de cada página. Al de maceteros le salían tres de escaleras de caracol.
 - `piezas-articulo.tsx`: el foco va al primer control, también a la categoría; avisa si se sustituyen varias.
 
 ## Pruebas en real de la tanda anterior (plugin 2.2.0 en las dos webs)
@@ -16,6 +16,16 @@ Encargo BRAIN-MARCA, base `2ca35c53` (en producción). Construye Opus 5.6. Sale 
 | [Habitación del bebé](https://decoranwo.com/decoracion-habitacion-bebe/) (Elementor), con portada elegida en Brain | Portada puesta y en la imagen para redes, una descripción, categoría correcta |
 | [Body pump](https://muynoni.com/fitness/body-pump/) (Divi), cambiando Artes Marciales por Fitness | Dirección, migas y categoría en Fitness. Sin portada: deja un hueco |
 | «Volver a leer la competencia» en dos guiones | De 0 a 3 webs leídas |
+
+## Enlaces, con las 278 entradas reales de las dos webs
+Función real sobre el contenido publicado. El texto de maceteros era un extracto con sus palabras, no el artículo completo.
+
+| Artículo | Propone |
+|---|---|
+| Maceteros exterior | Espacio exterior y terrazas pequeñas (antes, tres de escaleras) |
+| Habitación del bebé | Dos de decorar habitaciones e iluminación |
+| Cuadros para dormitorios | Dos de dormitorios |
+| Body pump | Dos de ganar músculo y pilates reformer |
 
 ## Migraciones aplicadas
 Ninguna.
