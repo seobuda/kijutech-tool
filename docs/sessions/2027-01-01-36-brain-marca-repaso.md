@@ -1,7 +1,7 @@
 # Repasar lo que no ha ido bien, y lo que Google marca con error
 **Fecha:** 2027-01-01  
 **Rama:** feature/marca-h-repaso  
-**Commit:** 63ed28bdda58ae529c11bb0a613d0ddbf5630d9f
+**Commit:** c52be43c08354c483ad8d46711c9df5d25f2f82d
 
 ## Qué se construyó
 Encargo BRAIN-MARCA, tanda H (primera parte) y resto de D, base `299995ce`. Construye Opus 5.6.
