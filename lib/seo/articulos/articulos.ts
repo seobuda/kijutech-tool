@@ -147,7 +147,7 @@ async function compose(tenantId: string, r: Row): Promise<boolean> {
   const siblings = pillar ? inv.pages.filter((p) => p.parentId === pillar.id).sort((x, y) => (y.clicks ?? 0) - (x.clicks ?? 0)).slice(0, 12) : [];
   const exclude = [r.a.targetPageId, r.a.mergePageId].map((id) => byId.get(id ?? '')?.url).filter((x): x is string => Boolean(x));
   const portada = new URL(inv.site ?? 'https://x.invalid').pathname;
-  const candidatas = inv.pages.filter((p) => p.indexable && ['articulo', 'servicio', 'categoria'].includes(p.pageType) && !exclude.includes(p.url) && URL.canParse(p.url) && new URL(p.url).pathname !== portada);
+  const candidatas = inv.pages.filter((p) => p.indexable && ['articulo', 'transaccional'].includes(p.pageType) && !exclude.includes(p.url) && URL.canParse(p.url) && new URL(p.url).pathname !== portada);
   const afines = paginasAfines({ keyword: r.a.keyword, title: art.title }, candidatas.map((p) => ({ ...asPage(p)!, clicks: p.clicks })));
   const targets = linkTargets({ pillar: asPage(pillar), service: asPage(byId.get(r.a.servicePageId ?? '')), siblings: siblings.map((p) => asPage(p)!), afines, exclude });
   const out = composeArticle({ html: art.html, targets, inventory: inv.urls, site: inv.site });

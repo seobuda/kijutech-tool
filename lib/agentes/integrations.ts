@@ -17,7 +17,7 @@ import { db } from '@/lib/db/drizzle';
 import { agtIntegrations, type AgtIntegration } from '@/lib/db/schema';
 import { decrypt, encrypt } from '@/lib/ai/encryption';
 import type { KeywordIdea, ModuleCheck, SerpResult } from '@/lib/core/capabilities';
-import { providerUnavailable } from '@/lib/core/provider-errors';
+import { isProviderUnavailable, providerUnavailable } from '@/lib/core/provider-errors';
 import { cleanKeyword, keywordInError, keywordIssue } from '@/lib/agentes/keyword-rules';
 import { desenvuelve, envueltos, paginaDe, sitioDe } from '@/lib/agentes/goto-rules';
 
@@ -244,17 +244,25 @@ async function resuelveGoto(creds: DfsAuth, items: SerpItem[]): Promise<number> 
 const SERP_TIMEOUT_MS = 90_000;
 const COLA_CADA_MS = 10_000;
 const COLA_MAX_MS = 150_000;
+/** Lo que se da por gastado en la búsqueda en vivo que se dejó a medias: el proveedor puede cobrarla igual. */
+const EN_VIVO_USD = 0.002;
 type SerpCruda = { cost?: number; tasks?: { id?: string; status_code?: number; status_message?: string; cost?: number; result?: { items?: (SerpItem & { rank_absolute: number; description?: string; rating?: { value?: number; votes_count?: number } | null })[] }[] | null }[] };
 /** Hay búsquedas que en vivo no acaban nunca (1 ene 2027: dos guiones perdidos). Por la cola del proveedor sí salen, en uno o dos minutos. */
 async function serpPorCola(creds: DfsAuth, q: { keyword: string; location_name: string; language_code: string; depth: number }): Promise<SerpCruda> {
   const p = await dfs<SerpCruda>(creds, '/serp/google/organic/task_post', [{ ...q, priority: 2 }]);
   const t = p.tasks?.[0];
   if (t?.status_code !== 20100 || !t.id) throw new Error(`DataForSEO: ${t?.status_code ?? '?'} ${t?.status_message ?? 'sin respuesta'}`.slice(0, 300));
-  for (let espera = 0; espera < COLA_MAX_MS; espera += COLA_CADA_MS) {
+  const hasta = Date.now() + COLA_MAX_MS;
+  while (Date.now() < hasta) {
     await new Promise((r) => setTimeout(r, COLA_CADA_MS));
-    const r = await dfs<SerpCruda>(creds, `/serp/google/organic/task_get/advanced/${encodeURIComponent(t.id)}`);
+    // Ya está pagada: si preguntar falla una vez, se vuelve a preguntar.
+    const r = await dfs<SerpCruda>(creds, `/serp/google/organic/task_get/advanced/${encodeURIComponent(t.id)}`, undefined, 15_000).catch((e) => {
+      if (isProviderUnavailable(e)) throw e;
+      return null;
+    });
+    if (!r) continue;
     // 40601 (en manos del sistema) y 40602 (en cola): aún no está. Recogerla es gratis: cuesta al pedirla.
-    if (![40601, 40602].includes(r.tasks?.[0]?.status_code ?? 0)) return { ...r, cost: t.cost ?? p.cost };
+    if (![40601, 40602].includes(r.tasks?.[0]?.status_code ?? 0)) return { ...r, cost: (t.cost ?? p.cost ?? 0) + EN_VIVO_USD };
   }
   throw new Error('DataForSEO: la búsqueda no ha llegado a tiempo, ni en vivo ni por la cola');
 }

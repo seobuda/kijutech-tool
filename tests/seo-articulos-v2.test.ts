@@ -303,6 +303,20 @@ describe('artículos contra la base', () => {
     await db.update(seoContentPages).set({ indexable: true }).where(eq(seoContentPages.id, A.pillar));
   });
 
+  it('sin mapa enlaza con una página de servicio cercana, y nunca con la portada ni con una que no sale en Google', async () => {
+    await ajustes(A, 'ninguno', '0');
+    const pon = (ruta: string, over: Partial<typeof seoContentPages.$inferInsert> = {}) => db.insert(seoContentPages).values({ tenantId: A.t, projectId: A.project, url: `${WEB}${ruta}`, urlHash: `afin${ruta}`, h1: 'Implantes dentales en un día', pageType: 'transaccional', ...over }).returning();
+    const [servicio] = await pon('/implantes-en-un-dia');
+    const otras = [...(await pon('/')), ...(await pon('/oculta', { indexable: false })), ...(await Promise.all(Array.from({ length: 9 }, (_, i) => pon(`/otra${i}`, { h1: `Ortodoncia infantil número ${i}` })))).flat()];
+    const { id } = await conTexto(A);
+    await db.update(seoArticles).set({ pillarPageId: null, servicePageId: null }).where(eq(seoArticles.id, id));
+    await advanceArticle(A.t, id);
+    const urls = ((await getArticle(A.t, id))?.links ?? []).map((l) => l.url);
+    expect(urls).toContain(servicio.url);
+    for (const u of [`${WEB}/`, `${WEB}/oculta`, `${WEB}/otra0`]) expect(urls).not.toContain(u);
+    await db.delete(seoContentPages).where(inArray(seoContentPages.id, [servicio, ...otras].map((p) => p.id)));
+  });
+
   it('un solo camino a WordPress: sin control pasado, el botón del brief se niega y libera el reclamo', async () => {
     const { id, briefId } = await conTexto(A);
     await expect(briefToWordPress(A.t, A.project, briefId)).rejects.toThrow(/Falta pasar el control/);

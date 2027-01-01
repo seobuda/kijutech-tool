@@ -390,8 +390,8 @@ export function registerVigilancia(): void {
   run('seo.posiciones', runPositions, 300);
   run('seo.local', (t, p) => runLocal(t, p, false), 300);
   run('seo.geogrid', (t, p) => runGeogrid(t, p), 300);
-  run('seo.nap', runNap, 600);
-  run('seo.demanda', runDemanda, 600);
+  run('seo.nap', runNap, 900);
+  run('seo.demanda', runDemanda, 900);
   run('seo.panel_ia', runAiPanel, 120);
   // Parte 10: Autoridad. No entra en el alta automática (SEO_PROCESSES): se enciende por proyecto desde su pestaña.
   registerJobKind({ kind: AUTORIDAD_KEY, timeoutS: 600, maxConcurrent: 1, maxAttempts: 1, run: async (ctx, payload) => runAutoridad(ctx.tenantId, String(payload.projectId ?? '')) });

@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **1 ene 2027 · [Brain lleva una marca: los primeros artículos](sessions/2027-01-01-23-brain-marca-primeros-articulos.md).** Rama `feature/marca-g-primer-articulo`, sin migración; el registro de Brain indica si está desplegada. Los artículos enlazan con páginas afines aunque el proyecto no tenga mapa. Una búsqueda en Google que en vivo no acaba se pide por la cola de DataForSEO.
+> **1 ene 2027 · [Brain lleva una marca: los primeros artículos](sessions/2027-01-01-23-brain-marca-primeros-articulos.md).** Rama `feature/marca-h-piloto-al-momento`, sin migración; el registro de Brain indica si está desplegada. Los artículos enlazan con páginas afines aunque el proyecto no tenga mapa. Una búsqueda en Google que en vivo no acaba se pide por la cola de DataForSEO. El piloto se pone al momento con lo que se acaba de coger.
 >
 > **1 ene 2027 · [Brain lleva una marca: de la estrategia al artículo](sessions/2027-01-01-22-brain-marca-estrategia-a-articulo.md).** Rama `feature/marca-f-ver-cambio`, sin migración; el registro de Brain indica si está desplegada. Los artículos nuevos de una estrategia los escribe Brain y a la persona le sale «Revisa el artículo». Las páginas de servicio y de zona siguen como encargo de ClickUp. El redactor (`seo_redactar_articulo`) pasa a Opus 5.6.
 >
