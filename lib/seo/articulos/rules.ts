@@ -165,17 +165,19 @@ const raices = (s: string) => new Set([...words(s)].filter((w) => !VACIAS.has(w)
 export const MAX_AFINES = 4;
 /**
  * Páginas de la web que hablan de lo mismo, aunque nadie haya montado aún un mapa con pilares (1 ene 2027). Cuenta más una
- * palabra que sale en pocas páginas: en una web de decoración, «decorar» no une nada y «dormitorio» sí.
+ * palabra que sale en pocas páginas: en una web de decoración, «decorar» no une nada y «dormitorio» sí. Tiene que coincidir algo
+ * de la búsqueda: por «medidas» o «evitar», que solo están en el título, salían alfombras y locales comerciales.
  */
 export function paginasAfines(a: { keyword: string; title: string }, pages: (InventoryPage & { clicks?: number | null })[]): InventoryPage[] {
   const suyas = pages.map((p) => ({ p, r: raices([p.h1, cleanTitle(p.title), p.mainQuery].filter(Boolean).join(' ')) }));
   const en = (w: string) => suyas.reduce((n, x) => n + (x.r.has(w) ? 1 : 0), 0);
   const peso = new Map([...raices(`${a.keyword} ${a.title}`)].map((w) => [w, en(w)] as const).filter(([, n]) => n > 0).map(([w, n]) => [w, Math.log((pages.length + 1) / n)] as const));
+  const tema = raices(a.keyword);
   return suyas
     .map((x) => {
       const comunes = [...peso].filter(([w]) => x.r.has(w));
-      // Al menos una palabra que esté como mucho en una de cada cinco páginas.
-      return { ...x, n: comunes.some(([, v]) => v >= Math.log(5)) ? comunes.reduce((s, [, v]) => s + v, 0) : 0 };
+      // Al menos una palabra de la búsqueda que esté como mucho en una de cada cinco páginas.
+      return { ...x, n: comunes.some(([w, v]) => tema.has(w) && v >= Math.log(5)) ? comunes.reduce((s, [, v]) => s + v, 0) : 0 };
     })
     .filter((x) => x.n > 0)
     .sort((x, y) => y.n - x.n || (y.p.clicks ?? 0) - (x.p.clicks ?? 0) || x.p.url.localeCompare(y.p.url))

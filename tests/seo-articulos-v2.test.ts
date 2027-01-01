@@ -49,6 +49,11 @@ describe('artículo: páginas afines sin mapa', () => {
     expect(paginasAfines({ keyword: 'decoracion habitacion bebe', title: 'Decoración habitación bebé: por dónde empezar' }, web).map((p) => p.id).sort()).toEqual(['a0', 'a1']);
     expect(paginasAfines({ keyword: 'fuentes de agua', title: 'Ideas de fuentes para decorar' }, web)).toEqual([]);
   });
+  it('una palabra que solo está en el título no basta', () => {
+    const mas = [...web, page('alf', `${SITE}/alf`, '', { h1: 'Alfombras a medida: la tendencia', mainQuery: null }), page('loc', `${SITE}/loc`, '', { h1: 'Reformar tu local comercial: consejos para evitar errores', mainQuery: null }), page('dor', `${SITE}/dor`, '', { h1: 'Dormitorio japonés sin caer en tópicos', mainQuery: null })];
+    expect(paginasAfines({ keyword: 'cuadros para dormitorios', title: 'Cuadros para dormitorios: medidas, altura y estilos' }, mas).map((p) => p.id)).toEqual(['dor']);
+    expect(paginasAfines({ keyword: 'decoracion habitacion bebe', title: 'Decoración habitación bebé: por dónde empezar y qué evitar' }, mas).map((p) => p.id).sort()).toEqual(['a0', 'a1']);
+  });
   it('van detrás de las del mapa, sin repetir', () => {
     expect(linkTargets({ pillar: web[0], service: null, siblings: [], afines: [web[0], web[1]], exclude: [] }).map((t) => t.url)).toEqual([web[0].url, web[1].url]);
   });

@@ -53,7 +53,7 @@ describe('resultados de Google envueltos en un enlace suyo', () => {
       return new Response(JSON.stringify({ cost: 0, tasks: [{ status_code: 20000, result: [{ items: [{ type: 'organic', rank_group: 1, rank_absolute: 1, domain: 'revista.es', url: 'https://revista.es/maceteros/', title: 'Maceteros' }] }] }] }));
     });
     const r = dataForSeoSerpResult(TENANT, { keyword: 'maceteros exterior', location: 'Spain', language: 'es' });
-    expect(await r).toMatchObject({ organic: [{ rank: 1, domain: 'revista.es', url: 'https://revista.es/maceteros/' }], costUsd: expect.closeTo(0.0032) });
+    expect(await r).toMatchObject({ organic: [{ rank: 1, domain: 'revista.es', url: 'https://revista.es/maceteros/' }], costUsd: expect.closeTo(0.0032, 6) });
     expect(pedidas).toEqual(['live/advanced', 'task_post', ...Array(3).fill('task_get/advanced/T1')]);
     vi.unstubAllGlobals();
   });
