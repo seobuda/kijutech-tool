@@ -10,6 +10,7 @@ export function notasRedactor(soloPublica: boolean, hayContacto = false): string
     'Ajustes de este encargo. Mandan sobre lo anterior si chocan:',
     '- Responde a la pregunta principal en las dos o tres primeras frases.',
     '- Empieza cada apartado por su respuesta, en una o dos frases que se entiendan solas, sin leer el resto. Después, el detalle.',
+    '- No empieces la META por «Descubre», «Conoce», «Explora» ni «Encuentra»: empieza por lo concreto del artículo.',
     '- [verificar: …] solo para un dato concreto del negocio sin el que la frase sería falsa. Si es un consejo general, escríbelo sin ese dato y sin marca.',
     '- En temas de salud, dinero o leyes: no des pautas personales y di cuándo acudir a un profesional.',
     ...(soloPublica ? ['- Esta web publica artículos: no vende ni presta servicios. No pidas contacto, presupuesto ni cita, ni en la META ni en el cierre. Termina con el siguiente paso práctico para quien lee.']

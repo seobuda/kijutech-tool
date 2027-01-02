@@ -92,6 +92,12 @@ describe('página de servicio', () => {
     expect(p).toMatchObject({ tipo: 'cambiar', dudoso: 'Faltan datos: precio de una cocina.' });
     expect(visto(p)).not.toMatch(/4\.500|37/);
   });
+  it('si no da con una página que valga, la persona cuenta algo y se repite', async () => {
+    const secciones = [pagina().valor.secciones[0], { titulo: 'Años', parrafos: [largo('Llevamos 37 años reformando cocinas.')] }];
+    ia.servicio.mockResolvedValue(pagina({ secciones }));
+    expect(await planDe(b.web, 'pagina_servicio', COCINAS, { conocido })).toMatchObject({ tipo: 'manual', elige: true, motivo: expect.stringContaining('Escribe algo concreto') });
+    expect(await planDe(b.web, 'pagina_servicio', COCINAS, { conocido, nota: 'Llevamos 37 años' })).toMatchObject({ tipo: 'cambiar' });
+  });
   it('solo deja las preguntas que alguien hace de verdad', async () => {
     const r = 'Depende del tamaño y de los materiales: te lo decimos por escrito después de la visita.';
     ia.servicio.mockResolvedValue(pagina({ preguntas: [{ pregunta: '¿Cuánto se tarda en reformar una cocina?', respuesta: r, de: 'cuanto se tarda en reformar una cocina' }, { pregunta: '¿Hacéis financiación?', respuesta: r, de: 'financiar cocina' }] }));

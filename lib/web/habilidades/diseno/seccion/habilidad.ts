@@ -91,7 +91,7 @@ export const seccion: Receta = {
       const [o, ...otras] = t.quedan.map((x) => separa(linea(x.texto))!);
       if (o) return pon(o, otras, t.sinRepasar ? SIN_REPASAR : null);
     }
-    return { tipo: 'manual', motivo: `Brain no ha dado con una sección que valga${porque(pegas)}.` };
+    return { tipo: 'manual', elige: true, motivo: `Brain no ha dado con una sección que valga${porque(pegas)}. Escribe qué tiene que contar y lo intenta otra vez.` };
   },
   sigueTocando: async (ctx, url, espera) => {
     const html = await ctx.publica(url);

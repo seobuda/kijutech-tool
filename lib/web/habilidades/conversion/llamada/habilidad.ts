@@ -65,7 +65,7 @@ export function aMitad(segmentos: Segmento[]): Segmento | null {
 export const llamada: Receta = {
   key: 'llamada',
   area: 'conversion',
-  version: 2,
+  version: 3,
   fase: 'probada',
   estreno: true,
   piensa: 'medio',
@@ -88,8 +88,9 @@ export const llamada: Receta = {
     const elegida = elegidaEn(ctx.nota);
     const era = ctx.previa;
     const destino = elegida ? (era?.destino && era.que ? { url: String(era.destino), que: String(era.que) } : await destinoDe({ ...ctx, nota: null }, e.url, html)) : await destinoDe(ctx, e.url, html);
-    if (!destino || (!/^(tel:|https:\/\/(wa\.me|api\.whatsapp))/.test(destino.url) && mismaUrl(destino.url, e.url))) return { tipo: 'manual', motivo: 'Brain no encuentra a dónde llevarla: ni página de contacto, ni teléfono en la ficha, ni WhatsApp. Escribe una dirección de la web.' };
-    const conocido = `${textoDe(p)} ${ctx.conocido}`;
+    if (!destino || (!/^(tel:|https:\/\/(wa\.me|api\.whatsapp))/.test(destino.url) && mismaUrl(destino.url, e.url))) return { tipo: 'manual', elige: true, motivo: 'Brain no encuentra a dónde llevarla: ni página de contacto, ni teléfono en la ficha, ni WhatsApp. Escribe una dirección de la web.' };
+    // Lo que escribe quien revisa es un dato bueno. Una opción elegida no: se daría la razón a sí misma.
+    const conocido = `${textoDe(p)} ${ctx.conocido} ${elegida ? '' : (ctx.nota ?? '')}`;
     const pon = (o: Opcion, otras: Opcion[], dudoso: string | null) => ({
       tipo: 'cambiar' as const,
       peticiones: [{ objeto: p.objeto, ops: [{ op: 'seccion.insertar', ref: ultimo.ref, hash: ultimo.hash, posicion: 'despues', seccion: { tipo: 'llamada', titulo: o.titulo, texto: o.frase, boton: { texto: o.boton, url: destino.url }, fondo: 'marca' } }] }],
@@ -120,7 +121,7 @@ export const llamada: Receta = {
       const [o, ...otras] = t.quedan.map((x) => x.o);
       return pon(o, otras, t.sinRepasar ? SIN_REPASAR : null);
     }
-    return { tipo: 'manual', motivo: `Brain no ha dado con una llamada que valga${porque(pegas)}.` };
+    return { tipo: 'manual', elige: true, motivo: `Brain no ha dado con una llamada que valga${porque(pegas)}. Escribe a qué hay que invitar y lo intenta otra vez.` };
   },
   sigueTocando: async (ctx, url, espera) => {
     const html = await ctx.publica(url);

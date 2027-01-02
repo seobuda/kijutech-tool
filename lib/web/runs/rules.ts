@@ -245,6 +245,15 @@ export function validarMeta(m: { titulo?: string | null; descripcion?: string | 
   return { titulo: uno(limpio(m.titulo), 15, TITULO_MAX, 'Título'), descripcion: uno(limpio(m.descripcion), 70, DESCRIPCION_MAX, 'Descripción'), pegas };
 }
 
+const RELLENO = /^(descubre|conoce|explora|encuentra|descobreix|coneix)$/;
+/** Una descripción que empieza como tantas, o como otra del mismo trabajo. Null: empieza por lo suyo. */
+export function arranqueVisto(descripcion: string, otras: string[]): string | null {
+  const dos = (s: string) => (plano(s).match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 2);
+  const suyo = dos(descripcion);
+  if (RELLENO.test(suyo[0] ?? '')) return `la descripción empieza por «${suyo[0]}»: empieza por lo concreto de la página`;
+  return suyo.length === 2 && otras.some((o) => dos(o).join(' ') === suyo.join(' ')) ? `otra descripción ya empieza por «${suyo.join(' ')}»: empieza de otra forma` : null;
+}
+
 export type Edicion = { ref: string; accion: 'sustituir' | 'insertar'; html?: string; bloques?: { tipo: 'p' | 'h2' | 'h3' | 'ul'; texto?: string; items?: string[] }[]; motivo: string };
 /** Cada retoque por separado: el que no se puede publicar se cae y los demás siguen. */
 export function validarEdiciones(crudo: unknown, pagina: Leido, conocido: string, max = 8): { buenas: Edicion[]; pegas: string[] } {

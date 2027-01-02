@@ -130,7 +130,8 @@ describe('respuesta directa', () => {
     di({ respuesta: 'Muy corta.' });
     expect(await planDe(b.web, 'respuesta', input)).toMatchObject({ tipo: 'manual', motivo: expect.stringContaining('2 palabras') });
     di({ respuesta: buena.replace('depende', 'dura 15 días') });
-    expect(await planDe(b.web, 'respuesta', input)).toMatchObject({ tipo: 'manual', motivo: expect.stringContaining('dato') });
+    expect(await planDe(b.web, 'respuesta', input)).toMatchObject({ tipo: 'manual', elige: true, motivo: expect.stringContaining('dato') });
+    expect(await planDe(b.web, 'respuesta', input, { nota: 'Dura 15 días' })).toMatchObject({ tipo: 'cambiar' });
   });
   it('si ya responde no toca nada, y si falta el dato lo pide', async () => {
     di({ ya: true });

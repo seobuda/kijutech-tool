@@ -44,7 +44,7 @@ const ocupada = (url: string | null, deshaciendo = false) => {
 };
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
-export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Está bien como está. */ bien?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion>; /** Lo que se esperaba en el intento anterior, si la persona pidió cambiarlo. */ previa?: Record<string, unknown>; /** Veces que se deshizo a medias: con la clave de antes el plugin contestaría sin escribir. */ vuelta?: number };
+export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Una persona puede desatascarlo escribiendo algo. */ elige?: boolean; /** Está bien como está. */ bien?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion>; /** Lo que se esperaba en el intento anterior, si la persona pidió cambiarlo. */ previa?: Record<string, unknown>; /** Veces que se deshizo a medias: con la clave de antes el plugin contestaría sin escribir. */ vuelta?: number };
 export type Hecho = Cambio & { deshecho?: boolean; /** Alguien lo editó después: ya no se intenta. */ divergido?: boolean; /** Por qué no se pudo deshacer. */ fallo?: string };
 const aviso = (que: string) => (e: unknown) => console.error(`[web] ${que}:`, e instanceof Error ? e.message : e);
 
@@ -319,6 +319,7 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
     t.usd = 0;
     t.ctx.nota = it.note;
     t.ctx.previa = (it.payload as Guardado).previa ?? null;
+    t.ctx.hermanas = items.filter((i) => i.id !== it.id && ['preparado', 'aplicando', 'comprobado', 'aceptado'].includes(i.status)).map((i) => (i.payload as Guardado).espera ?? {});
     try {
       if (it.status === 'pendiente') {
         // Las que se hacen con código no gastan: un tope de IA no las para.

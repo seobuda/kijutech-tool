@@ -70,7 +70,7 @@ export const respuesta: Receta = {
         espera: { textos: [buena, ...quedan.map((x) => x.pregunta)].map((x) => x.slice(0, 80)) }
       };
     }
-    return { tipo: 'manual', motivo: `Brain no ha dado con una respuesta que valga (${pega}).` };
+    return { tipo: 'manual', elige: true, motivo: `Brain no ha dado con una respuesta que valga (${pega}). Escribe qué contestarías tú y lo intenta otra vez.` };
   },
   comprobar: (p, espera) => {
     const visible = norm((p.html ?? '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' '));

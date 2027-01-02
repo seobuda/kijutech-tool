@@ -72,7 +72,7 @@ describe('seccion', () => {
   it('un dato que dice quien revisa sí vale; el del encargo no', async () => {
     da({ ...B, elementos: [B.elementos[0], e('Garantía', 'Cubrimos la obra 5 meses.')] });
     expect(await plan('Cuenta que cubrimos 5 meses y la garantía')).toMatchObject({ tipo: 'cambiar' });
-    expect(await plan(null, { pages: [{ url: `${O}/banos/`, encargo: 'Cubrimos 5 meses, con garantía' }] })).toMatchObject({ tipo: 'manual' });
+    expect(await plan(null, { pages: [{ url: `${O}/banos/`, encargo: 'Cubrimos 5 meses, con garantía' }] })).toMatchObject({ tipo: 'manual', elige: true, motivo: expect.stringContaining('Escribe qué tiene que contar') });
   });
   it('la segunda pasada descarta o corrige, y lo corregido vuelve a comprobarse', async () => {
     ia.repasar.mockResolvedValue({ usd: 0.01, valor: new Map([['o1', { veredicto: 'descartar', motivo: 'no' }], ['o2', { veredicto: 'corregir', texto: LB.replace('del baño', 'viejas'), motivo: 'x' }], ['o3', { veredicto: 'corregir', texto: `${LC} · Más: 40 obras.`, motivo: 'x' }]]) });

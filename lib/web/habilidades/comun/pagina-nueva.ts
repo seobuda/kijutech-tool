@@ -213,7 +213,7 @@ export async function escribirPagina(ctx: Ctx, o: Opciones): Promise<Plan> {
     if (despues) { pegas = [despues]; continue; }
     return plan(ctx, o, p, destino, t.sinRepasar);
   }
-  return { tipo: 'manual', motivo: `Brain no ha dado con una página que valga${pegas[0] ? ` (${pegas[0]})` : ''}.` };
+  return { tipo: 'manual', elige: true, motivo: `Brain no ha dado con una página que valga${pegas[0] ? ` (${pegas[0]})` : ''}. Escribe algo concreto que deba contar y lo intenta otra vez.` };
 }
 
 function plan(ctx: Ctx, o: Opciones, p: Escrita, destino: Destino, sinRepasar: boolean): Plan {

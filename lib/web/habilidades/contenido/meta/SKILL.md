@@ -6,7 +6,7 @@ description: Escribe el título y la descripción con que una página sale en Go
 # Títulos y descripciones
 
 **Cuándo no:** la página no está en WordPress o no está publicada.
-**Cómo:** la IA escribe con la página entera delante, el código mide largo, relleno y datos inventados, y una segunda pasada lo revisa.
+**Cómo:** la IA escribe con la página entera delante, el código mide largo, relleno y datos inventados, y una segunda pasada lo revisa. Si la descripción empieza como tantas o como otra del trabajo, se reintenta una vez.
 **Se da por bueno si** el título y la descripción nuevos salen en el código de la página pública.
 **Deshacer:** vuelve lo que había en el plugin de SEO.
 

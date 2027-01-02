@@ -6,7 +6,7 @@ import { aiJobs, clients, jobs, projects, tenants, users, webRunItems, webRuns, 
 import { EXEC_OPEN, onExecution, type ExecEvent } from '@/lib/core/executions';
 import { seal } from '@/lib/web/store';
 import { aceptar, aprobar, avanzar, corregir, crearRun, deEstreno, cancelar, deshacerTodo, deshacerUno, leerItems, leerRun, huecoPiloto, muestraDe, pasada, seguir, webLista, type Deps } from '@/lib/web/runs/motor';
-import { buscarAncla, cola, datosInventados, deformada, elegirDestino, forma, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
+import { buscarAncla, cola, datosInventados, deformada, elegirDestino, arranqueVisto, forma, hayQueParar, huellaPlan, mismaUrl, PASOS, rota, soloVisibles, validarEdiciones, validarMeta } from '@/lib/web/runs/rules';
 import { codigoDe, comprobarConexion, marcarSinWordPress, prepararConexion } from '@/lib/web/runs/conectar';
 import { pareceWordPress } from '@/lib/web/runs/detectar';
 import { refrescarViejas } from '@/lib/web/runs/entorno';
@@ -811,6 +811,43 @@ describe('habilidades', () => {
     expect(web.paginas.get('/p1/')).toMatchObject({ titulo: 'Baños reformados en tu casa, comarca', descripcion });
     // Las demás siguen ahí, enteras: la barra que separa la marca no parte un título en dos.
     expect((await leerItems(r.id))[0].payload.vista).toEqual([expect.objectContaining({ etiqueta: 'Título', otras: ['Reformas de baños en la comarca | Reformas Pérez'] }), expect.objectContaining({ etiqueta: 'Descripción' })]);
+  });
+  describe('descripciones que empiezan igual', () => {
+    const D = (x: string) => `${x} en tu casa, con equipo propio, materiales de primera y cada detalle cuidado hasta el final.`;
+    const di = (...xs: string[]) => xs.forEach((x) => ia.meta.mockResolvedValueOnce({ usd: 0.02, valor: { descripcion: x } }));
+    const lanza = async (n: number) => leerItems((await hasta((await nuevo('meta', { pages: Array.from({ length: n }, (_, i) => ({ url: `${O}/p${i + 1}/`, descripcion: true })) })).id)).id);
+    const puesta = (n: number) => web.paginas.get(`/p${n}/`)!.descripcion;
+    beforeEach(() => conAncla(2));
+    it('reconoce el verbo de relleno y las dos primeras palabras de otra', () => {
+      for (const x of ['¡Descubre los baños', 'Conoce a', 'Explora', 'Encuentra tu', 'Descobreix els', 'Coneix el']) expect(arranqueVisto(x, []), x).toContain('empieza por');
+      expect(arranqueVisto('Reformás de cocinas', ['Reformas, de baños'])).toContain('reformas de');
+      expect(arranqueVisto('Reformas en Reus', ['Reformas de baños'])).toBeNull();
+      expect(arranqueVisto('Conocemos cada obra', [])).toBeNull();
+    });
+    it('reintenta una vez y se queda con la que empieza por lo suyo', async () => {
+      di(D('Descubre las reformas'), D('Baños nuevos'), D('Baños nuevos'), D('Duchas y bañeras'));
+      expect((await lanza(2)).map((i) => i.status)).toEqual(['comprobado', 'comprobado']);
+      expect([puesta(1), puesta(2)]).toEqual([D('Baños nuevos'), D('Duchas y bañeras')]);
+      expect(ia.meta.mock.calls[1][2].nota).toContain('«descubre»');
+      expect(ia.meta.mock.calls[3][2].nota).toContain('«banos nuevos»');
+    });
+    it('si sigue igual, o el segundo intento no vale, se da por buena', async () => {
+      di(D('Descubre las reformas'), D('Conoce las reformas'), D('Explora las reformas'), 'Corta.');
+      expect((await lanza(2)).map((i) => i.status)).toEqual(['comprobado', 'comprobado']);
+      expect([puesta(1), puesta(2)]).toEqual([D('Conoce las reformas'), D('Explora las reformas')]);
+      expect(ia.meta).toHaveBeenCalledTimes(4);
+    });
+  });
+  it('si no da con un texto, la persona contesta, su dato vale y se repite', async () => {
+    conAncla(1);
+    const con = 'Reformas de baños con 12 años de garantía';
+    ia.meta.mockResolvedValue({ usd: 0.02, valor: { titulo: con, otros: [] } });
+    const r = await hasta((await nuevo('meta', pide)).id);
+    const [i] = await leerItems(r.id);
+    expect(i).toMatchObject({ status: 'manual', payload: { elige: true }, reason: expect.stringContaining('Escribe qué hay que destacar') });
+    await corregir(tenantId, r.id, i.id, 'Damos 12 años de garantía', by, deps());
+    await hasta(r.id);
+    expect(web.paginas.get('/p1/')!.titulo).toBe(con);
   });
   it('sabe del negocio, de la página y de lo que ya le han corregido en esa web, y de ninguna otra', async () => {
     const [c] = await db.insert(clients).values({ tenantId, name: 'Baños Pérez', business: 'Reformas', brandTone: 'Cercano', monthlyFee: '777' }).returning();

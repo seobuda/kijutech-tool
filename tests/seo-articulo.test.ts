@@ -47,6 +47,7 @@ describe('artículo: el prompt existe y es de Opus', () => {
     expect(frasesDeVenta('Pide cita con tu dermatólogo. Pregunta al centro qué equipo usa. Escribe lo que comes cada día.')).toEqual([]);
   });
   it('en una web que solo publica, el redactor no pide contacto', () => {
+    for (const x of [true, false]) expect(notasRedactor(x)).toMatch(/No empieces la META por «Descubre»/);
     expect(notasRedactor(true)).toMatch(/No pidas contacto/);
     expect(notasRedactor(false)).not.toMatch(/No pidas contacto/);
   });

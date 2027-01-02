@@ -62,6 +62,18 @@ describe('llamada', () => {
     ia.escribe.mockResolvedValue({ usd: 0.02, valor: [mala, B] });
     expect(await plan()).toMatchObject({ tipo: 'cambiar', vista: [{ despues: linea(B) }] });
   });
+  it('si no da con una, la persona contesta y lo que dice vale', async () => {
+    const gratis = { ...A, frase: 'La primera visita es gratis.' };
+    ia.escribe.mockResolvedValue({ usd: 0.02, valor: [gratis] });
+    expect(await plan()).toMatchObject({ tipo: 'manual', elige: true, motivo: expect.stringContaining('Escribe a qué hay que invitar') });
+    expect(await plan('La primera visita es gratis')).toMatchObject({ tipo: 'cambiar', vista: [{ despues: linea(gratis) }] });
+  });
+  it('sin a dónde llevarla, basta con decir una página de la web', async () => {
+    w.paginas.get('/contacto/')!.estado = 'draft';
+    w.pagina('/hablemos/', [relleno], { titulo: 'Hablemos' });
+    expect(await plan()).toMatchObject({ tipo: 'manual', elige: true });
+    expect(await plan('/hablemos/')).toMatchObject({ tipo: 'cambiar', espera: { destino: `${O}/hablemos/` } });
+  });
   it('lo que la segunda pasada descarta o corrige no sale', async () => {
     ia.repasar.mockResolvedValue({ usd: 0.01, valor: new Map([['o1', { veredicto: 'descartar', motivo: 'no' }], ['o2', { veredicto: 'corregir', texto: 'x', motivo: 'no' }], ['o3', { veredicto: 'vale', motivo: '' }]]) });
     const p = await plan();

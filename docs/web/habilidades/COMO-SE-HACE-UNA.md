@@ -18,10 +18,10 @@ Una habilidad decide **qué** cambiar en una página (`planificar`) y **cómo se
 Aplicar, parar, reintentar, deshacer, avisar, topes y turnos son del motor (`lib/web/runs/motor.ts`): no se repiten ni se tocan.
 
 - `entradas(input)`: una por página. `planificar(ctx, e)` devuelve `cambiar`, `ya` (ya estaba), `omitir` (no hace falta) o `manual`
-  (lo hace una persona; el motivo se le enseña a Jesús: una frase corta, concreta y sin tecnicismos).
+  (lo hace una persona; el motivo se le enseña a Jesús: una frase corta, concreta y sin tecnicismos). Con `elige: true` puede contestar y Brain repite: solo si escribir algo lo desatasca.
 - `ctx`: `publica(url)` (el código como lo ve la gente), `estado(url)`, `publicadas()`, `http`+`sitio` (para `leer`, `resolver` y demás de
   `runs/protocolo.ts`), `conocido` (datos ciertos del cliente), `q` (se pasa a la IA; ya lleva negocio, estrategia y búsquedas), `gasto(usd)`,
-  `nota` (lo que ha pedido quien revisa: manda sobre lo demás).
+  `nota` (lo que ha pedido quien revisa: manda sobre lo demás), `hermanas` (lo que esperan ver las demás páginas del trabajo).
 - `vista`: lo que ve Jesús, antes y después. Tiene que bastar para decidir sin abrir WordPress.
 - `espera`: lo que `comprobar` buscará en la página pública. `comprobar` devuelve null si está bien o qué falta. Si la fila cambia varias páginas, `espera.tambien` lleva las demás: el motor las mira todas.
 - `antes: true` si una persona tiene que verlo antes (textos largos, páginas nuevas, borrar o mover, algo que se ve en toda la web).
