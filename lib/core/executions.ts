@@ -27,7 +27,7 @@ export type ExecRequest = {
 };
 export type ExecAvailability = { ok: true; siteId: string; /** Enseña los cambios antes de publicarlos. */ antes: boolean; /** Es una web de pruebas: aquí se puede ensayar lo que aún no se ofrece a clientes. */ pruebas?: boolean } | { ok: false; reason: 'sin_web' | 'sin_conectar' | 'apagado' | 'no_sabe' | 'pausada'; message: string; href?: string; /** Qué dice el enlace. */ enlace?: string };
 export type ExecCounts = { total: number; hechos: number; dudosos: number; omitidos: number; fallidos: number };
-export type ExecSummary = { id: string; state: ExecState; recipe: string; title: string; counts: ExecCounts; error: string | null; updatedAt: string };
+export type ExecSummary = { id: string; state: ExecState; recipe: string; title: string; counts: ExecCounts; /** Qué se ha cambiado, cuando contar páginas no basta: «3 páginas, 7 enlaces». */ cambiado?: string | null; error: string | null; updatedAt: string };
 
 /** `parar`: no es por este trabajo (la web está ocupada, no queda presupuesto): pedir otro ahora daría lo mismo. */
 export type ExecRequested = { ok: true; id: string } | { ok: false; error: string; parar?: boolean; /** Pasará igual con cualquier encargo de ese tipo. */ deLaReceta?: boolean };

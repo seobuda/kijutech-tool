@@ -17,6 +17,10 @@ describe('recetas del plan', () => {
     const plan = (severity: 'info' | 'aviso') => buildPlan([{ id: 'a', kind: 'seo.ai_crawlers_blocked', severity, url: 'https://w.es/robots.txt' }], new Map(), null).map((d) => d.technique);
     expect([plan('info'), plan('aviso')]).toEqual([[], ['robots_corregido']]);
   });
+  it('las redirecciones se cuentan como redirecciones: las páginas que hay que tocar son otras', () => {
+    const titulo = (n: number) => buildPlan(Array.from({ length: n }, (_, i) => ({ id: `${i}`, kind: 'seo.link_to_redirect', severity: 'info' as const, url: `https://w.es/vieja-${i}` })), new Map(), null)[0].title;
+    expect([titulo(1), titulo(3)]).toEqual(['Corregir 1 redirección', 'Corregir 3 redirecciones']);
+  });
   // Las reseñas dependen del cliente: van por su programa, no por el plan (Enric, 26 dic 2026). Otra excepción se decide aquí.
   it('solo los avisos de reseñas se quedan sin propuesta', () => {
     expect([...NO_PROPOSAL].sort()).toEqual(['seo.reviews_behind', 'seo.reviews_stalled']);

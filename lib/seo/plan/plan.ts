@@ -197,7 +197,7 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
   const dropped = item.urls.filter((u) => !keepUrls.includes(u));
   const escrito = o.title?.trim() ? o.title.trim().slice(0, 300) : item.title;
   // «de 40 páginas» con 3 elegidas confunde a quien la hace: si nadie tocó el título, lleva el número de verdad.
-  const title = dropped.length && escrito === item.title ? escrito.replace(new RegExp(`\\b${item.urls.length} páginas(?![\\p{L}])`, 'u'), `${keepUrls.length} ${keepUrls.length === 1 ? 'página' : 'páginas'}`) : escrito;
+  const title = dropped.length && escrito === item.title ? escrito.replace(new RegExp(`\\b${item.urls.length} (páginas|redirecciones)(?![\\p{L}])`, 'u'), (_m, cosa: string) => `${keepUrls.length} ${keepUrls.length > 1 ? cosa : cosa === 'páginas' ? 'página' : 'redirección'}`) : escrito;
   let findingIds = item.findingIds;
   let description = item.description;
   if (dropped.length) {

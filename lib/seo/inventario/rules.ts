@@ -682,13 +682,20 @@ export function nombraElTema(keyword: string, p: { url: string; title: string | 
   const w = palabrasDe(sin, zones);
   return w.length >= 2 && loNombra(w, texto);
 }
+const FICHA = /\/(producto|product|producte|produit|tienda|shop|store|botiga)\//i;
+/** Ficha de producto: lo dice su dirección, o vende un producto sin decir que es un servicio. Si una persona la puso de servicio, no lo es. */
+const esFicha = (p: Page): boolean => {
+  if (p.pageType !== 'transaccional' || p.fixed?.role === 'servicio') return false;
+  const types = typesOf(p.jsonld, p.schemaTypes);
+  return FICHA.test(urlKey(p.url)) || (types.some((t) => /^Product(Group)?$/.test(t)) && !types.some((t) => /^(Service|MedicalProcedure)$/.test(t)));
+};
 /** ¿Alguna página publicada responde ya a esta búsqueda? Por sus búsquedas reales o porque su título la nombra entera. */
 export function coveredBy(keyword: string, pages: Page[], zones: string[] = [], estricto = false): Page | null {
   const key = keywordKey(keyword);
   for (const p of pages) {
     if (p.utility || !p.indexable) continue;
     if (p.queries.some((q) => q.impressions >= MIN_QUERY_IMPRESSIONS && (q.position ?? 99) <= 20 && keywordKey(q.query) === key)) return p;
-    if (!p.isHome && nombraElTema(keyword, p, zones, estricto || (p.pageType === 'transaccional' && p.role !== 'servicio'))) return p;
+    if (!p.isHome && nombraElTema(keyword, p, zones, estricto || esFicha(p))) return p;
   }
   return null;
 }

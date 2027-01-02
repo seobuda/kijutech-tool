@@ -38,7 +38,7 @@ export function BrainTarea({ taskId, e, puede, abierta }: { taskId: string; e: E
           </div>
         )}
         {nada && fallidos > 0 && <p className="text-sm tabular-nums">{fallidos === 1 ? 'Queda 1' : `Quedan ${fallidos}`} para hacer a mano.</p>}
-        {u.state === 'por_revisar' && !nada && <p className="text-sm tabular-nums">{hechos} de {total} {total === 1 ? 'hecho' : 'hechos'}{fallidos > 0 && ` · ${fallidos} para hacer a mano`}</p>}
+        {u.state === 'por_revisar' && !nada && <p className="text-sm tabular-nums">{u.cambiado ? `Cambiado: ${u.cambiado}` : `${hechos} de ${total} ${total === 1 ? 'hecho' : 'hechos'}`}{fallidos > 0 && ` · ${fallidos} para hacer a mano`}</p>}
         {u.error && <p className="text-sm [overflow-wrap:anywhere]">{u.error}</p>}
         <Link href={`/dashboard/webs/trabajos/${u.id}`} className={boton(viva ? 'secundario' : 'principal')}>{u.state === 'por_revisar' && !nada ? 'Revisar' : u.state === 'lista' ? 'Ver los cambios' : 'Ver el detalle'}</Link>
       </section>

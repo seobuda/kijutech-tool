@@ -42,6 +42,17 @@ export function contar(items: ItemMin[]): ExecCounts {
   };
 }
 
+type ItemEnlaces = { status: string; input: Record<string, unknown>; changes: Record<string, unknown>[]; payload: Record<string, unknown> };
+/** «3 páginas, 7 enlaces»: lo ya cambiado o, antes de publicar, lo que va a cambiar. Lo de toda la web se cambia en su plantilla: no es una página. */
+export function cuentaEnlaces(items: ItemEnlaces[]): string | null {
+  const de = (i: ItemEnlaces) => (i.status === 'preparado' ? ((i.payload.vista as unknown[] | undefined)?.length ?? 0) : i.changes.filter((c) => !c.deshecho).length);
+  const con = items.filter((i) => de(i) > 0);
+  const paginas = con.filter((i) => i.input.fijo !== true).length;
+  const enlaces = con.reduce((n, i) => n + de(i), 0);
+  const donde = [paginas ? `${paginas} ${paginas === 1 ? 'página' : 'páginas'}` : '', con.length > paginas ? 'la plantilla' : ''].filter(Boolean).join(' y ');
+  return enlaces ? `${donde}, ${enlaces} ${enlaces === 1 ? 'enlace' : 'enlaces'}` : null;
+}
+
 export const PRUEBA = 5;
 export const FALLOS_SEGUIDOS = 3;
 /**
