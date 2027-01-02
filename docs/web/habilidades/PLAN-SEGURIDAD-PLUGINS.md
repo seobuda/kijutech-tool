@@ -44,7 +44,8 @@ Los demás no dieron aviso. Solo he comparado las versiones con los rangos publi
    - **`web.plugin_retirado`**: cerrado en WordPress.org. Si el autor lo cerró por decisión propia se dice así, sin alarmar.
 4. Con versión nueva disponible, lo hace Brain con «Actualizar plugins», que ya existe, y va antes que el resto. Un plugin no sale en dos tareas.
 5. Sin versión nueva (licencia caducada, retirado), lo decide una persona: renovar, cambiar o borrar. **Brain nunca borra ni desactiva un plugin.**
-6. Si la fuente no contesta, el aviso queda «sin comprobar»: ni se crea ni se da por resuelto.
+6. **El maquetador, con cuidado, también lo hace Brain.** Hoy Elementor, Divi y parecidos van siempre a mano, y el único fallo de decoranwo.com es de Elementor. Propuesta: solo si tiene un fallo conocido y es un parche (4.4.3 → 4.4.6), con copia previa, captura antes y después de cinco páginas de tipos distintos y vuelta atrás. Tienda, pagos, reservas e idiomas siguen a mano.
+7. Si la fuente no contesta, el aviso queda «sin comprobar»: ni se crea ni se da por resuelto.
 
 ## La decisión, puesta a prueba
 - **¿Sirve al objetivo final?** Sí: mantenimiento con prioridad real, y Jesús solo revisa.
@@ -57,6 +58,7 @@ Los demás no dieron aviso. Solo he comparado las versiones con los rangos publi
 - Con la fuente caída no aparece ni desaparece nada.
 
 ## Sin verificar
+- Si un parche del maquetador obliga a actualizar la base de datos: volver a la versión anterior no lo desharía. Hay que probarlo en el WordPress de pruebas antes de aceptarlo.
 - El significado oficial de `unfixed` y `closed`: su documentación no se pudo leer.
 - Cuánto tarda la fuente en recoger un fallo nuevo y si limita las peticiones.
 - Un plugin de pago con el mismo nombre que otro gratuito: puede recibir avisos ajenos.
