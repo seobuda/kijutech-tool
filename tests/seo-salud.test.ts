@@ -142,7 +142,7 @@ describe('Salud: reglas de auditoría', () => {
     expect(kinds(auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(), truncated: true }))).not.toContain('seo.orphan_in_sitemap');
     // A un paso de la compra o a un «gracias» no se llega por un enlace: no están aislados.
     for (const u of ['/checkout/', '/order-confirmation/', '/order-failed/', '/finalizar-compra/', '/gracias-por-contactarnos/', '/tienda/carrito']) expect(esDeTramite(`https://a.es${u}`), u).toBe(true);
-    for (const u of ['/', '/order/', '/como-hacer-un-pedido/', '/pagos-a-plazos/', '/gracias/regalos-de-boda/']) expect(esDeTramite(`https://a.es${u}`), u).toBe(false);
+    for (const u of ['/', '/order/', '/como-hacer-un-pedido/', '/pagos-a-plazos/', '/gracias/regalos-de-boda/', '/servicios/pedido-online/', '/order-online/', '/tarjetas/thank-you-cards/', '/transaction-monitoring/']) expect(esDeTramite(`https://a.es${u}`), u).toBe(false);
   });
 
   it('sitemap ausente, negocio sin marcar, FAQ y reseñas propias', () => {

@@ -11,12 +11,18 @@ describe('páginas de muestra sin terminar', () => {
     expect(esDeMuestra(web({ main: DEMO }), URL_)).toBe(true);
     expect(esDeMuestra(web({ h1: 'Centros de estética', main: 'Your content goes here. Edit or remove this text inline or in the module Content settings.' }), URL_)).toBe(true);
   });
+  it('una dirección mal escrita no rompe el rastreo', () => {
+    expect(esDeMuestra(web({ main: DEMO }), 'https://web.es/categor%EDa/')).toBe(true);
+  });
   it.each([
     ['una página corta escrita en español con un H1 suelto', web({ title: 'Contacto | Web', h1: 'Hablemos', main: 'Llámanos o escríbenos y te contestamos en el día. Estamos en la calle Mayor de Rubí, junto a la plaza.' }), 'https://web.es/contacto/'],
     ['un catálogo de marcas que sí va de lo suyo', web({ title: 'Marcas de cosmética', h1: 'Marcas', main: DEMO }), 'https://web.es/marcas/'],
     ['una web en inglés', web({ lang: 'en', main: DEMO }), URL_],
     ['sin H1 con el que comparar', web({ h1: '', main: DEMO }), URL_],
     ['la portada', web({ main: DEMO }), 'https://web.es/'],
+    ['la portada con un resto de serie', web({ main: 'Add Your Heading Text Here. Reformas de baños en Rubí con presupuesto cerrado.' }), 'https://web.es/'],
+    ['un contacto de verdad con un resto de serie', web({ title: 'Contacto', h1: 'Contacto', main: `Add Your Heading Text Here. ${'Estamos en la calle Mayor de Rubí y abrimos de lunes a viernes. '.repeat(5)}` }), 'https://web.es/contacto/'],
+    ['un H1 demasiado corto para comparar', web({ title: 'Spa', h1: 'Spa', main: DEMO }), 'https://web.es/spa/'],
     ['un resto suelto en una página larga', web({ main: `${'Este es un texto de verdad sobre la piel y su cuidado. '.repeat(25)} Lorem ipsum dolor sit amet.` }), URL_]
   ])('no lo es: %s', (_, html, url) => expect(esDeMuestra(html, url)).toBe(false));
 });

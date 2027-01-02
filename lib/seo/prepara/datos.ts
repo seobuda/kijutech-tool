@@ -14,6 +14,7 @@ import { fotoVale, mesesTrimestre, sumaMeses, type CifraTrimestre, type DatosTri
 import { getReviewProgram } from '@/lib/seo/resenas/programa';
 import { madridToday } from '@/lib/seo/tareas/rules';
 import { cubre } from '@/lib/seo/vivo/month-rules';
+import { PARA_CLIENTE } from '@/lib/seo/vivo/para-cliente';
 import { contactosHasta, getLiveView, kpiPeriodos, nextWork } from '@/lib/seo/vivo/vivo';
 
 export type Negocio = { nombre: string; texto: string };
@@ -83,7 +84,7 @@ export async function datosTrimestre(tenantId: string, projectId: string, now = 
   if (v.positions?.tracked && fotoVale(v.positions.asOf, hoy)) cifras.push({ clave: 'primera_pagina', etiqueta: 'Primera página', unidad: `búsquedas en la primera página, de las ${v.positions.tracked} que seguimos`, ahora: v.positions.top10, antes: null, foto: v.positions.asOf });
   const trabajos = new Map<string, { que: string; n: number; notas: string[] }>();
   for (const h of hechos) {
-    const t = trabajos.get(h.technique) ?? { que: techniqueLabel(h.technique), n: 0, notas: [] };
+    const t = trabajos.get(h.technique) ?? { que: PARA_CLIENTE[h.technique] ?? techniqueLabel(h.technique), n: 0, notas: [] };
     const nota = NOTA[(h.outcome as { verdict?: string } | null)?.verdict ?? ''];
     trabajos.set(h.technique, { ...t, n: t.n + 1, notas: nota && !t.notas.includes(nota) ? [...t.notas, nota] : t.notas });
   }

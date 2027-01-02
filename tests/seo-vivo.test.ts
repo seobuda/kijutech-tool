@@ -1,6 +1,8 @@
 // SEO parte 12 · panel en vivo e informe mensual (27 nov 2026; docs/DISENO-SEO-CIERRE.md §D con la auditoría Opus).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { TECHNIQUES } from '@/lib/core/techniques';
+import { hechoParaCliente, PARA_CLIENTE, vieneParaCliente } from '@/lib/seo/vivo/para-cliente';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
 
 const base = {
@@ -25,6 +27,24 @@ describe('informe mensual: texto determinista', () => {
     expect(r.body).toContain('Página de demanda: ha funcionado');
     expect(r.body).toContain('QUÉ VIENE');
     expect(r.body).not.toMatch(/gracias a|debido a nuestro/i);
+  });
+  it('una búsqueda en singular y con su día', () => {
+    expect(monthlyReportText({ ...base, positions: { top3: 1, top10: 1, tracked: 27, asOf: '2027-01-02' } }).body).toContain('De las 27 búsquedas que seguimos, una está en la primera página de Google y una entre los tres primeros resultados, mirado el 2 de enero.');
+    expect(monthlyReportText({ ...base, positions: { top3: 0, top10: 0, tracked: 5 } }).body).toContain('ninguna está en la primera página de Google.');
+  });
+  it('a un cliente se le habla sin palabras del oficio, y cada trabajo tiene su frase', () => {
+    const suyas = TECHNIQUES.filter((t) => t.domain === 'seo').map((t) => t.key);
+    expect(suyas.filter((k) => !PARA_CLIENTE[k])).toEqual([]);
+    for (const [k, x] of Object.entries(PARA_CLIENTE)) expect(x, k).not.toMatch(/\bH1\b|canonical|schema|sitemap|noindex|nofollow|meta|landing|404|robots|plugin|CTR|SEO|encargo/i);
+  });
+  it('junta los trabajos iguales, suma sus páginas y no mezcla resultados', () => {
+    const t = (technique: string, urls: string[], verdict: string | null = 'pendiente') => ({ technique, title: 'Cambio a medida', urls, verdict });
+    expect(hechoParaCliente([t('meta_descripcion', ['a', 'b']), t('meta_descripcion', ['b', 'c'], 'funciono'), t('encabezados', ['a']), t('otra', [])])).toEqual([
+      { title: 'Descripciones nuevas para los resultados de Google (3 páginas)', verdict: null },
+      { title: 'Titulares ordenados dentro de las páginas', verdict: 'pendiente' },
+      { title: 'Cambio a medida', verdict: 'pendiente' }
+    ]);
+    expect(vieneParaCliente([{ technique: 'encabezados', title: 'Ordenar el H1 de 6 páginas' }, { technique: 'encabezados', title: 'Ordenar el H1 de 2 páginas' }, { technique: 'web_cambio', title: 'Medir los contactos de la web' }])).toEqual(['Titulares ordenados dentro de las páginas', 'Medir los contactos de la web']);
   });
   it('sin GoHighLevel ni datos, no inventa', () => {
     const r = monthlyReportText({ ...base, leads: { connected: false, month: 0, prev: 0, organic: 0, topPages: [] }, gsc: { clicks: null, prevClicks: null, impressions: null }, positions: null, ai: null, work: [], next: [] });

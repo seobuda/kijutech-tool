@@ -167,15 +167,17 @@ export const SIN_ABRIR = ['web.sin_traducir', 'web.mapa_roto'];
 /** De qué no se puede decir nada, aunque no salga. */
 export const aCiegas = (m: Ademas): string[] => [...(m.destinos && ![...m.destinos.values()].includes(null) ? [] : ['web.destino_no_recibe']), ...(m.filas?.length ? [] : ['web.menu_roto', 'web.fuera_del_menu', 'web.sin_migas', 'web.idiomas_sin_unir', 'web.sin_traducir']), ...(typeof m.contactos === 'boolean' ? [] : ['web.contactos_sin_medir']), ...(m.permiso === null ? ['web.medir_sin_permiso'] : []), ...(m.mapa && !m.mapa.dudoso ? [] : ['web.mapa_roto']), ...(typeof m.mapa?.hreflang === 'boolean' ? [] : ['web.idiomas_sin_unir']), ...(m.preguntas ? [] : ['web.pregunta_sin_respuesta'])];
 const PULSA = /^gtm\.(linkClick|click|formSubmit)$/;
-/** Si alguna etiqueta salta al pulsar o al enviar. Una que solo sigue un enlace concreto («es igual a…») no cuenta los contactos. */
+/** Si alguna etiqueta salta al pulsar o al enviar. Una que solo sigue un enlace concreto (su id, su texto o su dirección «es igual a…») no cuenta los contactos. */
 function pulsaciones(js: string): boolean {
   if (!/"arg1":"gtm\.(linkClick|click|formSubmit)"/.test(js)) return false;
   try {
     const de = (k: string, fin: string) => JSON.parse(new RegExp(`"${k}":(\\[[\\s\\S]*?\\])${fin}`).exec(js)![1]) as unknown[];
-    const condiciones = de('predicates', ',\\s*"rules"') as { function?: string; arg1?: unknown }[];
+    const condiciones = de('predicates', ',\\s*"rules"') as { function?: string; arg0?: unknown; arg1?: unknown }[];
+    const variables = de('macros', ',\\s*"tags"') as { vtp_name?: unknown }[];
+    const delEnlace = (x: { arg0?: unknown }) => /^gtm\.element(Id|Text|Url|Classes)?$/.test(String(variables[Number((x?.arg0 as unknown[])?.[1])]?.vtp_name));
     const reglas = de('rules', '\\s*\\}') as [string, ...number[]][][];
     const saltan = reglas.map((r) => (r.find((x) => x[0] === 'if') ?? []).slice(1).map((n) => condiciones[Number(n)])).filter((c) => c.some((x) => PULSA.test(String(x?.arg1))));
-    return !saltan.length || saltan.some((c) => !c.some((x) => x?.function === '_eq' && !String(x.arg1).startsWith('gtm.')));
+    return !saltan.length || saltan.some((c) => !c.some((x) => x?.function === '_eq' && delEnlace(x)));
   } catch {
     // Sin entender las reglas no se acusa a nadie.
     return true;

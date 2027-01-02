@@ -9,7 +9,7 @@ export type ReportInput = {
   gsc: { clicks: number | null; prevClicks: number | null; impressions: number | null };
   /** Llamadas desde la ficha de Google. */
   calls?: { month: number | null; prev: number | null };
-  positions: { top3: number; top10: number; tracked: number } | null;
+  positions: { top3: number; top10: number; tracked: number; /** Día en que se miraron. */ asOf?: string | null } | null;
   ai: { share: number | null; answers: number } | null;
   work: { title: string; verdict: string | null }[];
   next: string[];
@@ -33,7 +33,11 @@ export function monthlyReportText(r: ReportInput): { subject: string; body: stri
   }
   if (r.gsc.clicks != null) L.push(`- Visitas desde Google: ${r.gsc.clicks}${delta(r.gsc.clicks, r.gsc.prevClicks)}${r.gsc.impressions != null ? `; apareció ${r.gsc.impressions} veces en los resultados` : ''}.`);
   if (r.calls?.month != null) L.push(`- Llamadas desde la ficha de Google: ${r.calls.month}${delta(r.calls.month, r.calls.prev)}.`);
-  if (r.positions && r.positions.tracked) L.push(`- De las ${r.positions.tracked} búsquedas que seguimos, ${r.positions.top10} están en la primera página de Google y ${r.positions.top3} entre los tres primeros.`);
+  if (r.positions && r.positions.tracked) {
+    const { tracked, top10, top3, asOf } = r.positions;
+    const dia = asOf ? `, mirado el ${new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${asOf}T00:00:00Z`))}` : '';
+    L.push(`- De las ${tracked} búsquedas que seguimos, ${top10 === 0 ? 'ninguna está' : top10 === 1 ? 'una está' : `${top10} están`} en la primera página de Google${top10 ? ` y ${top3 === 0 ? 'ninguna' : top3 === 1 ? 'una' : top3} entre los tres primeros resultados` : ''}${dia}.`);
+  }
   if (r.ai && r.ai.share != null && r.ai.answers > 0) L.push(`- Asistentes de IA (ChatGPT, Gemini, Google y Perplexity): le mencionan o citan en el ${Math.round(r.ai.share * 100)} % de las respuestas que hemos revisado.`);
   if (L[L.length - 1] === 'QUÉ HA PASADO') L.push('- Aún no hay datos suficientes de este mes.');
   L.push('', 'QUÉ HEMOS HECHO');

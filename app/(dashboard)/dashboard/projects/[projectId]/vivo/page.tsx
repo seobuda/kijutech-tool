@@ -136,7 +136,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
             <p className="text-sm text-muted-foreground">Aún no hay trabajos terminados.</p>
           ) : (
             <ul className="flex flex-col gap-1 text-sm">
-              {v.work.map((w, i) => (
+              {v.work.slice(0, 20).map((w, i) => (
                 <li key={i} className="flex flex-wrap items-center gap-2">
                   <span className="text-xs text-muted-foreground">{w.doneAt ? new Date(w.doneAt).toLocaleDateString('es-ES') : ''}</span>
                   <span className="first-letter:uppercase">{w.title}</span>

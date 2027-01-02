@@ -5,9 +5,9 @@ import 'server-only';
 //   IA): ninguna llamada externa al pintar.
 // - El informe es un BORRADOR determinista que entra en la bandeja de mensajes al cliente SIEMPRE con aprobación
 //   (forceApproval, auditoría grave 1) y una sola vez por proyecto y mes (dedupeKey). Nunca se envía solo.
-import { and, desc, eq, gte, inArray, notLike, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, notExists, notInArray, notLike, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, interventions, projects, seoPlanItems } from '@/lib/db/schema';
+import { clients, interventions, projects, seoPlanItems, seoTasks } from '@/lib/db/schema';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { leadsSummary, type LeadsSummary } from '@/lib/core/connections';
 import { createClientMessage } from '@/lib/core/comms';
@@ -17,6 +17,7 @@ import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getAiPanelView } from '@/lib/seo/panel-ia/panel';
 import { REMINDER_KEY } from '@/lib/seo/resenas/programa-rules';
 import { madridToday } from '@/lib/seo/tareas/rules';
+import { hechoParaCliente, vieneParaCliente } from '@/lib/seo/vivo/para-cliente';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
 import { countableProperties, cubre, monthsWithData, type Cobertura } from '@/lib/seo/vivo/month-rules';
 
@@ -28,7 +29,7 @@ export type LiveView = {
   /** Días que cubre Search Console en todas sus propiedades: fuera de ahí un mes puede estar a medias. */
   gscCobertura: Cobertura;
   pageClicks: Record<string, number>;
-  work: { title: string; doneAt: string | null; verdict: string | null }[];
+  work: { technique: string; title: string; doneAt: string | null; verdict: string | null; urls: string[] }[];
   positions: { top3: number; top10: number; tracked: number; /** Día de la última consulta. */ asOf: string | null } | null;
   ai: { share: number | null; answers: number } | null;
 };
@@ -59,11 +60,11 @@ export async function getLiveView(tenantId: string, projectId: string): Promise<
           GROUP BY pg.url ORDER BY 2 DESC LIMIT 300`) as unknown as Promise<{ url: string; clicks: number }[]>)
       : Promise.resolve([]),
     db
-      .select({ technique: interventions.technique, doneAt: interventions.doneAt, outcome: interventions.outcome })
+      .select({ technique: interventions.technique, doneAt: interventions.doneAt, outcome: interventions.outcome, urls: interventions.urls })
       .from(interventions)
       .where(and(eq(interventions.projectId, projectId), eq(interventions.tenantId, tenantId), eq(interventions.status, 'hecha'), gte(interventions.doneAt, new Date(Date.now() - 120 * 86_400_000))))
       .orderBy(desc(interventions.doneAt))
-      .limit(20),
+      .limit(200),
     getPositionsView(tenantId, projectId).catch(() => null),
     getAiPanelView(tenantId, projectId).catch(() => null)
   ]);
@@ -83,7 +84,7 @@ export async function getLiveView(tenantId: string, projectId: string): Promise<
     gscMonthly: monthsWithData(monthly.map((r) => ({ month: r.month, clicks: Number(r.clicks), impressions: Number(r.impressions) }))),
     gscCobertura: dias[0] ?? { desde: null, hasta: null },
     pageClicks,
-    work: work.map((w) => ({ title: techniqueLabel(w.technique), doneAt: w.doneAt?.toISOString() ?? null, verdict: ((w.outcome ?? {}) as { verdict?: string }).verdict ?? (w.outcome ? null : 'pendiente') })),
+    work: work.map((w) => ({ technique: w.technique, urls: w.urls ?? [], title: techniqueLabel(w.technique), doneAt: w.doneAt?.toISOString() ?? null, verdict: ((w.outcome ?? {}) as { verdict?: string }).verdict ?? (w.outcome ? null : 'pendiente') })),
     positions: pos ? { top3: pos.summary.top3, top10: pos.summary.top10, tracked: pos.summary.tracked, asOf: pos.lastCheck ? madridToday(new Date(pos.lastCheck)) : null } : null,
     ai: aiOut
   };
@@ -95,15 +96,15 @@ export function clicksFor(view: LiveView, url: string): number | null {
   return v === undefined ? null : v;
 }
 
-/** «Lo siguiente» del informe. El recordatorio de reseñas es interno: el cliente no lo ve. */
+/** «Lo siguiente», con palabras de cliente: lo que sigue por hacer, primero lo ya aprobado. El recordatorio de reseñas es interno: el cliente no lo ve. */
 export async function nextWork(tenantId: string, projectId: string): Promise<string[]> {
   const rows = await db
-    .select({ title: seoPlanItems.title })
+    .select({ title: seoPlanItems.title, technique: seoPlanItems.technique })
     .from(seoPlanItems)
-    .where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'pendiente']), notLike(seoPlanItems.planKey, `${REMINDER_KEY}%`)))
-    .orderBy(seoPlanItems.priority)
-    .limit(5);
-  return rows.map((r) => r.title);
+    .where(and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['aprobada', 'pendiente']), notLike(seoPlanItems.planKey, `${REMINDER_KEY}%`), notExists(db.select({ x: sql`1` }).from(seoTasks).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.origin, 'plan'), eq(seoTasks.originRef, sql`${seoPlanItems.id}::text`), notInArray(seoTasks.status, ['pendiente', 'esperando']))))))
+    .orderBy(sql`${seoPlanItems.status} = 'aprobada' DESC`, seoPlanItems.priority)
+    .limit(30);
+  return vieneParaCliente(rows).slice(0, 5);
 }
 
 const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -154,7 +155,7 @@ export async function draftMonthlyReport(tenantId: string, projectId: string, by
     calls: { month: calls[0], prev: calls[1] },
     positions: v.positions,
     ai: v.ai,
-    work: work.map((w) => ({ title: w.title.charAt(0).toUpperCase() + w.title.slice(1), verdict: w.verdict })),
+    work: hechoParaCliente(work),
     next
   });
   const r = await createClientMessage({

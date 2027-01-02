@@ -96,10 +96,12 @@ describe('Diagnóstico de la web', () => {
       expect(cuentaContactos(js('gtm.js') + js('gtm.linkClick'))).toBe(true);
       expect(cuentaContactos(js('gtm.js') + js('envio_formulario'))).toBe(true);
       // El contenedor de una web real: su única etiqueta sigue un enlace suelto, no los contactos.
-      const caja = (f: string, v: string) => `"predicates":[${js('gtm.js')},{"function":"${f}","arg0":["macro",1],"arg1":"${v}"},${js('gtm.linkClick')},{"function":"_re","arg0":["macro",2],"arg1":"(^$|((^|,)9_5($|,)))"}],\n  "rules":[[["if",0],["add",0,2]],[["if",1,2,3],["add",1]]]\n}`;
+      const caja = (f: string, v: string, de = 'gtm.elementId') => `"macros":[{"function":"__e"},{"function":"__v","vtp_name":"${de}"},{"function":"__v","vtp_name":"gtm.triggers"}],\n  "tags":[],\n  "predicates":[${js('gtm.js')},{"function":"${f}","arg0":["macro",1],"arg1":"${v}"},${js('gtm.linkClick')},{"function":"_re","arg0":["macro",2],"arg1":"(^$|((^|,)9_5($|,)))"}],\n  "rules":[[["if",0],["add",0,2]],[["if",1,2,3],["add",1]]]\n}`;
       expect(cuentaContactos(caja('_eq', 'seobudalink'))).toBe(false);
       expect(cuentaContactos(caja('_eq', 'tel:+34600'))).toBe(true);
       expect(cuentaContactos(caja('_cn', 'boton'))).toBe(true);
+      // Todos los clics de un dominio sí los cuenta.
+      expect(cuentaContactos(caja('_eq', 'web.es', 'otra'))).toBe(true);
       expect(cuentaContactos('var x=1')).toBeNull();
       expect(con([], { contactos: false }).map((f) => f.kind)).toEqual(['web.contactos_sin_medir']);
       expect(con([], { contactos: null })).toEqual([]);

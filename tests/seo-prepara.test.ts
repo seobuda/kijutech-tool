@@ -169,7 +169,7 @@ describe('preparar', () => {
   it('la revisión sale aunque la IA falle', async () => {
     h.responde = () => { throw new Error('sin saldo'); };
     const r = await preparar(T, P, { tipo: 'trimestre' }, new Date('2026-12-31T10:00:00Z'));
-    expect(r).toMatchObject({ ok: true, redactado: false, texto: expect.stringContaining('- Reescribir títulos.') });
+    expect(r).toMatchObject({ ok: true, redactado: false, texto: expect.stringContaining('- Títulos más claros en los resultados de Google.') });
     expect((r as { texto: string }).texto).toContain('Zyrtal: revisión de septiembre a noviembre de 2026');
     expect(await preparar(T, P, { tipo: 'trimestre' }, new Date('2025-12-31T10:00:00Z'))).toMatchObject({ ok: false });
   });
@@ -227,7 +227,7 @@ describe('informe mensual solo', () => {
     const m = await mensajes();
     expect(m).toHaveLength(1);
     expect(m[0]).toMatchObject({ status: 'pendiente_aprobacion', authorKind: 'sistema', dedupeKey: `informe:${P}:2026-11` });
-    expect(m[0].bodyText).toContain('Reescribir títulos');
+    expect(m[0].bodyText).toContain('Títulos más claros en los resultados de Google');
     await db.update(projects).set({ status: 'archived' }).where(eq(projects.id, P));
     expect(await runInforme(T, P, DIC)).toMatchObject({ status: 'omitido' });
   });

@@ -1,6 +1,6 @@
 # ESTADO — kijutech-tool
 
-> **2 ene 2027 · [Páginas de muestra, contactos y páginas de compra](sessions/2027-01-02-10-brain-marca-muestra-y-contactos.md).** Rama `feature/marca-s-imagenes-rotas`, sin migración; el registro de Brain indica si está desplegada. Brain avisa de las páginas de ejemplo sin terminar y no las retoca a trozos. Puede poner la medición de contactos que pide la estrategia. Una web con los temas confirmados sigue yendo por temas. Checkout y «gracias» no cuentan como páginas aisladas.
+> **2 ene 2027 · [Páginas de muestra, contactos y páginas de compra](sessions/2027-01-02-10-brain-marca-muestra-y-contactos.md).** Rama `feature/marca-s-imagenes-rotas`, sin migración; el registro de Brain indica si está desplegada. Brain avisa de las páginas de ejemplo sin terminar y no las retoca a trozos. Puede poner la medición de contactos que pide la estrategia. Una web con los temas confirmados sigue yendo por temas. Checkout y «gracias» no cuentan como páginas aisladas. El informe del mes habla con palabras de cliente (`lib/seo/vivo/para-cliente.ts`).
 
 > **2 ene 2027 · [Lo que está bien así deja de pedirse](sessions/2027-01-02-09-brain-marca-bien-asi.md).** Rama `feature/marca-r-bien-asi`, sin migración; el registro de Brain indica si está desplegada. Si Brain ve una página bien como está y una persona lo acepta, su punto se marca y el aviso no vuelve.
 >

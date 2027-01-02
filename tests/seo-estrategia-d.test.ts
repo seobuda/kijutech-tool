@@ -247,9 +247,13 @@ describe('contra la base, con dos cuentas', () => {
 
   it('el recordatorio interno no sale en el informe del cliente', async () => {
     await item('resenas:2020-01', { title: 'Reseñas de Google: recordatorio del mes', technique: 'campana_resenas', priority: 1 });
-    const trabajo = await item('regla#informe', { title: 'Trabajo que sí se cuenta' });
+    const trabajo = await item('regla#informe', { title: 'Trabajo que sí se cuenta', technique: 'web_cambio' });
     expect(await nextWork(t, p)).toEqual(['Trabajo que sí se cuenta']);
     expect(await nextWork(otra, p)).toEqual([]);
+    // Lo que ya está hecho no se anuncia como lo que viene.
+    const [hecha] = await db.insert(seoTasks).values({ tenantId: t, projectId: p, dedupeKey: `plan:${trabajo}`, origin: 'plan', originRef: trabajo, title: 'x', why: '', gain: '', doneWhen: '', status: 'hecha' } as unknown as typeof seoTasks.$inferInsert).returning({ id: seoTasks.id });
+    expect(await nextWork(t, p)).toEqual([]);
+    await db.delete(seoTasks).where(eq(seoTasks.id, hecha.id));
     await db.update(seoPlanItems).set({ status: 'descartada' }).where(eq(seoPlanItems.id, trabajo));
     await db.update(seoPlanItems).set({ status: 'descartada' }).where(and(eq(seoPlanItems.projectId, p), eq(seoPlanItems.planKey, 'resenas:2020-01')));
   });

@@ -241,7 +241,8 @@ async function alAceptar(t: SeoTask, e: ExecEvent): Promise<void> {
   const nuevas = Object.fromEntries(t.points.filter((p) => bien.has(base(p.key))).map((p) => [p.key, marca]));
   const [row] = await db.update(seoTasks).set({ marks: sql`${seoTasks.marks} || ${JSON.stringify(nuevas)}::jsonb` }).where(eq(seoTasks.id, t.id)).returning();
   const quedan = row.points.filter((p) => !puntoHecho(row, p.key)).length;
-  if (DEJA_BORRADOR.has(receta) || e.pendientes.length || quedan || !['pendiente', 'esperando'].includes(row.status) || !e.by) return;
+  // Los contactos ya se apuntan en la web, pero sin marcarlos en Analytics nadie los ve: la tarea sigue abierta.
+  if (t.title === MEDIR_CONTACTOS || DEJA_BORRADOR.has(receta) || e.pendientes.length || quedan || !['pendiente', 'esperando'].includes(row.status) || !e.by) return;
   const r = await answerTask(e.tenantId, t.id, { kind: 'hecha', completar: true }, { name: e.by.name, userId: e.by.userId });
   if (r.ok && !r.closed) await enqueueCheck(e.tenantId, t.id, t.projectId);
 }

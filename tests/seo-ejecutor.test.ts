@@ -111,6 +111,12 @@ describe('«Que lo haga Brain»', () => {
     expect(Object.keys(fin.marks)).toHaveLength(2);
     expect((await db.select({ k: seoTaskEvents.kind }).from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, t.id)))).map((x) => x.k)).toEqual(expect.arrayContaining(['brain_encargada', 'brain_por_revisar', 'brain_aceptada', 'hecha']));
   });
+  it('medir los contactos no se cierra con lo de Brain: falta marcarlos en Analytics', async () => {
+    const t = await tarea('web_cambio');
+    await db.update(seoTasks).set({ title: 'Medir los contactos de la web', points: [] }).where(eq(seoTasks.id, t.id));
+    await emitExecution(evento(t, 'aceptada', { urls: ['https://ejemplo.test/'] }));
+    expect((await lee(t.id)).status).toBe('pendiente');
+  });
   it('si queda algo a mano, la tarea sigue abierta con lo demás marcado', async () => {
     const t = await tarea();
     await emitExecution(evento(t, 'aceptada', { urls: [A], pendientes: [B] }));
