@@ -62,8 +62,9 @@ export async function projectBasics(tenantId: string, projectId: string) {
   if (!p) return null;
   const web = await projectWebUrl(tenantId, projectId);
   const domain = host(web);
+  // «Marca (nota interna)»: nadie busca la nota.
   const names = [p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])].filter(Boolean);
-  return { domain, names, brand: p.clientName ?? null };
+  return { domain, names, brand: p.clientName?.replace(/\s*\([^)]*\)\s*$/, '') || null };
 }
 
 /** Pone al día la semilla (solo añade). Devuelve cuántas añadió y si hay zona y servicios confirmados. */

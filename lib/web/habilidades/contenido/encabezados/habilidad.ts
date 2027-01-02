@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
-import { abrirTextos, filas, norm, txt, web } from '@/lib/web/habilidades/comun';
+import { esRotuloComentarios } from '@/lib/core/h1';
+import { abrirTextos, filas, norm, NO_SE_TOCA, txt, web } from '@/lib/web/habilidades/comun';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 
 export const encabezados: Receta = {
@@ -17,7 +18,7 @@ export const encabezados: Receta = {
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Un solo H1', datos: {} })),
   planificar: async (ctx, e) => {
     const a = await abrirTextos(ctx, e.url);
-    if ('plan' in a) return a.plan;
+    if ('plan' in a) return a.plan.tipo === 'manual' && a.plan.motivo === NO_SE_TOCA.termino_solo_meta ? { tipo: 'manual', motivo: 'El H1 de una categoría lo pone la plantilla del tema: haz que enseñe su nombre como H1.' } : a.plan;
     const p = a.pagina;
     const h1 = p.segmentos.filter((s) => s.tipo === 'h1');
     // Lo que manda es la página pública: el tema puede pintar el título como H1 y WordPress no lo dice.
@@ -34,6 +35,7 @@ export const encabezados: Receta = {
     // Solo se bajan todos los del contenido si el de fuera es de verdad el título de la página, no un «0 comentarios».
     const titulo = ajenos.find((x) => [p.titulo, p.h1].some((t) => t && norm(t) === norm(x)));
     const extra = ajenos.find((x) => x !== titulo);
+    if (extra && esRotuloComentarios(extra)) return { tipo: 'manual', motivo: `El H1 «${extra}» lo pone el tema en todas las entradas: se quita de una vez, no página a página.` };
     if (extra) return { tipo: 'manual', motivo: `El H1 «${extra.length > 60 ? `${extra.slice(0, 60)}…` : extra}» no está en el contenido: suele ponerlo la plantilla del tema.` };
     const sobran = (titulo ? h1 : h1.slice(1)).filter((s) => s.editable);
     if (!sobran.length) return { tipo: 'manual', motivo: 'Brain no puede cambiar el H1 que sobra: cámbialo en WordPress.' };

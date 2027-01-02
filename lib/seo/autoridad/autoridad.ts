@@ -146,10 +146,13 @@ export async function runAutoridad(tenantId: string, projectId: string): Promise
   return { status: stopped || sinHuecos ? 'aviso' : 'ok', summary: `${sinHuecos ? 'No se han podido mirar los huecos de enlaces: se repite con «Consultar ahora». ' : ''}${calls} consulta${calls === 1 ? '' : 's'} de enlaces (${d.competitors.length} competidor${d.competitors.length === 1 ? '' : 'es'} confirmado${d.competitors.length === 1 ? '' : 's'}).${stopped ? ' Parado por el tope de Autoridad del mes.' : ''}${d.competitors.length < 2 ? ' Con menos de 2 competidores confirmados no se buscan huecos.' : ''}` };
 }
 
+/** Los huecos en el orden en que los mira «Buscar webs», sin las webs a las que nunca se escribe. */
+const quedan = (gap: (typeof seoLinkSnapshots.$inferSelect)['gap'] | undefined) => (gap ?? []).filter((g) => !noSeEscribe(g.domain)).sort(mejorPrimero);
+
 /** Un hallazgo por proyecto si hay 5 o más huecos de calidad: se propone «Conseguir enlaces externos». */
 async function syncLinkFindings(tenantId: string, projectId: string): Promise<void> {
   const [c] = await db.select({ gap: seoLinkSnapshots.gap, month: seoLinkSnapshots.month }).from(seoLinkSnapshots).where(and(eq(seoLinkSnapshots.projectId, projectId), eq(seoLinkSnapshots.isClient, true))).orderBy(desc(seoLinkSnapshots.month)).limit(1);
-  const gap = c?.gap ?? [];
+  const gap = quedan(c?.gap);
   const out = gap.length >= 5 ? [{ kind: 'seo.link_gap', dedupeKey: `seo.link_gap:${projectId}`, metric: 'dominios', value: gap.length, evidence: { dominios: gap.slice(0, 15).map((g) => g.domain), mes: c?.month } }] : [];
   await syncFindings(tenantId, projectId, AUTORIDAD_SOURCE, out, ['seo.link_gap']);
 }
@@ -202,8 +205,7 @@ export async function getAutoridadView(tenantId: string, projectId: string): Pro
     spentOp: spent.spentOp,
     client: d.client,
     rows: latest.map((s) => ({ domain: s.domain, isClient: s.isClient, month: String(s.month).slice(0, 7), summary: s.summary as unknown as LinkSummary })).sort((a, b) => Number(b.isClient) - Number(a.isClient) || (b.summary.referringDomains ?? 0) - (a.summary.referringDomains ?? 0)),
-    // En el mismo orden en que las mira «Buscar webs», y sin las que nunca se escriben.
-    gap: (clientRow?.gap ?? []).filter((g) => !noSeEscribe(g.domain)).sort(mejorPrimero),
+    gap: quedan(clientRow?.gap),
     gapFallo: Boolean((clientRow?.summary as { huecosFallo?: boolean } | undefined)?.huecosFallo),
     newLost: clientRow?.newLost ?? [],
     history: snaps.filter((s) => s.isClient).map((s) => ({ month: String(s.month).slice(0, 7), referringDomains: (s.summary as unknown as LinkSummary).referringDomains })).reverse()
