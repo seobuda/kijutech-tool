@@ -4,7 +4,7 @@ const llano = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCa
 /** La IA se ofrece a seguir, o habla de su propio texto. */
 const CHARLA = [
   /^¿te (lo|la|los|las) (redacto|escribo|genero|adapto|reescribo)( ahora| tambien)?\?$/,
-  /^(?!.*\b(tus?|sus?|vuestr[oa]s?)\b)¿quieres que (te )?(lo |la )?(prepare|redacte|reescriba|adapte|genere|amplie|resuma|convierta|optimice) .*\b(texto|articulo|version|tono|titulos?|meta ?descripcion|seo|wordpress|html)\b.*\?$/,
+  /^(?!.*\b(tus?|sus?|vuestr[oa]s?|la web)\b)¿quieres que (te )?(lo |la )?(prepare|redacte|reescriba|adapte|genere|amplie|resuma|convierta|optimice) .*\b(texto|articulo|version|tono|titulos?|meta ?descripcion|seo|wordpress|html)\b.*\?$/,
   /\bcomo (un )?(modelo de lenguaje|modelo de ia|asistente de ia)\b.*\b(no puedo|no tengo)\b|\bas an ai language model\b/,
   /^(¡?(claro|por supuesto|perfecto)[!,.]? )?aqui tienes (el|la|un|una|tu) (articulo|texto|version|contenido|borrador|entrada|post)\b.*\b(optimizad[oa]|reescrit[oa]|corregid[oa]|mejorad[oa]|ampliad[oa]|para wordpress|para publicar)\b/
 ];

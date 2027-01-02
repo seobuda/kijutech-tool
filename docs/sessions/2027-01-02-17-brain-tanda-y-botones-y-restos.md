@@ -29,17 +29,19 @@ Ninguna.
 - **El freno de «han desaparecido textos» no se ha tocado**: en una página muy corta puede deshacer el cambio, y es lo prudente.
 
 ## Visto en real, solo leyendo
-- centrosdym.com: 11 de 45 páginas de la muestra llevan un botón a `#CONTACTO`, que no existe en ellas.
+- centrosdym.com: 11 de 45 páginas de la muestra llevan un botón a `#CONTACTO` y el apartado se llama `#contacto`. Brain lo corrige sin preguntar.
 - rfserveis.com: un artículo dice «el artículo del clúster» y unas 55 páginas llevan enlaces propios con la etiqueta de ChatGPT.
 - muynoni.com: un artículo termina con «¿Te lo preparo?».
 - Títulos con un año pasado: 13 en decoranwo.com, unos 10 en rfserveis.com, 2 en muynoni.com.
-- centrosdym.com: dos formularios con el código a la vista dentro de las ventanas que abren sus botones.
+- centrosdym.com: 7 de 48 páginas enseñan el código de un formulario.
+- kidlandpark.com: cinco páginas con un botón de contacto sin dirección.
+- Los detectores, pasados tal cual por unas 48 páginas de cada web: sin avisos falsos entre los que se han mirado.
 - decoranwo.com: 38 de 39 descripciones escritas por Brain; desde fuera, 0 páginas sin descripción (antes, 33).
 
 ## Pruebas
 - Relacionadas, tipos sin errores. La batería completa se anota en el registro de Brain.
 - WordPress real de pruebas, título, texto y Google en la misma operación y vuelta atrás: 31 bien, 0 mal.
-- Construyó Opus 5.6. Sonnet 5.6 revisó `7a38227e`: aprobar con cambios, tres medios y dos bajos, corregidos en `62122850`. La revisión del conjunto y la de diseño están pendientes al escribir esto.
+- Construyó Opus 5.6. Sonnet 5.6 revisó `7a38227e`: aprobar con cambios, tres medios y dos bajos, corregidos en `62122850`. En el conjunto (`4be41e09`) vio cuatro medios y dos bajos, corregidos después: solo se va el año del título, las guías de ayudas o impuestos no se tocan y lo que se dice de toda la web sale de páginas fijas. La revisión final y la de diseño se anotan en el registro de Brain.
 
 ## Qué verificar manualmente
 - En muynoni.com: la frase de `/nutricion/te-miras-al-espejo-…/` y el teléfono sin número de `/barcelona/centros-de-estetica-en-gava/`.

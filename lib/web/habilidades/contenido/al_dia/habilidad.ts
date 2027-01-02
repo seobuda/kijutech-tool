@@ -10,15 +10,20 @@ import type { Op, Segmento } from '@/lib/web/runs/protocolo';
 import { promesasNuevas } from '@/lib/web/runs/rules';
 
 type Pieza = { id: string; que: string; viejo: string; etiquetas: string[]; seg?: Segmento };
+/** Lo que el plugin de SEO cambia al pintar: «%%sep%% %%sitename%%» (Yoast), «%sep%» (Rank Math). La IA solo ve marcas. */
+const VARIABLE = /%%?[a-z_]+(?:\([^)%]*\))?%%?/gi;
+const sinVariables = (t: string) => { const etiquetas: string[] = []; return { texto: t.replace(VARIABLE, (v) => `⟦${etiquetas.push(v)}⟧`), etiquetas }; };
+const conVariables = (t: string, etiquetas: string[]) => t.replace(MARCA, (m) => etiquetas[Number(m.slice(1, -1)) - 1] ?? '');
+/** Sin espacios: «<b>clara</b>, que» se pinta con la coma pegada, se lea como se lea. */
+const junto = (s: string) => norm(s).replace(/\s+/g, '');
 const cifras = (s: string) => (sinMarcas(s).match(/\d[\d.,]*/g) ?? []).map((x) => x.replace(/[.,]+$/, ''));
 const AHORA = /\b(este año|aquest any|actualizad[oa]s?|actualitzad[ae]s?|recién|novísim[oa]s?)\b/i;
 /** Null: vale. Si no, qué falla. */
-export function pegaDe(viejo: string, nuevo: string, hoy: Date): string | null {
+export function pegaDe(viejo: string, nuevo: string, /** Los años del título: los únicos que pueden irse. */ anios: ReadonlySet<string>): string | null {
   if (!sinMarcas(nuevo)) return 'faltaba un texto';
   if (/[<>{}]/.test(nuevo)) return 'llevaba código';
   if ((nuevo.match(MARCA) ?? []).join() !== (viejo.match(MARCA) ?? []).join()) return 'se perdía un enlace o una negrita';
   if (nuevo === viejo) return null;
-  const anios = new Set(aniosPasados(viejo, hoy));
   const quedan = cifras(nuevo);
   const tenia = cifras(viejo);
   if (quedan.some((c) => !tenia.includes(c))) return 'ponía un año o un número que no estaba';
@@ -29,6 +34,7 @@ export function pegaDe(viejo: string, nuevo: string, hoy: Date): string | null {
   const [promesa] = promesasNuevas(sinMarcas(nuevo), sinMarcas(viejo));
   return promesa ? `añadía «${promesa}»` : null;
 }
+const MAX = 30;
 const YA = 'El título ya no lleva un año pasado.';
 
 export const al_dia: Receta = {
@@ -53,12 +59,14 @@ export const al_dia: Receta = {
     const h1 = p.segmentos.filter((s) => s.tipo === 'h1');
     if (![p.titulo, g.titulo ?? '', ...h1.map((s) => s.texto)].some((t) => tituloPasado(t, hoy))) return { tipo: 'ya', motivo: YA };
     if (!p.campos_hash) return { tipo: 'manual', motivo: 'El plugin de esta web está sin actualizar.' };
-    const con = (t: string | null | undefined) => Boolean(t && aniosPasados(t, hoy).length);
-    const suelta = (id: string, que: string, t: string | null | undefined): Pieza[] => (con(t) ? [{ id, que, viejo: t!.replace(/\s+/g, ' ').trim(), etiquetas: [] }] : []);
+    const anios = new Set([p.titulo, g.titulo ?? '', ...h1.map((s) => s.texto)].flatMap((t) => (tituloPasado(t, hoy) ? aniosPasados(t, hoy) : [])));
+    const con = (t: string | null | undefined) => Boolean(t && aniosPasados(t, hoy).some((x) => anios.has(x)));
+    const suelta = (id: string, que: string, t: string | null | undefined): Pieza[] => { if (!con(t)) return []; const v = sinVariables(t!.replace(/\s+/g, ' ').trim()); return [{ id, que, viejo: v.texto, etiquetas: v.etiquetas }]; };
     const fechados = p.segmentos.filter((s) => con(s.texto));
+    const abiertos = fechados.filter((s) => s.editable);
     const piezas: Pieza[] = [
       ...suelta('titulo', 'Título', p.titulo), ...suelta('gt', 'Título en Google', g.titulo), ...suelta('gd', 'Descripción en Google', g.descripcion),
-      ...fechados.filter((s) => s.editable).slice(0, 30).map((seg, i): Pieza => { const m = marcar(seg.html); return { id: `t${i + 1}`, que: /^h\d$/.test(seg.tipo) ? 'Encabezado' : 'Texto', viejo: m.texto, etiquetas: m.etiquetas, seg }; })
+      ...abiertos.slice(0, MAX).map((seg, i): Pieza => { const m = marcar(seg.html); return { id: `t${i + 1}`, que: /^h\d$/.test(seg.tipo) ? 'Encabezado' : 'Texto', viejo: m.texto, etiquetas: m.etiquetas, seg }; })
     ];
     const listas = new Map<string, string>();
     const pegas = new Map<string, string>();
@@ -69,7 +77,7 @@ export const al_dia: Receta = {
       ctx.gasto(ia.usd);
       const dicho = new Map(filas((ia.valor as Record<string, unknown> | null)?.textos).map((x) => [txt(x.id, 20), txt(x.texto, 10_000).replace(/\s+/g, ' ')]));
       // El título tiene que cambiar; una frase que cuenta algo de ese año puede quedarse igual.
-      const mal = (x: Pieza, t: string) => pegaDe(x.viejo, t, hoy) ?? (!x.seg && con(t) ? 'seguía llevando el año' : null);
+      const mal = (x: Pieza, t: string) => pegaDe(x.viejo, t, anios) ?? (!x.seg && con(t) ? 'seguía llevando el año' : null);
       const buenas = quedan.flatMap((x) => { const t = dicho.get(x.id) ?? ''; const f = mal(x, t); if (f) pegas.set(x.id, f); return f ? [] : [{ x, id: x.id, que: x.que, antes: x.viejo, texto: t }]; });
       const nuevas = buenas.filter((b) => b.texto !== b.x.viejo);
       for (const b of buenas) if (b.texto === b.x.viejo) listas.set(b.id, b.texto);
@@ -89,7 +97,8 @@ export const al_dia: Receta = {
     const titulo = listas.get('titulo') ?? p.titulo;
     const gemela = (await ctx.publicadas()).find((c) => c.objeto.id !== p.objeto.id && norm(c.titulo) === norm(titulo));
     if (gemela) return { tipo: 'manual', motivo: `Sin el año se llamaría igual que ${ruta(gemela.url)}. Si tratan de lo mismo, júntalas.` };
-    const meta = { ...(listas.has('gt') ? { titulo: listas.get('gt')! } : {}), ...(listas.has('gd') ? { descripcion: listas.get('gd')! } : {}) };
+    const entera = (id: string) => conVariables(listas.get(id)!, piezas.find((x) => x.id === id)!.etiquetas);
+    const meta = { ...(listas.has('gt') ? { titulo: entera('gt') } : {}), ...(listas.has('gd') ? { descripcion: entera('gd') } : {}) };
     const ops: Op[] = [
       ...(Object.keys(meta).length ? [{ op: 'meta', hash: p.meta.hash, ...meta }] : []),
       ...sale.flatMap((x): Op[] => (x.seg ? [{ op: 'texto.sustituir', ref: x.seg.ref, hash: x.seg.hash, html: desmarcar(listas.get(x.id)!, x.etiquetas) }] : [])),
@@ -100,16 +109,16 @@ export const al_dia: Receta = {
       tipo: 'cambiar',
       peticiones: [{ objeto: p.objeto, ops }],
       vista: sale.map((x) => ({ etiqueta: x.que, antes: sinMarcas(x.viejo), despues: sinMarcas(listas.get(x.id)!) })),
-      dudoso: sinRepasar ? SIN_REPASAR : cerrado ? `Brain no puede cambiar «${cerrado.texto.trim().slice(0, 80)}», que también lleva el año.` : null,
-      espera: { titulo: listas.has('titulo') ? titulo : null, google: listas.get('gt') ?? null, textos: sale.filter((x) => x.seg).map((x) => sinMarcas(listas.get(x.id)!).slice(0, 80)) }
+      dudoso: sinRepasar ? SIN_REPASAR : cerrado ? `Brain no puede cambiar «${cerrado.texto.trim().slice(0, 80)}», que también lleva el año.` : abiertos.length > MAX ? `Quedan ${abiertos.length - MAX} textos con el año. Encárgalo otra vez al terminar.` : /\b(precios?|cu[aá]nto cuesta|preus?)\b/i.test(titulo) ? 'Habla de precios: mira que las cifras sigan valiendo.' : null,
+      espera: { titulo: listas.has('titulo') ? titulo : null, google: listas.has('gt') ? listas.get('gt')!.split(MARCA).map((x) => x.trim()).filter((x) => x.length > 2) : null, textos: sale.filter((x) => x.seg).map((x) => sinMarcas(listas.get(x.id)!).slice(0, 80)) }
     };
   },
   comprobar: (p, espera) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
     const page = extractPage(p.html, p.finalUrl);
-    const visible = norm(p.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' '));
-    if (espera.google ? !norm(page.title).includes(norm(String(espera.google))) : espera.titulo && !visible.includes(norm(String(espera.titulo)))) return 'El título nuevo no se ve en la página. Vacía la caché en WordPress.';
-    const faltan = (espera.textos as string[]).filter((t) => !visible.includes(norm(t)));
+    const visible = junto(p.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ''));
+    if (Array.isArray(espera.google) ? !espera.google.every((x) => junto(page.title ?? '').includes(junto(String(x)))) : espera.titulo && !visible.includes(junto(String(espera.titulo)))) return 'El título nuevo no se ve en la página. Vacía la caché en WordPress.';
+    const faltan = (espera.textos as string[]).filter((t) => !visible.includes(junto(t)));
     return faltan.length ? `${faltan.length === 1 ? 'Un texto nuevo no se ve' : `${faltan.length} textos nuevos no se ven`} en la página.` : null;
   }
 };

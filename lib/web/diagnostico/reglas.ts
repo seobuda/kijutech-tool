@@ -283,13 +283,13 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
   // Con la dirección de una de ellas: la próxima vez se vuelve a abrir esa, y solo así se sabe si ya está abierta.
   if (cerradas.length) out.push(h('web.tienda_cerrada', cerradas[0].url));
   const vistas = paginas.filter((p) => !cerradas.includes(p)).map((p) => ({ ...p, v: mirarPagina(p.html) }));
+  // Se cuenta con las páginas de siempre: las del turno y las añadidas por sus visitas cambian cada semana.
+  const muestra = vistas.filter((x, i) => !i || !mas.muestra || mas.muestra.has(x.url));
   // Lo que se repite en todas sale de la cabecera o el pie: es un solo arreglo, en la plantilla.
   const deTodas = new Set<string>();
-  if (vistas.length >= 3) for (const t of vistas[0].v.telefonos) if (vistas.every((x) => x.v.telefonos.some((y) => cifras(y) === cifras(t)))) deTodas.add(cifras(t));
+  if (muestra.length >= 3) for (const t of muestra[0].v.telefonos) if (muestra.every((x) => x.v.telefonos.some((y) => cifras(y) === cifras(t)))) deTodas.add(cifras(t));
   if (deTodas.size) out.push(h('web.telefono_sin_enlace', null, { telefonos: vistas[0].v.telefonos.filter((t) => deTodas.has(cifras(t))), plantilla: true }));
   // Una web hecha de artículos no tiene servicios que contratar: tampoco se le pide a su portada.
-  // Se cuenta con las páginas de siempre: las añadidas por sus visitas son casi todas artículos.
-  const muestra = vistas.filter((x, i) => !i || !mas.muestra || mas.muestra.has(x.url));
   const esBlog = muestra.filter((x) => x.v.articulo).length * 2 >= muestra.length;
   for (const { url, vende, html, v } of vistas) {
     if (v.codigoForm && !v.articulo) out.push(h('web.formulario_roto', url, { codigo: v.codigoForm }));
@@ -310,22 +310,22 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
   }
   const portada = cerradas.includes(paginas[0]) ? undefined : vistas[0]?.v;
   if (portada) {
-    const nombres = Math.min(...vistas.map((x) => x.v.sinNombre));
-    if (vistas.length >= 3 && nombres > 0) out.push(h('web.boton_sin_nombre', null, { plantilla: true }, nombres));
-    for (const { url, v } of vistas) if (v.sinNombre > (vistas.length >= 3 ? nombres : 0)) out.push(h('web.boton_sin_nombre', url, {}, v.sinNombre - (vistas.length >= 3 ? nombres : 0)));
+    const nombres = Math.min(...muestra.map((x) => x.v.sinNombre));
+    if (muestra.length >= 3 && nombres > 0) out.push(h('web.boton_sin_nombre', null, { plantilla: true }, nombres));
+    for (const { url, v } of vistas) if (v.sinNombre > (muestra.length >= 3 ? nombres : 0)) out.push(h('web.boton_sin_nombre', url, {}, v.sinNombre - (muestra.length >= 3 ? nombres : 0)));
     if (portada.zoom) out.push(h('web.zoom_bloqueado', null));
     if (!portada.privacidad && vistas.every((x) => !x.v.privacidad)) out.push(h('web.sin_textos_legales', null));
     if (vistas.every((x) => !x.v.mide)) out.push(h('web.sin_medicion', null));
     else if (vistas.every((x) => !x.v.permiso) && !salud?.cookies?.plugin && mas.permiso !== true && mas.permiso !== null) out.push(h('web.medir_sin_permiso', null));
     out.push(...delMenu(vistas[0].url, portada, mas), ...delSitio(vistas[0].url, mas));
     // Con pocas páginas nadie se pierde.
-    const interiores = vistas.slice(1).filter((x) => !x.v.articulo);
-    if ((mas.filas ?? []).filter((f) => f.statusCode === 200).length >= 15 && interiores.length >= 3 && vistas.every((x) => !x.v.migas)) out.push(h('web.sin_migas', null, { pagina: interiores[0].url }));
+    const interiores = muestra.slice(1).filter((x) => !x.v.articulo);
+    if ((mas.filas ?? []).filter((f) => f.statusCode === 200).length >= 15 && interiores.length >= 3 && muestra.every((x) => !x.v.migas)) out.push(h('web.sin_migas', null, { pagina: interiores[0].url }));
     if (mas.contactos === false) out.push(h('web.contactos_sin_medir', null));
     // Solo donde el teléfono es la forma de contactar: sale en media web o más. Una tienda o un blog no lo necesitan.
-    const suyos = vistas.map((x) => new Set([...llamables(x.html), ...visiblesDe(x.html)]));
-    const numero = [...new Set(suyos.flatMap((s) => [...s]))].find((t) => suyos.filter((s) => s.has(t)).length * 2 >= vistas.length);
-    if (numero && vistas.length >= 3 && !esBlog && vistas.every((x) => x.v.producto === null && x.v.categoria === null && !flota(x.html))) out.push(h('web.sin_boton_contacto', null, { telefono: numero }));
+    const suyos = muestra.map((x) => new Set([...llamables(x.html), ...visiblesDe(x.html)]));
+    const numero = [...new Set(suyos.flatMap((s) => [...s]))].find((t) => suyos.filter((s) => s.has(t)).length * 2 >= muestra.length);
+    if (numero && muestra.length >= 3 && !esBlog && muestra.every((x) => x.v.producto === null && x.v.categoria === null && !flota(x.html))) out.push(h('web.sin_boton_contacto', null, { telefono: numero }));
     // En enero aún es normal ver el año anterior.
     if (portada.anio && portada.anio < hoy.getUTCFullYear() - (hoy.getUTCMonth() === 0 ? 1 : 0)) out.push(h('web.anio_antiguo', null, { anio: portada.anio }));
   }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { aCiegas, cuentaContactos, diagnosticar, mirados, mirarPagina, TIPOS } from '@/lib/web/diagnostico/reglas';
 import { estadoMapa, idiomasSueltos, paresDeIdioma, preguntasDe, sinTraducir, yaResponde } from '@/lib/web/diagnostico/sitio';
 import { formularioEnCodigo } from '@/lib/core/formulario-roto';
-import { deEstaSemana, elegirPaginas } from '@/lib/web/diagnostico/paginas';
+import { deEstaSemana, elegirPaginas, fijas } from '@/lib/web/diagnostico/paginas';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { raiz } from '@/lib/web/runs/rules';
 
@@ -254,6 +254,8 @@ describe('Diagnóstico de la web', () => {
     const semanas = [0, 1, 2, 3].map((n) => elegirPaginas('https://a.es/', filas, 12, new Date(Date.UTC(2027, 0, 4 + 7 * n))).map((p) => p.url));
     for (const s of semanas) { expect(s).toHaveLength(10); for (const n of ['00', '01', '02', '03']) expect(s).toContain(`https://a.es/servicio-${n}/`); }
     expect(new Set(semanas.flat()).size).toBe(21);
+    // Lo que se dice de toda la web sale de páginas que se miran siempre.
+    for (const s of semanas) for (const u of fijas('https://a.es/', filas)) expect(s).toContain(u);
   });
   it('ve el código de un formulario en una ventana emergente, no en un artículo que lo explica', () => {
     const form = '<div class="popup" style="display:none"><p>[gravityform id=”1″ title=”false”]</p></div>';

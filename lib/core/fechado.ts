@@ -2,8 +2,8 @@
 const llano = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** Temas que se siguen buscando cada año. */
 const SIGUE = /\b(tendenci(a|e)s?|ideas|idees|guia|mejores?|millors?|top|precios?|preus?|cuanto cuesta|quant costa|disenos?|dissenys?|novedades|estilos?|colores|colors|moda|consejos|consells|trucos|claves|ultimo en|se llevan?)\b/;
-/** Pasó ese año y no cambia: una feria, un premio, una obra concreta. */
-const PASO = /\b(celebr\w*|aniversari\w*|gracias|feria|fira|evento|premios?|edicion|revista|nuev[oa] proyecto|proyecto de|resumen|balance|memoria|calendario|horarios?|convocatoria|sorteo|navidad|mas vendid\w+|historia|ley|normativa|decreto)\b/;
+/** Pasó ese año (una feria, un premio) o cambia cada año (ayudas, impuestos): sin el año parecería vigente. */
+const PASO = /\b(celebr\w*|aniversari\w*|gracias|feria|fira|evento|premios?|edicion|revista|nuev[oa] proyecto|proyecto de|resumen|balance|memoria|calendario|horarios?|convocatoria|sorteo|navidad|mas vendid\w+|historia|ley(es)?|normativas?|decreto|renta|ayud(a|es)s?|subvencion(s|es)?|fiscal(es)?|impuestos?|impostos|irpf|iva|convenio|salari\w*|plazos?|tarifas?|becas?|requisitos)\b/;
 const ANIO = /(?<![\d.,/-])20[12]\d(?![\d/-]|[.,]\d)/g;
 
 export const aniosPasados = (t: string, hoy: Date): string[] => [...new Set((t.match(ANIO) ?? []).filter((a) => Number(a) < hoy.getUTCFullYear()))];

@@ -11,7 +11,7 @@ describe('restos de la IA: las frases', () => {
     ['¡Claro! Aquí tienes el artículo optimizado.'], ['Aquí tienes el artículo del clúster sobre templado.'], ['Es un vidrio seguro. :contentReference[oaicite:3]{index=3}']
   ])('sobra: %s', (t) => expect(restoDeIA(`Un texto normal. ${t}`)).toBeTruthy());
   it.each([
-    [OFERTA], ['¿Te lo preparo?'], ['¿Quieres que optimice el SEO de tu web?'], ['¿Quieres que redacte el texto de tu web?'], ['Cada artículo del clúster enlaza a la página pilar.'], ['¿Te preparo un presupuesto?'], ['¿Quieres que te preparemos un presupuesto sin compromiso?'], ['Aquí tienes la propuesta de artes marciales para niños que tenemos en el centro.'],
+    [OFERTA], ['¿Te lo preparo?'], ['¿Quieres que optimice el SEO de tu web?'], ['¿Quieres que redacte el texto de tu web?'], ['¿Quieres que redacte el texto de la web?'], ['Cada artículo del clúster enlaza a la página pilar.'], ['¿Te preparo un presupuesto?'], ['¿Quieres que te preparemos un presupuesto sin compromiso?'], ['Aquí tienes la propuesta de artes marciales para niños que tenemos en el centro.'],
     ['¿Quieres que adapte la ducha a tu espacio?'], ['Nuestro modelo de trabajo no puede ser más claro.'], ['Aquí tienes el artículo sobre cocinas pequeñas.'], ['Un clúster de empresas del mueble.']
   ])('lo puede decir una empresa: %s', (t) => expect(restoDeIA(t)).toBeNull());
   it('la oferta solo sobra si la sigue la pregunta, aunque esté en otro párrafo', () => {

@@ -50,8 +50,10 @@ describe('habilidad botones', () => {
     b.web.pagina('/curso/', [relleno, '<a href="#CONTACTO">Más información</a>', '<a href="#tarifas">Ver precios</a>']);
     const r = await b.prepara('botones', PIDE);
     expect(r.items[0]).toMatchObject({ status: 'preparado', payload: { vista: [{ despues: `${O}/contacto/` }] } });
-    const plan = await botones.planificar({ http: b.web.http, sitio: SITIO, origen: O, publica: async (u: string) => b.web.html(new URL(u).pathname), estado: async (u: string) => ({ status: 200, finalUrl: u }), publicadas: async () => (await contenidos(b.web.http, SITIO)).filter((x) => x.estado === 'publish'), puede: () => true, gasto: () => {}, nota: `${O}/tarifas/`, conocido: '', q: {} } as unknown as Ctx, botones.entradas(PIDE)[0]);
-    expect(plan).toMatchObject({ tipo: 'cambiar', vista: [{ despues: `${O}/contacto/` }, { despues: `${O}/tarifas/` }] });
+    const con = (previa: Record<string, unknown> | null) => botones.planificar({ http: b.web.http, sitio: SITIO, origen: O, publica: async (u: string) => b.web.html(new URL(u).pathname), estado: async (u: string) => ({ status: 200, finalUrl: u }), publicadas: async () => (await contenidos(b.web.http, SITIO)).filter((x) => x.estado === 'publish'), puede: () => true, gasto: () => {}, previa, nota: `${O}/tarifas/`, conocido: '', q: {} } as unknown as Ctx, botones.entradas(PIDE)[0]);
+    expect(await con({ urls: [], pregunta: true })).toMatchObject({ tipo: 'cambiar', vista: [{ despues: `${O}/contacto/` }, { despues: `${O}/tarifas/` }] });
+    // Sin nada preguntado, la persona está corrigiendo la propuesta entera.
+    expect(await con({ urls: [], pregunta: false })).toMatchObject({ vista: [{ despues: `${O}/tarifas/` }, { despues: `${O}/tarifas/` }] });
   });
   it('sin página de contacto ni teléfono, pregunta; con todo bien, no toca nada', async () => {
     monta('<a href="#CONTACTO">Más información</a>');

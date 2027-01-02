@@ -19,6 +19,8 @@ export function elegirPaginas(portada: string, filas: FilaRastreo[], max = 12, h
   const otras = resto.filter((f) => !vende(f)).sort((a, b) => Number(esPaginaContacto(b.url)) - Number(esPaginaContacto(a.url)) || orden(a, b)).slice(0, max - 1 - ventas.length);
   return [{ url: casa, vende: true }, ...ventas.map((f) => ({ url: f.url, vende: true })), ...otras.map((f) => ({ url: f.url, vende: false }))];
 }
+/** Las que se miran todas las semanas. Lo que se dice de toda la web sale solo de estas: si no, cambiaría con el turno. */
+export const fijas = (portada: string, filas: FilaRastreo[]): Set<string> => new Set(elegirPaginas(portada, filas).filter((p, i) => i <= 4 || !p.vende).map((p) => p.url));
 /** Unas pocas cada semana, por turno: en unas cuantas semanas pasan todas. */
 export function deEstaSemana<T>(xs: T[], n: number, hoy: Date): T[] {
   const desde = xs.length > n ? (Math.floor(hoy.getTime() / (7 * 86_400_000)) * n) % xs.length : 0;

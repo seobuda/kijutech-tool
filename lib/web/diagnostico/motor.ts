@@ -22,7 +22,7 @@ import { mismaUrl } from '@/lib/web/runs/rules';
 import type { FindingInput } from '@/lib/core/findings-rules';
 import { aCiegas, CMP_EN_GTM, cuentaContactos, DEL_PLUGIN, diagnosticar, esCartel, dominiosDe, mirados, mirarPagina, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { DE_MAS, EN_GOOGLE, mirarAgotados } from './agotados';
-import { deEstaSemana, elegirPaginas } from './paginas';
+import { deEstaSemana, elegirPaginas, fijas } from './paginas';
 import { auditarDatos } from './google';
 import { leerCatalogo, leerJson, type LeerJson } from './catalogo';
 import { auditarCatalogo, DE_CATALOGO, DE_GOOGLE, DE_LOS_DOS, enganya, esEscaparate, MIN_CATEGORIA, MIN_PRODUCTO, SIN_COMPRA } from './tienda';
@@ -178,7 +178,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   const turnoDe = (kind: string) => (kind === 'web.tienda_cerrada' ? 0 : DE_LOS_DOS.includes(kind) ? 2 : 1);
   const suyos = await db.selectDistinct({ url: findings.url, kind: findings.kind }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url), notInArray(findings.kind, [...SIN_ABRIR, ...DE_CATALOGO, DE_MAS, EN_GOOGLE]))).limit(2000);
   const con = [...new Set(suyos.sort((a, b) => turnoDe(a.kind) - turnoDe(b.kind)).map((f) => f.url))].slice(0, 12);
-  const muestra = new Set(elegidas.map((p) => p.url));
+  const muestra = fijas(`https://${site.domain}/`, filas);
   const todas = elegirPaginas(`https://${site.domain}/`, filas, 500);
   const vende = new Map(todas.map((p) => [p.url, p.vende]));
   const suyas = await buscadas(tenantId, site.projectId);
