@@ -118,7 +118,7 @@ describe('de cada hallazgo, las páginas donde hay que trabajar', () => {
   it('rodeos: lo de toda la web, una sola vez; desde dónde se enlaza, sin las redirecciones temporales', async () => {
     await rastreada([{ url: u('blog') }, ...varias.map((url) => ({ url })), { url: u('vieja'), status: 301 }, { url: u('oferta'), status: 302 }], [{ from: u('blog'), to: u('vieja'), anchor: 'baños' }, { from: u('blog'), to: u('oferta'), anchor: 'oferta' }, ...varias.map((from) => ({ from, to: u('vieja'), anchor: 'Menú' }))]);
     const { e } = await pide('redireccion_corregida', [{ kind: 'seo.link_to_redirect', url: u('vieja'), evidence: { to: u('nueva') } }, { kind: 'seo.link_to_redirect', url: u('oferta'), evidence: { to: u('hoy') } }]);
-    expect(e).toMatchObject({ tipo: 'brain', paginas: 2 });
+    expect(e).toMatchObject({ tipo: 'brain', paginas: 2, cosa: 'páginas' });
     expect(pedido).toMatchObject({ recipe: 'cadenas', input: { pages: [{ url: u('p0'), from: [u('vieja')], fijo: true }, { url: u('blog'), from: [u('vieja')] }] } });
   });
   it('un enlace roto del pie, en toda la web: va una página de ejemplo para que Brain mire el pie', async () => {

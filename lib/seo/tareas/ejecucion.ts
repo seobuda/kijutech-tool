@@ -166,7 +166,7 @@ async function proyectoDe(t: SeoTask) {
 }
 
 export type EjecucionTarea =
-  | { tipo: 'brain'; paginas: number; /** Enseña los cambios antes de publicarlos. */ antes: boolean; /** Crea la página en borrador: la publica una persona. */ borrador?: boolean; ultima: ExecSummary | null }
+  | { tipo: 'brain'; paginas: number; /** Lo que cuenta ese número. */ cosa: 'páginas' | 'plugins'; /** Enseña los cambios antes de publicarlos. */ antes: boolean; /** Crea la página en borrador: la publica una persona. */ borrador?: boolean; ultima: ExecSummary | null }
   | { tipo: 'no'; motivo: string; href?: string; enlace?: string; ultima: ExecSummary | null }
   | { tipo: 'persona'; motivo: string; ultima: ExecSummary | null };
 /** Lo que se enseña en la ficha. Nunca lanza: sin esto, la tarea se hace a mano. */
@@ -185,7 +185,7 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     if (t.title === MEDIR_CONTACTOS && ultima?.state === 'aceptada') return { tipo: 'no', motivo: 'Brain ya apunta los contactos en la web. Falta marcarlos en Analytics.', ultima };
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     if (d.ok && w.soloPruebas && !d.pruebas) return { tipo: 'no', motivo: APRENDE, ultima };
-    return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: d.antes, borrador: DEJA_BORRADOR.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
+    return d.ok ? { tipo: 'brain', paginas: w.paginas, cosa: w.receta === 'actualizar' ? 'plugins' : 'páginas', antes: d.antes, borrador: DEJA_BORRADOR.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };
   } catch (e) {
     console.error('[seo] ejecución de la tarea:', taskId, e instanceof Error ? e.message : e);
     return null;

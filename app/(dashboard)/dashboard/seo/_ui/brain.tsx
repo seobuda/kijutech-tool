@@ -37,7 +37,7 @@ export function BrainTarea({ taskId, e, puede, abierta }: { taskId: string; e: E
             <p className="text-sm text-muted-foreground tabular-nums">{van} de {total}</p>
           </div>
         )}
-        {nada && fallidos > 0 && <p className="text-sm tabular-nums">{fallidos === 1 ? 'Queda 1 página' : `Quedan ${fallidos} páginas`} para hacer a mano.</p>}
+        {nada && fallidos > 0 && <p className="text-sm tabular-nums">{fallidos === 1 ? 'Queda 1' : `Quedan ${fallidos}`} para hacer a mano.</p>}
         {u.state === 'por_revisar' && !nada && <p className="text-sm tabular-nums">{hechos} de {total} {total === 1 ? 'hecho' : 'hechos'}{fallidos > 0 && ` · ${fallidos} para hacer a mano`}</p>}
         {u.error && <p className="text-sm [overflow-wrap:anywhere]">{u.error}</p>}
         <Link href={`/dashboard/webs/trabajos/${u.id}`} className={boton(viva ? 'secundario' : 'principal')}>{u.state === 'por_revisar' && !nada ? 'Revisar' : u.state === 'lista' ? 'Ver los cambios' : 'Ver el detalle'}</Link>
@@ -52,7 +52,7 @@ export function BrainTarea({ taskId, e, puede, abierta }: { taskId: string; e: E
         <h3 className="text-base font-semibold">Esto lo puede hacer Brain</h3>
         <p className="text-sm">{e.borrador ? 'Te enseña la página antes de crearla. Queda en borrador: la publicas tú.' : e.antes ? 'Te enseña los cambios antes de publicarlos.' : 'Lo hace, lo comprueba y te lo deja para revisar. Se puede deshacer.'}</p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {puede ? <button type="button" disabled={pendiente} onClick={() => enviar(() => pedirABrainAction(taskId))} className={boton('principal')}>{pendiente ? 'Un momento…' : e.paginas > 1 ? `Que lo haga Brain · ${e.paginas} páginas` : 'Que lo haga Brain'}</button> : <p className="text-sm text-muted-foreground">Lo encarga el responsable de SEO.</p>}
+          {puede ? <button type="button" disabled={pendiente} onClick={() => enviar(() => pedirABrainAction(taskId))} className={boton('principal')}>{pendiente ? 'Un momento…' : e.paginas > 1 ? `Que lo haga Brain · ${e.paginas} ${e.cosa}` : 'Que lo haga Brain'}</button> : <p className="text-sm text-muted-foreground">Lo encarga el responsable de SEO.</p>}
           {anterior}
         </div>
         <AvisoAccion aviso={aviso} lento={lento} />
