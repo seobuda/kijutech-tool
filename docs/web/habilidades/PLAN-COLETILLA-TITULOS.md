@@ -1,6 +1,6 @@
 # Coletilla de los títulos: arreglar la plantilla y no página a página
 
-**Estado:** auditada el 2 ene 2027 por Fable 5.2: «construir con cambios». Construida la parte 1.
+**Estado:** auditada el 2 ene 2027 por Fable 5.2: «construir con cambios». Construidas las dos partes (plugin 2.5.0, habilidad `coletilla`, en prueba).
 
 ## Lo que se decidió tras la auditoría (manda sobre lo de abajo)
 
@@ -61,7 +61,6 @@ Brain detecta la coletilla común con código, sin IA, y propone una sola tarea:
 - Caché de página: la comprobación ya sabe esperar y vaciarla.
 - Google puede reescribir los títulos de todas formas: se mide como un cambio de CTR a 28 días, sin prometer clics.
 
-## Sin verificar
+## Verificado el 2 ene 2027
 
-- Que Yoast recalcule el título al cambiar la plantilla sin reindexar sus datos.
-- El nombre exacto de la variable en cada versión de Rank Math.
+En el WordPress de pruebas, con Yoast y Rank Math: el título cambia al momento sin reindexar y vuelve igual al deshacer. Las versiones antiguas de Rank Math, sin mirar.

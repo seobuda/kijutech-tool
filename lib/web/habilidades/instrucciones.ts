@@ -50,6 +50,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'ad4e57da30e6',
     texto: "Tarea: escribir la descripción de esta categoría, la que se lee encima o debajo de la lista.\n- De 50 a 90 palabras en 1 o 2 párrafos: en el móvil va encima de los productos y no los puede esconder. La primera frase dice qué hay aquí, con el nombre de la categoría.\n- Ayuda a elegir: qué clases de cosas hay y para qué sirve cada una, solo hasta donde lo digan sus títulos. Nombra dos o tres por lo que son, sin copiar la lista.\n- Precio, existencias, envíos, medidas, materiales y calidades: solo si están escritos en lo que recibes. Un título que dice \"mesa de roble\" permite decir que hay una de roble, no que todas lo sean.\n- Los títulos son una muestra: no digas cuántos productos hay ni que sean todos.\n- Si ya había una descripción, conserva todos sus datos, aunque salga algo más larga.\n- Sin \"descubre\", \"amplia gama\", \"nuestra selección\" ni frases que valdrían para cualquier tienda.\n- Si la descripción actual ya hace todo esto, responde solo {\"ya\":true}.\nResponde {\"parrafos\":[\"…\",\"…\"]}. Texto sin HTML."
   },
+  coletilla: {
+    descripcion: "Cambia el nombre largo de la web por la marca corta al final de todos los títulos, de una vez. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   contacto: {
     descripcion: "Cambia un teléfono antiguo por el bueno en los textos, los enlaces, la cabecera y el pie. Sin IA.",
     huella: 'e3b0c44298fc',

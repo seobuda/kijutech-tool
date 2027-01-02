@@ -1,6 +1,8 @@
 // SEO · de lo que encuentra el diagnóstico de la web (lib/web/diagnostico) a lo que necesita cada habilidad de Brain. PURO.
+import { titulosConColetilla } from '@/lib/seo/plan/rules';
+
 export type HalladoWeb = { kind: string; url: string | null; evidence: unknown };
-export const DE_WEB = new Set(['telefono', 'llamada', 'imagen_principal', 'nombres', 'pie', 'actualizar', 'imagenes', 'contacto', 'menu', 'migas', 'medir_contactos', 'boton_contacto', 'categoria', 'ficha_producto', 'agotados', 'hreflang']);
+export const DE_WEB = new Set(['telefono', 'llamada', 'imagen_principal', 'nombres', 'pie', 'actualizar', 'imagenes', 'contacto', 'menu', 'migas', 'medir_contactos', 'boton_contacto', 'coletilla', 'categoria', 'ficha_producto', 'agotados', 'hreflang']);
 const MAX = 200;
 
 /** `vivas`: las páginas del último rastreo que contestan bien. */
@@ -38,6 +40,10 @@ export function encargoDeWeb(receta: string, hs: HalladoWeb[], vivas: string[] =
   if (receta === 'medir_contactos') return de('web.contactos_sin_medir').length ? { input: {}, paginas: 1 } : null;
   // El número lo vuelve a comprobar la habilidad con la ficha del cliente.
   if (receta === 'boton_contacto') return de('web.sin_boton_contacto').length ? { input: {}, paginas: 1 } : null;
+  if (receta === 'coletilla') {
+    const x = titulosConColetilla(de('seo.title_long').map(({ url, e }) => ({ url, titulo: typeof e.title === 'string' ? e.title : null })));
+    return x && { input: { marca: x.marca, pages: x.suyos.map((s) => ({ url: s.url })) }, paginas: x.suyos.length };
+  }
   if (receta === 'hreflang') { const grupos = lista(de('web.idiomas_sin_unir')[0]?.e.grupos).slice(0, MAX); return grupos.length ? { input: { grupos }, paginas: grupos.reduce<number>((n, g) => n + lista((g as { idiomas?: unknown }).idiomas).length, 0) } : null; }
   if (receta === 'pie') return de('web.anio_antiguo').length ? { input: { pie: true }, paginas: 1 } : null;
   if (receta === 'actualizar') { const plugins = lista(de('web.plugins_antiguos')[0]?.e.plugins); return plugins.length ? { input: { plugins }, paginas: plugins.length } : null; }

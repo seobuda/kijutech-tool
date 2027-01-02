@@ -364,8 +364,8 @@ function partirTitulo(t: string): { tema: string; cola: string; marca: string } 
  * Títulos largos por la misma coletilla: la pone el plugin de SEO y se arregla una vez. Solo entran los que caben con la marca
  * corta; el resto hay que escribirlos de nuevo. Los avisos no se tocan: si esta propuesta se descarta, vuelven a pedirse uno a uno (plan.ts).
  */
-function titulosConColetilla(list: PlanFinding[]): { cola: string; marca: string; suyos: PlanFinding[] } | null {
-  const grupos = new Map<string, { marca: string; suyos: PlanFinding[] }>();
+export function titulosConColetilla<T extends { url: string | null; titulo?: string | null }>(list: T[]): { cola: string; marca: string; suyos: T[] } | null {
+  const grupos = new Map<string, { marca: string; suyos: T[] }>();
   for (const f of list) {
     const p = f.url && f.titulo ? partirTitulo(f.titulo) : null;
     if (!p || `${p.tema} | ${p.marca}`.length > LARGO_TITULO) continue;

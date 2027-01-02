@@ -12,6 +12,8 @@ const h = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 1
 export class WebFalsa {
   paginas = new Map<string, Pagina>();
   redir = new Map<string, string>();
+  /** Direcciones cuyo error 404 guarda la caché: solo se ve lo nuevo con un parámetro delante. */
+  guardadas = new Set<string>();
   /** Lo que alguien ha editado después: ya no se puede devolver. */
   divergen = new Set<string>();
   cambios: Guardado[] = [];
@@ -46,6 +48,9 @@ export class WebFalsa {
   medicion = false;
   /** Dirección y texto del botón fijo de contacto. */
   boton: { texto: string; url: string } | null = null;
+  /** La plantilla de título de un plugin de SEO: «[t] - [nombre]». El título de cada página solo lleva su tema. */
+  titulos: { nombre: string; tipos: Record<string, string>; de: Record<string, string> } | null = null;
+  private tituloDe = (path: string, t: string) => this.titulos?.tipos[this.titulos.de[path] ?? '']?.replace('[t]', t).replace('[nombre]', this.titulos.nombre) ?? t;
   constructor(public origen = 'https://ejemplo.test') {}
 
   pagina(path: string, trozos: (string | { tipo: string; html: string })[], extra: Partial<Pagina> = {}) {
@@ -61,7 +66,7 @@ export class WebFalsa {
   private menuHash = (m: MenuFalso) => h(JSON.stringify(m.elementos));
   html(path: string): string {
     const p = this.paginas.get(path)!;
-    return `<html><head><title>${p.titulo}</title><meta name="description" content="${p.descripcion}">${p.canonical ? `<link rel="canonical" href="${p.canonical}">` : ''}${p.noindex ? '<meta name="robots" content="noindex, follow">' : ''}${p.datos ? `<script type="application/ld+json" class="kijutech-datos">${JSON.stringify(p.datos)}</script>` : ''}${(p.idiomas ?? []).map((i) => `<link rel="alternate" hreflang="${i.codigo}" href="${i.url}" />`).join('')}</head><body>${this.menus.map((m) => `<nav>${m.elementos.map((e) => `<a href="${e.url}">${e.texto}</a>`).join('')}</nav>`).join('')}<main>${this.migas && path !== '/' && !p.termino && !p.producto ? `<nav class="kiju-migas"><a href="/">Inicio</a> › <span>${p.titulo}</span></nav>` : ''}${p.termino ? `<h1>${p.titulo}</h1><div class="term-description">${p.termino.descripcion}</div>` : ''}${p.producto ? `<h1>${p.titulo}</h1><div class="short">${p.producto.corta}</div><div>${p.producto.descripcion}</div>${p.producto.atributos ? `<table class="woocommerce-product-attributes shop_attributes">${p.producto.atributos}</table>` : ''}` : ''}${p.trozos.map((t) => `<${t.tipo}>${t.html}</${t.tipo}>`).join('')}</main>${this.medicion ? '<script id="kijutech-medicion">x()</script>' : ''}${this.boton ? `<a class="kiju-boton-fijo" href="${this.boton.url}">${this.boton.texto}</a>` : ''}</body></html>`;
+    return `<html><head><title>${this.tituloDe(path, p.titulo)}</title><meta name="description" content="${p.descripcion}">${p.canonical ? `<link rel="canonical" href="${p.canonical}">` : ''}${p.noindex ? '<meta name="robots" content="noindex, follow">' : ''}${p.datos ? `<script type="application/ld+json" class="kijutech-datos">${JSON.stringify(p.datos)}</script>` : ''}${(p.idiomas ?? []).map((i) => `<link rel="alternate" hreflang="${i.codigo}" href="${i.url}" />`).join('')}</head><body>${this.menus.map((m) => `<nav>${m.elementos.map((e) => `<a href="${e.url}">${e.texto}</a>`).join('')}</nav>`).join('')}<main>${this.migas && path !== '/' && !p.termino && !p.producto ? `<nav class="kiju-migas"><a href="/">Inicio</a> › <span>${p.titulo}</span></nav>` : ''}${p.termino ? `<h1>${p.titulo}</h1><div class="term-description">${p.termino.descripcion}</div>` : ''}${p.producto ? `<h1>${p.titulo}</h1><div class="short">${p.producto.corta}</div><div>${p.producto.descripcion}</div>${p.producto.atributos ? `<table class="woocommerce-product-attributes shop_attributes">${p.producto.atributos}</table>` : ''}` : ''}${p.trozos.map((t) => `<${t.tipo}>${t.html}</${t.tipo}>`).join('')}</main>${this.medicion ? '<script id="kijutech-medicion">x()</script>' : ''}${this.boton ? `<a class="kiju-boton-fijo" href="${this.boton.url}">${this.boton.texto}</a>` : ''}</body></html>`;
   }
   private porId = (id: unknown) => [...this.paginas.entries()].find(([, p]) => p.id === id);
   private segs = (p: Pagina) => p.trozos.map((t, i) => ({ ref: `c:${i}`, tipo: t.tipo, html: t.html, texto: decodificar(t.html.replace(/<[^>]+>/g, '')), hash: h(t.html), enlazable: t.tipo === 'p', editable: true }));
@@ -76,6 +81,7 @@ export class WebFalsa {
       if (!otra.status) throw new Error('no contesta');
       return r(otra.status, null, otra.location ?? null);
     }
+    if (this.guardadas.has(u.pathname) && !url.includes('?')) return r(404, 'No existe');
     const a = this.redir.get(u.pathname);
     if (a) return r(301, null, a);
     const p = this.paginas.get(u.pathname);
@@ -96,14 +102,14 @@ export class WebFalsa {
   private responde(ruta: string, b: Record<string, unknown>): { status: number; body: unknown } {
     const error = (status: number, code: string) => ({ status, body: { code, message: code } });
     if (ruta === '/sitio') return { status: 200, body: { protocolo: 2, version: '2.0.0', wp: '6.9', php: '8.3', nombre: 'Ejemplo', url: this.origen, hora: 1, capacidades: this.capacidades, solo_lectura: false, entorno: { editores: ['gutenberg'] } } };
-    if (ruta === '/resolver') return { status: 200, body: { resultados: (b.urls as string[]).map((url) => { const p = this.paginas.get(new URL(url).pathname); return { url, objeto: p ? { tipo: p.termino ? 'termino' : 'entrada', id: p.id } : null, estado: p?.estado, titulo: p?.titulo, editable: true }; }) } };
+    if (ruta === '/resolver') return { status: 200, body: { resultados: (b.urls as string[]).map((url) => { const p = this.paginas.get(new URL(url).pathname); return { url, objeto: p ? { tipo: p.termino ? 'termino' : 'entrada', id: p.id, ...(this.titulos?.de[new URL(url).pathname] ? { subtipo: this.titulos.de[new URL(url).pathname] } : {}) } : null, estado: p?.estado, titulo: p?.titulo, editable: true }; }) } };
     if (ruta === '/contenidos') {
       const todas = [...this.paginas.entries()].filter(([, p]) => !p.termino).map(([path, p]) => ({ objeto: { tipo: 'entrada', id: p.id }, url: this.origen + path, titulo: p.titulo, estado: p.estado }));
       const n = Number(b.por_pagina);
       return { status: 200, body: { total: todas.length, contenidos: todas.slice((Number(b.pagina) - 1) * n, Number(b.pagina) * n) } };
     }
     if (ruta === '/estructura') return { status: 200, body: { menus: this.menus.map((m) => ({ objeto: m.bloques ? { tipo: 'entrada', id: m.id, subtipo: 'wp_navigation' } : { tipo: 'menu', id: m.id }, nombre: m.nombre, ubicaciones: m.ubicaciones, hash: this.menuHash(m), elementos: m.elementos.map((e, i) => ({ ...e, orden: i + 1, objeto: null })) })), plantillas: [], portada: null, migas: { pone: this.migasDe } } };
-    if (ruta === '/ajustes') return { status: 200, body: { migas: { activo: this.migas, hash: h(`migas${this.migas}`) }, medicion: { activo: this.medicion, hash: h(`medicion${this.medicion}`) }, boton_fijo: { activo: Boolean(this.boton), hash: h(`boton${JSON.stringify(this.boton)}`) } } };
+    if (ruta === '/ajustes') return { status: 200, body: { migas: { activo: this.migas, hash: h(`migas${this.migas}`) }, medicion: { activo: this.medicion, hash: h(`medicion${this.medicion}`) }, boton_fijo: { activo: Boolean(this.boton), hash: h(`boton${JSON.stringify(this.boton)}`) }, ...(this.titulos ? { titulos: { pone: 'yoast', nombre: this.titulos.nombre, tipos: Object.entries(this.titulos.tipos).map(([tipo, valor]) => ({ tipo, valor, con_nombre: valor.includes('[nombre]'), hash: h(valor) })) } } : {}) } };
     if (ruta === '/medios') {
       this.buscado = b.buscar;
       return { status: 200, body: { total: this.biblioteca.length, medios: this.biblioteca.map(({ id, ...m }) => ({ ...m, objeto: { tipo: 'medio', id } })) } };
@@ -186,6 +192,15 @@ export class WebFalsa {
         if (o.hash !== h(`${que}${antes}`)) return { status: 409, code: 'kiju_cambiada' };
         this[que] = Boolean(o.activo);
         apunta(o.op, antes, o.activo, () => { this[que] = antes; return true; });
+        continue;
+      }
+      if (o.op === 'seo.plantilla') {
+        const { tipos } = this.titulos!;
+        const k = String(o.tipo);
+        const antes = tipos[k];
+        if (o.hash !== h(antes)) return { status: 409, code: 'kiju_cambiada' };
+        tipos[k] = antes.replace('[nombre]', String(o.marca));
+        apunta(o.op, antes, tipos[k], () => { tipos[k] = antes; return true; });
         continue;
       }
       if (o.op === 'boton_fijo') {

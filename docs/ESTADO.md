@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **2 ene 2027 · [Plugin 2.5.0: títulos y caché](sessions/2027-01-02-06-brain-marca-plugin-25.md).** Rama `feature/marca-o-plugin-25`, sin migración; el registro de Brain indica si está desplegada. Brain acorta de una vez el final de todos los títulos (habilidad `coletilla`, en prueba). Una redirección nueva se ve al momento aunque la web tenga caché.
+>
 > **2 ene 2027 · [Mirar la causa y no el síntoma](sessions/2027-01-02-04-brain-marca-causas.md).** Rama `feature/marca-n-coletilla`, sin migración; el registro de Brain indica si está desplegada. Los títulos largos por la misma coletilla son una sola tarea. Para pedir un enlace, Brain juzga la página que ya enlaza a la competencia y no la portada.
 >
 > **2 ene 2027 · [Lo que falló al usarlo como Jesús](sessions/2027-01-02-03-brain-marca-detalles.md).** Rama `feature/marca-m-detalles`, sin migración; el registro de Brain indica si está desplegada. Los huecos de enlaces salían siempre a cero, se sigue en Google lo que se publica y los listados de WordPress ya no dan trabajo.

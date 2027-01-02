@@ -60,7 +60,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   arquitectura: luego('Cambia el menú de toda la web.'),
   // Diagnóstico de las webs conectadas
   telefono_pulsable: brain('telefono'),
-  coletilla_titulos: persona('Se cambia una vez en los ajustes del plugin de SEO.'),
+  coletilla_titulos: brain('coletilla'),
   llamada_accion: brain('llamada'),
   accesibilidad_web: brain('nombres'),
   imagen_principal: brain('imagen_principal'),

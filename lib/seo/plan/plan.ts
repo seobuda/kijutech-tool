@@ -212,7 +212,8 @@ export async function approvePlanItem(tenantId: string, projectId: string, itemI
   if (title !== item.title || estHours !== Number(item.estHours) || dropped.length) {
     await db.update(seoPlanItems).set({ title, estHours: estHours.toFixed(1), urls: keepUrls, findingIds, description, updatedAt: new Date() }).where(eq(seoPlanItems.id, item.id));
   }
-  const hyp = completeHypothesis(item.technique, item.hypothesis ?? undefined);
+  // Sin hipótesis a propósito (teléfono, accesibilidad, coletilla…): el encargo no promete clics.
+  const hyp = item.hypothesis && !item.hypothesis.metric ? {} : completeHypothesis(item.technique, item.hypothesis ?? undefined);
   const full = [description, hyp.verify ? `\n**Cómo verificaremos:** ${hyp.verify.how}` : '', o.note?.trim() ? `\n**Nota de ${by}:** ${o.note.trim().slice(0, 1000)}` : '', `\n_Arreglos SEO del proyecto ${project.name} (${estHours} h estimadas)._`].filter(Boolean).join('\n');
   // Tipo de trabajo según la técnica (si la cuenta lo tiene): Operaciones aprende cuánto tarda de verdad.
   const types = new Set((await ws.workTypes?.(tenantId).catch(() => []) ?? []).map((t) => t.key));
