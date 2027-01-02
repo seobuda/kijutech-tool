@@ -37,7 +37,10 @@ function QueHacer({ h, projectId, canEdit, pending, encargar }: { h: Hueco; proj
         <strong>No sale en ninguna de {h.n} respuestas.</strong> Citan a {h.webs.slice(0, 3).join(', ')}.
       </p>
       {!h.informativa ? (
-        <p>Pide una recomendación: cuenta más aparecer en esas webs que cambiar la propia.</p>
+        <p>
+          Quien pregunta esto busca una recomendación. Cuenta más aparecer en esas webs que cambiar la propia:{' '}
+          <Link href={`/dashboard/projects/${projectId}/autoridad`} className="underline">pedirles un enlace</Link>.
+        </p>
       ) : h.pagina && h.hecha ? (
         <p>La respuesta ya está puesta en {ruta(h.pagina)}. Toca esperar.</p>
       ) : h.pagina ? (
@@ -142,7 +145,7 @@ export function IaPanel({ projectId, view, canEdit }: { projectId: string; view:
                             <button type="button" className="text-left hover:underline" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>
                               {x.question}
                             </button>
-                            {view.huecos[x.id] && <span className="mt-1 block"><Badge tone="warning">Se puede ganar</Badge></span>}
+                            {view.huecos[x.id] && <span className="mt-1 block"><Badge tone="warning">No sale nunca</Badge></span>}
                           </td>
                           {AI_ASSISTANTS.map((a) => (
                             <td key={a} className="py-2 pr-3">
@@ -153,7 +156,10 @@ export function IaPanel({ projectId, view, canEdit }: { projectId: string; view:
                         {open === x.id && (
                           <tr className="border-b bg-muted/40">
                             <td colSpan={AI_ASSISTANTS.length + 1} className="p-3">
-                              {view.huecos[x.id] && <QueHacer h={view.huecos[x.id]} projectId={projectId} canEdit={canEdit} pending={pending} encargar={() => act(() => requestBriefAction(projectId, x.question.replace(/[¿?]/g, ''), null, null))} />}
+                              {view.huecos[x.id] && <QueHacer h={view.huecos[x.id]} projectId={projectId} canEdit={canEdit} pending={pending} encargar={() => act(async () => {
+                                const r = await requestBriefAction(projectId, x.question.replace(/[¿?]/g, ''), null, null);
+                                return r.ok ? { ok: true, message: 'Brain prepara el guion. En unos minutos está en Artículos → Briefs.' } : r;
+                              })} />}
                               <div className="grid gap-3 md:grid-cols-2">
                                 {AI_ASSISTANTS.map((a) => {
                                   const l = view.last[x.id]?.[a];
@@ -186,7 +192,7 @@ export function IaPanel({ projectId, view, canEdit }: { projectId: string; view:
           </Section>
 
           {view.citadas.length > 0 && (
-            <Section title="Webs que más citan" description="En cuántas preguntas sale cada una. Sin directorios ni redes.">
+            <Section title="Webs que más citan" description="En cuántas preguntas sale cada una, sin directorios ni redes. «Buscar webs», en Autoridad, las tiene en cuenta.">
               <ul className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
                 {view.citadas.map((c) => (
                   <li key={c.web}>{c.web} <span className="text-muted-foreground">{c.n}</span></li>

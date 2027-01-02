@@ -6,13 +6,14 @@ import { clientAssets, clients, projectAssets, projects, seoContentPages, seoLin
 import { sha1 } from '@/lib/core/crawl-extract';
 
 const web = new Map<string, string>();
-const ia = { crudo: {} as Record<string, unknown>, veces: 0, datos: '' };
-vi.mock('@/lib/core/net', async (o) => ({ ...(await o<object>()), fetchPublic: async (url: string) => (web.has(url) ? { url, res: new Response(web.get(url), { status: 200 }) } : { error: 'no abre' }) }));
+const ia = { crudo: {} as Record<string, unknown>, veces: 0, datos: '', alEscribir: async () => {} };
+vi.mock('@/lib/core/net', async (o) => ({ ...(await o<object>()), fetchPublic: async (url: string) => (web.has(url) ? { url, res: new Response(web.get(url), { status: web.get(url) === '404' ? 404 : 200 }) } : { error: 'no abre' }) }));
 vi.mock('@/lib/core/jobs', async (o) => ({ ...(await o<object>()), enqueueJob: async () => ({ created: true, id: 'x' }) }));
 vi.mock('@/lib/ai/gateway', async (o) => ({
   ...(await o<object>()), getPrompt: async () => null,
   callAI: async (r: { function: string; messages: { content: string }[] }) => {
     ia.veces++;
+    if (r.function === 'seo_pedir_enlace') await ia.alEscribir();
     if (r.function === 'seo_pedir_enlace') ia.datos = r.messages[1].content;
     return { content: JSON.stringify(r.function === 'seo_pedir_enlace' ? ia.crudo : { piezas: [{ id: 'asunto', veredicto: 'vale' }, { id: 'mensaje', veredicto: 'vale' }] }) };
   }
@@ -57,6 +58,18 @@ describe('qué no puede salir', () => {
     for (const x of ['Os ofrecemos un intercambio.', 'Podemos pagar por ello.', 'Somos lectores habituales.', 'Nos encanta vuestra web.', 'Llevamos 25 años.', 'Mirad www.otra.es.', 'Escribid a a@b.es.', 'Hola [nombre].']) expect(malo(`${MENSAJE} ${x}`), x).not.toEqual([]);
     expect(malo(MENSAJE.replace('[[enlace]]', 'aquí'))).not.toEqual([]);
   });
+  it('hablar de regalos no es ofrecer uno, y solo valen los nombres que son un dominio', () => {
+    expect(malo(MENSAJE.replace('preparar las paredes', 'ideas de regalos con descuento'))).toEqual([]);
+    expect(malo(`${MENSAJE} Os ofrecemos un descuento.`)).not.toEqual([]);
+    expect(malo(`${MENSAJE} Mirad otrositio.com para más.`)).not.toEqual([]);
+    expect(E.fallosEnlace({ id: 'mensaje', texto: MENSAJE.replaceAll('Pinturas Norte', 'PinturasNorte.com') }, 'x', ['PinturasNorte.com'])).toEqual([]);
+  });
+  it('lee el texto sin código ni menús, y una página rota a propósito no lo bloquea', () => {
+    expect(E.textoDe('<nav>Menú</nav><!-- no --><h1>Hola</h1><p>3 < 4 &amp; <b>sí</b></p><script>x("<p>")</script>fin')).toBe('Hola\n3 4 & sí\nfin');
+    const t0 = Date.now();
+    for (const x of ['<', '<!--', '<script>', '<a ', '\r', '</nav']) E.textoDe(x.repeat(200_000));
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
   it('quién firma y a dónde lleva lo pone el programa', () => {
     const t = E.montar(MENSAJE, 'https://a.es/x', 'Kijutech', 'Pinturas Norte');
     expect(t).toContain('https://a.es/x');
@@ -65,7 +78,8 @@ describe('qué no puede salir', () => {
   });
   it('reconoce a quien vende enlaces y a los medios grandes, sin confundir una tienda', () => {
     expect(E.vendeEnlaces('Publica tu artículo patrocinado desde 50 €')).toBe(true);
-    expect(E.vendeEnlaces('Precio de pintar un piso. Enlaces de interés del gremio.')).toBe(false);
+    expect(E.vendeEnlaces('Precio por enlace: 40')).toBe(true);
+    for (const x of ['Precio de pintar un piso. Enlaces de interés del gremio.', 'Compra tus entradas en este enlace', 'Consulta las tarifas en el siguiente enlace']) expect(E.vendeEnlaces(x), x).toBe(false);
     expect(E.noSeEscribe('elpais.com')).toBe(true);
     expect(E.noSeEscribe('sede.gob.es')).toBe(true);
     expect(E.noSeEscribe('gremiodepintores.es')).toBe(false);
@@ -88,7 +102,7 @@ describe('de la web al mensaje y del mensaje al enlace', () => {
     expect((await dar(T, P, t.id, 'enviada')).ok).toBe(false);
     expect((await dar(T, P, t.id, 'recordada')).ok).toBe(false); // aún no toca
     await db.update(seoLinkTargets).set({ sentAt: new Date(Date.now() - 11 * 86_400_000) }).where(eq(seoLinkTargets.id, t.id));
-    expect((await listar(T, P))[0].recordatorio).toContain('no volveremos a escribiros');
+    expect((await listar(T, P))[0].recordatorio).toContain('no volveremos a escribir por esto');
     expect((await dar(T, P, t.id, 'recordada')).ok).toBe(true);
     expect((await listar(T, P))[0].recordatorio).toBeNull();
 
@@ -101,7 +115,7 @@ describe('de la web al mensaje y del mensaje al enlace', () => {
     web.clear(); // su web caída no es un enlace perdido
     await comprobar(t);
     expect((await fila('gremio.test')).status).toBe('conseguida');
-    web.set(PAG, '<p>Nada</p>');
+    web.set(PAG, '404');
     await comprobar(t);
     expect((await fila('gremio.test')).status).toBe('perdida');
   });
@@ -126,6 +140,20 @@ describe('de la web al mensaje y del mensaje al enlace', () => {
     await comprobar(await fila('lista.test'));
     expect((await fila('lista.test')).status).toBe('descartada');
     expect(await dar(T, P, t.id, 'repetir')).toMatchObject({ ok: false });
+  });
+  it('descartada mientras Brain la mira, no revive; y una a medias no se queda mirando siempre', async () => {
+    web.set('https://tarde.test/', '<p>Cómo elegir pintor</p>');
+    await anadir(T, P, 'tarde.test', '', 'x');
+    const antes = ia.alEscribir;
+    ia.alEscribir = async () => { expect((await dar(T, P, (await fila('tarde.test')).id, 'descartar')).ok).toBe(true); };
+    await mirar('tarde.test');
+    ia.alEscribir = antes;
+    expect(await fila('tarde.test')).toMatchObject({ status: 'descartada', draft: null, reason: 'La descartó una persona.' });
+    await anadir(T, P, 'cortada.test', '', 'x');
+    await repasar(T);
+    expect((await fila('cortada.test')).status).toBe('mirando');
+    await repasar(T, Date.now() + 4 * 3_600_000);
+    expect((await fila('cortada.test')).status).toBe('descartada');
   });
   it('no pasa de diez en marcha ni acepta la web del cliente', async () => {
     expect(await anadir(T, P, 'pinturasnorte.test', '', 'x')).toMatchObject({ ok: false });

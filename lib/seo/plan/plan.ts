@@ -85,8 +85,12 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
   // Tarjeta de Acción (13 dic 2026): lo marcado «Ya lo hice» (hecha sin encargo) no espera 14 días: «Ya lo hice» lanza una
   // auditoría completa y, si esa auditoría lo sigue viendo, se vuelve a proponer.
   const manual = (i: (typeof items)[number]) => i.status === 'hecha' && !i.requestRef;
+  // Los enlaces y lo que citan los asistentes tardan meses en moverse y la auditoría de la web no los cierra.
+  const lentos = new Set(open.filter((f) => f.kind === 'seo.link_gap' || f.kind === 'seo.ai_competitor_only').map((f) => f.id));
+  const LENTO_MS = 75 * 86_400_000;
   const unverified = (i: (typeof items)[number]) => i.status === 'hecha' && (manual(i) || Date.now() - i.updatedAt.getTime() > VERIFY_MS) && Boolean(lastAudit?.at && lastAudit.at > i.updatedAt);
   const covered = new Set(items.filter((i) => i.status !== 'pendiente' && i.status !== 'caducada' && !unverified(i)).flatMap((i) => i.findingIds));
+  for (const i of items) if (i.status === 'hecha' && Date.now() - i.updatedAt.getTime() < LENTO_MS) for (const id of i.findingIds) if (lentos.has(id)) covered.add(id);
   // Las búsquedas y temas del mapa traen sus impresiones y su valor de negocio en la evidencia.
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   // Las URLs de un grupo de páginas puerta no se proponen además como duplicadas (misma técnica, tarea doble).

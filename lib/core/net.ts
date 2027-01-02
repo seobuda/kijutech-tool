@@ -167,3 +167,22 @@ export async function fetchPublic(url: string, init: PublicFetchInit = {}, maxRe
   }
   return { error: 'Demasiadas redirecciones.' };
 }
+
+/** Lee como mucho «max» bytes del cuerpo (en streaming: una web hostil no llena la memoria). */
+export async function readCapped(res: Response, max: number): Promise<Uint8Array> {
+  const reader = res.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    n += value.byteLength;
+    if (n >= max) {
+      void reader.cancel().catch(() => undefined);
+      break;
+    }
+  }
+  return Buffer.concat(chunks).subarray(0, max);
+}

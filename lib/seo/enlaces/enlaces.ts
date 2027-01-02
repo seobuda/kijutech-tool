@@ -8,7 +8,7 @@ import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, projects, seoContentPages, seoLinkSnapshots, seoLinkTargets, tenants, type SeoLinkTarget } from '@/lib/db/schema';
 import { registerScheduled } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
-import { fetchPublic } from '@/lib/core/net';
+import { fetchPublic, readCapped } from '@/lib/core/net';
 import { isBudgetError } from '@/lib/ai/budget';
 import { host } from '@/lib/seo/expediente/rules';
 import { pageName } from '@/lib/seo/inventario/vista';
@@ -29,8 +29,10 @@ type Res = { ok: true; message?: string } | { ok: false; error: string };
 async function bajar(url: string): Promise<{ url: string; html: string } | null> {
   try {
     const r = await fetchPublic(url, { headers: { 'user-agent': UA, accept: 'text/html,*/*;q=0.5' }, signal: AbortSignal.timeout(15_000) });
-    if ('error' in r || !r.res.ok) return null;
-    return { url: r.url, html: new TextDecoder('utf-8').decode((await r.res.arrayBuffer()).slice(0, 1_500_000)) };
+    if ('error' in r) return null;
+    if (!r.res.ok) void r.res.body?.cancel().catch(() => undefined);
+    if (r.res.status === 404 || r.res.status === 410) return { url: r.url, html: '' }; // esa página ya no existe
+    return r.res.ok ? { url: r.url, html: new TextDecoder('utf-8').decode(await readCapped(r.res, 800_000)) } : null;
   } catch {
     return null;
   }
@@ -43,7 +45,9 @@ async function mirar(url: string): Promise<{ url: string; html: string }[]> {
   return [a, b].filter((x): x is { url: string; html: string } => Boolean(x));
 }
 const mia = (t: Pick<SeoLinkTarget, 'id' | 'tenantId'>) => and(eq(seoLinkTargets.id, t.id), eq(seoLinkTargets.tenantId, t.tenantId));
-const pon = (t: Pick<SeoLinkTarget, 'id' | 'tenantId'>, set: Partial<typeof seoLinkTargets.$inferInsert>) => db.update(seoLinkTargets).set({ ...set, updatedAt: new Date() }).where(mia(t));
+/** Solo si sigue en el estado en que se leyó: una persona puede descartarla mientras Brain la mira. */
+const pon = async (t: Pick<SeoLinkTarget, 'id' | 'tenantId' | 'status'>, set: Partial<typeof seoLinkTargets.$inferInsert>): Promise<boolean> =>
+  (await db.update(seoLinkTargets).set({ ...set, updatedAt: new Date() }).where(and(mia(t), eq(seoLinkTargets.status, t.status))).returning({ id: seoLinkTargets.id })).length > 0;
 
 async function rivales(tenantId: string, projectId: string): Promise<Set<string>> {
   const rows = await db.select({ d: clientCompetitors.domain }).from(clientCompetitors).innerJoin(projects, eq(projects.clientId, clientCompetitors.clientId)).where(and(eq(projects.id, projectId), eq(projects.tenantId, tenantId), eq(clientCompetitors.status, 'confirmado')));
@@ -107,7 +111,7 @@ export async function redactar(q: Quien, e: Encargo): Promise<{ no: string } | {
   const { piezas, crudo } = await escribir(
     q, PROMPT_ENLACE, datos,
     (r) => (porQueNo(r) ? [] : [{ id: 'asunto', texto: String(r.asunto ?? '').trim() }, { id: 'mensaje', texto: String(r.mensaje ?? '').trim() }]),
-    (p) => fallosEnlace(p, datos)
+    (p) => fallosEnlace(p, datos, [e.agencia, e.cliente])
   );
   if (!Object.keys(crudo).length) throw new Error('La IA no ha devuelto una respuesta que se pueda leer');
   const no = porQueNo(crudo);
@@ -123,17 +127,18 @@ async function preparar(tenantId: string, projectId: string, id: string): Promis
   const [t] = await db.select().from(seoLinkTargets).where(and(eq(seoLinkTargets.id, id), eq(seoLinkTargets.tenantId, tenantId), eq(seoLinkTargets.projectId, projectId))).limit(1);
   if (!t || t.status !== 'mirando') return { skipped: true };
   const descarta = async (reason: string) => { await pon(t, { status: 'descartada', reason, draft: null }); return { descartada: reason }; };
-  const [basics, negocio, vistas, [agencia], sobran] = await Promise.all([
+  const [basics, negocio, abiertas, [agencia], sobran] = await Promise.all([
     projectBasics(tenantId, projectId), negocioDe(tenantId, projectId), mirar(t.theirUrl),
     db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1), paginasQueSobran(tenantId, projectId)
   ]);
   if (!basics?.domain || !negocio) return descarta('El proyecto no tiene web o cliente.');
+  const vistas = abiertas.filter((v) => v.html);
   if (!vistas.length) return descarta('Su web no se abre o no deja leerse.');
   for (const v of vistas) {
     const ya = enlaceA(v.html, v.url, basics.domain);
     if (ya) { await pon(t, { status: 'conseguida', foundUrl: v.url, nofollow: ya.nofollow, checkedAt: new Date(), reason: 'Ya enlazaba al cliente.' }); return { conseguida: v.url }; }
   }
-  const textos = vistas.map((v) => ({ url: v.url, texto: sinPersonales(textoDe(v.html), '').slice(0, 7000) }));
+  const textos = vistas.map((v) => ({ url: v.url, texto: sinPersonales(textoDe(v.html).slice(0, 9000), '').slice(0, 7000) }));
   if (noSeEscribe(t.domain)) return descarta('Es un medio muy grande o una administración: un mensaje así no funciona.');
   if (textos.some((x) => vendeEnlaces(x.texto))) return descarta('Vende enlaces a la vista, y Google lo penaliza.');
   const paginas = await db.select({ url: seoContentPages.url, title: seoContentPages.title, h1: seoContentPages.h1 }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true))).orderBy(sql`${seoContentPages.impressions} desc nulls last`, asc(seoContentPages.url)).limit(150);
@@ -161,7 +166,7 @@ export async function comprobar(t: SeoLinkTarget): Promise<'conseguida' | 'no' |
   // Un enlace que estaba solo se da por perdido si se ha podido abrir la página donde estaba.
   const perdida = t.status === 'conseguida' && vistas.some((v) => urlKey(v.url) === urlKey(t.foundUrl ?? ''));
   await pon(t, { checkedAt: new Date(), ...(perdida ? { status: 'perdida' } : tocaCerrar(t) ? { status: 'descartada', reason: 'Sin respuesta en 45 días.' } : {}) });
-  return vistas.length ? 'no' : 'sin_ver';
+  return vistas.some((v) => v.html) ? 'no' : 'sin_ver';
 }
 
 async function una(tenantId: string, projectId: string, id: string): Promise<SeoLinkTarget | null> {
@@ -176,24 +181,24 @@ export async function dar(tenantId: string, projectId: string, id: string, paso:
   if (!t) return NO_ESTA;
   if (paso === 'enviada') {
     if (t.status !== 'lista') return CAMBIO;
-    await pon(t, { status: 'enviada', sentAt: new Date(), remindedAt: null });
+    if (!(await pon(t, { status: 'enviada', sentAt: new Date(), remindedAt: null }))) return CAMBIO;
     return { ok: true, message: 'Apuntado. Brain mirará cada semana si aparece el enlace.' };
   }
   if (paso === 'recordada') {
     if (!tocaRecordar(t)) return CAMBIO;
-    await pon(t, { remindedAt: new Date() });
+    if (!(await pon(t, { remindedAt: new Date() }))) return CAMBIO;
     return { ok: true, message: 'Apuntado. No se le escribe más.' };
   }
   if (paso === 'descartar') {
     if (!EN_MARCHA.includes(t.status as never)) return CAMBIO;
-    await pon(t, { status: 'descartada', reason: 'La descartó una persona.' });
+    if (!(await pon(t, { status: 'descartada', reason: 'La descartó una persona.' }))) return CAMBIO;
     return { ok: true };
   }
   if (paso === 'repetir') {
     if (t.status !== 'descartada' && t.status !== 'perdida') return CAMBIO;
     if (t.sentAt && t.status === 'descartada') return { ok: false, error: 'Ya se le escribió: no se insiste.' };
     if ((await enMarcha(tenantId, projectId)) >= MAX_EN_MARCHA) return { ok: false, error: SIN_TOPE };
-    await pon(t, { status: 'mirando', reason: null, draft: null, foundUrl: null, nofollow: null, sentAt: null, remindedAt: null });
+    if (!(await pon(t, { status: 'mirando', reason: null, draft: null, foundUrl: null, nofollow: null, sentAt: null, remindedAt: null }))) return CAMBIO;
     await encolar(tenantId, projectId, id);
     return { ok: true, message: 'Brain la está mirando otra vez.' };
   }
@@ -201,7 +206,7 @@ export async function dar(tenantId: string, projectId: string, id: string, paso:
   const url = donde?.trim();
   if (url) {
     if (!URL.canParse(url) || host(url) !== t.domain) return { ok: false, error: `Pega una dirección de ${t.domain}.` };
-    await pon(t, { theirUrl: url.slice(0, 2000) });
+    if (!(await pon(t, { theirUrl: url.slice(0, 2000) }))) return CAMBIO;
     t.theirUrl = url;
   }
   const r = await comprobar(t);
@@ -223,6 +228,8 @@ export async function listar(tenantId: string, projectId: string): Promise<Enlac
 /** Cada semana las enviadas y cada mes las conseguidas, pocas por pasada. */
 export async function repasar(tenantId: string, now = Date.now()): Promise<number> {
   const hace = (d: number) => new Date(now - d * 86_400_000);
+  // Si el servidor se reinicia a medias, la web no se queda «mirando» para siempre.
+  await db.update(seoLinkTargets).set({ status: 'descartada', reason: 'No se ha podido preparar. Prueba otra vez.', updatedAt: new Date() }).where(and(eq(seoLinkTargets.tenantId, tenantId), eq(seoLinkTargets.status, 'mirando'), lt(seoLinkTargets.updatedAt, new Date(now - 3 * 3_600_000))));
   const vieja = (d: number) => or(isNull(seoLinkTargets.checkedAt), lt(seoLinkTargets.checkedAt, hace(d)));
   const rows = await db.select().from(seoLinkTargets).where(and(eq(seoLinkTargets.tenantId, tenantId), or(and(eq(seoLinkTargets.status, 'enviada'), vieja(7)), and(eq(seoLinkTargets.status, 'conseguida'), vieja(30))))).orderBy(sql`${seoLinkTargets.checkedAt} asc nulls first`).limit(3);
   for (const t of rows) await comprobar(t);

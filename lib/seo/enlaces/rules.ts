@@ -19,19 +19,37 @@ const palabras = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const NO_SE_ESCRIBE = /(^|\.)(elpais|elmundo|lavanguardia|abc|20minutos|elconfidencial|marca|as|sport|elperiodico|eldiario|huffingtonpost|vogue|elle|cosmopolitan|telva|glamour|forocoches|quora|stackexchange|enfemenino|wikihow|nytimes|bbc|cnn)\.[a-z.]+$|\.(gob|gov)(\.[a-z]+)?$/i;
 export const noSeEscribe = (dominio: string): boolean => NO_SE_ESCRIBE.test(dominio);
 
-const VENDE = /(compra(r)?|venta|vendemos|contrata(r)?|tarifas?|precio)[^.\n]{0,40}(enlaces?|backlinks?|post patrocinad|articulos? patrocinad|guest post)|(post|articulos?|enlaces?) patrocinad[oa]s?[^.\n]{0,40}(precio|tarifa|desde|€)|link ?building services|buy (backlinks|guest posts?)/;
+const VENDE = /\b(comprar?|venta|vendemos|contratar?|tarifas?|precios?)( (de|del|por|para|un|una|el|los|tu|tus|nuestros|cada|publicar)){0,3} (enlaces?|backlinks?|posts? patrocinad|articulos? patrocinad|guest posts?)\b|(post|articulos?|enlaces?) patrocinad[oa]s?[^.\n]{0,40}(precio|tarifa|desde|€)|link ?building services|buy (backlinks|guest posts?)/;
 /** La web ofrece enlaces de pago a la vista. Google lo penaliza: se descarta. */
 export const vendeEnlaces = (texto: string): boolean => VENDE.test(llano(texto));
 
-/** El texto que se lee en la página, sin código ni menús. */
+const SIN_LEER = /^(script|style|noscript|svg|nav|template)$/;
+const SALTO = /^(p|div|li|h[1-6]|section|article|tr|br)$/;
+/** El texto que se lee en la página, sin código ni menús. Avanza siempre: una página rota a propósito no lo bloquea. */
 export function textoDe(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|svg|nav|template)\b[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<\/(p|div|li|h[1-6]|section|article|tr)>|<br\s*\/?>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z#0-9]+;/gi, ' ')
-    .replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+  const out: string[] = [];
+  const nombre = /<(\/?)([a-z][a-z0-9]*)/iy;
+  for (let i = 0; i < html.length; ) {
+    const lt = html.indexOf('<', i);
+    if (lt < 0) { out.push(html.slice(i)); break; }
+    out.push(html.slice(i, lt));
+    const nota = html.startsWith('<!--', lt);
+    nombre.lastIndex = lt;
+    const m = nota ? null : nombre.exec(html);
+    if (!nota && !m && !/[!?]/.test(html[lt + 1] ?? '')) { out.push(' '); i = lt + 1; continue; }
+    const fin = html.indexOf(nota ? '-->' : '>', lt);
+    if (fin < 0) break;
+    i = fin + (nota ? 3 : 1);
+    const t = m?.[2].toLowerCase() ?? '';
+    if (m && !m[1] && SIN_LEER.test(t)) {
+      const cierre = new RegExp(`</${t}[^>]*>`, 'gi');
+      cierre.lastIndex = i;
+      if (!cierre.exec(html)) break;
+      i = cierre.lastIndex;
+    }
+    out.push(SALTO.test(t) ? '\n' : ' ');
+  }
+  return out.join('').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&[a-z#0-9]{1,10};/gi, ' ').replace(/\s+/g, (x) => (x.includes('\n') ? '\n' : ' ')).trim();
 }
 
 const casa = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '').toLowerCase(); } catch { return ''; } };
@@ -77,15 +95,17 @@ Solo si es "posible" y encaja, sigue:
 Responde {"tipo":"…","encaja":true,"motivo":"…","pagina":1,"idioma":"es","asunto":"…","mensaje":"…"}.`
 };
 
-const OFRECE = /\b(pag(o|ar|amos|aremos)|abon(o|ar|amos)|remunera|a cambio|intercambio|intercambiar|reciproc|descuento|regal(o|ar|amos)|comision|patrocin)/;
+// Que lo ofrezca, no que la página trate de regalos o descuentos.
+const OFRECE = /\b((os|les|te|le) (pag|abon|regal|remuner|compens)|(podemos|podriamos|queremos) (pagar|abonar|regalar)|pag(amos|aremos) |remunera|a cambio|intercambi|reciproc|comision|patrocin)|\bofrec\w* [^.]{0,30}(descuento|regalo|dinero|pago|euros|€)/;
+const DOMINIO = /\b[\w-]+\.(?:com|es|cat|net|org|eu|info|shop|online|io)\b/i;
 const HALAGO = /\b(lector(es|as?)? habitual(es)?|sig(o|uemos|o desde)|seguimos desde|me encanta|nos encanta|gran admirador|increible|excelente (blog|web|trabajo|articulo)|felicidades|enhorabuena)\b/;
 /** Lo que impide enseñar el asunto o el mensaje. */
-export function fallosEnlace(p: { id: string; texto: string }, fuente: string): string[] {
+export function fallosEnlace(p: { id: string; texto: string }, fuente: string, nombres: string[] = []): string[] {
   const f: string[] = [];
   const t = llano(p.texto);
   const sin = p.texto.replaceAll('[[enlace]]', '');
   if (/[[\]{}<>]|\*\*/.test(sin)) f.push('lleva marcas o huecos sin rellenar');
-  if (/https?:\/\/|www\.|[\w.+-]+@[\w-]+\.|(?:\+|00)?\d(?:[\s.\-/]?\d){8,13}/i.test(sin)) f.push('lleva una dirección web, un correo o un teléfono');
+  if (/https?:\/\/|www\.|[\w.+-]+@[\w-]+\.|(?:\+|00)?\d(?:[\s.\-/]?\d){8,13}/i.test(sin) || DOMINIO.test(nombres.reduce((x, n) => x.replaceAll(n, ''), sin))) f.push('lleva una dirección web, un correo o un teléfono');
   const n = numerosSinRespaldo(sin, fuente);
   if (n.length) f.push(`cifras que no constan: ${n.join(', ')}`);
   if (OFRECE.test(t)) f.push('ofrece algo a cambio');
@@ -101,7 +121,7 @@ export const montar = (mensaje: string, url: string, agencia: string, cliente: s
 export const recordatorio = (o: { url: string; agencia: string; cliente: string; ca?: boolean }): string =>
   o.ca
     ? `Hola:\n\nEls vam escriure fa uns dies per si els encaixava enllaçar aquesta pàgina de ${o.cliente}:\n${o.url}\n\nSi no els interessa, cap problema: no els tornarem a escriure per això.\n\n${firma(o.agencia, o.cliente, true)}`
-    : `Hola:\n\nOs escribimos hace unos días por si os encajaba enlazar esta página de ${o.cliente}:\n${o.url}\n\nSi no os interesa, no hay problema: no volveremos a escribiros por esto.\n\n${firma(o.agencia, o.cliente)}`;
+    : `Hola:\n\nEscribimos hace unos días por si encajaba enlazar esta página de ${o.cliente}:\n${o.url}\n\nSi no interesa, no hay problema: no volveremos a escribir por esto.\n\n${firma(o.agencia, o.cliente)}`;
 
 const POR_QUE_NO: Record<string, string> = {
   directorio: 'Es un directorio: no hace falta escribir. Crea o reclama allí la ficha del cliente.',

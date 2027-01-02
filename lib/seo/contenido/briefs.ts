@@ -11,7 +11,7 @@ import { clients, crawlPages, crawlRuns, projects, seoArticles, seoBriefs, seoCy
 import { serpSource, workSource } from '@/lib/core/capabilities';
 import { briefToText, type BriefData } from '@/lib/seo/contenido/brief-text';
 import { extractMain, extractPage, sameSite, sha1 } from '@/lib/core/crawl-extract';
-import { fetchPublic } from '@/lib/core/net';
+import { fetchPublic, readCapped } from '@/lib/core/net';
 import { isAllowed, parseRobots } from '@/lib/core/robots';
 import { enqueueJob, registerJobKind, type JobContext } from '@/lib/core/jobs';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
@@ -42,25 +42,6 @@ export class BriefError extends Error {
   constructor(public userMessage: string) {
     super(userMessage);
   }
-}
-
-/** Lee como mucho «max» bytes del cuerpo (en streaming: una web hostil no llena la memoria). */
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
-  const reader = res.body?.getReader();
-  if (!reader) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    n += value.byteLength;
-    if (n >= max) {
-      void reader.cancel().catch(() => undefined);
-      break;
-    }
-  }
-  return Buffer.concat(chunks).subarray(0, max);
 }
 
 async function readHtml(url: string, ms = 15_000): Promise<string | null> {

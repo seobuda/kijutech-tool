@@ -68,7 +68,7 @@ export function evaluatePhases(f: Facts, x: PhaseExtras): PhaseRow[] {
   if (skip('stage:negocio') && !f.negocio.confirmado) row('negocio', 'sin_datos', 'Se sigue sin confirmar el negocio');
   else if (f.negocio.confirmado) row('negocio', 'hecho', f.negocio.porTemas ? 'Temas confirmados' : 'Servicios y zona confirmados');
   else if (f.negocio.propuesto) row('negocio', 'te_toca', f.negocio.porTemas ? 'Confirma los temas de la web' : 'Confirma servicios y zona propuestos');
-  else row('negocio', f.web.url && f.crawl !== 'nunca' ? 'en_curso' : 'pendiente', f.web.url ? 'Propuesta desde la web en preparación' : 'Rellena servicios y zona en el Expediente');
+  else row('negocio', f.web.url && f.crawl !== 'nunca' ? 'en_curso' : 'pendiente', f.web.url ? (f.crawl === 'nunca' ? 'Sale solo al rastrear la web' : 'Propuesta desde la web en preparación') : 'Rellena servicios y zona en el Expediente');
 
   // 2. Competencia
   if (f.competidores.confirmados >= 3) row('competencia', 'hecho', `${f.competidores.confirmados} competidores confirmados`);
