@@ -35,7 +35,7 @@ export const encabezados: Receta = {
     // Solo se bajan todos los del contenido si el de fuera es de verdad el título de la página, no un «0 comentarios».
     const titulo = ajenos.find((x) => [p.titulo, p.h1].some((t) => t && norm(t) === norm(x)));
     const extra = ajenos.find((x) => x !== titulo);
-    if (extra && esRotuloComentarios(extra)) return { tipo: 'manual', motivo: `El H1 «${extra}» lo pone el tema en todas las entradas: se quita de una vez con la tarea «Quitar el H1 de los comentarios».` };
+    if (extra && esRotuloComentarios(extra)) return { tipo: 'manual', motivo: `El H1 «${extra}» lo pone el tema en todas las entradas. Se cambia una vez, en su plantilla de comentarios.` };
     if (extra) return { tipo: 'manual', motivo: `El H1 «${extra.length > 60 ? `${extra.slice(0, 60)}…` : extra}» no está en el contenido: suele ponerlo la plantilla del tema.` };
     const sobran = (titulo ? h1 : h1.slice(1)).filter((s) => s.editable);
     if (!sobran.length) return { tipo: 'manual', motivo: 'Brain no puede cambiar el H1 que sobra: cámbialo en WordPress.' };

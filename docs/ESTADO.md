@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **2 ene 2027 · [Brain remata los títulos sueltos](sessions/2027-01-02-08-brain-marca-remates.md).** Rama `feature/marca-q-remates`, sin migración; el registro de Brain indica si está desplegada.
+>
 > **2 ene 2027 · [El H1 de los comentarios](sessions/2027-01-02-07-brain-marca-comentarios.md).** Rama `feature/marca-p-comentarios`, sin migración, plugin 2.6.0; el registro de Brain indica si está desplegada. Habilidad `comentarios`, en prueba: cambia ese H1 en toda la web sin tocar el tema.
 >
 > **2 ene 2027 · [Plugin 2.5.0: títulos y caché](sessions/2027-01-02-06-brain-marca-plugin-25.md).** Rama `feature/marca-o-plugin-25`, sin migración; el registro de Brain indica si está desplegada. Brain acorta de una vez el final de todos los títulos (habilidad `coletilla`, en prueba). Una redirección nueva se ve al momento aunque la web tenga caché.

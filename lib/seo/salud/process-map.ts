@@ -105,7 +105,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     id: 'posiciones',
     lane: 'Vigilancia continua',
     name: 'Posiciones en Google (búsquedas que se siguen, mapa e IA)',
-    description: 'Hasta 50 búsquedas por proyecto: las principales de Search Console (sin marca), servicio × población (servicios y zona confirmados), la marca y las que se añadan a mano. Con pocas de Search Console, hasta 15 del mapa de palabras que ya tienen página. Cada semana: posición real (top 20), URL, paquete local (mapa, sin fichas pagadas, por dominio o por nombre), AI Overview y si cita la web, y el top 10 para la cuota de visibilidad frente a la competencia confirmada. Pestaña Posiciones del proyecto.',
+    description: 'Hasta 50 búsquedas por proyecto: las principales de Search Console (sin marca), servicio × población (servicios y zona confirmados), la marca y las que se añadan a mano. Con pocas de Search Console, también las 15 más buscadas del mapa de palabras que ya tienen página. Cada semana: posición real (top 20), URL, paquete local (mapa, sin fichas pagadas, por dominio o por nombre), AI Overview y si cita la web, y el top 10 para la cuota de visibilidad frente a la competencia confirmada. Pestaña Posiciones del proyecto.',
     status: 'built',
     file: 'lib/seo/posiciones/posiciones.ts',
     when: 'Cada 7 días por defecto (editable: 7, 14 o 30; Salud → Vigilancia automática) o «Consultar ahora» (no si hay una en curso o de hace menos de 12 h). La recogida («seo.posiciones.recoger») corre cada 10 min solo mientras quedan tareas enviadas.',

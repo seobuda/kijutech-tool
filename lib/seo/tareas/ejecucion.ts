@@ -101,7 +101,7 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   if (DE_WEB.has(e.receta)) {
     const todos = await hallazgosDe(item);
     // El ejemplo sale de una página que siga mal: las que ya se arreglaron no cuentan.
-    const hs = ['coletilla', 'comentarios'].includes(e.receta) ? todos.filter((h) => h.status === 'abierto') : todos;
+    const hs = e.receta === 'comentarios' ? todos.filter((h) => h.status === 'abierto') : todos;
     const x = encargoDeWeb(e.receta, hs, e.receta === 'contacto' ? await paginasVivas(item) : []);
     const url = x && (await projectWebUrl(t.tenantId, item.projectId));
     // Lo que se ve en toda la web se comprueba en la portada: sin su dirección no se empieza.

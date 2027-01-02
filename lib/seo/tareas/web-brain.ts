@@ -2,7 +2,7 @@
 import { esRotuloComentarios } from '@/lib/core/h1';
 import { titulosConColetilla } from '@/lib/seo/plan/rules';
 
-export type HalladoWeb = { kind: string; url: string | null; evidence: unknown };
+export type HalladoWeb = { kind: string; url: string | null; evidence: unknown; status?: string };
 export const DE_WEB = new Set(['telefono', 'llamada', 'imagen_principal', 'nombres', 'pie', 'actualizar', 'imagenes', 'contacto', 'menu', 'migas', 'medir_contactos', 'boton_contacto', 'coletilla', 'comentarios', 'categoria', 'ficha_producto', 'agotados', 'hreflang']);
 const MAX = 200;
 
@@ -42,8 +42,11 @@ export function encargoDeWeb(receta: string, hs: HalladoWeb[], vivas: string[] =
   // El número lo vuelve a comprobar la habilidad con la ficha del cliente.
   if (receta === 'boton_contacto') return de('web.sin_boton_contacto').length ? { input: {}, paginas: 1 } : null;
   if (receta === 'coletilla') {
+    // La marca sale de todas; se trabaja en las que siguen mal, aunque solo quede una con su propio título.
+    const abierta = new Set(hs.filter((h) => !h.status || h.status === 'abierto').map((h) => h.url));
     const x = titulosConColetilla(de('seo.title_long').map(({ url, e }) => ({ url, titulo: typeof e.title === 'string' ? e.title : null })));
-    return x && { input: { marca: x.marca, pages: x.suyos.map((s) => ({ url: s.url })) }, paginas: x.suyos.length };
+    const quedan = x?.suyos.filter((s) => abierta.has(s.url)) ?? [];
+    return x && quedan.length ? { input: { marca: x.marca, pages: quedan.map((s) => ({ url: s.url })) }, paginas: quedan.length } : null;
   }
   if (receta === 'comentarios') return sale(conUrl(de('seo.h1_multiple').filter((x) => lista(x.e.h1).some((t) => typeof t === 'string' && esRotuloComentarios(t)))));
   if (receta === 'hreflang') { const grupos = lista(de('web.idiomas_sin_unir')[0]?.e.grupos).slice(0, MAX); return grupos.length ? { input: { grupos }, paginas: grupos.reduce<number>((n, g) => n + lista((g as { idiomas?: unknown }).idiomas).length, 0) } : null; }

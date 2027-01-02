@@ -48,15 +48,35 @@ describe('coletilla', () => {
     expect((await pide()).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
     b.web.titulos!.tipos.page = '[t] - [nombre]';
     expect((await pide()).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('otras siguen') });
+    b.web.titulos!.tipos.page = '[t] - Muy';
     b.web.titulos!.tipos.post = '[t]';
     expect((await pide()).items[0]).toMatchObject({ status: 'manual' });
     b.web.titulos = null;
     expect((await pide()).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('plugin de SEO') });
+  });
+  it('con la plantilla ya bien, remata las páginas con su propio título, y vuelve', async () => {
+    b.web.titulos!.tipos = { post: '[t] - Muy', page: '[t] - Muy' };
+    // Sin tipo en el simulador: su título está escrito en la propia página.
+    b.web.pagina('/suya/', [relleno]);
+    b.web.paginas.get('/suya/')!.titulo = `¡Suya! - ${NOMBRE}`;
+    for (const pages of [['/uno/', '/suya/'], ['/suya/', '/uno/']]) {
+      const r = await pide(pages);
+      expect(r.items[0]).toMatchObject({ status: 'preparado', payload: { vista: [{ etiqueta: '/suya/', antes: `¡Suya! - ${NOMBRE}`, despues: '¡Suya! - Muy', contexto: expect.stringContaining('propio título') }] } });
+      expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+      expect(b.web.html('/suya/')).toContain('<title>¡Suya! - Muy</title>');
+      expect(b.web.html('/uno/')).toContain('<title>Uno - Muy</title>');
+      expect(await b.deshace(r.id)).toBe('deshecha');
+      expect(b.web.html('/suya/')).toContain(NOMBRE);
+    }
   });
   it('la tarea lleva la marca y las páginas que se arreglan con ella', () => {
     expect(ejecutorDe('plan', 'coletilla_titulos')).toMatchObject({ quien: 'brain', receta: 'coletilla' });
     const hs = Array.from({ length: 6 }, (_, i) => ({ kind: 'seo.title_long', url: `${O}/${i}/`, evidence: { title: `Un tema cualquiera ${i} - Revista de Belleza y Cuidado Personal | Muy` } }));
     expect(encargoDeWeb('coletilla', hs)).toMatchObject({ paginas: 6, input: { marca: 'Muy', pages: expect.arrayContaining([{ url: `${O}/0/` }]) } });
     expect(encargoDeWeb('coletilla', hs.slice(0, 2))).toBeNull();
+    // Tras volver a auditar, solo queda la que sigue mal.
+    const resto = (n: number) => hs.map((h, i) => ({ ...h, status: i < n ? 'abierto' : 'resuelto' }));
+    expect(encargoDeWeb('coletilla', resto(1))).toEqual({ paginas: 1, input: { marca: 'Muy', pages: [{ url: `${O}/0/` }] } });
+    expect(encargoDeWeb('coletilla', resto(0))).toBeNull();
   });
 });

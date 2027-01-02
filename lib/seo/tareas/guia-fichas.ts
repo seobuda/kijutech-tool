@@ -396,7 +396,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es un H1?', 'El título principal que se lee dentro de la página. Los apartados van en H2, y lo que cuelga de ellos, en H3.'],
     pasos: [
       'Mira en Apariencia → Temas si hay un tema hijo: la copia del tema que guarda los cambios propios.',
-      'Si no hay tema hijo o no sabes tocar sus archivos, pásaselo a quien lleva la web.',
+      'Si no hay, crea uno o pide ayuda a quien programa la web.',
       'Copia al tema hijo el archivo de comentarios, que suele llamarse comments.php.',
       'Cambia en esa copia el H1 de los comentarios por un H2, sin tocar nada más.',
       'Vacía la caché y mira que dos o tres entradas con comentarios se ven igual.'

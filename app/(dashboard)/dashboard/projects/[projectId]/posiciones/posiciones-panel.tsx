@@ -11,7 +11,7 @@ import { Badge, EmptyState, Section } from '@/components/ui/page';
 import type { PositionRow, PositionsView } from '@/lib/seo/posiciones/view';
 import { addRankKeywordAction, checkPositionsNowAction, setRankKeywordStatusAction } from '@/lib/seo/posiciones-actions';
 
-const ORIGIN: Record<string, string> = { gsc: 'Search Console', servicio_zona: 'Servicio + zona', marca: 'Marca', manual: 'Mapa, artículo o a mano' };
+const ORIGIN: Record<string, string> = { gsc: 'Search Console', servicio_zona: 'Servicio + zona', marca: 'Marca', manual: 'De sus páginas o a mano' };
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const path = (u: string | null) => {
   if (!u) return '';
@@ -96,7 +96,7 @@ export function PosicionesPanel({ projectId, view, canEdit }: { projectId: strin
         <EmptyState
           icon={TrendingUp}
           title="Aún no hay búsquedas que seguir"
-          description="Se preparan solas con la primera consulta semanal: las principales de Search Console, sus servicios × su zona (confírmalos en el Expediente) y su marca. Puedes lanzarla ya o añadir búsquedas a mano."
+          description="Salen solas en la primera consulta: las de Search Console, sus servicios en su zona, sus páginas y su marca. Lánzala ya o añádelas a mano."
           action={consult || undefined}
         />
       ) : (
