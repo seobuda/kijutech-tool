@@ -1,7 +1,7 @@
 # Mirar la causa y no el síntoma
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-n-coletilla  
-**Commit:** 5bc8f7f2  
+**Commit:** d29a6d8c  
 
 Encargo BRAIN-MARCA. Base en producción: 75fb1adc. Construye Opus 5.6. Sale de usar Brain en muynoni.com y decoranwo.com tras publicar la tanda M.
 
@@ -21,6 +21,9 @@ Ninguna.
 
 ## Decisiones técnicas tomadas en auto mode
 - Coletilla de los títulos, con auditoría de Fable 5.2: «construir con cambios». Está en [el plan](../web/habilidades/PLAN-COLETILLA-TITULOS.md). Se agrupa en el plan de arreglos y no se esconden avisos en la auditoría. La operación del plugin queda para su próxima versión.
+
+- Descartar la coletilla por «No es prioritario» o «Ya está hecho» no la convierte en muchas tareas. Con los otros motivos, los títulos vuelven uno a uno.
+- Revisión: Sonnet 5.6 y Fable 5.2, sobre 78db78ff. Sin hallazgos graves; se arreglaron los medios y bajos antes de publicar.
 
 ## Qué verificar manualmente
 - Qué hacer → Arreglos → «Rehacer con los hallazgos de ahora» en MuyNoni: sale una tarea para la coletilla.
