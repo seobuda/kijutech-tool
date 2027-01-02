@@ -28,6 +28,16 @@ export async function webDeProyecto(tenantId: string, projectId: string, webUrl:
 }
 export const capacidadesDe = (s: Pick<WebSite, 'env'>): string[] => (Array.isArray(s.env?.capacidades) ? (s.env.capacidades as string[]) : []);
 
+const OLVIDA_MS = 3 * 60_000;
+const preguntando = new Set<string>();
+/** Quien acaba de actualizar el plugin no espera a la siguiente pasada: se pregunta por detrás, sin frenar la pantalla. */
+function preguntarLuego(tenantId: string, site: WebSite) {
+  const visto = Date.parse(String(site.env?.vistoAt ?? ''));
+  if (!(Date.now() - visto > OLVIDA_MS) || preguntando.has(site.id)) return;
+  preguntando.add(site.id);
+  void refrescar(tenantId, site).catch(() => undefined).finally(() => preguntando.delete(site.id));
+}
+
 /** `http`: preguntar al plugin antes de decir que no puede. Solo al encargar: al pintar una pantalla no se llama a la web. */
 export async function disponible(tenantId: string, q: { projectId: string; clientId: string | null; webUrl: string | null; recipe: string }, alEncargar: false | { http?: HttpFn } = false): Promise<ExecAvailability & { site?: WebSite }> {
   const receta = RECETAS[q.recipe];
@@ -50,7 +60,10 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   const no = await webLista(tenantId, site, q.recipe);
   if (no) return { ok: false, reason: 'pausada', message: no, site };
   if (alEncargar && !sabe(capacidadesDe(site), receta.necesita)) site = await refrescar(tenantId, site, alEncargar.http);
-  if (!sabe(capacidadesDe(site), receta.necesita)) return { ok: false, reason: 'no_sabe', message: 'El plugin no puede hacer esto en esta web. Mira en WordPress, en Ajustes → Kijutech, si está al día y con ese permiso. Si lo está, puede que su tema o su editor no lo admitan: hazlo a mano.' };
+  if (!sabe(capacidadesDe(site), receta.necesita)) {
+    if (!alEncargar) preguntarLuego(tenantId, site);
+    return { ok: false, reason: 'no_sabe', message: 'El plugin no puede hacer esto en esta web. Mira en WordPress, en Ajustes → Kijutech, si está al día y con ese permiso. Si acabas de actualizarlo, vuelve a abrir esto en un minuto. Si sigue igual, hazlo a mano.' };
+  }
   return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, site.id, receta)), pruebas: site.testSite, site };
 }
 
