@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Kijutech Connector
  * Description:       Conecta esta web con Brain, la herramienta de Kijutech: lee sus páginas y aplica cambios concretos (textos, enlaces, imágenes, datos para Google y redirecciones) con petición firmada, comprobación y vuelta atrás. No ejecuta código ni consultas que lleguen de fuera.
- * Version:           2.5.0
+ * Version:           2.6.0
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Kijutech
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'KIJU_CONNECTOR_VERSION', '2.5.0' );
+define( 'KIJU_CONNECTOR_VERSION', '2.6.0' );
 define( 'KIJU_CONNECTOR_DIR', plugin_dir_path( __FILE__ ) );
 define( 'KIJU_CONNECTOR_ROLE', 'kiju_connector' );
 define( 'KIJU_CONNECTOR_NS', 'kijutech/v1' );
@@ -35,7 +35,7 @@ spl_autoload_register(
 		if ( 0 === strpos( $clase, 'Kiju_Connector_' ) && in_array( substr( $clase, 15 ), $v1, true ) ) {
 			require_once KIJU_CONNECTOR_DIR . 'includes/class-' . strtolower( substr( $clase, 15 ) ) . '.php';
 		} elseif ( preg_match( '/^Kiju2_([A-Z][a-z]+)$/', $clase, $m ) ) {
-			foreach ( array( 'v2', 'v21', 'v24', 'v25' ) as $v ) {
+			foreach ( array( 'v2', 'v21', 'v24', 'v25', 'v26' ) as $v ) {
 				$f = KIJU_CONNECTOR_DIR . "includes/class-{$v}-" . strtolower( $m[1] ) . '.php';
 				if ( is_file( $f ) ) {
 					require_once $f;
@@ -75,6 +75,7 @@ add_action( 'template_redirect', array( 'Kiju2_Redirecciones', 'servir' ), 0 );
 add_action( 'wp', array( 'Kiju2_Seo', 'enganchar' ) );
 add_action( 'wp', array( 'Kiju2_Estilos', 'enganchar' ) );
 add_action( 'wp', array( 'Kiju2_Cabeza', 'enganchar' ) );
+add_filter( 'comments_template', array( 'Kiju2_Comentarios', 'plantilla' ), PHP_INT_MAX );
 add_action( 'deleted_plugin', array( 'Kiju2_Plugins', 'borrado' ), 10, 2 );
 add_action( 'gform_after_submission', array( 'Kiju2_Medicion', 'gravity' ) );
 add_action( 'wp_mail_succeeded', array( 'Kiju2_Correo', 'bien' ) );

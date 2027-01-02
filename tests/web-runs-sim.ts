@@ -48,6 +48,9 @@ export class WebFalsa {
   medicion = false;
   /** Dirección y texto del botón fijo de contacto. */
   boton: { texto: string; url: string } | null = null;
+  /** El rótulo de los comentarios que pinta el tema, y si el plugin lo cambia a H2. */
+  rotulo: string | null = null;
+  comentarios = false;
   /** La plantilla de título de un plugin de SEO: «[t] - [nombre]». El título de cada página solo lleva su tema. */
   titulos: { nombre: string; tipos: Record<string, string>; de: Record<string, string> } | null = null;
   private tituloDe = (path: string, t: string) => this.titulos?.tipos[this.titulos.de[path] ?? '']?.replace('[t]', t).replace('[nombre]', this.titulos.nombre) ?? t;
@@ -66,7 +69,7 @@ export class WebFalsa {
   private menuHash = (m: MenuFalso) => h(JSON.stringify(m.elementos));
   html(path: string): string {
     const p = this.paginas.get(path)!;
-    return `<html><head><title>${this.tituloDe(path, p.titulo)}</title><meta name="description" content="${p.descripcion}">${p.canonical ? `<link rel="canonical" href="${p.canonical}">` : ''}${p.noindex ? '<meta name="robots" content="noindex, follow">' : ''}${p.datos ? `<script type="application/ld+json" class="kijutech-datos">${JSON.stringify(p.datos)}</script>` : ''}${(p.idiomas ?? []).map((i) => `<link rel="alternate" hreflang="${i.codigo}" href="${i.url}" />`).join('')}</head><body>${this.menus.map((m) => `<nav>${m.elementos.map((e) => `<a href="${e.url}">${e.texto}</a>`).join('')}</nav>`).join('')}<main>${this.migas && path !== '/' && !p.termino && !p.producto ? `<nav class="kiju-migas"><a href="/">Inicio</a> › <span>${p.titulo}</span></nav>` : ''}${p.termino ? `<h1>${p.titulo}</h1><div class="term-description">${p.termino.descripcion}</div>` : ''}${p.producto ? `<h1>${p.titulo}</h1><div class="short">${p.producto.corta}</div><div>${p.producto.descripcion}</div>${p.producto.atributos ? `<table class="woocommerce-product-attributes shop_attributes">${p.producto.atributos}</table>` : ''}` : ''}${p.trozos.map((t) => `<${t.tipo}>${t.html}</${t.tipo}>`).join('')}</main>${this.medicion ? '<script id="kijutech-medicion">x()</script>' : ''}${this.boton ? `<a class="kiju-boton-fijo" href="${this.boton.url}">${this.boton.texto}</a>` : ''}</body></html>`;
+    return `<html><head><title>${this.tituloDe(path, p.titulo)}</title><meta name="description" content="${p.descripcion}">${p.canonical ? `<link rel="canonical" href="${p.canonical}">` : ''}${p.noindex ? '<meta name="robots" content="noindex, follow">' : ''}${p.datos ? `<script type="application/ld+json" class="kijutech-datos">${JSON.stringify(p.datos)}</script>` : ''}${(p.idiomas ?? []).map((i) => `<link rel="alternate" hreflang="${i.codigo}" href="${i.url}" />`).join('')}</head><body>${this.menus.map((m) => `<nav>${m.elementos.map((e) => `<a href="${e.url}">${e.texto}</a>`).join('')}</nav>`).join('')}<main>${this.migas && path !== '/' && !p.termino && !p.producto ? `<nav class="kiju-migas"><a href="/">Inicio</a> › <span>${p.titulo}</span></nav>` : ''}${p.termino ? `<h1>${p.titulo}</h1><div class="term-description">${p.termino.descripcion}</div>` : ''}${p.producto ? `<h1>${p.titulo}</h1><div class="short">${p.producto.corta}</div><div>${p.producto.descripcion}</div>${p.producto.atributos ? `<table class="woocommerce-product-attributes shop_attributes">${p.producto.atributos}</table>` : ''}` : ''}${p.trozos.map((t) => `<${t.tipo}>${t.html}</${t.tipo}>`).join('')}</main>${this.rotulo && path !== '/' ? (this.comentarios ? `<h2 id="comments">${this.rotulo}</h2>` : `<h1 id="comments">${this.rotulo}</h1>`) : ''}${this.medicion ? '<script id="kijutech-medicion">x()</script>' : ''}${this.boton ? `<a class="kiju-boton-fijo" href="${this.boton.url}">${this.boton.texto}</a>` : ''}</body></html>`;
   }
   private porId = (id: unknown) => [...this.paginas.entries()].find(([, p]) => p.id === id);
   private segs = (p: Pagina) => p.trozos.map((t, i) => ({ ref: `c:${i}`, tipo: t.tipo, html: t.html, texto: decodificar(t.html.replace(/<[^>]+>/g, '')), hash: h(t.html), enlazable: t.tipo === 'p', editable: true }));
@@ -109,7 +112,7 @@ export class WebFalsa {
       return { status: 200, body: { total: todas.length, contenidos: todas.slice((Number(b.pagina) - 1) * n, Number(b.pagina) * n) } };
     }
     if (ruta === '/estructura') return { status: 200, body: { menus: this.menus.map((m) => ({ objeto: m.bloques ? { tipo: 'entrada', id: m.id, subtipo: 'wp_navigation' } : { tipo: 'menu', id: m.id }, nombre: m.nombre, ubicaciones: m.ubicaciones, hash: this.menuHash(m), elementos: m.elementos.map((e, i) => ({ ...e, orden: i + 1, objeto: null })) })), plantillas: [], portada: null, migas: { pone: this.migasDe } } };
-    if (ruta === '/ajustes') return { status: 200, body: { migas: { activo: this.migas, hash: h(`migas${this.migas}`) }, medicion: { activo: this.medicion, hash: h(`medicion${this.medicion}`) }, boton_fijo: { activo: Boolean(this.boton), hash: h(`boton${JSON.stringify(this.boton)}`) }, ...(this.titulos ? { titulos: { pone: 'yoast', nombre: this.titulos.nombre, tipos: Object.entries(this.titulos.tipos).map(([tipo, valor]) => ({ tipo, valor, con_nombre: valor.includes('[nombre]'), hash: h(valor) })) } } : {}) } };
+    if (ruta === '/ajustes') return { status: 200, body: { migas: { activo: this.migas, hash: h(`migas${this.migas}`) }, medicion: { activo: this.medicion, hash: h(`medicion${this.medicion}`) }, comentarios: { activo: this.comentarios, hash: h(`comentarios${this.comentarios}`) }, boton_fijo: { activo: Boolean(this.boton), hash: h(`boton${JSON.stringify(this.boton)}`) }, ...(this.titulos ? { titulos: { pone: 'yoast', nombre: this.titulos.nombre, tipos: Object.entries(this.titulos.tipos).map(([tipo, valor]) => ({ tipo, valor, con_nombre: valor.includes('[nombre]'), hash: h(valor) })) } } : {}) } };
     if (ruta === '/medios') {
       this.buscado = b.buscar;
       return { status: 200, body: { total: this.biblioteca.length, medios: this.biblioteca.map(({ id, ...m }) => ({ ...m, objeto: { tipo: 'medio', id } })) } };
@@ -186,8 +189,8 @@ export class WebFalsa {
         hechos.at(-1)!.objeto = { tipo: 'entrada', id };
         continue;
       }
-      if (o.op === 'migas.poner' || o.op === 'medicion.contactos') {
-        const que = o.op === 'migas.poner' ? 'migas' : 'medicion';
+      if (o.op === 'migas.poner' || o.op === 'medicion.contactos' || o.op === 'comentarios.titulo') {
+        const que = o.op === 'migas.poner' ? 'migas' : o.op === 'comentarios.titulo' ? 'comentarios' : 'medicion';
         const antes = this[que];
         if (o.hash !== h(`${que}${antes}`)) return { status: 409, code: 'kiju_cambiada' };
         this[que] = Boolean(o.activo);

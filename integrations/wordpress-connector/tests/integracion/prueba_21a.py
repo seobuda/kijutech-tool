@@ -522,7 +522,7 @@ def g_migas():
         ok('kiju-migas"' in publico(D['urls']['elementor'])[1] and 'kiju-migas"' in publico(D['urls']['divi4'])[1], 'migas: también con maquetador')
         ok('kiju-migas"' not in publico(ORIGEN + '/')[1], 'migas: no en la portada')
         ok(ajustes()['migas']['activo'], 'migas: se leen')
-    ciclo('migas', None, lambda: {'op': 'migas.poner', 'hash': h(), 'activo': True}, visto)
+    ciclo('migas', None, lambda: {'op': 'migas.poner', 'hash': h(), 'activo': True}, visto, None, lambda: str(ajustes()['comentarios']['activo']))
     rechaza('migas: valor malo', None, {'op': 'migas.poner', 'hash': h(), 'activo': 'si'}, 'kiju_valor')
     rechaza('migas: con objeto', obj(D['ids']['clasico']), {'op': 'migas.poner', 'hash': h(), 'activo': True}, 'kiju_valor')
 
@@ -581,6 +581,26 @@ def g_titulos():
     for p, f, o in (('wordpress-seo', 'yoast', 'wpseo_titles'), ('seo-by-rank-math', 'rankmath', 'rank-math-options-titles')):
         aux('opcion', 0, {'rank_math_registration_skip': '1'})
         P.con_plugin([p], lambda: con(f, o))
+
+
+def g_comentarios():
+    i, u = D['ids']['clasico'], D['urls']['clasico']
+    aux('opcion', 0, {'kiju_prueba_comentarios': '1'})
+    c = php_r(f"$r = wp_insert_comment(array('comment_post_ID' => {i}, 'comment_content' => 'Hola <h1>mío</h1>', 'comment_approved' => 1));")
+    try:
+        h = lambda: ajustes()['comentarios']['hash']
+        antes = publico(u)[1]
+        ok('<h1 id="comments" class="page_title">1 Comentarios</h1>' in antes and 'data-ambito="si"' in antes, 'comentarios: el tema los pinta con H1')
+        def visto(x):
+            p = publico(u)[1]
+            ok('<h2 id="comments" class="page_title">1 Comentarios</h2>' in p and 'data-ambito="si"' in p and 'Hola <h1>mío</h1>' in p, 'comentarios: H2, y lo escrito en un comentario no cambia', re.findall(r'<section id="comment-wrap".*?</section>', p, re.S))
+        ciclo('rótulo de comentarios', None, lambda: {'op': 'comentarios.titulo', 'hash': h(), 'activo': True}, visto, None, lambda: str(ajustes()['comentarios']['activo']))
+        ok('<h1 id="comments"' in publico(u)[1], 'comentarios: al deshacer vuelve el H1')
+        rechaza('comentarios: ya está así', None, {'op': 'comentarios.titulo', 'hash': h(), 'activo': False}, 'kiju_valor')
+        rechaza('comentarios: con objeto', {'tipo': 'entrada', 'id': i}, {'op': 'comentarios.titulo', 'hash': h(), 'activo': True}, 'kiju_valor')
+    finally:
+        php(f"wp_delete_comment({c}, true);")
+        aux('opcion', 0, {'kiju_prueba_comentarios': None})
 
 
 def g_crear():

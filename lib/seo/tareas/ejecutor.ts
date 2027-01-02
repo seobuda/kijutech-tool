@@ -61,6 +61,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   // Diagnóstico de las webs conectadas
   telefono_pulsable: brain('telefono'),
   coletilla_titulos: brain('coletilla'),
+  h1_comentarios: brain('comentarios'),
   llamada_accion: brain('llamada'),
   accesibilidad_web: brain('nombres'),
   imagen_principal: brain('imagen_principal'),

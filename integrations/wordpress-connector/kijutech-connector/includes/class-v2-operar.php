@@ -38,9 +38,10 @@ class Kiju2_Operar {
 		'portada.poner'      => 'Kiju2_Portada',
 		'contenido.mudar'    => 'Kiju2_Mudanza',
 		'seo.plantilla'      => 'Kiju2_Plantillas',
+		'comentarios.titulo' => 'Kiju2_Comentarios',
 	);
 	/** De esas, las que valen sin «objeto»: son de toda la web. */
-	const DE_LA_WEB = array( 'estilo', 'migas.poner', 'boton_fijo', 'medicion.contactos', 'seo.plantilla' );
+	const DE_LA_WEB = array( 'estilo', 'migas.poner', 'boton_fijo', 'medicion.contactos', 'seo.plantilla', 'comentarios.titulo' );
 	/** Segundos sin latido tras los que se considera que nadie tiene la página abierta en el editor. */
 	const ABIERTA = 150;
 

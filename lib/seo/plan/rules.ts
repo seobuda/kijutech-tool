@@ -7,6 +7,7 @@
 // propuesta lleva los clics al mes que puede traer y el porqué de su puesto, y las propuestas se reparten por meses con
 // las horas del proyecto (scheduleMonths).
 
+import { esRotuloComentarios } from '@/lib/core/h1';
 import { esContacto, noDebePosicionar } from '@/lib/seo/salud/audit-rules';
 
 export type PlanSeverity = 'critico' | 'importante' | 'aviso' | 'info';
@@ -94,6 +95,7 @@ const RECIPES: Record<string, Recipe> = {
   menu_web: { technique: 'menu_web', title: () => 'Arreglar el menú de la web', how: 'En Apariencia → Menús, quita o cambia los enlaces que dan error y añade los servicios que faltan.', minutesPerUrl: 0, baseHours: 0.5, metric: 'clics', windowDays: 56 },
   migas_web: { technique: 'migas_web', title: () => 'Poner migas de pan en la web', how: 'Actívalas en el plugin de SEO y comprueba que se ven arriba en las páginas interiores.', minutesPerUrl: 0, baseHours: 0.5, metric: 'clics', windowDays: 56 },
   contactos_medidos: { technique: 'contactos_medidos', title: () => 'Contar los contactos que llegan desde la web', how: 'En Tag Manager, crea un activador para cada llamada, WhatsApp, correo y formulario enviado.', minutesPerUrl: 0, baseHours: 1, metric: 'clics', windowDays: 56 },
+  h1_comentarios: { technique: 'h1_comentarios', title: (n) => `Quitar el H1 de los comentarios (${n} páginas)`, how: 'En la plantilla de comentarios del tema, cambia ese H1 por un H2 con el mismo aspecto.', minutesPerUrl: 0, baseHours: 0.5, metric: 'posicion', windowDays: 42 },
   boton_contacto: { technique: 'boton_contacto', title: () => 'Poner un botón de contacto en el móvil', how: 'Pon un botón fijo para llamar o escribir por WhatsApp y comprueba que no tapa nada.', minutesPerUrl: 0, baseHours: 1, metric: 'clics', windowDays: 56 },
   categoria_presentada: { technique: 'categoria_presentada', title: (n) => `Presentar ${n} categoría(s) de la tienda`, how: 'Escribe dos párrafos: qué hay en la categoría y cómo elegir. Solo con lo que consta en los productos.', minutesPerUrl: 15, baseHours: 0.25, metric: 'impresiones', windowDays: 56 },
   producto_agotado: { technique: 'producto_agotado', title: (n) => (n === 1 ? 'Poner al día un producto agotado' : `Poner al día ${n} productos agotados`), how: 'Si sigue agotado, enlaza en su descripción corta otros parecidos que se puedan comprar. Si vuelve a haber, quita el aviso.', minutesPerUrl: 10, baseHours: 0.25, metric: 'clics', windowDays: 56 },
@@ -315,7 +317,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-export const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos']);
+export const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos', 'h1_comentarios']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);
@@ -331,11 +333,13 @@ const PLANTILLA = 'web_cambio';
 /** Páginas con el mismo H1 sobrante a partir de las cuales se entiende que lo pone la plantilla. */
 export const MIN_PLANTILLA = 5;
 // La cifra del principio no cuenta: «0 comentarios» y «3 comentarios» son el mismo H1; «Habitación 1» y «Habitación 2», no.
-const claveH1 = (t: string) => t.trim().replace(/\s+/g, ' ').replace(/^\d+ /, '').toLowerCase();
+const claveH1 = (t: string) => esRotuloComentarios(t) ? 'comentarios' : t.trim().replace(/\s+/g, ' ').replace(/^\d+ /, '').toLowerCase();
 /**
  * H1 que se repiten igual en muchas páginas con varios H1: los pone la plantilla del tema y son UN arreglo. Una página solo
  * entra si, sin ellos, le queda como mucho un H1; si no, sigue necesitando trabajo a mano.
  */
+/** El rótulo de los comentarios lo arregla Brain para toda la web; los demás H1 de la plantilla, una persona. */
+const COMENTARIOS = 'h1_comentarios';
 function h1DePlantilla(list: PlanFinding[]): { textos: string[]; suyos: PlanFinding[] } {
   const paginas = new Map<string, { texto: string; n: number }>();
   for (const f of list) {
@@ -424,7 +428,11 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
     const aMano = byTech.get('encabezados')!.filter((f) => !suyos.includes(f));
     if (aMano.length) byTech.set('encabezados', aMano);
     else byTech.delete('encabezados');
-    byTech.set(PLANTILLA, suyos);
+    const suelta = (f: PlanFinding) => f.h1!.filter((t) => !esRotuloComentarios(t)).length === 1;
+    const coment = suyos.filter((f) => suelta(f) && f.h1!.some(esRotuloComentarios));
+    const otros = suyos.filter((f) => !coment.includes(f));
+    if (coment.length) byTech.set(COMENTARIOS, coment);
+    if (otros.length) byTech.set(PLANTILLA, otros);
   }
   const coletilla = titulosConColetilla((byTech.get('titulo_reescrito') ?? []).filter((f) => f.kind === 'seo.title_long'));
   if (coletilla) {
@@ -435,8 +443,8 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
   }
   const drafts: PlanDraft[] = [];
   for (const [technique, list] of byTech) {
-    const plantilla = technique === PLANTILLA || technique === COLETILLA;
-    const r = technique === PLANTILLA ? recetaPlantilla(textos) : technique === COLETILLA ? recetaColetilla(coletilla!.cola, coletilla!.marca) : RECIPES[technique];
+    const plantilla = technique === PLANTILLA || technique === COMENTARIOS || technique === COLETILLA;
+    const r = technique === PLANTILLA ? recetaPlantilla(textos.filter((t) => !esRotuloComentarios(t))) : technique === COLETILLA ? recetaColetilla(coletilla!.cola, coletilla!.marca) : RECIPES[technique];
     // URLs únicas, las que más se ven primero; los hallazgos sin URL (de todo el sitio) siempre entran.
     const urlImpr = new Map<string, number>();
     for (const f of list) if (f.url) urlImpr.set(f.url, impressions.get(f.url) ?? 0);

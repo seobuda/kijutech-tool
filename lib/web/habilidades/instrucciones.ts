@@ -55,6 +55,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  comentarios: {
+    descripcion: "Cambia en toda la web el H1 «N comentarios» que pone el tema por un H2. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   contacto: {
     descripcion: "Cambia un teléfono antiguo por el bueno en los textos, los enlaces, la cabecera y el pie. Sin IA.",
     huella: 'e3b0c44298fc',

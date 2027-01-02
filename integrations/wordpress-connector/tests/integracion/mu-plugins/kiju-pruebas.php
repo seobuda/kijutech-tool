@@ -173,3 +173,14 @@ if ( $kiju_falla ) {
 		}
 	);
 }
+
+// Un tema clásico de mentira que pinta los comentarios con un H1, como Divi.
+add_filter( 'comments_template', function ( $r ) { return get_option( 'kiju_prueba_comentarios' ) ? __DIR__ . '/plantillas/comentarios.php' : $r; } );
+add_filter( 'the_content', function ( $t ) {
+	if ( ! get_option( 'kiju_prueba_comentarios' ) || ! is_single() || ! in_the_loop() ) {
+		return $t;
+	}
+	ob_start();
+	comments_template();
+	return $t . ob_get_clean();
+}, 999 );

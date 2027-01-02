@@ -51,6 +51,7 @@ const NADA: Record<string, string> = {
   imagenes: 'A las imágenes les falta el ancho y el alto: lo pone el tema, en WordPress.',
   nombres: 'Es algo del tema, como no dejar ampliar en el móvil: se cambia en WordPress.',
   actualizar: 'Lo que falta por actualizar es WordPress, no un plugin: hazlo a mano con una copia.',
+  comentarios: 'Ninguna página tiene ya el rótulo de los comentarios como H1.',
   coletilla: 'Ya no hay varios títulos con ese mismo final: mira los que queden uno a uno.',
   hreflang: 'Brain no sabe qué página es la versión de cuál: únelas en el plugin de idiomas.',
   traducir: 'No consta qué idioma falta: míralo en el selector de la web.',
@@ -99,8 +100,8 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   }
   if (DE_WEB.has(e.receta)) {
     const todos = await hallazgosDe(item);
-    // El ejemplo sale de un título que siga largo: los que ya se arreglaron no cuentan.
-    const hs = e.receta === 'coletilla' ? todos.filter((h) => h.status === 'abierto') : todos;
+    // El ejemplo sale de una página que siga mal: las que ya se arreglaron no cuentan.
+    const hs = ['coletilla', 'comentarios'].includes(e.receta) ? todos.filter((h) => h.status === 'abierto') : todos;
     const x = encargoDeWeb(e.receta, hs, e.receta === 'contacto' ? await paginasVivas(item) : []);
     const url = x && (await projectWebUrl(t.tenantId, item.projectId));
     // Lo que se ve en toda la web se comprueba en la portada: sin su dirección no se empieza.

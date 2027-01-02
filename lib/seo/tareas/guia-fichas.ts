@@ -78,6 +78,7 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   meta_descripcion: 'estructura',
   encabezados: 'estructura',
   coletilla_titulos: 'estructura',
+  h1_comentarios: 'estructura',
   canonical_corregido: 'estructura',
   sitemap_corregido: 'estructura',
   robots_corregido: 'error',
@@ -387,6 +388,21 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Los códigos son correctos y todas las versiones de la lista se abren.',
     error: 'Dejar un código mal escrito, como «cat» en vez de «ca».'
+  },
+  h1_comentarios: {
+    para: 'Para que cada entrada tenga un solo título principal.',
+    que: 'El tema escribe «N comentarios» como H1 debajo de cada entrada. Así la página tiene dos títulos principales.',
+    gana: 'Entradas más fáciles de entender. Es una mejora pequeña: sola no suele cambiar el puesto.',
+    concepto: ['¿Qué es un H1?', 'El título principal que se lee dentro de la página. Los apartados van en H2, y lo que cuelga de ellos, en H3.'],
+    pasos: [
+      'Mira qué tema usa la web y si tiene un tema hijo.',
+      'Copia al tema hijo el archivo de comentarios, que suele llamarse comments.php.',
+      'Cambia en esa copia el H1 de los comentarios por un H2, con la misma clase.',
+      'Vacía la caché de la web.',
+      'Abre dos o tres entradas con comentarios y mira que se ven igual.'
+    ],
+    bien: 'Las entradas tienen un solo H1: el que dice de qué tratan.',
+    error: 'Cambiar el archivo del tema original: se pierde al actualizarlo.'
   },
   coletilla_titulos: {
     para: 'Para que el título quepa entero en Google.',

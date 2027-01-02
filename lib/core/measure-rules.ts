@@ -18,7 +18,7 @@ export const NOT_MEASURABLE = new Set([
   // Conversión, accesibilidad y mantenimiento: no se ven en Search Console.
   'telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'formulario_arreglado', 'avisos_contacto', 'producto_agotado',
   // De toda la web, o páginas que antes no existían.
-  'robots_corregido', 'idiomas_unidos', 'paginas_traducidas'
+  'h1_comentarios', 'robots_corregido', 'idiomas_unidos', 'paginas_traducidas'
 ]);
 
 export type WeekPoint = { week: string; treated: number; control: number };

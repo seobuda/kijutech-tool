@@ -57,15 +57,20 @@ describe('el mismo H1 sobrante en muchas páginas', () => {
   it('es un solo arreglo de la plantilla, lo dice y cubre todas las páginas', () => {
     const plan = buildPlan(muchas(BATCH + 8), new Map(), null);
     expect(plan).toHaveLength(1);
-    expect(plan[0]).toMatchObject({ technique: 'web_cambio', urls: [], estHours: 1 });
-    expect(plan[0].title).toBe('Quitar de la plantilla el H1 «3 Comentarios» (48 páginas)');
+    expect(plan[0]).toMatchObject({ technique: 'h1_comentarios', urls: [], estHours: 0.5 });
+    expect(plan[0].title).toBe('Quitar el H1 de los comentarios (48 páginas)');
     expect(plan[0].findingIds).toHaveLength(BATCH + 8);
     expect(plan[0].evidence.pagesTotal).toBe(BATCH + 8);
   });
   it('lo que hay que mirar página a página sigue en su propuesta', () => {
     const plan = buildPlan([...muchas(MIN_PLANTILLA), f(90, ['Uno', 'Dos']), f(91, ['Uno más', 'Otro', '0 comentarios']), f(92, null)], new Map(), null);
-    expect(plan.find((d) => d.technique === 'web_cambio')!.findingIds).toHaveLength(MIN_PLANTILLA);
+    expect(plan.find((d) => d.technique === 'h1_comentarios')!.findingIds).toHaveLength(MIN_PLANTILLA);
     expect(plan.find((d) => d.technique === 'encabezados')!.findingIds.sort()).toEqual(['h90', 'h91', 'h92']);
+  });
+  it('«1 Comentario» es el mismo rótulo, y otro H1 repetido sigue siendo de la plantilla', () => {
+    const plan = buildPlan([...muchas(MIN_PLANTILLA), f(90, ['Uno', '1 Comentario']), ...Array.from({ length: MIN_PLANTILLA }, (_, i) => f(20 + i, [`Servicio ${i}`, 'Mi empresa']))], new Map(), null);
+    expect(plan.find((d) => d.technique === 'h1_comentarios')!.findingIds).toHaveLength(MIN_PLANTILLA + 1);
+    expect(plan.find((d) => d.technique === 'web_cambio')!.title).toBe(`Quitar de la plantilla el H1 «Mi empresa» (${MIN_PLANTILLA} páginas)`);
   });
   it('en pocas páginas no se da por hecho que sea la plantilla', () => {
     expect(buildPlan(muchas(MIN_PLANTILLA - 1), new Map(), null).map((d) => d.technique)).toEqual(['encabezados']);
