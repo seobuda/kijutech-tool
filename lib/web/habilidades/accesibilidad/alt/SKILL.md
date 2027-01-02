@@ -5,7 +5,8 @@ description: Describe las imágenes de una página para quien no puede verlas.
 
 # Texto de las imágenes
 
-**Cuándo no:** la imagen es un adorno, la pone el tema o no se puede abrir desde fuera.
+**Fotos que pone el tema** (la principal del artículo): su texto se guarda en la biblioteca de WordPress y vale en todos los sitios donde sale.
+**Cuándo no:** la imagen es un adorno, es de la cabecera o el pie, o no se puede abrir desde fuera.
 **Cómo:** la IA mira cada imagen. El código descarta lo que diga un dato que la web no dice.
 **Se da por bueno si** cada texto sale en el código de la página pública.
 **Deshacer:** vuelve el texto anterior de cada imagen.

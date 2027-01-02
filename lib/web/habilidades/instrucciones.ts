@@ -156,7 +156,7 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     texto: ""
   },
   nombres: {
-    descripcion: "Pone nombre a los enlaces que son solo un icono, cuando adónde llevan lo dice sin duda. Sin IA.",
+    descripcion: "Pone nombre a los enlaces que son solo un icono, cuando adónde llevan lo dice sin duda, y al logotipo. Sin IA.",
     huella: 'e3b0c44298fc',
     texto: ""
   },

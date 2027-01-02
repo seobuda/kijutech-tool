@@ -11,7 +11,7 @@ const h = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 1
 type Trozo = { tipo: string; html: string };
 type Caja = { trozos: Trozo[] };
 type Op = Record<string, string> & { op: string; n?: number; seccion?: { titulo?: string; texto?: string; boton?: { texto: string; url: string }; elementos?: { titulo?: string; texto: string; autor?: string; origen?: string }[] } };
-const MIAS = new Set(['texto.enlace', 'texto.sustituir', 'enlace.editar', 'imagen.carga', 'imagen.optimizar', 'plugin.actualizar', 'seccion.insertar']);
+const MIAS = new Set(['texto.enlace', 'texto.sustituir', 'enlace.editar', 'imagen.alt', 'imagen.carga', 'imagen.optimizar', 'plugin.actualizar', 'seccion.insertar']);
 const LINK = /<a [^>]*>.*?<\/a>/g;
 const IMG = /<img [^>]*>/g;
 const atr = (tag: string, k: string) => new RegExp(` ${k}="([^"]*)"`).exec(tag)?.[1] ?? null;
@@ -21,6 +21,10 @@ export class WebFalsaC extends WebFalsa {
   plantillas: (Caja & { id: string; zona: string; estado?: string; editable?: boolean })[] = [];
   medios: { id: number; url: string; kb: number; ahorra: number; usado: string[]; fija?: boolean }[] = [];
   plugins: { archivo: string; nombre: string; version: string; disponible: string | null; bloqueado?: boolean }[] = [];
+  /** Fotos de la biblioteca. En la página se pinta su texto de ahora: `<img data-foto="7">`. */
+  fotos: { id: number; src: string; alt: string }[] = [];
+  /** Lo que pone el tema dentro del contenido de cada página. */
+  deTema: Record<string, string> = {};
   lang = 'es';
   /** Lo que pone el tema: no sale en ninguna plantilla. */
   tema = '';
@@ -42,7 +46,7 @@ export class WebFalsaC extends WebFalsa {
   }
   html(path: string): string {
     const de = (z: string) => this.plantillas.filter((p) => p.zona === z && p.estado !== 'draft').map((p) => pinta(p.trozos)).join('');
-    return super.html(path).replace('<html>', `<html lang="${this.lang}">`).replace('<body>', `<body><header>${de('cabecera')}</header>`).replace('</body>', `<footer>${de('pie')}${this.tema}</footer></body>`);
+    return super.html(path).replace('<html>', `<html lang="${this.lang}">`).replace('<body>', `<body><header>${de('cabecera')}</header>${this.deTema[path] ?? ''}`).replace('</body>', `<footer>${de('pie')}${this.tema}</footer></body>`).replace(/<img data-foto="(\d+)"/g, (_m, id) => { const f = this.fotos.find((x) => x.id === Number(id))!; return `<img width="800" class="wp-image-${id}" src="${f.src}" alt="${f.alt}"`; });
   }
   private caja(o: unknown): Caja | undefined {
     const { tipo, id } = o as { tipo: string; id: unknown };
@@ -64,6 +68,8 @@ export class WebFalsaC extends WebFalsa {
       const p = this.plantillas.find((x) => x.id === (b.objeto as { id: string }).id)!;
       return { status: 200, body: { objeto: b.objeto, url: `${this.origen}/`, titulo: p.id, estado: p.estado ?? 'publish', editor: 'gutenberg', meta: null, ...this.partes(p) } };
     }
+    const foto = (b.objeto as { tipo?: string } | undefined)?.tipo === 'medio' ? this.fotos.find((x) => x.id === (b.objeto as { id: number }).id) : undefined;
+    if (ruta === '/leer' && foto) return { status: 200, body: { objeto: b.objeto, url: foto.src, titulo: 'foto', segmentos: [], enlaces: [], meta: null, imagenes: [{ ref: 'c:img0', src: foto.src, alt: foto.alt, medio_id: foto.id, hash: h(foto.src + foto.alt) }] } };
     const ops = b.ops as Op[] | undefined;
     if (ruta !== '/operar' || !ops!.every((o) => MIAS.has(o.op))) return null;
     const clave = String(b.clave);
@@ -92,6 +98,12 @@ export class WebFalsaC extends WebFalsa {
         hace.push({ op: o.op, antes: { kb }, despues: { kb: queda }, va: () => { m.kb = queda; m.ahorra = 0; }, repone: () => { m.kb = kb; m.ahorra = ahorra; return true; } });
         continue;
       }
+      if (o.op === 'imagen.alt' && foto) {
+        if (h(foto.src + foto.alt) !== o.hash) return no(409, 'kiju_cambiada');
+        const antes = foto.alt;
+        hace.push({ op: o.op, antes, despues: o.alt, va: () => { foto.alt = o.alt; }, repone: () => { foto.alt = antes; return true; } });
+        continue;
+      }
       const t = caja?.trozos[Number(o.ref.split(':')[1])];
       if (!caja || !t) return no(409, 'kiju_cambiada');
       if (o.op === 'seccion.insertar') {
@@ -102,12 +114,12 @@ export class WebFalsaC extends WebFalsa {
         continue;
       }
       const cambia = (ini: number, viejo: string, por: string) => nuevos.set(t, [...(nuevos.get(t) ?? []), { ini, fin: ini + viejo.length, por }]);
-      const [re, sub] = o.op === 'imagen.carga' ? [IMG, ':i'] : [LINK, ':a'];
-      if (o.op === 'imagen.carga' || o.op === 'enlace.editar') {
+      const [re, sub] = o.op === 'imagen.carga' || o.op === 'imagen.alt' ? [IMG, ':i'] : [LINK, ':a'];
+      if (o.op === 'imagen.carga' || o.op === 'imagen.alt' || o.op === 'enlace.editar') {
         const m = [...t.html.matchAll(re)][Number(o.ref.split(sub)[1])];
         if (!m || h(m[0]) !== o.hash) return no(409, 'kiju_cambiada');
         if (m[0].includes('data-divi')) return no(400, 'kiju_sin_capacidad');
-        cambia(m.index, m[0], o.op === 'imagen.carga' ? pon(pon(m[0], 'loading', o.carga === 'normal' ? 'eager' : 'lazy'), 'fetchpriority', o.prioridad ? 'high' : null) : o.url ? pon(m[0], 'href', o.url) : o.aria !== undefined ? pon(m[0], 'aria-label', o.aria) : pon(m[0], 'rel', o.rel || null));
+        cambia(m.index, m[0], o.op === 'imagen.alt' ? pon(m[0], 'alt', o.alt) : o.op === 'imagen.carga' ? pon(pon(m[0], 'loading', o.carga === 'normal' ? 'eager' : 'lazy'), 'fetchpriority', o.prioridad ? 'high' : null) : o.url ? pon(m[0], 'href', o.url) : o.aria !== undefined ? pon(m[0], 'aria-label', o.aria) : pon(m[0], 'rel', o.rel || null));
         continue;
       }
       if (h(t.html) !== o.hash) return no(409, 'kiju_cambiada');

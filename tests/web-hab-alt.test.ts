@@ -1,6 +1,14 @@
 // Módulo Web · describir imágenes: solo las que se enseñan.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { alt, seEnsena } from '@/lib/web/habilidades/accesibilidad/alt/habilidad';
+import { banco, O, relleno } from './web-hab-banco';
+import { otraWebC, type WebFalsaC } from './web-runs-sim-c';
+
+const ia = vi.hoisted(() => ({ alt: vi.fn() }));
+vi.mock('@/lib/web/runs/ia', () => ({ describirImagenes: ia.alt }));
+const b = banco('webhab-alt-test');
+beforeAll(b.montar);
+afterAll(b.limpiar);
 
 const S = 'https://web.test/wp-content/uploads/2026/09/despacho.png';
 describe('imágenes que se ven', () => {
@@ -24,5 +32,37 @@ describe('imágenes que se ven', () => {
     const p = { html: '<img alt="Una mesa">' } as Parameters<typeof alt.comprobar>[0];
     expect(alt.comprobar(p, { alts: ['Una silla'] }, {} as never)).toBe('Un texto no se ve en la página.');
     expect(alt.comprobar(p, { alts: ['Una silla', 'Un gato'] }, {} as never)).toBe('2 textos no se ven en la página.');
+  });
+});
+describe('la foto principal, que pone el tema', () => {
+  let w: WebFalsaC;
+  const PIDE = { pages: [{ url: `${O}/a/` }] };
+  const EN_TEXTO = `<img src="${O}/media/dentro.jpg" alt="">`;
+  beforeEach(async () => {
+    w = await otraWebC(b);
+    w.fotos = [{ id: 7, src: `${O}/media/principal.jpg`, alt: '' }];
+    w.deTema = { '/a/': '<div><img data-foto="7"></div>' };
+    w.pagina('/a/', [relleno]);
+    ia.alt.mockReset().mockImplementation(async (_q: unknown, _p: unknown, us: string[]) => ({ usd: 0.01, valor: us.map((u) => `Foto de ${u.includes('principal') ? 'la obra terminada' : 'un detalle del suelo'}`) }));
+  });
+  it('se describe en la biblioteca, junto a las del texto, y se deshace', async () => {
+    w.pagina('/a/', [relleno, EN_TEXTO]);
+    const r = await b.prepara('alt', PIDE);
+    expect(r.items[0]).toMatchObject({ status: 'comprobado' });
+    expect(w.fotos[0].alt).toBe('Foto de la obra terminada');
+    expect(w.html('/a/')).toContain('alt="Foto de un detalle del suelo"');
+    expect(await b.deshace(r.id)).toBe('deshecha');
+    expect(w.fotos[0].alt).toBe('');
+  });
+  it.each([
+    ['ya tiene texto en la biblioteca', () => { w.fotos[0].alt = 'Puesto por alguien'; }],
+    ['es la miniatura de otro artículo', () => { w.deTema['/a/'] = '<a href="/otro/"><img data-foto="7"></a>'; }],
+    ['es de la cabecera o el pie', () => { w.deTema = {}; w.tema = '<img data-foto="7">'; }],
+    ['es pequeña', () => { w.deTema['/a/'] = '<img width="150" class="wp-image-7" alt="" src="/media/principal.jpg">'; }]
+  ])('no se toca si %s', async (_que, cambia) => {
+    cambia();
+    await b.prepara('alt', PIDE);
+    expect(ia.alt).not.toHaveBeenCalled();
+    expect(w.escrituras).toBe(0);
   });
 });

@@ -1,8 +1,10 @@
 import 'server-only';
 
 import { abrirTextos, filas, norm, textoDe, txt, web } from '@/lib/web/habilidades/comun';
+import { fotosMudas, soloCuerpo } from '@/lib/web/habilidades/comun/vista';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 import { describirImagenes } from '@/lib/web/runs/ia';
+import { ConectorError, leer, type Leido, type Objeto } from '@/lib/web/runs/protocolo';
 import { datosInventados, promesasNuevas } from '@/lib/web/runs/rules';
 
 /** El nombre del archivo sin tamaño ni extensión: la web puede servir otra medida u otro formato. */
@@ -11,10 +13,12 @@ const deFuera = (src: string, origen: string) => URL.canParse(src) && new URL(sr
 /** ¿Sale esa imagen en la página que ve la gente? */
 export const seEnsena = (html: string, src: string): boolean => { const n = nombre(src); return n.length > 0 && !/\.\w{2,5}$/.test(src.split(/[?#]/)[0]) ? html.includes(src) || html.includes(src.replace(/&/g, '&amp;')) : n.length > 0 && [n, encodeURIComponent(n)].some((x) => html.includes(`/${x}.`) || html.includes(`/${x}-`)); };
 
+/** Como mucho, estas fotos de fuera del texto por página. */
+const MAX_TEMA = 3;
 export const alt: Receta = {
   key: 'alt',
   area: 'accesibilidad',
-  version: 2,
+  version: 3,
   fase: 'probada',
   piensa: 'medio',
   accion: 'Describir las imágenes',
@@ -27,8 +31,17 @@ export const alt: Receta = {
     if ('plan' in a) return a.plan;
     const p = a.pagina;
     const todas = p.imagenes.filter((x) => !x.alt.trim());
+    // La foto principal la pone el tema y no está en el texto: su descripción se guarda en la biblioteca.
+    const suyas = new Set(p.imagenes.flatMap((x) => [nombre(x.src), ...(x.medio_id ? [String(x.medio_id)] : [])]));
+    const sueltas = a.html === null ? [] : fotosMudas(soloCuerpo(a.html), p.url).filter((f) => (f.ancho === null || f.ancho >= 300) && !suyas.has(nombre(f.src)) && !suyas.has(String(f.id)) && (!f.enlace || /\.(jpe?g|png|webp|gif)$/i.test(f.enlace)) && !/logo|icon|avatar/i.test(f.src));
+    const delTema: (Leido['imagenes'][number] & { objeto: Objeto })[] = [];
+    for (const id of [...new Set(sueltas.map((f) => f.id))].slice(0, MAX_TEMA)) {
+      const im = await leer(ctx.http, ctx.sitio, { tipo: 'medio', id }).then((m) => m.imagenes[0]).catch((e) => { if (e instanceof ConectorError && !e.red) return null; throw e; });
+      if (im && !im.alt.trim()) delTema.push({ ...im, objeto: { tipo: 'medio', id } });
+    }
     // Las que están en el editor y no se enseñan no las ve nadie: ni se describen ni se paga por mirarlas.
-    const sin = a.html === null ? todas : todas.filter((x) => seEnsena(a.html!, x.src));
+    const enTexto = a.html === null ? todas : todas.filter((x) => seEnsena(a.html!, x.src));
+    const sin: (Leido['imagenes'][number] & { objeto?: Objeto })[] = [...delTema, ...enTexto];
     if (todas.length && !sin.length) return { tipo: 'omitir', motivo: 'Las imágenes sin texto no se enseñan en la página.' };
     // La IA solo mira imágenes públicas de la propia web, en un formato que entiende.
     const ver = sin.flatMap((x) => {
@@ -48,11 +61,15 @@ export const alt: Receta = {
     // Una imagen puede llevar escrito un teléfono o una promesa: lo que la web no dice no se publica.
     const sabido = `${textoDe(p)} ${ctx.conocido}`;
     const buenas = ver.map((v, i) => ({ ...v, alt: ia.valor![i] })).filter((v) => v.alt.length >= 4 && v.alt.length <= 160 && !/[<>"]/.test(v.alt) && !datosInventados(v.alt, sabido).length && !promesasNuevas(v.alt, sabido).length);
+    const pon = (b: (typeof buenas)[number]) => ({ op: 'imagen.alt' as const, ref: b.x.ref, hash: b.x.hash, alt: b.alt });
     if (!buenas.length) return { tipo: 'omitir', motivo: 'Son adornos sin información: no necesitan texto.' };
     return {
       tipo: 'cambiar',
-      peticiones: [{ objeto: p.objeto, ops: buenas.map((b) => ({ op: 'imagen.alt', ref: b.x.ref, hash: b.x.hash, alt: b.alt })) }],
-      vista: buenas.map((b) => ({ etiqueta: decodeURIComponent(b.u.split('/').pop() ?? 'Imagen').slice(0, 80), antes: null, despues: b.alt })),
+      peticiones: [
+        ...(buenas.some((b) => !b.x.objeto) ? [{ objeto: p.objeto, ops: buenas.filter((b) => !b.x.objeto).map(pon) }] : []),
+        ...buenas.flatMap((b) => (b.x.objeto ? [{ objeto: b.x.objeto, ops: [pon(b)] }] : []))
+      ],
+      vista: buenas.map((b) => ({ etiqueta: decodeURIComponent(b.u.split('/').pop() ?? 'Imagen').slice(0, 80), antes: null, despues: b.alt, ...(b.x.objeto ? { contexto: 'La pone el tema: cambia en todos los sitios donde sale.' } : {}) })),
       dudoso: sin.length > buenas.length ? `Quedan ${sin.length - buenas.length} sin texto: son adornos o no se pueden abrir.` : null,
       espera: { alts: buenas.map((b) => b.alt) }
     };

@@ -3,20 +3,25 @@ import 'server-only';
 import { abrirTextos, filas, norm, txt, web } from '@/lib/web/habilidades/comun';
 import { nombreDeDestino } from '@/lib/web/habilidades/comun/destinos';
 import { admitidos, plantillas, PLUGIN_ANTIGUO, portadaDe } from '@/lib/web/habilidades/comun/plantillas';
-import { claveEnlace, enlacesVistos, soloCuerpo } from '@/lib/web/habilidades/comun/vista';
+import { claveEnlace, enlacesVistos, fotosMudas, soloCuerpo } from '@/lib/web/habilidades/comun/vista';
 import type { Receta, Vista } from '@/lib/web/habilidades/tipos';
 import { mirarPagina } from '@/lib/web/diagnostico/reglas';
-import type { Leido } from '@/lib/web/runs/protocolo';
+import { leer, type Leido } from '@/lib/web/runs/protocolo';
+import { decodificar } from '@/lib/web/runs/rules';
 
 const mudos = (html: string, url: string) => {
   const n = new Map<string, number>();
-  for (const l of enlacesVistos(html, url)) if (!l.nombre && !l.oculto) n.set(l.clave, (n.get(l.clave) ?? 0) + 1);
+  const vistos = enlacesVistos(html, url);
+  const conNombre = new Set(vistos.filter((l) => l.nombre && !l.oculto).map((l) => l.clave));
+  for (const l of vistos) if (!l.nombre && !l.oculto && !(l.saltado && conNombre.has(l.clave))) n.set(l.clave, (n.get(l.clave) ?? 0) + 1);
   return n;
 };
+/** Cómo se llama la web: es lo que dice su logotipo. */
+const suNombre = (html: string): string | null => { const m = /<meta\b[^>]*property=["']og:site_name["'][^>]*>/i.exec(html)?.[0]; const t = m && decodificar(/\bcontent=(["'])(.*?)\1/i.exec(m)?.[2] ?? '').trim(); return t && t.length <= 80 ? t : null; };
 export const nombres: Receta = {
   key: 'nombres',
   area: 'accesibilidad',
-  version: 1,
+  version: 2,
   fase: 'probada',
   estreno: true,
   piensa: 'codigo',
@@ -49,6 +54,8 @@ export const nombres: Receta = {
     const total = mirarPagina(html).sinNombre;
     if (!total) return { tipo: 'ya', motivo: 'Todos los botones tienen nombre.' };
     const quedan = mudos(html, e.url);
+    const cuantos = () => [...quedan.values()].reduce((n, x) => n + x, 0);
+    const habia = cuantos();
     // WordPress no dice si un icono ya tiene nombre: si hay otro igual que sí lo tiene, no se sabe cuál es cuál.
     const conNombre = new Set(enlacesVistos(html, e.url).filter((l) => l.nombre && !l.texto).map((l) => l.clave));
     const idioma = /<html[^>]*\blang=["']?([a-z]{2})/i.exec(html)?.[1].toLowerCase() ?? 'es';
@@ -67,8 +74,20 @@ export const nombres: Receta = {
         vista.push({ etiqueta: 'Nombre del icono', antes: null, despues: String(o.aria), contexto: `Lleva a ${l.url.slice(0, 120)}` });
       }
     }
+    // El logotipo suele ser una foto de la biblioteca: se le pone texto allí y queda bien en toda la web.
+    const marca = e.datos.plantilla === true ? suNombre(html) : null;
+    const inicio = claveEnlace('/', ctx.origen);
+    const logos = marca && !puestos.has(inicio) && quedan.get(inicio) ? fotosMudas(html, e.url).filter((f) => f.enlace === inicio) : [];
+    for (const id of new Set(logos.map((f) => f.id))) {
+      const im = (await leer(ctx.http, ctx.sitio, { tipo: 'medio', id })).imagenes[0];
+      if (!im || im.alt.trim()) continue;
+      peticiones.push({ objeto: { tipo: 'medio', id }, ops: [{ op: 'imagen.alt', ref: im.ref, hash: im.hash, alt: marca! }] });
+      quedan.set(inicio, Math.max(0, quedan.get(inicio)! - logos.filter((f) => f.id === id).length));
+      puestos.add(inicio);
+      vista.push({ etiqueta: 'Texto del logotipo', antes: null, despues: marca!, contexto: 'Lleva a la portada.' });
+    }
     if (!peticiones.length) return e.datos.conPlantilla && !mirarPagina(soloCuerpo(html)).sinNombre ? { tipo: 'omitir', motivo: 'Los botones son de la cabecera o el pie: se arreglan allí, en este mismo trabajo.' } : { tipo: 'manual', motivo: 'No está claro qué hace cada icono, o los pone el tema: ponles nombre en WordPress.' };
-    const resto = total - vista.length;
+    const resto = total - (habia - cuantos());
     return {
       tipo: 'cambiar',
       peticiones,

@@ -114,6 +114,9 @@ export function mirarPagina(html: string): Vista {
   const visible = texto(body);
   const oculto = (n: Nodo) => dentroDe(n, (x) => at(x, 'aria-hidden') === 'true' || at(x, 'hidden') !== null || /display\s*:\s*none/i.test(at(x, 'style') ?? ''));
   const nombre = (n: Nodo) => Boolean(texto(n) || at(n, 'aria-label')?.trim() || at(n, 'aria-labelledby') || at(n, 'title')?.trim() || [...todos(n)].some((x) => (x.tagName === 'img' && at(x, 'alt')?.trim()) || (x.nodeName === 'title' && (x.childNodes ?? []).some((c) => c.value?.trim())) || at(x, 'aria-label')?.trim() || (x.tagName === 'input' && at(x, 'value')?.trim())));
+  // La foto de un listado repite el enlace del título y el teclado se la salta: no le falta nombre a nadie.
+  const conNombre = new Set(enlaces.filter((a) => !oculto(a) && nombre(a)).map((a) => at(a, 'href')));
+  const repetido = (n: Nodo) => n.tagName === 'a' && at(n, 'tabindex') === '-1' && conNombre.has(at(n, 'href'));
   const cromo = (n: Nodo) => dentroDe(n, (x) => ['header', 'footer', 'nav'].includes(x.tagName ?? '') || ['banner', 'contentinfo', 'navigation'].includes(at(x, 'role') ?? ''));
   const conDatos = (n: Nodo) => !/search|buscar/i.test(`${at(n, 'role')} ${at(n, 'class')} ${at(n, 'action')}`) && [...todos(n)].some((x) => x.tagName === 'textarea' || (x.tagName === 'input' && ['email', 'tel'].includes(at(x, 'type') ?? '')));
   const formularios = nodos.filter((n) => n.tagName === 'form' && conDatos(n)).length;
@@ -146,7 +149,7 @@ export function mirarPagina(html: string): Vista {
     telefonos: [...new Set((visible.match(TEL) ?? []).map((t) => t.trim()))].filter((t) => !pulsables.has(cifras(t))),
     contacto: formularios > 0 || enlaces.some((a) => !cromo(a) && lleva(a)) || nodos.some((n) => n.tagName === 'button' && !cromo(n) && PIDE.test(plano(texto(n)))),
     hastaContacto: lejos(),
-    sinNombre: nodos.filter((n) => (n.tagName === 'button' || (n.tagName === 'a' && at(n, 'href'))) && !oculto(n) && !nombre(n)).length,
+    sinNombre: nodos.filter((n) => (n.tagName === 'button' || (n.tagName === 'a' && at(n, 'href'))) && !oculto(n) && !nombre(n) && !repetido(n)).length,
     zoom: nodos.some((n) => n.tagName === 'meta' && plano(at(n, 'name') ?? '') === 'viewport' && /user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*1(\.0*)?\b/i.test(at(n, 'content') ?? '')),
     // Solo la primera imagen grande del contenido, y si lo de delante es corto: más abajo, cargar tarde está bien.
     imagenTarde: grande && at(grande, 'loading') === 'lazy' && posicion(body, grande) < 120 && antes <= 0 ? at(grande, 'src') : null,

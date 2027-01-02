@@ -30,12 +30,22 @@ export const claveEnlace = (href: string, base: string): string => {
     return href.trim();
   }
 };
-export type EnlaceVisto = { href: string; clave: string; texto: string; /** Quien no lo ve sabe qué es. */ nombre: boolean; oculto: boolean };
+export type EnlaceVisto = { href: string; clave: string; texto: string; /** Quien no lo ve sabe qué es. */ nombre: boolean; oculto: boolean; /** El teclado se lo salta: suele ser la foto que repite el enlace del título. */ saltado: boolean };
 export const enlacesVistos = (html: string, base: string): EnlaceVisto[] => todos(arbol(html)).flatMap((n) => {
   const href = n.tagName === 'a' ? at(n, 'href') : null;
   if (!href) return [];
   const t = texto(n);
-  return [{ href, clave: claveEnlace(href, base), texto: t, nombre: Boolean(t) || nombrado(n), oculto: oculto(n) }];
+  return [{ href, clave: claveEnlace(href, base), texto: t, nombre: Boolean(t) || nombrado(n), oculto: oculto(n), saltado: at(n, 'tabindex') === '-1' }];
+});
+export type FotoVista = { id: number; src: string; ancho: number | null; /** A dónde lleva, si es un enlace. */ enlace: string | null };
+/** Fotos de la biblioteca que se ven sin texto. El número lo dice la propia página (`wp-image-623`). */
+export const fotosMudas = (html: string, base: string): FotoVista[] => todos(arbol(html), (x) => FUERA.has(x.nodeName)).flatMap((n) => {
+  const id = n.tagName === 'img' && !at(n, 'alt')?.trim() && !oculto(n) ? /\bwp-image-(\d+)\b/.exec(at(n, 'class') ?? '')?.[1] : null;
+  if (!id) return [];
+  let a = n.parentNode;
+  while (a && a.tagName !== 'a') a = a.parentNode;
+  const src = [at(n, 'data-src'), at(n, 'data-lazy-src'), at(n, 'src')].find((s) => s && !s.startsWith('data:')) ?? '';
+  return [{ id: Number(id), src, ancho: Number(at(n, 'width')) || null, enlace: a && at(a, 'href') ? claveEnlace(at(a, 'href')!, base) : null }];
 });
 
 /** La misma imagen en cualquiera de sus tamaños, como la reconoce el plugin. */
