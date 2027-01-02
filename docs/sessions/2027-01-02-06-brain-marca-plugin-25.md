@@ -1,7 +1,7 @@
 # Plugin 2.5.0: la coletilla de los títulos y la caché de las redirecciones
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-o-plugin-25  
-**Commit:** pendiente  
+**Commit:** 59eca344  
 
 Encargo BRAIN-MARCA. Base: 0022a0bb. Construye Opus 5.6.
 
@@ -12,6 +12,12 @@ Encargo BRAIN-MARCA. Base: 0022a0bb. Construye Opus 5.6.
 - `lib/seo/tareas/{ejecutor,web-brain,ejecucion}.ts`: la tarea pasa a Brain con la marca y las páginas del caso.
 - `lib/web/runs/motor.ts`: si el cambio está hecho pero la caché enseña lo de antes, el trabajo lo dice.
 - `lib/seo/plan/plan.ts`: el encargo de un trabajo que no da clics ya no promete medirlos.
+- `lib/seo/autoridad/autoridad.ts`: la lista de huecos sale en el orden en que Brain la mira, las webs de España primero, y sin las que nunca se escriben.
+
+## Probado
+- Plugin: 1.286 comprobaciones ampliadas bien, 43 de ellas de la plantilla con Yoast y Rank Math.
+- En producción, con la tanda N: la coletilla de MuyNoni sale como una sola tarea de 29 páginas. En DecoranWo, Brain encontró el artículo de una web que encaja y escribió el primer mensaje de enlace bueno. No se ha enviado.
+- Revisión, primera vuelta sobre 00a8a050: Sonnet 5.6 y Fable 5.2, sin nada grave, con dos hallazgos medios. Los dos y los bajos principales se arreglaron en 59eca344.
 
 ## Migraciones aplicadas
 Ninguna.
