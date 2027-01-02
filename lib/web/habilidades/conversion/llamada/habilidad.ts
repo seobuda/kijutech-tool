@@ -128,7 +128,7 @@ export const llamada: Receta = {
   },
   sigueTocando: async (ctx, url, espera) => {
     const html = await ctx.publica(url);
-    return html !== null && yaInvita(html, espera?.medio === true) ? { hecho: true, motivo: YA } : null;
+    return html !== null && (yaInvita(html, espera?.medio === true) || SUYA.test(html)) ? { hecho: true, motivo: YA } : null;
   },
   comprobar: (p, espera, url) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';

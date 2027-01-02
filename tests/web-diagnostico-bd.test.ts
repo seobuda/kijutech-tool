@@ -9,6 +9,7 @@ import { diagnosticarWeb, registerWebDiagnostico, revisarAhora } from '@/lib/web
 import { getSaludView } from '@/lib/seo/salud/view';
 import { registerTaskChecks } from '@/lib/seo/tareas/comprobar';
 import { markPoint, syncTasks } from '@/lib/seo/tareas/tareas';
+import { DEL_PLUGIN } from '@/lib/web/diagnostico/reglas';
 import { turno } from '@/lib/web/diagnostico/agotados';
 import type { LeerJson } from '@/lib/web/diagnostico/catalogo';
 import { banco, O } from './web-hab-banco';
@@ -59,6 +60,7 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     const CARTEL = `<html><head><meta name='woo-coming-soon-page' content='yes'></head><body>Muy pronto</body></html>`;
     const cartel = async () => (await kinds('web.tienda_cerrada')).length;
     await pasada((r) => ({ status: 200, html: r === '/a/' ? RELLENO : BIEN }));
+    expect([DEL_PLUGIN.has('web.plugins_antiguos'), DEL_PLUGIN.has('web.sin_llamada')]).toEqual([true, false]);
     for (const cerrada of [['/a/'], RUTAS]) {
       await pasada((r) => ({ status: 200, html: cerrada.includes(r) ? CARTEL : BIEN }));
       expect([await abiertos(), await cartel()]).toEqual([['/a/'], 1]);

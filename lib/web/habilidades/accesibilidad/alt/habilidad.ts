@@ -1,10 +1,11 @@
 import 'server-only';
 
 import { abrirTextos, filas, norm, textoDe, txt, web } from '@/lib/web/habilidades/comun';
+import { fotoDe } from '@/lib/web/habilidades/comun/foto';
 import { fotosMudas, soloCuerpo } from '@/lib/web/habilidades/comun/vista';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 import { describirImagenes } from '@/lib/web/runs/ia';
-import { ConectorError, leer, type Leido, type Objeto } from '@/lib/web/runs/protocolo';
+import type { Leido, Objeto } from '@/lib/web/runs/protocolo';
 import { datosInventados, promesasNuevas } from '@/lib/web/runs/rules';
 
 /** El nombre del archivo sin tamaño ni extensión: la web puede servir otra medida u otro formato. */
@@ -13,6 +14,8 @@ const deFuera = (src: string, origen: string) => URL.canParse(src) && new URL(sr
 /** ¿Sale esa imagen en la página que ve la gente? */
 export const seEnsena = (html: string, src: string): boolean => { const n = nombre(src); return n.length > 0 && !/\.\w{2,5}$/.test(src.split(/[?#]/)[0]) ? html.includes(src) || html.includes(src.replace(/&/g, '&amp;')) : n.length > 0 && [n, encodeURIComponent(n)].some((x) => html.includes(`/${x}.`) || html.includes(`/${x}-`)); };
 
+/** Una imagen sin texto, o con el texto vacío. */
+const SIN_TEXTO = /<img\b(?![^>]*\salt\s*=\s*["'][^"'])[^>]*>/i;
 /** Como mucho, estas fotos de fuera del texto por página. */
 const MAX_TEMA = 3;
 export const alt: Receta = {
@@ -35,8 +38,11 @@ export const alt: Receta = {
     const suyas = new Set(p.imagenes.flatMap((x) => [nombre(x.src), ...(x.medio_id ? [String(x.medio_id)] : [])]));
     const sueltas = a.html === null ? [] : fotosMudas(soloCuerpo(a.html), p.url).filter((f) => (f.ancho === null || f.ancho >= 300) && !suyas.has(nombre(f.src)) && !suyas.has(String(f.id)) && (!f.enlace || /\.(jpe?g|png|webp|gif)$/i.test(f.enlace)) && !/logo|icon|avatar/i.test(f.src));
     const delTema: (Leido['imagenes'][number] & { objeto: Objeto })[] = [];
-    for (const id of [...new Set(sueltas.map((f) => f.id))].slice(0, MAX_TEMA)) {
-      const im = await leer(ctx.http, ctx.sitio, { tipo: 'medio', id }).then((m) => m.imagenes[0]).catch((e) => { if (e instanceof ConectorError && !e.red) return null; throw e; });
+    // Dos artículos pueden llevar la misma foto: la describe el primero.
+    const enOtra = new Set((ctx.hermanas ?? []).flatMap((x) => (Array.isArray(x.medios) ? x.medios : [])));
+    const ids = [...new Set(sueltas.map((f) => f.id))];
+    for (const id of ids.filter((x) => !enOtra.has(x)).slice(0, MAX_TEMA)) {
+      const im = await fotoDe(ctx, id);
       if (im && !im.alt.trim()) delTema.push({ ...im, objeto: { tipo: 'medio', id } });
     }
     // Las que están en el editor y no se enseñan no las ve nadie: ni se describen ni se paga por mirarlas.
@@ -52,6 +58,8 @@ export const alt: Receta = {
         return [];
       }
     }).slice(0, 12);
+    if (!sin.length && ids.some((x) => enOtra.has(x))) return { tipo: 'omitir', motivo: 'Su foto ya se describe en otra página de este trabajo.' };
+    if (!sin.length && a.html !== null && !SIN_TEXTO.test(soloCuerpo(a.html))) return { tipo: 'ya', motivo: 'Todas sus imágenes tienen ya texto.' };
     if (!sin.length) return { tipo: 'manual', motivo: 'Las imágenes sin texto no están en el contenido: las pone el tema.' };
     if (!ver.length && sin.every((x) => deFuera(x.src, ctx.origen))) return { tipo: 'manual', motivo: 'Esas imágenes están guardadas en otra web: súbelas a WordPress y cámbialas en la página.' };
     if (!ver.length) return { tipo: 'manual', motivo: 'Brain no puede abrir esas imágenes para describirlas.' };
@@ -71,7 +79,7 @@ export const alt: Receta = {
       ],
       vista: buenas.map((b) => ({ etiqueta: decodeURIComponent(b.u.split('/').pop() ?? 'Imagen').slice(0, 80), antes: null, despues: b.alt, ...(b.x.objeto ? { contexto: 'La pone el tema: cambia en todos los sitios donde sale.' } : {}) })),
       dudoso: sin.length > buenas.length ? `Quedan ${sin.length - buenas.length} sin texto: son adornos o no se pueden abrir.` : null,
-      espera: { alts: buenas.map((b) => b.alt) }
+      espera: { alts: buenas.map((b) => b.alt), medios: buenas.flatMap((b) => (b.x.objeto ? [b.x.objeto.id] : [])) }
     };
   },
   comprobar: (p, espera) => {

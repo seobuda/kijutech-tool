@@ -54,6 +54,18 @@ describe('la foto principal, que pone el tema', () => {
     expect(await b.deshace(r.id)).toBe('deshecha');
     expect(w.fotos[0].alt).toBe('');
   });
+  it('dos artículos con la misma foto: la describe el primero y el otro no falla', async () => {
+    w.deTema['/b/'] = '<div><img data-foto="7"></div>';
+    w.pagina('/b/', [relleno, EN_TEXTO]);
+    w.deTema['/c/'] = '<div><img data-foto="7"></div>';
+    w.pagina('/c/', [relleno]);
+    const r = await b.prepara('alt', { pages: ['/a/', '/b/', '/c/'].map((x) => ({ url: O + x })) });
+    expect(r.items.map((i) => i.status)).toEqual(['comprobado', 'comprobado', 'comprobado']);
+    expect(r.items[2].reason).toBe('Todas sus imágenes tienen ya texto.');
+    expect(ia.alt).toHaveBeenCalledTimes(2);
+    expect(w.fotos[0].alt).toBe('Foto de la obra terminada');
+    expect(w.html('/b/')).toContain('alt="Foto de un detalle del suelo"');
+  });
   it.each([
     ['ya tiene texto en la biblioteca', () => { w.fotos[0].alt = 'Puesto por alguien'; }],
     ['es la miniatura de otro artículo', () => { w.deTema['/a/'] = '<a href="/otro/"><img data-foto="7"></a>'; }],

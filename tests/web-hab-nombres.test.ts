@@ -55,6 +55,19 @@ describe('nombres', () => {
       expect(await b.deshace(r.id)).toBe('deshecha');
       expect(w.fotos[0].alt).toBe('');
     });
+    it('sin permiso para los textos de imágenes, o con la foto borrada, los iconos se arreglan igual', async () => {
+      monta(icono('mailto:hola@ejemplo.test'));
+      w.fotos[0].alt = '';
+      const sinFoto = w.http;
+      const roto: typeof w.http = async (req) => (JSON.parse(req.body ?? '{}').objeto?.tipo === 'medio' ? { status: 404, body: JSON.stringify({ code: 'kiju_no_objeto', message: 'x' }) } : sinFoto(req));
+      w.http = roto;
+      const r = await b.prepara('nombres', PLANTILLA);
+      expect((r.items[0].payload as { vista: { despues: string }[] }).vista.map((v) => v.despues)).toEqual(['Enviar un correo']);
+      w = await otraWebC(b, w.capacidades.filter((c) => c !== 'imagen.alt'));
+      monta(icono('mailto:hola@ejemplo.test'));
+      const s = await b.prepara('nombres', PLANTILLA);
+      expect((s.items[0].payload as { vista: { despues: string }[] }).vista.map((v) => v.despues)).toEqual(['Enviar un correo']);
+    });
     it('si la foto no lleva a la portada, no se adivina', async () => {
       monta();
       w.plantillas[0].trozos[0].html = `<a href="${O}/servicios/"><img data-foto="7"></a>`;

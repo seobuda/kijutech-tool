@@ -3,10 +3,11 @@ import 'server-only';
 import { abrirTextos, filas, norm, txt, web } from '@/lib/web/habilidades/comun';
 import { nombreDeDestino } from '@/lib/web/habilidades/comun/destinos';
 import { admitidos, plantillas, PLUGIN_ANTIGUO, portadaDe } from '@/lib/web/habilidades/comun/plantillas';
+import { fotoDe } from '@/lib/web/habilidades/comun/foto';
 import { claveEnlace, enlacesVistos, fotosMudas, soloCuerpo } from '@/lib/web/habilidades/comun/vista';
 import type { Receta, Vista } from '@/lib/web/habilidades/tipos';
 import { mirarPagina } from '@/lib/web/diagnostico/reglas';
-import { leer, type Leido } from '@/lib/web/runs/protocolo';
+import type { Leido } from '@/lib/web/runs/protocolo';
 import { decodificar } from '@/lib/web/runs/rules';
 
 const mudos = (html: string, url: string) => {
@@ -75,11 +76,11 @@ export const nombres: Receta = {
       }
     }
     // El logotipo suele ser una foto de la biblioteca: se le pone texto allí y queda bien en toda la web.
-    const marca = e.datos.plantilla === true ? suNombre(html) : null;
+    const marca = e.datos.plantilla === true && ctx.puede('imagen.alt') ? suNombre(html) : null;
     const inicio = claveEnlace('/', ctx.origen);
     const logos = marca && !puestos.has(inicio) && quedan.get(inicio) ? fotosMudas(html, e.url).filter((f) => f.enlace === inicio) : [];
     for (const id of new Set(logos.map((f) => f.id))) {
-      const im = (await leer(ctx.http, ctx.sitio, { tipo: 'medio', id })).imagenes[0];
+      const im = await fotoDe(ctx, id);
       if (!im || im.alt.trim()) continue;
       peticiones.push({ objeto: { tipo: 'medio', id }, ops: [{ op: 'imagen.alt', ref: im.ref, hash: im.hash, alt: marca! }] });
       quedan.set(inicio, Math.max(0, quedan.get(inicio)! - logos.filter((f) => f.id === id).length));

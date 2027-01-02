@@ -356,4 +356,6 @@ const DE_SALUD: Record<string, (s: Salud) => boolean> = {
   'web.errores_a_la_vista': (s) => s.depuracion_visible !== undefined, 'web.tareas_atrasadas': (s) => s.tareas_atrasadas !== undefined, 'web.correo_sin_configurar': (s) => Boolean(s.formularios && s.correo),
   'web.avisos_fallan': (s) => avisosResueltos(s.correo?.envios), 'web.formulario_sin_destino': (s) => Boolean(s.formularios?.every((f) => f.destino)), 'web.destino_no_recibe': (s) => Boolean(s.formularios)
 };
+/** Salen de lo que cuenta el plugin, no de abrir páginas. */
+export const DEL_PLUGIN: ReadonlySet<string> = new Set(Object.keys(DE_SALUD));
 export const mirados = (hayPaginas: boolean, salud: Salud | null): string[] => TIPOS.filter((t) => (t.area === 'mantenimiento' ? Boolean(salud && DE_SALUD[t.kind]?.(salud)) : hayPaginas)).map((t) => t.kind);

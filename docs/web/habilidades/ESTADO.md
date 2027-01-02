@@ -60,7 +60,7 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Encabezados, nofollow y direcciones rotas | DecoranWo | Bien. Estaban activadas sin haberlas visto cambiar nada |
 | Mapa del sitio (`mapa_sitio`) | Ninguna todavía | En prueba. Falta verla en decoranwo.com tras publicar |
 | Enlaces rotos a otras webs, teléfono pulsable, teléfono bueno, imagen principal | DecoranWo | Bien. Los teléfonos, solo en una página; en la cabecera y el pie, no |
-| Página vacía | DecoranWo | Bien, respondiendo «retirar». Llevarla a otra página, sin probar |
+| Página vacía | DecoranWo | Bien, respondiendo «retirar». Y el 2 ene 2027, bien al llevarla a otra: eligió sola la página parecida, puso la redirección y dejó la vieja en borrador |
 | Oculta a Google | DecoranWo | Bien. Se paró porque la página estaba abierta en el editor, con un mensaje confuso: corregido. Con «Seguir», terminó |
 | Textos de enlace | DecoranWo | A medias: resolvió dos de cuatro. No supo con «pulsa aquí» en una frase cerrada, ni veía «esto»: lo segundo, corregido |
 | Llamada a la acción, equipo | DecoranWo | Bien, y se leen |
