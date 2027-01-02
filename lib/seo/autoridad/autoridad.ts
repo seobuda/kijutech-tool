@@ -22,6 +22,8 @@ export const AUTORIDAD_KEY = 'seo.autoridad';
 export const AUTORIDAD_SOURCE = 'seo.autoridad:enlaces';
 export const AUTORIDAD_OP = 'autoridad';
 const COST = { summary: 0.03, newLost: 0.03, gap: 0.04, coverage: 0.06 };
+/** Una consulta para saber desde qué página enlaza una web. */
+export const COSTE_PAGINA = 0.025;
 
 type Outcome = { status: 'ok' | 'aviso' | 'omitido'; summary: string };
 
@@ -57,7 +59,7 @@ async function domains(tenantId: string, projectId: string): Promise<{ client: s
 }
 
 /** Gasta con el tope de Autoridad: apunta el estimado antes, ajusta al alza después. Devuelve null si no cabe. */
-async function spend<T extends { costUsd: number }>(tenantId: string, projectId: string, label: string, estimate: number, fn: () => Promise<T>): Promise<T | null> {
+export async function spend<T extends { costUsd: number }>(tenantId: string, projectId: string, label: string, estimate: number, fn: () => Promise<T>): Promise<T | null> {
   if (!(await canSpendOn(projectId, AUTORIDAD_OP, estimate, await autoridadBudget())).ok) return null;
   await recordDataSpend(tenantId, projectId, 'serp', `${AUTORIDAD_OP}: ${label}`, estimate);
   try {

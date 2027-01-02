@@ -566,6 +566,19 @@ export async function dataForSeoReferringDomains(tenantId: string, domain: strin
   return { domains: (res?.items ?? []).map((x) => String(x.domain ?? '').replace(/^www\./, '')).filter(Boolean), total: num(res?.total_count), costUsd: cost };
 }
 
+/** Desde qué páginas de una web se enlaza a otra. Los dominios vienen con o sin «www»: se piden los dos. */
+export async function dataForSeoLinkPages(tenantId: string, target: string, from: string): Promise<{ pages: import('@/lib/core/capabilities').LinkPage[]; costUsd: number }> {
+  const creds = await dfsAuth(tenantId);
+  type Item = { url_from?: string; page_from_title?: string | null; anchor?: string | null; dofollow?: boolean; is_lost?: boolean; semantic_location?: string | null };
+  const r = await dfs<{ cost?: number; tasks?: DfsTask<{ items?: Item[] | null }>[] }>(creds, '/backlinks/backlinks/live', [
+    { target, include_subdomains: true, backlinks_status_type: 'live', mode: 'as_is', limit: 20, filters: [['domain_from', '=', from], 'or', ['domain_from', '=', `www.${from}`]] }
+  ]);
+  const t = r.tasks?.[0];
+  const cost = typeof t?.cost === 'number' ? t.cost : 0;
+  if (!t || t.status_code !== 20000) throw costError(`DataForSEO página que enlaza: ${t?.status_code ?? '?'} ${t?.status_message ?? ''}`, cost);
+  return { pages: (t.result?.[0]?.items ?? []).filter((x) => x.url_from && !x.is_lost).map((x) => ({ url: String(x.url_from), title: x.page_from_title ?? null, anchor: x.anchor ?? null, nofollow: x.dofollow === false, place: x.semantic_location ?? null })), costUsd: cost };
+}
+
 /**
  * Volumen mensual medio (Google Ads) de hasta 1000 búsquedas, con su coste. El mapa va por la búsqueda ORIGINAL en
  * minúsculas (la que tiene quien llama). Se pide la versión limpia (keyword-rules.ts); las que no caben no se piden y no

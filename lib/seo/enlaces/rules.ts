@@ -1,5 +1,6 @@
 // SEO · webs que pueden enlazar al cliente (2 ene 2027; docs/web/habilidades/PLAN-IA-Y-AUTORIDAD.md, I3). PURO: qué webs no se miran,
 // cómo se pide el mensaje y qué no puede salir de él. Brain prepara y comprueba; escribir a la otra web es siempre de una persona.
+import type { LinkPage } from '@/lib/core/capabilities';
 import { extractPage } from '@/lib/core/crawl-extract';
 import { numerosSinRespaldo } from '@/lib/seo/prepara/rules';
 
@@ -62,6 +63,15 @@ export function enlaceA(html: string, pagina: string, dominio: string): { url: s
   const l = suyos.find((x) => !x.nofollow) ?? suyos[0];
   return l ? { url: l.url, nofollow: l.nofollow } : null;
 }
+/** De las páginas de una web que enlazan a un competidor, la que de verdad lo recomienda: un texto, no la portada, un listado ni el pie. */
+export function mejorOrigen(pages: LinkPage[], dominio: string): LinkPage | null {
+  const vale = (p: LinkPage) => {
+    if (!URL.canParse(p.url) || !/^https?:/.test(p.url) || casa(p.url) !== dominio) return false;
+    return new URL(p.url).pathname !== '/' && !/\/(tag|etiqueta|author|autor|category|categoria|page)\//i.test(p.url) && !/^(footer|nav|header|aside)$/i.test(p.place ?? '');
+  };
+  const nota = (p: LinkPage) => (/^(article|main)$/i.test(p.place ?? '') ? 2 : 0) + (p.nofollow ? 0 : 1);
+  return pages.filter(vale).sort((a, b) => nota(b) - nota(a))[0] ?? null;
+}
 /** Su página de contacto. No se guarda ningún correo ni nombre. */
 export function contactoDe(html: string, pagina: string): string | null {
   return extractPage(html, pagina).links.find((l) => l.internal && /^https?:/.test(l.url) && (/contact/i.test(new URL(l.url).pathname) || /^(contact[oaer]?|contacta|contacte)\b/i.test(l.anchor.trim())))?.url ?? null;
@@ -82,7 +92,7 @@ Tarea: decidir si tiene sentido pedir a otra web que enlace a una página del cl
 - "rival": vende lo mismo que el cliente a los mismos clientes.
 - "tienda_de_enlaces": publica de todo y vende artículos o enlaces.
 - "posible": lo demás: blog pequeño del tema, asociación, club, proveedor, entidad local.
-2. "encaja": true solo si hay una página del cliente que de verdad serviría a quien lee la página de la otra web. Ante la duda, false.
+2. "encaja": true solo si hay una página del cliente que de verdad serviría a quien lee la página de la otra web. Ante la duda, false. Si consta que una página suya ya enlaza a otra web parecida a la del cliente, decide por esa página y no por su portada: el artículo de una tienda o de una empresa también puede enlazar.
 3. "motivo": en una frase de menos de 25 palabras, por qué encaja o por qué no. La lee la persona de la agencia. Nombra la página del cliente, no su número.
 Solo si es "posible" y encaja, sigue:
 4. "pagina": el número de la página del cliente.

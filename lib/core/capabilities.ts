@@ -914,7 +914,11 @@ export type LinkSource = {
   newLost: (tenantId: string, domain: string, fromYmd: string) => Promise<{ months: { month: string; newDomains: number; lostDomains: number }[]; costUsd: number }>;
   /** Los dominios que enlazan a uno (para la prueba de cobertura). */
   referringDomains: (tenantId: string, domain: string, limit: number) => Promise<{ domains: string[]; total: number | null; costUsd: number }>;
+  /** Las páginas de `from` que enlazan a `target`. */
+  pagesFrom?: (tenantId: string, target: string, from: string) => Promise<{ pages: LinkPage[]; costUsd: number }>;
 };
+/** `place`: en qué parte de la página está el enlace (article, footer…), si se sabe. */
+export type LinkPage = { url: string; title: string | null; anchor: string | null; nofollow: boolean; place: string | null };
 export type KeywordIdea = { keyword: string; volume: number | null; cpc: number | null; competition: string | null; monthly: { month: string; volume: number }[] };
 export type MapsItem = { rank: number; cid: string | null; placeId: string | null; title: string; domain: string | null; rating: number | null; votes: number | null; category: string | null };
 export type MapsTaskResult = { status: 'pendiente' } | { status: 'error'; error: string } | { status: 'hecha'; items: MapsItem[] };
@@ -980,7 +984,8 @@ function perTenant(real: SerpSource | null, demo: DemoSerp): SerpSource {
             summary: async (t, d) => need((await pick(t)).links).summary(t, d),
             intersection: async (t, x, e, n) => need((await pick(t)).links).intersection(t, x, e, n),
             newLost: async (t, d, f) => need((await pick(t)).links).newLost(t, d, f),
-            referringDomains: async (t, d, n) => need((await pick(t)).links).referringDomains(t, d, n)
+            referringDomains: async (t, d, n) => need((await pick(t)).links).referringDomains(t, d, n),
+            pagesFrom: async (t, x, f) => (await need((await pick(t)).links).pagesFrom?.(t, x, f)) ?? { pages: [], costUsd: 0 }
           }
         }
       : {})

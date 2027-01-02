@@ -2,8 +2,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, projectAssets, projects, seoContentPages, seoLinkTargets, tenants, users } from '@/lib/db/schema';
+import { clientAssets, clients, projectAssets, projects, seoContentPages, seoLinkSnapshots, seoLinkTargets, tenants, users } from '@/lib/db/schema';
 import { sha1 } from '@/lib/core/crawl-extract';
+import { registerSerpSource } from '@/lib/core/capabilities';
 
 const web = new Map<string, string>();
 const ia = { crudo: {} as Record<string, unknown>, veces: 0, datos: '', alEscribir: async () => {} };
@@ -162,5 +163,28 @@ describe('de la web al mensaje y del mensaje al enlace', () => {
     expect(await anadir(T, P, 'pinturasnorte.test', '', 'x')).toMatchObject({ ok: false });
     await db.insert(seoLinkTargets).values(Array.from({ length: 10 }, (_, i) => ({ tenantId: T, projectId: P, domain: `w${i}.test`, origin: 'mano', theirUrl: `https://w${i}.test/`, status: 'lista' })));
     expect(await anadir(T, P, 'once.test', '', 'x')).toMatchObject({ ok: false });
+  });
+});
+
+describe('la página que enlaza a la competencia', () => {
+  const p = (path: string, x: object = {}) => ({ url: `https://tienda.test${path}`, title: null, anchor: null, nofollow: false, place: null, ...x });
+  it('se queda con un texto, no con la portada, un listado, el pie ni otra web', () => {
+    expect(E.mejorOrigen([p('/'), p('/tag/pintura/'), p('/blog/a/', { place: 'footer' }), { ...p('/x/'), url: 'https://otra.test/x/' }], 'tienda.test')).toBeNull();
+    expect(E.mejorOrigen([p('/blog/a/', { nofollow: true }), p('/blog/b/'), p('/blog/c/', { place: 'article' })], 'tienda.test')?.url).toBe('https://tienda.test/blog/c/');
+  });
+  it('se juzga esa página, se dice a quién enlaza, y mirarla otra vez no se paga', async () => {
+    const pedidas: string[] = [];
+    registerSerpSource({ isConnected: async () => true, links: { pagesFrom: async (_t: string, a: string, d: string) => { pedidas.push(`${d}→${a}`); return { pages: [p('/'), p('/blog/elegir-pintura/', { anchor: 'guía de colores' })], costUsd: 0.02 }; } } } as never);
+    await db.insert(seoLinkSnapshots).values({ tenantId: T, projectId: P, domain: 'pinturasnorte.test', month: '2027-01-01', isClient: true, summary: {}, gap: [{ domain: 'tienda.test', rank: 20, linksTo: ['rival.test', 'otro.test'] }] } as never);
+    await db.insert(seoLinkTargets).values({ tenantId: T, projectId: P, domain: 'tienda.test', origin: 'competencia', theirUrl: 'https://tienda.test/' });
+    web.set('https://tienda.test/', '<p>Tienda de pinturas</p>');
+    web.set('https://tienda.test/blog/elegir-pintura/', '<h1>Elegir la pintura</h1><p>Consejos</p>');
+    expect(await mirar('tienda.test')).toMatchObject({ status: 'lista', theirUrl: 'https://tienda.test/blog/elegir-pintura/' });
+    expect(ia.datos).toMatch(/ya enlaza a rival\.test[\s\S]*guía de colores/);
+    expect(ia.datos).toContain('Elegir la pintura');
+    await db.update(seoLinkTargets).set({ status: 'mirando' }).where(eq(seoLinkTargets.domain, 'tienda.test'));
+    await mirar('tienda.test');
+    expect(ia.datos).toContain('ya enlaza a rival.test');
+    expect(pedidas).toEqual(['tienda.test→rival.test']);
   });
 });

@@ -6,10 +6,11 @@ import 'server-only';
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, projects, seoContentPages, seoLinkSnapshots, seoLinkTargets, tenants, type SeoLinkTarget } from '@/lib/db/schema';
-import { registerScheduled } from '@/lib/core/capabilities';
+import { registerScheduled, serpSource } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { fetchPublic, readCapped } from '@/lib/core/net';
 import { isBudgetError } from '@/lib/ai/budget';
+import { COSTE_PAGINA, spend } from '@/lib/seo/autoridad/autoridad';
 import { host } from '@/lib/seo/expediente/rules';
 import { pageName } from '@/lib/seo/inventario/vista';
 import { paginasQueSobran } from '@/lib/seo/paginas/datos';
@@ -19,7 +20,7 @@ import { negocioDe } from '@/lib/seo/prepara/datos';
 import { deFuera, delNegocio, escribir, type Quien } from '@/lib/seo/prepara/ia';
 import { sinPersonales } from '@/lib/seo/prepara/rules';
 import { projectBasics } from '@/lib/seo/posiciones/posiciones';
-import { contactoDe, enlaceA, EN_MARCHA, fallosEnlace, MAX_EN_MARCHA, montar, mejorPrimero, noSeEscribe, porQueNo, PROMPT_ENLACE, recordatorio, textoDe, tocaCerrar, tocaRecordar, vendeEnlaces, type Mensaje, type Origen } from '@/lib/seo/enlaces/rules';
+import { contactoDe, enlaceA, EN_MARCHA, fallosEnlace, MAX_EN_MARCHA, montar, mejorOrigen, mejorPrimero, noSeEscribe, porQueNo, PROMPT_ENLACE, recordatorio, textoDe, tocaCerrar, tocaRecordar, vendeEnlaces, type Mensaje, type Origen } from '@/lib/seo/enlaces/rules';
 
 export const ENLACE_JOB = 'seo.enlace';
 const UA = 'Mozilla/5.0 (compatible; KijutechBot/1.0; +https://kijutech.com)';
@@ -100,12 +101,13 @@ export async function buscar(tenantId: string, projectId: string, by: string): P
   return { ok: true, message: filas.length === 1 ? 'Brain está mirando una web.' : `Brain está mirando ${filas.length} webs.` };
 }
 
-export type Encargo = { negocio: string; cliente: string; agencia: string; relacion: string | null; suya: { url: string; texto: string }[]; nuestras: { url: string; titulo: string }[] };
+export type Encargo = { negocio: string; cliente: string; agencia: string; relacion: string | null; /** Su página ya enlaza a la competencia: a quién y con qué texto. */ enlaza?: { a: string; texto: string | null } | null; suya: { url: string; texto: string }[]; nuestras: { url: string; titulo: string }[] };
 /** La parte con IA, sin base de datos: así se examina con casos fijos. */
 export async function redactar(q: Quien, e: Encargo): Promise<{ no: string } | { ourUrl: string; reason: string; draft: Mensaje }> {
   const datos = [
     delNegocio(`Agencia que escribe: ${e.agencia}\n${e.negocio}${e.relacion ? `\nRelación con la otra web, según la agencia: ${e.relacion}` : ''}`),
     `Páginas del cliente:\n${deFuera(e.nuestras.map((p, i) => `${i + 1}. ${p.titulo}`).join('\n'))}`,
+    ...(e.enlaza ? [`La primera página de la otra web ya enlaza a ${e.enlaza.a}, una web parecida a la del cliente.${e.enlaza.texto ? ` Texto de ese enlace:\n${deFuera(e.enlaza.texto.slice(0, 200))}` : ''}`] : []),
     ...e.suya.map((s) => `La otra web, ${s.url}:\n${deFuera(s.texto)}`)
   ].join('\n\n');
   const { piezas, crudo } = await escribir(
@@ -123,12 +125,32 @@ export async function redactar(q: Quien, e: Encargo): Promise<{ no: string } | {
   return { ourUrl: nuestra.url, reason: String(crudo.motivo ?? '').trim().slice(0, 300), draft: { asunto, texto: montar(mensaje, nuestra.url, e.agencia, e.cliente, ca), ...(ca ? { ca } : {}) } };
 }
 
+/** Desde qué página enlaza a la competencia: se juzga esa, no la portada. Si no se sabe o no cabe en el tope, se sigue con la portada. */
+async function desdeDonde(t: SeoLinkTarget): Promise<{ url: string; enlaza: { a: string; texto: string | null } } | null> {
+  const pagesFrom = serpSource()?.links?.pagesFrom;
+  if (t.origin !== 'competencia') return null;
+  const [foto] = await db.select({ gap: seoLinkSnapshots.gap }).from(seoLinkSnapshots).where(and(eq(seoLinkSnapshots.tenantId, t.tenantId), eq(seoLinkSnapshots.projectId, t.projectId), eq(seoLinkSnapshots.isClient, true))).orderBy(desc(seoLinkSnapshots.month)).limit(1);
+  const suyos = (foto?.gap ?? []).find((g) => g.domain === t.domain)?.linksTo.slice(0, 2) ?? [];
+  // Mirada otra vez: la página ya se sabe y no se paga de nuevo.
+  if (t.theirUrl !== portada(t.theirUrl)) return suyos[0] ? { url: t.theirUrl, enlaza: { a: suyos[0], texto: null } } : null;
+  if (!pagesFrom) return null;
+  for (const a of suyos) {
+    const r = await spend(t.tenantId, t.projectId, `página de ${t.domain}`, COSTE_PAGINA, () => pagesFrom(t.tenantId, a, t.domain)).catch((e) => { console.error('[seo] página que enlaza:', t.domain, e instanceof Error ? e.message : e); return null; });
+    const p = r && mejorOrigen(r.pages, t.domain);
+    if (p) return { url: p.url.slice(0, 2000), enlaza: { a, texto: p.anchor } };
+  }
+  return null;
+}
+
 async function preparar(tenantId: string, projectId: string, id: string): Promise<Record<string, unknown>> {
   const [t] = await db.select().from(seoLinkTargets).where(and(eq(seoLinkTargets.id, id), eq(seoLinkTargets.tenantId, tenantId), eq(seoLinkTargets.projectId, projectId))).limit(1);
   if (!t || t.status !== 'mirando') return { skipped: true };
   const descarta = async (reason: string) => { await pon(t, { status: 'descartada', reason, draft: null }); return { descartada: reason }; };
+  if (noSeEscribe(t.domain)) return descarta('Es un medio muy grande o una administración: un mensaje así no funciona.');
+  const origen = await desdeDonde(t);
+  if (origen) await pon(t, { theirUrl: origen.url });
   const [basics, negocio, abiertas, [agencia], sobran] = await Promise.all([
-    projectBasics(tenantId, projectId), negocioDe(tenantId, projectId), mirar(t.theirUrl),
+    projectBasics(tenantId, projectId), negocioDe(tenantId, projectId), mirar(origen?.url ?? t.theirUrl),
     db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1), paginasQueSobran(tenantId, projectId)
   ]);
   if (!basics?.domain || !negocio) return descarta('El proyecto no tiene web o cliente.');
@@ -139,13 +161,12 @@ async function preparar(tenantId: string, projectId: string, id: string): Promis
     if (ya) { await pon(t, { status: 'conseguida', foundUrl: v.url, nofollow: ya.nofollow, checkedAt: new Date(), reason: 'Ya enlazaba al cliente.' }); return { conseguida: v.url }; }
   }
   const textos = vistas.map((v) => ({ url: v.url, texto: sinPersonales(textoDe(v.html).slice(0, 9000), '').slice(0, 7000) }));
-  if (noSeEscribe(t.domain)) return descarta('Es un medio muy grande o una administración: un mensaje así no funciona.');
   if (textos.some((x) => vendeEnlaces(x.texto))) return descarta('Vende enlaces a la vista, y Google lo penaliza.');
   const paginas = await db.select({ url: seoContentPages.url, title: seoContentPages.title, h1: seoContentPages.h1 }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true))).orderBy(sql`${seoContentPages.impressions} desc nulls last`, asc(seoContentPages.url)).limit(150);
   const nuestras = paginas.filter((p) => !sobran.has(urlKey(p.url))).map((p) => ({ url: p.url, titulo: pageName(p).slice(0, 120) }));
   if (!nuestras.length) return descarta('Falta el mapa de contenidos del cliente. Actualízalo y prueba otra vez.');
   try {
-    const r = await redactar({ tenantId, projectId }, { negocio: negocio.texto, cliente: negocio.nombre, agencia: agencia?.name ?? 'Kijutech', relacion: t.note, suya: textos, nuestras });
+    const r = await redactar({ tenantId, projectId }, { negocio: negocio.texto, cliente: negocio.nombre, agencia: agencia?.name ?? 'Kijutech', relacion: t.note, enlaza: origen && vistas[0]?.url !== portada(vistas[0].url) ? origen.enlaza : null, suya: textos, nuestras });
     if ('no' in r) return descarta(r.no);
     await pon(t, { status: 'lista', ...r, contactUrl: vistas.map((v) => contactoDe(v.html, v.url)).find(Boolean) ?? null });
     return { lista: r.ourUrl };

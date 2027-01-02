@@ -328,7 +328,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     status: 'built',
     file: 'lib/seo/plan/plan.ts',
     when: 'Se rehace al terminar cada auditoría y cada mapa de palabras (trabajo «seo.plan.regenerate») o a mano. Se aprueba o descarta en la pantalla. El aviso mensual lo mira el planificador cada hora (tarea «plan de mejora: aviso mensual»; una vez al mes y cuenta).',
-    ai: 'Nada: técnica, plantilla y horas por tipo de hallazgo (lib/seo/plan/rules.ts); prioridad por gravedad × páginas × impacto (impresiones de las páginas o, si es mayor, de las búsquedas o temas afectados, desde el 26 nov) × valor de negocio cuando se sabe (servicio prioritario del cliente, más; lo que no le interesa, menos). El juicio con IA (Sonnet) queda para cuando las reglas no basten.',
+    ai: 'Nada: técnica, plantilla y horas por tipo de hallazgo (lib/seo/plan/rules.ts); lo que repite la plantilla de la web (un H1, la coletilla de los títulos) es una sola propuesta; prioridad por gravedad × páginas × impacto (impresiones de las páginas o, si es mayor, de las búsquedas o temas afectados, desde el 26 nov) × valor de negocio cuando se sabe (servicio prioritario del cliente, más; lo que no le interesa, menos). El juicio con IA (Sonnet) queda para cuando las reglas no basten.',
     code: 'Lo aprobado o descartado no se vuelve a proponer salvo con hallazgos nuevos; una pendiente sin hallazgos detrás caduca. Respeta las horas al mes del proyecto (marca lo que no cabe). Aprobar reclama la propuesta (nunca dos encargos). Cuando el encargo se termina, la propuesta pasa a «hecha».',
     tables: ['seo_plan_items', 'findings', 'interventions', 'ops_requests']
   },
@@ -585,12 +585,12 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     id: 'enlaces-pedir',
     lane: 'Vigilancia continua',
     name: 'Webs que pueden enlazar',
-    description: 'Hasta 10 webs en marcha por proyecto. Brain abre la página indicada y la portada, descarta las que no sirven, escribe el mensaje y comprueba si el enlace aparece. Enviarlo es siempre de una persona. Pestaña Autoridad.',
+    description: 'Hasta 10 webs en marcha por proyecto. Brain busca desde qué página enlazan a la competencia y juzga esa; si no se sabe, la indicada y la portada. Descarta las que no sirven, escribe el mensaje y comprueba si el enlace aparece. Enviarlo es siempre de una persona. Pestaña Autoridad.',
     status: 'built',
     file: 'lib/seo/enlaces/enlaces.ts',
     when: 'Con «Buscar webs» o «Añadir» (trabajo «seo.enlace»). Las enviadas se comprueban cada semana y las conseguidas cada mes, tres por pasada. A los 10 días propone un recordatorio, uno solo; a los 45 la cierra.',
     ai: 'Opus 5.6 con esfuerzo medio decide si encaja, elige la página del cliente y escribe el mensaje. Una segunda pasada lo corrige o lo descarta.',
-    code: 'Salen de los huecos de Autoridad, de las webs que citan los asistentes de IA y de las añadidas a mano. Sin IA se descartan la competencia, los medios grandes, las administraciones y las que venden enlaces. No sale un mensaje que ofrezca algo, halague o lleve cifras sin respaldo. No se guardan nombres ni correos.',
+    code: 'La página que enlaza se pide a DataForSEO (unos 0,02 $ por web, dentro del tope de Autoridad) y solo una vez. Salen de los huecos de Autoridad, de las webs que citan los asistentes de IA y de las añadidas a mano. Sin IA se descartan la competencia, los medios grandes, las administraciones y las que venden enlaces. No sale un mensaje que ofrezca algo, halague o lleve cifras sin respaldo. No se guardan nombres ni correos.',
     tables: ['seo_link_targets', 'seo_link_snapshots', 'seo_content_pages', 'client_competitors', 'jobs']
   },
   {
