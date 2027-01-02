@@ -40,6 +40,7 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.boton_sin_nombre', area: 'accesibilidad', severity: 'info', title: 'Botones sin nombre', explain: 'Hay botones o enlaces que son solo un icono. Quien usa un lector de pantalla no sabe qué hacen.' },
   { kind: 'web.zoom_bloqueado', area: 'accesibilidad', severity: 'info', title: 'No deja ampliar en el móvil', explain: 'La página impide ampliar con los dedos. A quien ve mal le cuesta leerla.' },
   { kind: 'web.sin_textos_legales', area: 'accesibilidad', severity: 'aviso', title: 'Faltan enlaces legales', explain: 'La portada no enlaza la política de privacidad, y una web que recoge datos la necesita.' },
+  { kind: 'web.sin_aviso_legal', area: 'accesibilidad', severity: 'aviso', title: 'Falta el aviso legal', explain: 'La web enlaza la privacidad, pero no un aviso legal con los datos de la empresa.' },
   { kind: 'web.medir_sin_permiso', area: 'medicion', severity: 'aviso', title: 'Mide sin pedir permiso', explain: 'Carga Google Analytics o Google Ads y no se ve ningún aviso de cookies. Puede cargarse desde Tag Manager: míralo.' },
   { kind: 'web.sin_medicion', area: 'medicion', severity: 'aviso', title: 'No se mide nada', explain: 'No se ve Google Analytics ni Tag Manager en la web. Sin medir, no se sabe cuántos contactos trae.' },
   { kind: 'web.imagen_principal_tarde', area: 'rendimiento', severity: 'aviso', title: 'La imagen principal carga tarde', explain: 'La primera imagen de la página espera a que se cargue lo demás. La página parece lenta al entrar.' },
@@ -109,7 +110,7 @@ const CLASE_FORM = /(^|[\s_-])(forms?|formulario|formulari|wpforms|wpcf7|gform|f
 const DE_SERVICIO = /\/(servicios?|serveis?|services?)\/(?!(page|pagina|categor\w+|tag)(\/|$)|\d+\/?$)[^/]+/i;
 const tipoDatos = (html: string, t: string): boolean => [...html.matchAll(/"@type"\s*:\s*(\[[^\]]*\]|"[^"]*")/g)].some((m) => new RegExp(`["/]${t}"`).test(m[1])) || new RegExp(`itemtype=["']https?://schema\\.org/${t}["']`, 'i').test(html);
 
-export type Vista = { /** Cuenta todo, también la cabecera y el pie. */ algunaVia: boolean; codigoForm: string | null; palabras: number; /** Palabras que hay que pasar hasta la primera forma de contactar. 0: está en la cabecera o flota. Null: no hay. */ hastaContacto: number | null; precio: boolean; /** Párrafos y títulos del contenido, en orden. */ bloques: { tipo: string; texto: string }[]; telefonos: string[]; contacto: boolean; sinNombre: number; zoom: boolean; imagenTarde: string | null; relleno: string | null; mide: boolean; permiso: boolean; privacidad: boolean; anio: number | null; formularios: number; articulo: boolean; migas: boolean; /** A dónde llevan la cabecera y el menú, y lo mismo con el pie. */ menu: string[]; marco: string[]; /** Palabras que presentan el producto o la categoría; null si no lo es. */ producto: number | null; categoria: number | null };
+export type Vista = { /** Cuenta todo, también la cabecera y el pie. */ algunaVia: boolean; codigoForm: string | null; palabras: number; /** Palabras que hay que pasar hasta la primera forma de contactar. 0: está en la cabecera o flota. Null: no hay. */ hastaContacto: number | null; precio: boolean; /** Párrafos y títulos del contenido, en orden. */ bloques: { tipo: string; texto: string }[]; telefonos: string[]; contacto: boolean; sinNombre: number; zoom: boolean; imagenTarde: string | null; relleno: string | null; mide: boolean; permiso: boolean; legal: boolean; privacidad: boolean; anio: number | null; formularios: number; articulo: boolean; migas: boolean; /** A dónde llevan la cabecera y el menú, y lo mismo con el pie. */ menu: string[]; marco: string[]; /** Palabras que presentan el producto o la categoría; null si no lo es. */ producto: number | null; categoria: number | null };
 export function mirarPagina(html: string): Vista {
   const raiz = parse(html) as unknown as Nodo;
   const nodos = [...todos(raiz)];
@@ -160,6 +161,7 @@ export function mirarPagina(html: string): Vista {
     imagenTarde: grande && at(grande, 'loading') === 'lazy' && posicion(body, grande) < 120 && antes <= 0 ? at(grande, 'src') : null,
     relleno: RELLENO.exec(plano(visible))?.[0] ?? null,
     mide: MIDE.test(html), permiso: CMP.test(html),
+    legal: enlaces.some((a) => /\blegal|terminos|condicion(e)?s|termes\b/.test(plano(`${texto(a)} ${at(a, 'href')}`))),
     privacidad: enlaces.some((a) => /privacidad|privacitat|privacy|proteccion de datos|proteccio de dades/.test(plano(`${texto(a)} ${at(a, 'href')}`))),
     anio: anios.length ? Math.max(...anios) : null,
     formularios,
@@ -315,6 +317,7 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
     for (const { url, v } of vistas) if (v.sinNombre > (muestra.length >= 3 ? nombres : 0)) out.push(h('web.boton_sin_nombre', url, {}, v.sinNombre - (muestra.length >= 3 ? nombres : 0)));
     if (portada.zoom) out.push(h('web.zoom_bloqueado', null));
     if (!portada.privacidad && muestra.every((x) => !x.v.privacidad)) out.push(h('web.sin_textos_legales', null));
+    else if (muestra.every((x) => !x.v.legal)) out.push(h('web.sin_aviso_legal', null));
     if (muestra.every((x) => !x.v.mide)) out.push(h('web.sin_medicion', null));
     else if (muestra.every((x) => !x.v.permiso) && !salud?.cookies?.plugin && mas.permiso !== true && mas.permiso !== null) out.push(h('web.medir_sin_permiso', null));
     out.push(...delMenu(vistas[0].url, portada, mas), ...delSitio(vistas[0].url, mas));

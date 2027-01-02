@@ -17,6 +17,13 @@ Encargo BRAIN-MARCA. Va encima de la tanda X (`8de7279f`). Base de publicación:
 - `lib/web/habilidades/comun/destino.ts`: a dónde lleva un botón de contacto; sale de `llamada`, que lo comparte.
 - Técnicas `botones_arreglados`, `restos_ia` y `anio_quitado`, con su guía para hacerlo a mano.
 
+**Tanda AA (rama `feature/marca-aa-siguiente`, encima de la Z):**
+- `lib/web/habilidades/tecnico/ocultar/`: oculta a Google una página antigua, una copia o la de un anuncio, sin cerrarla. En prueba.
+- `lib/core/tramite.ts` (`esDeOtraEpoca`) y aviso `seo.old_page`: solo si no le llegan visitas de Google.
+- Aviso `web.sin_aviso_legal`: hay privacidad y falta el aviso legal.
+- El aviso del formulario con su código a la vista ya no culpa solo al plugin: en CentrosDym está encendido.
+- `docs/web/habilidades/PLAN-FORMULARIO-A-LA-VISTA.md`: sin construir, espera auditoría.
+
 ## Migraciones aplicadas
 Ninguna.
 

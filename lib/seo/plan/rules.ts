@@ -287,6 +287,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'web.boton_sin_nombre': 'accesibilidad_web',
   'web.zoom_bloqueado': 'accesibilidad_web',
   'web.sin_textos_legales': 'legal_web',
+  'web.sin_aviso_legal': 'legal_web',
   'web.medir_sin_permiso': 'medicion_web',
   'web.sin_medicion': 'medicion_web',
   'web.imagen_principal_tarde': 'imagen_principal',

@@ -194,6 +194,7 @@ async function loQueQueda(tenantId: string, projectId: string, technique: string
       and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.technique, technique), eq(seoPlanItems.origin, 'reglas'), eq(seoPlanItems.status, 'pendiente'),
         sql`NOT EXISTS (SELECT 1 FROM seo_cycle_slots x WHERE x.plan_item_id = ${seoPlanItems.id} AND x.id <> ${slotId} AND x.status IN ('previsto', 'aprobado', 'encargado'))`)
     )
+    .orderBy(asc(seoPlanItems.priority), desc(seoPlanItems.score))
     .limit(1);
   return r ?? null;
 }

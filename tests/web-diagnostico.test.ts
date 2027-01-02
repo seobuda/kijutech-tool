@@ -9,7 +9,7 @@ import { raiz } from '@/lib/web/runs/rules';
 
 const HOY = new Date('2027-03-01T10:00:00Z');
 const GA = '<script src="https://www.googletagmanager.com/gtag/js?id=G-ABCDEFGH12"></script><script>gtag("consent","default",{})</script><script id="cookieyes"></script>';
-const pag = (cuerpo: string, o: { cabeza?: string; pie?: string } = {}) => `<html><head>${o.cabeza ?? GA}</head><body><header><a href="/contacto/">Contacto</a></header><main>${cuerpo}</main><footer>${o.pie ?? '© 2027 Ejemplo <a href="/politica-de-privacidad/">Privacidad</a>'}</footer></body></html>`;
+const pag = (cuerpo: string, o: { cabeza?: string; pie?: string } = {}) => `<html><head>${o.cabeza ?? GA}</head><body><header><a href="/contacto/">Contacto</a></header><main>${cuerpo}</main><footer>${o.pie ?? '© 2027 Ejemplo <a href="/politica-de-privacidad/">Privacidad</a> <a href="/aviso-legal/">Aviso legal</a>'}</footer></body></html>`;
 const BIEN = '<h1>Servicio</h1><p>Hacemos reformas.</p><a href="/contacto/">Pide presupuesto</a>';
 const ver = (cuerpo: string, o = {}) => diagnosticar([{ url: 'https://a.es/', html: pag(cuerpo, o), vende: true }], null, HOY).map((f) => f.kind);
 
@@ -79,8 +79,10 @@ describe('Diagnóstico de la web', () => {
     expect(ver(BIEN, { cabeza: '' })).toEqual(['web.sin_medicion']);
     expect(ver(BIEN, { cabeza: '<script src="https://www.googletagmanager.com/gtm.js?id=GTM-ABC123"></script>' })).toEqual(['web.medir_sin_permiso']);
     expect(ver(BIEN, { pie: '© 2027' })).toEqual(['web.sin_textos_legales']);
+    expect(ver(BIEN, { pie: '© 2027 <a href="/privacidad/">Privacidad</a>' })).toEqual(['web.sin_aviso_legal']);
+    expect(ver(BIEN, { pie: '© 2027 <a href="/privacidad/">Privacidad</a> <a href="/terminos-legales/">Términos</a>' })).toEqual([]);
     expect(ver(`${BIEN}<p>Lorem ipsum dolor sit amet</p>`)).toEqual(['web.texto_de_relleno']);
-    const pie = (a: string) => ({ pie: `© ${a} Ejemplo <a href="/privacidad/">Privacidad</a>` });
+    const pie = (a: string) => ({ pie: `© ${a} Ejemplo <a href="/privacidad/">Privacidad</a> <a href="/aviso-legal/">Aviso legal</a>` });
     expect(ver(BIEN, pie('2019'))).toEqual(['web.anio_antiguo']);
     expect(ver(BIEN, pie('2019-2027'))).toEqual([]);
     expect(diagnosticar([{ url: 'https://a.es/', vende: true, html: pag(BIEN, pie('2026')) }], null, new Date('2027-01-10T10:00:00Z'))).toEqual([]);

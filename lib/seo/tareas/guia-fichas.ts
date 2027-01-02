@@ -504,7 +504,7 @@ export const FICHAS: Record<string, Ficha> = {
   },
   legal_web: {
     para: 'Para que la web cumpla con lo que pide la ley.',
-    que: 'La portada no enlaza la política de privacidad, y la web recoge datos de personas.',
+    que: 'La portada no enlaza la política de privacidad o el aviso legal con los datos de la empresa.',
     gana: 'Tranquilidad para el cliente y para quien deja sus datos. No afecta a las visitas.',
     concepto: ['¿Qué es la política de privacidad?', 'El texto que explica qué datos se recogen, para qué y cómo pedir que se borren.'],
     pasos: [
