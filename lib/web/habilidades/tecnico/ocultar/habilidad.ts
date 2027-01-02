@@ -22,7 +22,8 @@ export const ocultar: Receta = {
     if (ruta(e.url) === '/') return { tipo: 'omitir', motivo: 'La portada no se oculta.' };
     const v = await ctx.estado(e.url);
     if (!v.status) return manual('Brain no ha podido abrir la página.');
-    if (v.status !== 200) return { tipo: 'ya', motivo: `Da un error ${v.status}: Google la quitará solo.` };
+    if (v.status === 404 || v.status === 410) return { tipo: 'ya', motivo: 'Ya no existe: Google la quitará solo.' };
+    if (v.status !== 200) return manual(`Ahora da un error ${v.status}. Pruébalo más tarde.`);
     if (!mismaUrl(v.finalUrl, e.url)) return { tipo: 'ya', motivo: `Ahora lleva a ${ruta(v.finalUrl)}.` };
     const html = await ctx.publica(e.url);
     if (!html) return manual('Brain no ha podido abrir la página.');

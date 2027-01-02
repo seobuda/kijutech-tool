@@ -12,8 +12,8 @@ const casa = (re: RegExp, url: string): boolean => {
     return false;
   }
 };
-/** Por su nombre, una versión antigua, una copia o la página de un anuncio. Solo cuenta el final: la hija de una antigua puede ser la de ahora. */
-const OTRA_EPOCA = /\/(?!(?:[\w-]+-)?(?:google|meta|facebook|instagram|tiktok|linkedin|amazon|youtube|bing|microsoft|search|shopping|display)-ads\/?$)(?![\w-]*years?-old\/?$)(?:lp-[\w-]+|[\w-]+-(?:old(?:-\d)?|ads|duplicad[oa]))\/?$/i;
+/** Por su nombre, una versión antigua o la página de un anuncio. Solo cuenta el final: la hija de una antigua puede ser la de ahora. El nombre no basta: «agencia-ads» es un servicio. */
+const OTRA_EPOCA = /^\/lp-[\w-]+\/?$|\/(?!(?:[\w-]+-)?(?:google|meta|facebook|instagram|tiktok|linkedin|pinterest|twitter|x|amazon|youtube|bing|microsoft|search|shopping|display|agencia|gestion|campa[\w]*|de)-ads\/?$)(?![\w-]*years?-old\/?$)[\w-]+-(?:old(?:-\d)?|ads)\/?$/i;
 export const esDeTramite = (url: string): boolean => casa(TRAMITE, url);
 export const sePuedeOcultar = (url: string): boolean => casa(SEGURO, url);
 export const esDeOtraEpoca = (url: string): boolean => casa(OTRA_EPOCA, url);

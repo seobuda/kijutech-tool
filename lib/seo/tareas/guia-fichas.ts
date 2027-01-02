@@ -441,8 +441,8 @@ export const FICHAS: Record<string, Ficha> = {
   },
   paginas_ocultas: {
     para: 'Para que Google enseñe la página buena y no una versión vieja.',
-    que: 'Son páginas antiguas, copias o páginas de anuncios, y Google puede enseñarlas.',
-    queUna: 'Es una página antigua, una copia o la de un anuncio, y Google puede enseñarla.',
+    que: 'Parecen páginas antiguas o de anuncios, y Google puede enseñarlas.',
+    queUna: 'Parece una página antigua o la de un anuncio, y Google puede enseñarla.',
     gana: 'Que no compitan con la página buena. No trae visitas por sí solo.',
     concepto: ['¿Ocultarla la borra?', 'No. Se sigue abriendo con su enlace, así que los anuncios funcionan igual. Solo deja de salir en Google.'],
     pasos: [
