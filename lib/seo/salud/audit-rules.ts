@@ -6,7 +6,7 @@
 import { hamming, sha1 } from '@/lib/core/crawl-extract';
 import type { FindingInput } from '@/lib/core/findings-rules';
 import { tituloPasado } from '@/lib/core/fechado';
-import { esDeTramite, sePuedeOcultar } from '@/lib/core/tramite';
+import { esDeOtraEpoca, esDeTramite, sePuedeOcultar } from '@/lib/core/tramite';
 
 
 export type AuditPage = {
@@ -184,6 +184,8 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
     }
     // A partir de aquí, solo páginas indexables.
     if (p.inSitemap && sePuedeOcultar(p.url)) add('seo.thanks_indexable', k, { url: p.url });
+    // Con visitas desde Google no se propone: alguien la encuentra y le sirve.
+    if (!sobra && esDeOtraEpoca(p.url) && !input.gscPages?.some((g) => g.clicks > 0 && sameUrl(g.url, p.url))) add('seo.old_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
     if (sobra === 'ejemplo') add('seo.sample_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
     // Una plantilla del constructor con sus textos de ejemplo: se termina o se retira, no se le mejora el título.
     if (!sobra && p.facts?.sig?.includes('muestra')) {

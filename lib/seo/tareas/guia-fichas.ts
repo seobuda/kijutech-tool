@@ -26,6 +26,7 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   telefono_pulsable: 'error',
   anio_quitado: 'contenido',
   botones_arreglados: 'error',
+  paginas_ocultas: 'estructura',
   llamada_accion: 'contenido',
   accesibilidad_web: 'estructura',
   legal_web: 'otro',
@@ -246,11 +247,11 @@ export const FICHAS: Record<string, Ficha> = {
     que: 'En estas páginas el formulario no sale, o no hay ninguna forma de contactar.',
     queUna: 'En la página el formulario no sale, o no hay ninguna forma de contactar.',
     gana: 'No perder contactos de quien ya está en la web. No trae visitas nuevas.',
-    concepto: ['¿Por qué se lee un código?', 'WordPress cambia un código entre corchetes por el formulario. Si el plugin está apagado, se queda el código.'],
+    concepto: ['¿Por qué se lee un código?', 'WordPress cambia un código entre corchetes por el formulario. Falla con el plugin apagado o en un módulo que no lo ejecuta.'],
     pasos: [
       'Abre la página en una ventana privada y mira qué se ve.',
       'En WordPress, comprueba que el plugin de formularios está activo.',
-      'Mira que el formulario existe y vuelve a ponerlo en la página.',
+      'Si está activo, pon el formulario en su propio módulo.',
       'Deja también un teléfono o un correo a la vista.',
       'Envía una prueba y pregunta al cliente si le ha llegado.'
     ],
@@ -437,6 +438,21 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'El título no lleva año y el texto se lee bien hoy.',
     error: 'Poner el año nuevo sin haber cambiado nada más.'
+  },
+  paginas_ocultas: {
+    para: 'Para que Google enseñe la página buena y no una versión vieja.',
+    que: 'Son páginas antiguas, copias o páginas de anuncios, y Google puede enseñarlas.',
+    queUna: 'Es una página antigua, una copia o la de un anuncio, y Google puede enseñarla.',
+    gana: 'Que no compitan con la página buena. No trae visitas por sí solo.',
+    concepto: ['¿Ocultarla la borra?', 'No. Se sigue abriendo con su enlace, así que los anuncios funcionan igual. Solo deja de salir en Google.'],
+    pasos: [
+      'Abre cada página y busca cuál es la versión buena.',
+      'Comprueba que no se usa: menú, portada y campañas.',
+      'En el plugin de SEO, marca que no salga en Google.',
+      'Si ya no sirve a nadie, redirígela a la buena.'
+    ],
+    bien: 'La página se abre con su enlace y lleva «noindex».',
+    error: 'Ocultar la página que sí trae visitas.'
   },
   botones_arreglados: {
     para: 'Para que quien pulsa un botón llegue a donde espera.',

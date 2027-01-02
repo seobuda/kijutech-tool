@@ -64,6 +64,7 @@ export const PARA_CLIENTE: Record<string, string> = {
   telefono_pulsable: 'Teléfonos que se pueden pulsar para llamar',
   anio_quitado: 'Artículos que se leen bien cualquier año',
   botones_arreglados: 'Botones que no funcionaban y ahora llevan a contactar',
+  paginas_ocultas: 'Páginas antiguas que ya no compiten con las buenas',
   llamada_accion: 'Invitaciones a contactar más claras',
   accesibilidad_web: 'Una web más fácil de usar para todo el mundo',
   legal_web: 'Textos legales completos',

@@ -68,6 +68,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   h1_comentarios: brain('comentarios'),
   anio_quitado: brain('al_dia'),
   botones_arreglados: brain('botones'),
+  paginas_ocultas: brain('ocultar'),
   llamada_accion: brain('llamada'),
   accesibilidad_web: brain('nombres'),
   imagen_principal: brain('imagen_principal'),

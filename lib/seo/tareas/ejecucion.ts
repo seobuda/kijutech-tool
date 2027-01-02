@@ -43,6 +43,7 @@ const NADA: Record<string, string> = {
   cadenas: 'Brain no puede arreglar esos enlaces: míralos a mano en el menú, el pie y las redirecciones.',
   salientes: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
   mapa_sitio: 'El mapa falta, no se abre o lo cierra el robots.txt: se arregla en el plugin de SEO.',
+  ocultar: 'No queda ninguna página que Brain pueda ocultar: míralo a mano.',
   indexacion: 'No queda ninguna página que Brain pueda preparar: míralo a mano.',
   soft404: 'Es la respuesta de toda la web a direcciones que no existen: se arregla en el servidor.',
   negocio: 'Falta la web o el cliente del proyecto: ponlos en «Editar proyecto».',

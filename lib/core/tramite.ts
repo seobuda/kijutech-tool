@@ -12,5 +12,8 @@ const casa = (re: RegExp, url: string): boolean => {
     return false;
   }
 };
+/** Por su nombre, una versión antigua, una copia o la página de un anuncio. Solo cuenta el final: la hija de una antigua puede ser la de ahora. */
+const OTRA_EPOCA = /\/(?!(?:[\w-]+-)?(?:google|meta|facebook|instagram|tiktok|linkedin|amazon|youtube|bing|microsoft|search|shopping|display)-ads\/?$)(?![\w-]*years?-old\/?$)(?:lp-[\w-]+|[\w-]+-(?:old(?:-\d)?|ads|duplicad[oa]))\/?$/i;
 export const esDeTramite = (url: string): boolean => casa(TRAMITE, url);
 export const sePuedeOcultar = (url: string): boolean => casa(SEGURO, url);
+export const esDeOtraEpoca = (url: string): boolean => casa(OTRA_EPOCA, url);

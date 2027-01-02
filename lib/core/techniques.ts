@@ -83,6 +83,7 @@ export const TECHNIQUES: Technique[] = [
   { key: 'telefono_pulsable', domain: 'seo', label: 'Hacer que el teléfono se pueda pulsar', metric: 'clics', windowDays: 56 },
   { key: 'anio_quitado', domain: 'seo', label: 'Quitar el año pasado de un artículo', metric: 'clics', windowDays: 56 },
   { key: 'botones_arreglados', domain: 'seo', label: 'Arreglar botones que no llevan a nada', metric: 'clics', windowDays: 56 },
+  { key: 'paginas_ocultas', domain: 'seo', label: 'Ocultar a Google páginas antiguas o de anuncios', metric: 'impresiones', windowDays: 56 },
   { key: 'llamada_accion', domain: 'seo', label: 'Añadir una llamada a la acción', metric: 'clics', windowDays: 56 },
   { key: 'accesibilidad_web', domain: 'seo', label: 'Quitar barreras de accesibilidad', metric: 'clics', windowDays: 56 },
   { key: 'legal_web', domain: 'seo', label: 'Completar los textos legales', metric: 'clics', windowDays: 56 },

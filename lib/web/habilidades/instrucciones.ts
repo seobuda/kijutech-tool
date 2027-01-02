@@ -170,6 +170,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  ocultar: {
+    descripcion: "Prepara ocultar a Google una página antigua, duplicada o de un anuncio, sin cerrarla. Una persona lo decide antes. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   pagina: {
     descripcion: "Cómo se escribe una página nueva, sea de servicio, de zona o de campaña. Lo comparten las que crean borradores.",
     huella: '2ed64ba91f22',
