@@ -5,7 +5,7 @@
 //  - Con la base de datos (cuentas de prueba propias que se borran al terminar) y salidas FALSAS registradas en la prueba
 //    (Telegram, correo, equipo y fuente de trabajo; nunca ClickUp, Telegram ni Resend de verdad). El registro global se
 //    deja exactamente como estaba en afterAll.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { adsAccounts, adsAlertDeliveries, adsFindings, adsSettings, clients, tenants } from '@/lib/db/schema';
@@ -26,6 +26,10 @@ import {
   type TelegramOutbound,
   type WorkSource
 } from '@/lib/core/capabilities';
+
+// De 03:10 a 06:30 Ads calla a propósito (lo prueba ads-v2-cierre): sin esto, estas pruebas fallarían de madrugada.
+vi.mock('@/lib/ads/cierre-rules', async (orig) => ({ ...(await orig<typeof import('@/lib/ads/cierre-rules')>()), quietAfterClose: () => false }));
+
 import {
   autoBlockedReason,
   blindSummary,

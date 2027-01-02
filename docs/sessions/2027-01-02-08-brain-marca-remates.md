@@ -1,7 +1,7 @@
 # Brain remata los títulos sueltos
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-q-remates  
-**Commit:** pendiente  
+**Commit:** fc7de2a5  
 
 Encargo BRAIN-MARCA. Base: 8f232330. Construye Opus 5.6. Sale de acortar los títulos en muynoni.com: 28 de 29 bien. La que faltaba tenía su propio título en Yoast, y volver a pedirlo no la arreglaba.
 
@@ -9,6 +9,7 @@ Encargo BRAIN-MARCA. Base: 8f232330. Construye Opus 5.6. Sale de acortar los tí
 - `lib/web/habilidades/contenido/coletilla/habilidad.ts`: si la plantilla ya está bien, cambia el título de las páginas que lo llevan escrito a mano. Hasta diez por vez, con su vista previa y deshacer.
 - `lib/seo/tareas/web-brain.ts` y `ejecucion.ts`: el encargo lleva solo las páginas que siguen mal, aunque quede una.
 - Textos de la revisión de la tanda P: el aviso del H1 ya no nombra una tarea que puede no existir; en Posiciones, «Mapa» vuelve a ser solo el de Google.
+- `tests/ads-avisos-llegan.test.ts`: fallaba siempre entre las 03:10 y las 06:30 y no dejaba publicar de madrugada. Ya no depende de la hora.
 
 ## Migraciones aplicadas
 Ninguna.
