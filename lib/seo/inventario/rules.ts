@@ -688,7 +688,7 @@ export function coveredBy(keyword: string, pages: Page[], zones: string[] = [], 
   for (const p of pages) {
     if (p.utility || !p.indexable) continue;
     if (p.queries.some((q) => q.impressions >= MIN_QUERY_IMPRESSIONS && (q.position ?? 99) <= 20 && keywordKey(q.query) === key)) return p;
-    if (!p.isHome && nombraElTema(keyword, p, zones, estricto || p.pageType === 'transaccional')) return p;
+    if (!p.isHome && nombraElTema(keyword, p, zones, estricto || (p.pageType === 'transaccional' && p.role !== 'servicio'))) return p;
   }
   return null;
 }

@@ -215,6 +215,12 @@ describe('Mapa de contenidos: propuestas', () => {
     // Con una sola palabra más, el tema es muy ancho.
     expect(nombraElTema('tratamientos faciales', p('Masaje facial en casa'))).toBe(false);
   });
+  it('la página del servicio cubre su tratamiento; una ficha de producto, no', () => {
+    const p = { ...pages[0], url: 'https://x.es/acne-facial/', title: 'Acné facial', h1: null, isHome: false, utility: false, indexable: true, queries: [], pageType: 'transaccional' as const };
+    expect(coveredBy('tratamiento acné facial', [{ ...p, role: 'servicio' }])).not.toBeNull();
+    expect(coveredBy('tratamiento acné facial', [{ ...p, role: 'suelta' }])).toBeNull();
+    expect(coveredBy('tratamiento acné facial', [{ ...p, role: 'servicio' }], [], true)).toBeNull();
+  });
   it('nunca lo ya cubierto, lo que tiene brief, lo que pide una página de venta ni variantes de lo mismo', () => {
     expect(coveredBy('dolor de implante', pages)?.urlHash).toBe(h('/blog/dolor-implante'));
     expect(proposeArticles(input({ ideas: [idea('dolor implante'), idea('implantes precio clínica', 900, 'servicio'), idea('sin demanda', null)] }))).toEqual([]);
