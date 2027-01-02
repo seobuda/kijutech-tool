@@ -272,6 +272,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   // Diagnóstico de las webs conectadas (lib/web/diagnostico, 31 dic 2026).
   'web.telefono_sin_enlace': 'telefono_pulsable',
   'web.sin_llamada': 'llamada_accion',
+  'web.articulo_sin_llamada': 'llamada_accion',
   'web.boton_sin_nombre': 'accesibilidad_web',
   'web.zoom_bloqueado': 'accesibilidad_web',
   'web.sin_textos_legales': 'legal_web',

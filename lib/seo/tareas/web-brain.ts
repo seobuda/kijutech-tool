@@ -17,7 +17,7 @@ export function encargoDeWeb(receta: string, hs: HalladoWeb[], vivas: string[] =
     const comun = xs.find((x) => !x.url);
     return sale(conUrl(xs, (e) => ({ telefonos: lista(e.telefonos) })), comun ? { plantilla: { telefonos: lista(comun.e.telefonos) } } : null);
   }
-  if (receta === 'llamada') return sale(conUrl(de('web.sin_llamada')));
+  if (receta === 'llamada') return sale([...conUrl(de('web.sin_llamada')), ...conUrl(de('web.articulo_sin_llamada'), () => ({ medio: true }))].slice(0, MAX));
   // Las medidas que faltan las pone el tema: aligerarlas no lo arregla.
   if (receta === 'imagenes') return sale(conUrl(de('seo.images_heavy')));
   if (receta === 'imagen_principal') return sale(conUrl(de('web.imagen_principal_tarde'), (e) => ({ imagen: e.imagen })));

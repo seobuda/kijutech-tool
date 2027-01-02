@@ -5,11 +5,11 @@ import type { Leido } from '@/lib/web/runs/protocolo';
 
 export type Llamada = { titulo: string; frase: string; boton: string };
 /** Tres formas de invitar a contactar desde una página. */
-export async function escribirLlamada(q: QuienPide, pagina: Leido, pide: { destino: string; nota?: string | null }): Promise<ConCoste<Llamada[]>> {
+export async function escribirLlamada(q: QuienPide, pagina: Leido, pide: { destino: string; donde?: string; nota?: string | null }): Promise<ConCoste<Llamada[]>> {
   const r = await pedir(q, {
     habilidad: 'llamada',
     esfuerzo: 'medium',
-    tarea: instruccion('llamada', { destino: pide.destino }),
+    tarea: instruccion('llamada', { destino: pide.destino, donde: pide.donde ?? 'el final de esta página. Quien llega hasta aquí ya la ha leído' }),
     datos: `${deLaWeb(`Dirección: ${pagina.url}\nTítulo: ${pagina.titulo}\n\n${paginaEntera(pagina, 40_000)}`)}${indicacion(pide.nota)}`
   });
   const v = (r.valor as { opciones?: unknown } | null)?.opciones;

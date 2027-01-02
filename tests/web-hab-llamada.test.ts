@@ -86,6 +86,29 @@ describe('llamada', () => {
     expect(await plan()).toMatchObject({ tipo: 'manual' });
     expect(ia.escribe).not.toHaveBeenCalled();
   });
+  describe('a mitad de un artículo largo', () => {
+    const P = (n: number, t = 'Texto') => `${t} ${'palabra '.repeat(n)}fin.`;
+    const MEDIO = { pages: [{ url: `${O}/articulo/`, medio: true }] };
+    beforeEach(() => void w.pagina('/articulo/', [P(200, 'Uno'), { tipo: 'h2', html: 'Segundo' }, P(200, 'Dos'), { tipo: 'h2', html: 'Tercero' }, P(300, 'Tres'), '<a href="/contacto/">Pide cita</a>'], { titulo: 'Artículo' }));
+    it('la pone antes de un apartado, aunque al final ya hubiera una; repetir no duplica y se deshace', async () => {
+      const antes = w.html('/articulo/');
+      const r = await b.prepara('llamada', MEDIO);
+      expect(r.items[0]).toMatchObject({ status: 'preparado', payload: { espera: { medio: true }, vista: [{ contexto: expect.stringContaining('A mitad del artículo') }] } });
+      expect(ia.escribe.mock.calls[0][2].donde).toMatch(/mitad/);
+      expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+      const html = w.html('/articulo/');
+      expect(html.indexOf(A.titulo)).toBeGreaterThan(html.indexOf('Uno'));
+      expect(html.indexOf(A.titulo)).toBeLessThan(html.indexOf('Tercero'));
+      expect((await b.prepara('llamada', MEDIO)).items[0].reason).toContain('ya lleva');
+      expect(await b.deshace(r.id)).toBe('deshecha');
+      expect(w.html('/articulo/')).toBe(antes);
+    });
+    it('sin un hueco entre apartados, a mano', async () => {
+      w.pagina('/articulo/', [P(700)], { titulo: 'Artículo' });
+      expect((await b.prepara('llamada', MEDIO)).items[0]).toMatchObject({ status: 'manual' });
+      expect(ia.escribe).not.toHaveBeenCalled();
+    });
+  });
   it('no actúa si ya lleva a contactar', async () => {
     w.pagina('/banos/', [relleno, '<a href="/contacto/">Pide presupuesto</a>']);
     expect(await plan()).toMatchObject({ tipo: 'ya' });

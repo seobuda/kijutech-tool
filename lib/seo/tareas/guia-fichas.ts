@@ -431,8 +431,8 @@ export const FICHAS: Record<string, Ficha> = {
   },
   llamada_accion: {
     para: 'Para que quien se interesa sepa cómo contactar.',
-    que: 'Estas páginas explican un servicio y terminan sin decir cómo contactar.',
-    queUna: 'La página explica un servicio y termina sin decir cómo contactar.',
+    que: 'Quien lee estas páginas no encuentra a tiempo cómo contactar.',
+    queUna: 'Quien lee la página no encuentra a tiempo cómo contactar.',
     gana: 'Más contactos con las mismas visitas. Cuántos, depende de la oferta.',
     concepto: ['¿Qué es una llamada a la acción?', 'Una frase corta con un botón que dice qué hacer ahora: pedir presupuesto, reservar o llamar.'],
     pasos: [
@@ -440,7 +440,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Elige una sola acción: llamar, pedir presupuesto o reservar.',
       'Añade una frase que diga qué pasa después y un botón debajo.',
       'Enlaza el botón con el formulario o con el teléfono.',
-      'Repítelo al final si la página es larga.'
+      'En un artículo largo, ponla a mitad, antes de un apartado.'
     ],
     bien: 'Desde cualquier punto de la página se ve cómo contactar y el botón funciona.',
     error: 'Poner varios botones distintos que compiten entre sí.'

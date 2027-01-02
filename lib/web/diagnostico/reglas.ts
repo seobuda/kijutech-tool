@@ -34,6 +34,7 @@ export type TipoWeb = { kind: string; area: string; severity: Severity; title: s
 /** Todo lo que sabe ver este diagnóstico. La técnica de cada uno, en lib/seo/plan/rules.ts. */
 export const TIPOS: TipoWeb[] = [
   { kind: 'web.telefono_sin_enlace', area: 'conversion', severity: 'aviso', title: 'Teléfono que no se puede pulsar', explain: 'El teléfono está escrito, pero en el móvil no llama al tocarlo. Se pierden llamadas.' },
+  { kind: 'web.articulo_sin_llamada', area: 'conversion', severity: 'aviso', title: 'Artículo con visitas que no invita a nada', explain: 'Llega gente desde Google, lee y se va. La primera forma de contactar está al final o no está.' },
   { kind: 'web.sin_llamada', area: 'conversion', severity: 'aviso', title: 'Página sin forma de contactar', explain: 'La página explica un servicio y no lleva a contactar. Quien se interesa no sabe qué hacer.' },
   { kind: 'web.boton_sin_nombre', area: 'accesibilidad', severity: 'info', title: 'Botones sin nombre', explain: 'Hay botones o enlaces que son solo un icono. Quien usa un lector de pantalla no sabe qué hacen.' },
   { kind: 'web.zoom_bloqueado', area: 'accesibilidad', severity: 'info', title: 'No deja ampliar en el móvil', explain: 'La página impide ampliar con los dedos. A quien ve mal le cuesta leerla.' },
@@ -103,7 +104,7 @@ const CLASE_FORM = /(^|[\s_-])(forms?|formulario|formulari|wpforms|wpcf7|gform|f
 const DE_SERVICIO = /\/(servicios?|serveis?|services?)\/(?!(page|pagina|categor\w+|tag)(\/|$)|\d+\/?$)[^/]+/i;
 const tipoDatos = (html: string, t: string): boolean => [...html.matchAll(/"@type"\s*:\s*(\[[^\]]*\]|"[^"]*")/g)].some((m) => new RegExp(`["/]${t}"`).test(m[1])) || new RegExp(`itemtype=["']https?://schema\\.org/${t}["']`, 'i').test(html);
 
-export type Vista = { /** Cuenta todo, también la cabecera y el pie. */ algunaVia: boolean; codigoForm: string | null; palabras: number; precio: boolean; /** Párrafos y títulos del contenido, en orden. */ bloques: { tipo: string; texto: string }[]; telefonos: string[]; contacto: boolean; sinNombre: number; zoom: boolean; imagenTarde: string | null; relleno: string | null; mide: boolean; permiso: boolean; privacidad: boolean; anio: number | null; formularios: number; articulo: boolean; migas: boolean; /** A dónde llevan la cabecera y el menú, y lo mismo con el pie. */ menu: string[]; marco: string[]; /** Palabras que presentan el producto o la categoría; null si no lo es. */ producto: number | null; categoria: number | null };
+export type Vista = { /** Cuenta todo, también la cabecera y el pie. */ algunaVia: boolean; codigoForm: string | null; palabras: number; /** Palabras que hay que pasar hasta la primera forma de contactar. 0: está en la cabecera o flota. Null: no hay. */ hastaContacto: number | null; precio: boolean; /** Párrafos y títulos del contenido, en orden. */ bloques: { tipo: string; texto: string }[]; telefonos: string[]; contacto: boolean; sinNombre: number; zoom: boolean; imagenTarde: string | null; relleno: string | null; mide: boolean; permiso: boolean; privacidad: boolean; anio: number | null; formularios: number; articulo: boolean; migas: boolean; /** A dónde llevan la cabecera y el menú, y lo mismo con el pie. */ menu: string[]; marco: string[]; /** Palabras que presentan el producto o la categoría; null si no lo es. */ producto: number | null; categoria: number | null };
 export function mirarPagina(html: string): Vista {
   const raiz = parse(html) as unknown as Nodo;
   const nodos = [...todos(raiz)];
@@ -114,7 +115,8 @@ export function mirarPagina(html: string): Vista {
   const oculto = (n: Nodo) => dentroDe(n, (x) => at(x, 'aria-hidden') === 'true' || at(x, 'hidden') !== null || /display\s*:\s*none/i.test(at(x, 'style') ?? ''));
   const nombre = (n: Nodo) => Boolean(texto(n) || at(n, 'aria-label')?.trim() || at(n, 'aria-labelledby') || at(n, 'title')?.trim() || [...todos(n)].some((x) => (x.tagName === 'img' && at(x, 'alt')?.trim()) || (x.nodeName === 'title' && (x.childNodes ?? []).some((c) => c.value?.trim())) || at(x, 'aria-label')?.trim() || (x.tagName === 'input' && at(x, 'value')?.trim())));
   const cromo = (n: Nodo) => dentroDe(n, (x) => ['header', 'footer', 'nav'].includes(x.tagName ?? '') || ['banner', 'contentinfo', 'navigation'].includes(at(x, 'role') ?? ''));
-  const formularios = nodos.filter((n) => n.tagName === 'form' && !/search|buscar/i.test(`${at(n, 'role')} ${at(n, 'class')} ${at(n, 'action')}`) && [...todos(n)].some((x) => x.tagName === 'textarea' || (x.tagName === 'input' && ['email', 'tel'].includes(at(x, 'type') ?? '')))).length;
+  const conDatos = (n: Nodo) => !/search|buscar/i.test(`${at(n, 'role')} ${at(n, 'class')} ${at(n, 'action')}`) && [...todos(n)].some((x) => x.tagName === 'textarea' || (x.tagName === 'input' && ['email', 'tel'].includes(at(x, 'type') ?? '')));
+  const formularios = nodos.filter((n) => n.tagName === 'form' && conDatos(n)).length;
   const lleva = (a: Nodo) => CONTACTA.test(at(a, 'href')!) || PIDE.test(plano(`${texto(a)} ${at(a, 'href')!.replace(/^https?:\/\/[^/]+/, '')}`));
   const grande = nodos.filter((n) => n.tagName === 'img' && !cromo(n) && !oculto(n) && !/logo|icon|avatar|emoji/i.test(`${at(n, 'class')} ${at(n, 'src')} ${at(n, 'alt')}`) && Number(at(n, 'width') ?? 0) >= 600)[0];
   const antes = grande ? texto(body).indexOf(at(grande, 'alt') ?? '\u0000') : -1;
@@ -123,6 +125,13 @@ export function mirarPagina(html: string): Vista {
   const clase = at(body, 'class') ?? '';
   const sinCodigo = visible && CODIGO_FORM.test(visible) ? [...recorrer(body, (y) => FUERA.has(y.nodeName) || ['pre', 'code', 'textarea'].includes(y.tagName ?? ''))].map((x) => (x.nodeName === '#text' ? x.value ?? '' : '')).join(' ') : '';
   const palabras = (re: RegExp) => nodos.filter((n) => re.test(` ${at(n, 'class') ?? ''} ${at(n, 'id') ?? ''} `)).reduce((s, n) => s + texto(n).split(' ').filter(Boolean).length, 0);
+  const lejos = (): number | null => {
+    // «Contacto» en el menú no cuenta: en el móvil está escondido. Un teléfono o un botón de pedir cita en la cabecera, sí.
+    const arriba = enlaces.some((a) => !oculto(a) && dentroDe(a, (x) => x.tagName === 'header' || at(x, 'role') === 'banner') && (/^(tel:|https?:\/\/(wa\.me|api\.whatsapp\.com))/i.test(at(a, 'href')!) || /\b(presupuest|cita|reserva|llama|pressupost)/.test(plano(texto(a)))));
+    if (arriba || flota(html)) return 0;
+    const sitios = nodos.filter((n) => !cromo(n) && !oculto(n) && ((n.tagName === 'a' && at(n, 'href') !== null && lleva(n)) || (n.tagName === 'button' && PIDE.test(plano(texto(n)))) || (n.tagName === 'form' && conDatos(n))));
+    return sitios.length ? posicion(body, sitios[0]) : null;
+  };
   const en = (tags: string[]) => enlaces.filter((a) => dentroDe(a, (x) => tags.includes(x.tagName ?? ''))).map((a) => at(a, 'href')!);
   return {
     algunaVia: HAY_CONTACTO.test(html) || /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{7,}\d/i.test(visible) || nodos.some((n) => (n.tagName === 'form' && !/search|buscar/i.test(`${at(n, 'role')} ${at(n, 'class')} ${at(n, 'action')}`)) || (n.tagName === 'iframe' && !/google\.[a-z.]+\/maps|maps\.google|openstreetmap/i.test(`${at(n, 'src')} ${at(n, 'data-src')}`)) || (n !== body && !/search|buscar/i.test(`${at(n, 'class')} ${at(n, 'id')}`) && CLASE_FORM.test(`${at(n, 'class') ?? ''} ${at(n, 'id') ?? ''}`))),
@@ -136,6 +145,7 @@ export function mirarPagina(html: string): Vista {
     categoria: /\btax-product_cat\b/.test(clase) ? palabras(/ (term-description|page-description) /) : null,
     telefonos: [...new Set((visible.match(TEL) ?? []).map((t) => t.trim()))].filter((t) => !pulsables.has(cifras(t))),
     contacto: formularios > 0 || enlaces.some((a) => !cromo(a) && lleva(a)) || nodos.some((n) => n.tagName === 'button' && !cromo(n) && PIDE.test(plano(texto(n)))),
+    hastaContacto: lejos(),
     sinNombre: nodos.filter((n) => (n.tagName === 'button' || (n.tagName === 'a' && at(n, 'href'))) && !oculto(n) && !nombre(n)).length,
     zoom: nodos.some((n) => n.tagName === 'meta' && plano(at(n, 'name') ?? '') === 'viewport' && /user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*1(\.0*)?\b/i.test(at(n, 'content') ?? '')),
     // Solo la primera imagen grande del contenido, y si lo de delante es corto: más abajo, cargar tarde está bien.
@@ -149,6 +159,9 @@ export function mirarPagina(html: string): Vista {
     articulo: /\b(single-post|archive|category|blog|tag|author|search)\b/.test(at(body, 'class') ?? '') || nodos.some((n) => n.tagName === 'meta' && at(n, 'property') === 'og:type' && at(n, 'content') === 'article' && nodos.some((m) => m.tagName === 'meta' && at(m, 'property') === 'article:published_time'))
   };
 }
+/** Un texto largo en el que hay que leer casi todo para encontrar cómo contactar. */
+export const LEJOS = 500;
+export const tardaEnInvitar = (v: Vista): boolean => v.bloques.reduce((n, b) => n + b.texto.split(' ').filter(Boolean).length, 0) >= LEJOS && (v.hastaContacto === null || v.hastaContacto >= LEJOS);
 /** Palabras que se leen en el contenido antes de llegar a ese elemento, sin contar cabecera ni menú. */
 function posicion(body: Nodo, hasta: Nodo): number {
   let palabras = 0;
@@ -161,7 +174,7 @@ function posicion(body: Nodo, hasta: Nodo): number {
 
 const h = (kind: string, url: string | null, evidence: Record<string, unknown> = {}, value: number | null = null): FindingInput => ({ kind, dedupeKey: `${kind}:${url ?? ''}`.slice(0, 500), url, value, evidence });
 /** Lo que hace falta saber además de las páginas. `contactos`: si Tag Manager los cuenta; null, no se sabe. */
-export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe si se piden en algún sitio. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null; /** Si cada dominio al que avisan los formularios recibe correo. Null: no se ha podido saber. */ destinos?: Map<string, boolean | null>; /** La última prueba de correo de esta web llegó. */ correoLlega?: boolean };
+export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe si se piden en algún sitio. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Los artículos que más clics traen, y los que ya tenían ese aviso. */ visitados?: Map<string, number | null>; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null; /** Si cada dominio al que avisan los formularios recibe correo. Null: no se ha podido saber. */ destinos?: Map<string, boolean | null>; /** La última prueba de correo de esta web llegó. */ correoLlega?: boolean };
 /** Se saben sin abrir esa dirección: salen del último repaso o de los mapas. */
 export const SIN_ABRIR = ['web.sin_traducir', 'web.mapa_roto'];
 /** De qué no se puede decir nada, aunque no salga. */
@@ -261,7 +274,7 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
   if (vistas.length >= 3) for (const t of vistas[0].v.telefonos) if (vistas.every((x) => x.v.telefonos.some((y) => cifras(y) === cifras(t)))) deTodas.add(cifras(t));
   if (deTodas.size) out.push(h('web.telefono_sin_enlace', null, { telefonos: vistas[0].v.telefonos.filter((t) => deTodas.has(cifras(t))), plantilla: true }));
   // Una web hecha de artículos no tiene servicios que contratar: tampoco se le pide a su portada.
-  const esBlog = vistas.filter((x) => x.v.articulo).length * 2 >= vistas.length;
+  const esBlog = vistas.filter((x) => x.v.articulo && !mas.visitados?.has(x.url)).length * 2 >= vistas.filter((x) => !x.v.articulo || !mas.visitados?.has(x.url)).length;
   for (const { url, vende, html, v } of vistas) {
     if (v.codigoForm && !v.articulo) out.push(h('web.formulario_roto', url, { codigo: v.codigoForm }));
     // Con cuatro palabras, la página se pinta después y no se sabe.
@@ -273,6 +286,7 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
     const tel = v.telefonos.filter((t) => !deTodas.has(cifras(t)));
     if (tel.length) out.push(h('web.telefono_sin_enlace', url, { telefonos: tel.slice(0, 5) }));
     if (vende && !esBlog && !v.articulo && !v.contacto && !v.codigoForm) out.push(h('web.sin_llamada', url));
+    if (mas.visitados?.has(url) && !esBlog && v.articulo && !v.codigoForm && tardaEnInvitar(v)) out.push(h('web.articulo_sin_llamada', url, { clics: mas.visitados.get(url) }, mas.visitados.get(url)));
     if (v.imagenTarde) out.push(h('web.imagen_principal_tarde', url, { imagen: v.imagenTarde }));
     if (v.producto !== null && v.producto < 40) out.push(h('web.producto_sin_texto', url, {}, v.producto));
     if (v.categoria !== null && v.categoria < 20) out.push(h('web.categoria_sin_texto', url, {}, v.categoria));

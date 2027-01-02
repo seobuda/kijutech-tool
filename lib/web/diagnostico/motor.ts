@@ -131,6 +131,17 @@ async function buscadas(tenantId: string, projectId: string): Promise<Busqueda[]
   return rows.map((r) => ({ url: r.url, busqueda: r.busqueda, impresiones: Number(r.impresiones), posicion: Math.round(Number(r.posicion) * 10) / 10 }));
 }
 
+/** Las páginas que más clics traen desde Google en tres meses. Con menos de diez, no compensa. */
+async function masVisitadas(tenantId: string, projectId: string): Promise<{ url: string; clics: number }[]> {
+  const props = (await gscPropertiesForProject(tenantId, projectId)).filter((p) => p.lastDate).map((p) => p.id);
+  if (!props.length) return [];
+  const rows = (await db.execute(sql`
+    SELECT p.url, sum(d.clicks)::int AS clics FROM gsc_daily d JOIN gsc_pages p ON p.id = d.page_id
+    WHERE d.property_id IN (${sql.join(props.map((x) => sql`${x}`), sql`, `)}) AND d.search_type = 1 AND d.date >= current_date - 93
+    GROUP BY d.property_id, p.url HAVING sum(d.clicks) >= 10 ORDER BY 2 DESC LIMIT 40`)) as unknown as { url: string; clics: number }[];
+  return rows.map((r) => ({ url: r.url, clics: Number(r.clics) }));
+}
+
 type Bajar = (urls: { url: string; vende: boolean }[]) => Promise<{ paginas: PaginaWeb[] }>;
 /** `porPaginas`: avisos en los que no hay que fiarse del catálogo, y vale lo que se vea al abrir cada página. */
 type Tienda = { fallos: FindingInput[]; entero: boolean; escaparate: boolean; porPaginas: Set<string>; /** De lo que lee Google, lo que se ha podido comprobar. */ datos: string[] };
@@ -170,6 +181,11 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   const suyas = await buscadas(tenantId, site.projectId);
   const preguntas = suyas && preguntasDe(suyas.filter((b) => b.url !== elegidas[0].url && vende.has(b.url)), 500);
   for (const url of [...(preguntas ?? []).slice(0, 4).map((p) => p.url), ...con]) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
+  // Los artículos con más visitas: cuatro a la semana. El que ya tenía el aviso se vuelve a mirar aunque baje.
+  const visitas = new Map((await masVisitadas(tenantId, site.projectId)).map((x) => [x.url, x.clics]));
+  const nuevas = [...visitas.keys()].filter((u) => vende.has(u) && !elegidas.some((p) => p.url === u)).slice(0, 4);
+  const visitados = new Map<string, number | null>([...visitas, ...suyos.flatMap((f) => (f.kind === 'web.articulo_sin_llamada' && f.url && !visitas.has(f.url) ? [[f.url, null] as const] : []))]);
+  elegidas.push(...nuevas.map((url) => ({ url, vende: vende.get(url)! })));
   const fetcher = dep.fetcher ?? safeFetcher;
   const pausa = dep.pausa ?? 400;
   const raiz = elegidas[0].url;
@@ -188,7 +204,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   const mapa = fiables ? await leerMapas(casa, fetcher, pausa, dep.signal) : null;
   if (dep.signal?.aborted) return null;
   const enlaces = run && mapa?.hreflang === false && idiomasSueltos(filas, casa).length ? await enlacesDeIdioma(run.id) : [];
-  const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), mapa, enlaces, preguntas, ...(fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : {}) };
+  const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), mapa, enlaces, preguntas, visitados, ...(fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : {}) };
   if (salud?.formularios) {
     const dominios = [...new Set(salud.formularios.flatMap((f) => dominiosDe(f.destino_oculto)))].slice(0, 20);
     mas.destinos = new Map(await Promise.all(dominios.map(async (d) => [d, await (dep.recibe ?? recibe)(d).catch(() => null)] as const)));

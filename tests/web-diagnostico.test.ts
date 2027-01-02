@@ -28,6 +28,21 @@ describe('Diagnóstico de la web', () => {
     for (const x of ['<a href="https://wa.me/34600">Escríbenos</a>', '<form><input type="email"></form>', '<button>Reservar cita</button>', '<a href="/producto/?add-to-cart=3">Comprar</a>']) expect(ver(`<h1>S</h1>${x}`)).toEqual([]);
     expect(diagnosticar([{ url: 'https://a.es/blog/x/', vende: false, html: pag('<h1>Artículo</h1>') }], null, HOY)).toEqual([]);
   });
+  it('artículo con visitas: avisa si hay que leer casi todo para encontrar cómo contactar', () => {
+    const largo = `<p>${'palabra '.repeat(300)}</p><h2>Otro</h2><p>${'palabra '.repeat(300)}</p>`;
+    const art = (cuerpo: string) => ({ url: 'https://a.es/boxeo-40/', vende: true, html: pag(`<h1>Boxeo</h1>${cuerpo}`).replace('<body>', '<body class="single single-post">') });
+    const casa = { url: 'https://a.es/', vende: true, html: pag(BIEN) };
+    const k = (cuerpo: string, clics: number | null = 30) => diagnosticar([casa, art(cuerpo)], null, HOY, { visitados: new Map([['https://a.es/boxeo-40/', clics]]) }).filter((f) => f.kind === 'web.articulo_sin_llamada');
+    const boton = '<a href="/contacto/">Pide presupuesto</a>';
+    expect(k(largo)).toMatchObject([{ url: 'https://a.es/boxeo-40/', value: 30 }]);
+    expect(k(`${largo}${boton}`)).toHaveLength(1);
+    expect(k(`<p>Hola.</p>${boton}${largo}`)).toEqual([]);
+    expect(k('<p>Corto.</p>')).toEqual([]);
+    expect(diagnosticar([casa, art(largo)], null, HOY).map((f) => f.kind)).not.toContain('web.articulo_sin_llamada');
+    // Una web hecha de artículos no vende.
+    const otro = (n: number) => ({ ...art(largo), url: `https://a.es/otro-${n}/` });
+    expect(diagnosticar([casa, otro(1), otro(2), art(largo)], null, HOY, { visitados: new Map([['https://a.es/boxeo-40/', 30]]) }).map((f) => f.kind)).not.toContain('web.articulo_sin_llamada');
+  });
   it('a un blog no se le pide vender', () => {
     const art = { url: 'https://a.es/diez-ideas/', vende: true, html: pag('<h1>Diez ideas</h1>').replace('<body>', '<body class="post-template-default single single-post">') };
     const portada = { url: 'https://a.es/', vende: true, html: pag('<h1>Ideas</h1>') };

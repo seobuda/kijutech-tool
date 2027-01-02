@@ -5,9 +5,9 @@ import { elegidaEn, otrasDe, porque, prisasNuevas, SIN_SITIO } from '@/lib/web/h
 import { telefonosDe } from '@/lib/web/habilidades/comun/telefonos';
 import { claveEnlace, enlacesVistos, seLee } from '@/lib/web/habilidades/comun/vista';
 import type { Ctx, Receta } from '@/lib/web/habilidades/tipos';
-import { mirarPagina } from '@/lib/web/diagnostico/reglas';
+import { mirarPagina, tardaEnInvitar } from '@/lib/web/diagnostico/reglas';
 import { escribirLlamada, repasar } from '@/lib/web/runs/ia';
-import type { Leido } from '@/lib/web/runs/protocolo';
+import type { Leido, Segmento } from '@/lib/web/runs/protocolo';
 import { contarPalabras, datosInventados, mismaUrl, plano, promesasNuevas } from '@/lib/web/runs/rules';
 
 type Opcion = { titulo: string; frase: string; boton: string };
@@ -48,10 +48,24 @@ async function destinoDe(ctx: Ctx, url: string, html: string): Promise<Destino |
 }
 
 const YA = 'La página ya lleva a contactar.';
+/** ¿Lo resuelve ya? En un artículo no basta con que esté: tiene que verse antes de acabarlo. */
+const yaInvita = (html: string, medio: boolean): boolean => { const v = mirarPagina(html); return v.contacto && !(medio && tardaEnInvitar(v)); };
+/** El texto de mitad del artículo tras el que empieza otro apartado: así no parte una explicación. */
+export function aMitad(segmentos: Segmento[]): Segmento | null {
+  const largo = (s: Segmento) => contarPalabras(s.texto);
+  const total = segmentos.reduce((n, s) => n + largo(s), 0);
+  let van = 0;
+  const sitios: { s: Segmento; lejos: number }[] = [];
+  segmentos.forEach((s, i) => {
+    van += largo(s);
+    if (s.editable && !/^h[1-6]$/.test(s.tipo) && /^h[23]$/.test(segmentos[i + 1]?.tipo ?? '') && van >= 150 && van <= total * 0.7) sitios.push({ s, lejos: Math.abs(van - total * 0.4) });
+  });
+  return sitios.sort((a, b) => a.lejos - b.lejos)[0]?.s ?? null;
+}
 export const llamada: Receta = {
   key: 'llamada',
   area: 'conversion',
-  version: 1,
+  version: 2,
   fase: 'probada',
   estreno: true,
   piensa: 'medio',
@@ -59,15 +73,16 @@ export const llamada: Receta = {
   necesita: ['seccion.insertar'],
   antes: true, aspecto: true,
   sigueViva: true,
-  entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Llamada a la acción', datos: {} })),
+  entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Llamada a la acción', datos: p.medio === true ? { medio: true } : {} })),
   planificar: async (ctx, e) => {
     const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
     const { pagina: p, html } = a;
     if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para ver si ya invita a contactar.' };
-    if (mirarPagina(html).contacto) return { tipo: 'ya', motivo: YA };
+    const medio = e.datos.medio === true;
+    if (yaInvita(html, medio)) return { tipo: 'ya', motivo: YA };
     if (esContacto(e.url)) return { tipo: 'omitir', motivo: 'Es la página de contacto: no la necesita.' };
-    const ultimo = p.segmentos.filter((s) => s.editable).at(-1);
+    const ultimo = medio ? aMitad(p.segmentos) : p.segmentos.filter((s) => s.editable).at(-1);
     if (!ultimo) return { tipo: 'manual', motivo: SIN_SITIO };
     // Al elegir otra opción, la indicación es su texto («Llamar ahora»), no un destino: se queda el que había.
     const elegida = elegidaEn(ctx.nota);
@@ -78,9 +93,9 @@ export const llamada: Receta = {
     const pon = (o: Opcion, otras: Opcion[], dudoso: string | null) => ({
       tipo: 'cambiar' as const,
       peticiones: [{ objeto: p.objeto, ops: [{ op: 'seccion.insertar', ref: ultimo.ref, hash: ultimo.hash, posicion: 'despues', seccion: { tipo: 'llamada', titulo: o.titulo, texto: o.frase, boton: { texto: o.boton, url: destino.url }, fondo: 'marca' } }] }],
-      vista: [{ etiqueta: 'Llamada: título · frase · botón', antes: null, despues: junta(o), contexto: `Al final de la página. El botón lleva a ${destino.que}.`, ...(otras.length ? { otras: otras.map(junta) } : {}) }],
+      vista: [{ etiqueta: 'Llamada: título · frase · botón', antes: null, despues: junta(o), contexto: `${medio ? `A mitad del artículo, después de «${ultimo.texto.slice(0, 60).trim()}…».` : 'Al final de la página.'} El botón lleva a ${destino.que}.`, ...(otras.length ? { otras: otras.map(junta) } : {}) }],
       dudoso,
-      espera: { titulo: o.titulo, boton: o.boton, destino: destino.url, que: destino.que }
+      espera: { titulo: o.titulo, boton: o.boton, destino: destino.url, que: destino.que, ...(medio ? { medio } : {}) }
     });
     // Quien revisa ha elegido otra de las propuestas: se pone tal cual, sin volver a escribir.
     if (elegida) {
@@ -90,13 +105,13 @@ export const llamada: Receta = {
     }
     let pegas: string[] = [];
     for (let intento = 0; intento < 2; intento++) {
-      const ia = await escribirLlamada(ctx.q, p, { destino: destino.que, nota: [ctx.nota, pegas.length ? `La versión anterior no valía: ${pegas.join('; ')}` : ''].filter(Boolean).join('. ') || null });
+      const ia = await escribirLlamada(ctx.q, p, { destino: destino.que, ...(medio ? { donde: 'la mitad de este artículo. Quien lee aún no ha terminado: enlaza con lo que acaba de leer, sin cortar' } : {}), nota: [ctx.nota, pegas.length ? `La versión anterior no valía: ${pegas.join('; ')}` : ''].filter(Boolean).join('. ') || null });
       ctx.gasto(ia.usd);
       const todas = (ia.valor ?? []).map((o) => ({ o, pega: vale(o, conocido) }));
       pegas = todas.flatMap((x) => (x.pega ? [x.pega] : []));
       const buenas = todas.filter((x, i) => !x.pega && todas.findIndex((y) => !y.pega && norm(y.o.titulo) === norm(x.o.titulo)) === i).map((x, i) => ({ id: `o${i + 1}`, que: 'Llamada a la acción: título · frase · botón', texto: junta(x.o), o: x.o }));
       if (!buenas.length) continue;
-      const rep = await repasar(ctx.q, 'llamada', `Escribir varias llamadas a la acción para el final de esta página. El botón lleva a ${destino.que}. Se publicará solo una. ${ctx.nota ?? ''}`.trim(), p, buenas.map(({ id, que, texto }) => ({ id, que, texto })));
+      const rep = await repasar(ctx.q, 'llamada', `Escribir varias llamadas a la acción para ${medio ? 'la mitad de este artículo' : 'el final de esta página'}. El botón lleva a ${destino.que}. Se publicará solo una. ${ctx.nota ?? ''}`.trim(), p, buenas.map(({ id, que, texto }) => ({ id, que, texto })));
       ctx.gasto(rep.usd);
       // Una corrección puede romper las tres partes: si no vale tal cual, se descarta.
       const t = trasRepaso(rep.valor, buenas, () => false);
@@ -107,13 +122,14 @@ export const llamada: Receta = {
     }
     return { tipo: 'manual', motivo: `Brain no ha dado con una llamada que valga${porque(pegas)}.` };
   },
-  sigueTocando: async (ctx, url) => {
+  sigueTocando: async (ctx, url, espera) => {
     const html = await ctx.publica(url);
-    return html !== null && mirarPagina(html).contacto ? { hecho: true, motivo: YA } : null;
+    return html !== null && yaInvita(html, espera?.medio === true) ? { hecho: true, motivo: YA } : null;
   },
   comprobar: (p, espera, url) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
     if (!seLee(p.html, String(espera.titulo))) return 'La llamada nueva no se ve en la página.';
+    if (espera.medio && !yaInvita(p.html, true)) return 'La llamada no ha quedado a mitad del artículo.';
     return enlacesVistos(p.html, url).some((l) => norm(l.texto) === norm(String(espera.boton)) && l.clave === claveEnlace(String(espera.destino), url)) ? null : 'El botón de la llamada no lleva a donde debe.';
   }
 };
