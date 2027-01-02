@@ -209,6 +209,9 @@ describe('Mapa de contenidos: propuestas', () => {
     expect(nombraElTema('tratamiento diatermia facial', p('Diatermia Facial: Técnica para Reafirmar tu Piel sin Cirugía'))).toBe(true);
     expect(nombraElTema('tratamiento diatermia facial', p('Tratamientos faciales para pieles sensibles'))).toBe(false);
     expect(nombraElTema('tratamiento manchas cara', p('Causas de las manchas en la cara'))).toBe(false);
+    expect(nombraElTema('tratamiento acné facial', p('Acné facial: cómo prevenirlo en verano'))).toBe(false);
+    // Para retirar una propuesta ya hecha hace falta que la nombre entera.
+    expect(nombraElTema('tratamiento diatermia facial', p('Diatermia facial: la técnica'), [], true)).toBe(false);
     // Con una sola palabra más, el tema es muy ancho.
     expect(nombraElTema('tratamientos faciales', p('Masaje facial en casa'))).toBe(false);
   });

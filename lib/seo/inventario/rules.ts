@@ -668,26 +668,27 @@ export const yaEnMarcha = (keyword: string, enMarcha: EnMarcha[], zones: string[
 
 const TRATAMIENTO = /^tratamientos?$/;
 /** Una página de las causas o los síntomas no es la del tratamiento. */
-const OTRA_COSA = /(?<!\p{L})(causas?|s[ií]ntomas?|por qu[eé]|tipos de)(?!\p{L})/iu;
+const OTRA_COSA = /(?<!\p{L})(causas?|s[ií]ntomas?|por qu[eé]|tipos de|qu[eé] es|preven\p{L}+|evitar|en casa|caser[oa]s?|precios?|cu[aá]nto cuesta)(?!\p{L})/iu;
 /**
  * ¿Su título o su dirección nombran el tema entero? «Tratamiento diatermia facial» es la página «Diatermia facial: la técnica…»:
  * con dos palabras más, «tratamiento» no hace falta.
  */
-export function nombraElTema(keyword: string, p: { url: string; title: string | null; h1: string | null }, zones: string[] = []): boolean {
+export function nombraElTema(keyword: string, p: { url: string; title: string | null; h1: string | null }, zones: string[] = [], estricto = false): boolean {
   const texto = `${subjectOf(p)} ${decodeSlug(p.url)}`;
   if (loNombra(palabrasDe(keyword, zones), texto)) return true;
+  if (estricto) return false;
   const sin = keyword.split(/\s+/).filter((w) => !TRATAMIENTO.test(w.toLowerCase())).join(' ');
   if (sin === keyword.trim().replace(/\s+/g, ' ') || OTRA_COSA.test(subjectOf(p))) return false;
   const w = palabrasDe(sin, zones);
   return w.length >= 2 && loNombra(w, texto);
 }
 /** ¿Alguna página publicada responde ya a esta búsqueda? Por sus búsquedas reales o porque su título la nombra entera. */
-export function coveredBy(keyword: string, pages: Page[], zones: string[] = []): Page | null {
+export function coveredBy(keyword: string, pages: Page[], zones: string[] = [], estricto = false): Page | null {
   const key = keywordKey(keyword);
   for (const p of pages) {
     if (p.utility || !p.indexable) continue;
     if (p.queries.some((q) => q.impressions >= MIN_QUERY_IMPRESSIONS && (q.position ?? 99) <= 20 && keywordKey(q.query) === key)) return p;
-    if (!p.isHome && nombraElTema(keyword, p, zones)) return p;
+    if (!p.isHome && nombraElTema(keyword, p, zones, estricto || p.pageType === 'transaccional')) return p;
   }
   return null;
 }
@@ -865,10 +866,11 @@ export function proposeArticles(i: ProposalInput): Proposal[] {
   return out.sort((a, b) => b.value - a.value || a.dedupeKey.localeCompare(b.dedupeKey));
 }
 
+/** Retirar una ya hecha pide más que no proponerla: solo si una página la nombra entera. */
 /** Una propuesta sin decidir que ya no tiene sentido: algo la cubre, tiene brief o su página ya no está. */
 export function staleProposal(p: { kind: string; keyword: string; dedupeKey: string; target: string | null; merge: string | null }, ctx: { pages: Page[]; zones: string[]; taken: Set<string>; enMarcha?: EnMarcha[]; mergeable: Set<string> }): boolean {
   if (ctx.taken.has(p.dedupeKey)) return true;
-  if (p.kind === 'nuevo') return Boolean(coveredBy(p.keyword, ctx.pages, ctx.zones)) || yaEnMarcha(p.keyword, ctx.enMarcha ?? [], ctx.zones);
+  if (p.kind === 'nuevo') return Boolean(coveredBy(p.keyword, ctx.pages, ctx.zones, true)) || yaEnMarcha(p.keyword, ctx.enMarcha ?? [], ctx.zones);
   const alive = (h: string | null) => Boolean(h && ctx.pages.some((x) => x.urlHash === h && x.indexable));
   if (p.kind === 'actualizar') return !alive(p.target);
   return !alive(p.target) || !alive(p.merge) || !ctx.mergeable.has([p.target, p.merge].sort().join('|'));

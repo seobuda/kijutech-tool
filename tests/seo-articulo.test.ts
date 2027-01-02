@@ -43,8 +43,8 @@ describe('artículo: el prompt existe y es de Opus', () => {
     expect(encargoBase(sql, false)).toBe(sql);
     const r = encargoBase(sql, true);
     expect(r).not.toMatch(/en contacto del negocio|llamada a contactar concreta|termina invitando a actuar|por qué con este negocio|profesional \(el negocio\)/);
-    expect(frasesDeVenta('Escríbenos y reserva tu cita en nuestro centro.')).toEqual(['escríbenos', 'reserva tu cita', 'nuestro centro']);
-    expect(frasesDeVenta('Pregunta al centro qué equipo usa. Escribe lo que comes cada día.')).toEqual([]);
+    expect(frasesDeVenta('Escríbenos y reserva tu cita con nosotros en nuestro centro.')).toEqual(['escríbenos', 'reserva tu cita con nosotros', 'nuestro centro']);
+    expect(frasesDeVenta('Pide cita con tu dermatólogo. Pregunta al centro qué equipo usa. Escribe lo que comes cada día.')).toEqual([]);
   });
   it('en una web que solo publica, el redactor no pide contacto', () => {
     expect(notasRedactor(true)).toMatch(/No pidas contacto/);

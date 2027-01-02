@@ -24,6 +24,7 @@ Ninguna.
 ## Decisiones técnicas tomadas en auto mode
 - **La página de contacto se busca entre las que Brain puede enlazar.** Si no está ahí, el texto no nombra ninguna vía: mejor sin llamada que con una inventada.
 - **Quitar la orden de vender en vez de añadir otra.** El ajuste «no pidas contacto» ya iba en el mensaje y el redactor no lo cumplía: el encargo base pedía lo contrario. Probado con una redacción real (Opus 5.6): sin frases de venta, sin nombrar la web y sin huecos por verificar. Si alguien edita ese encargo en el panel y cambia esas frases, la sustitución no se aplica; queda el aviso del control.
+- **Revisión de código** (Sonnet 5.6, b0646231): aprobar, con un aviso medio y dos bajos, los tres corregidos. Una propuesta ya hecha solo se retira si una página la nombra entera; «pide cita con tu dermatólogo» ya no cuenta como venta; el aviso de página repetida no mira listados ni páginas ocultas.
 - **Portada en lo publicado:** solo si no tiene. Cambiar una que ya está sigue siendo de WordPress.
 
 ## Qué verificar manualmente

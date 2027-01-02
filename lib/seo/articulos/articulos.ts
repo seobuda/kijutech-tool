@@ -13,7 +13,7 @@ import { countWords, sanitizeArticleHtml, type Article } from '@/lib/seo/conteni
 import { antesDePublicar, BriefError, briefToWordPress, conPlugin, despublicar, publicarBorrador, dropBrief, expireBriefs, markBriefUsed, ponerPortada, portadasDelPublicado, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { keywordKey } from '@/lib/seo/demanda/rules';
-import { nombraElTema, urlKey } from '@/lib/seo/inventario/rules';
+import { esDeApoyo, nombraElTema, urlKey } from '@/lib/seo/inventario/rules';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { esContacto } from '@/lib/seo/salud/audit-rules';
@@ -230,7 +230,7 @@ export async function recheck(tenantId: string, articleId: string, opts: { relin
     others: otras.map((p) => ({ url: p.url, title: p.title, h1: p.h1, headings: heads.get(p.url) ?? inv.apartados.get(p.url) ?? [] })),
     images: images.map((i) => ({ slot: i.slot, status: i.status, alt: i.alt })),
     soloPublica: await vaPorTemas(r.a.projectId),
-    suPagina: r.a.kind === 'nuevo' ? (otras.find((p) => new URL(p.url).pathname !== '/' && nombraElTema(r.a.keyword, p))?.url ?? null) : null
+    suPagina: r.a.kind === 'nuevo' ? (otras.find((p) => p.indexable && !esDeApoyo(p.url) && new URL(p.url).pathname !== '/' && nombraElTema(r.a.keyword, p))?.url ?? null) : null
   });
   const saved = await db.update(seoArticles).set({ checks, checkedAt: new Date(), updatedAt: new Date() }).where(and(eq(seoArticles.id, articleId), eq(seoArticles.finalHtml, r.a.finalHtml), sameText(r.b.id, art.at))).returning({ id: seoArticles.id });
   if (!saved.length) throw fail('El texto acaba de cambiar: prueba otra vez.');

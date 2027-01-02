@@ -28,7 +28,7 @@ const DE_NEGOCIO: [string, string][] = [
 ];
 export const encargoBase = (system: string, soloPublica: boolean): string => (soloPublica ? DE_NEGOCIO.reduce((s, [de, a]) => s.replace(de, a), system) : system);
 /** Frases con las que una web que solo publica se hace pasar por un negocio. */
-const VENDE = /(?<!\p{L})(escr[ií]benos|ll[aá]manos|cont[aá]cta(?:nos| con nosotros)|p[ií]denos|(?:pide|reserva|solicita) (?:tu |una )?(?:cita|presupuesto)(?: con nosotros)?|nuestr[oa]s? (?:centro|cl[ií]nica|cabina|tienda|servicios?|tratamientos?))(?!\p{L})/giu;
+const VENDE = /(?<!\p{L})(escr[ií]benos|ll[aá]manos|cont[aá]cta(?:nos| con nosotros)|p[ií]denos|(?:pide|reserva|solicita) (?:tu |una )?(?:cita|presupuesto) con nosotros|nuestr[oa]s? (?:centro|cl[ií]nica|cabina|tienda|servicios?|tratamientos?))(?!\p{L})/giu;
 export const frasesDeVenta = (text: string): string[] => [...new Set([...text.matchAll(VENDE)].map((m) => m[0].toLowerCase()))];
 
 export type Article = { title: string; meta: string; slug: string; html: string; words: number };
