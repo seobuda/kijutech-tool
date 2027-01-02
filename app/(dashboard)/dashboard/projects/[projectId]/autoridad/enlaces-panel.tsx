@@ -80,7 +80,7 @@ function Web({ t, aviso, canEdit, pending, paso }: { t: EnlaceVista; aviso: Avis
               <Copiar texto={`${t.draft.asunto}\n\n${t.draft.texto}`}>Copiar mensaje</Copiar>
               {boton('enviada', 'Ya lo he enviado')}
               {boton('descartar', 'Descartar', 'ghost')}
-              <span className="text-sm"><Fuera href={t.contactUrl ?? t.theirUrl}>{t.contactUrl ? 'Su página de contacto' : 'Abrir su web'}</Fuera></span>
+              <span className="text-sm"><Fuera href={t.contactUrl ?? t.theirUrl}>{t.contactUrl ? 'Su página de contacto' : 'Abrir la página que leyó Brain'}</Fuera></span>
             </div>
           )}
         </>

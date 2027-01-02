@@ -56,7 +56,7 @@ export default async function JefeRendimientoPage() {
         <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Planes generados" value={String(m.plans.generated)} hint={`${m.plans.approved} aprobados · ${m.plans.rejected} rechazados${m.plans.failed ? ` · ${m.plans.failed} fallidos` : ''}`} />
           <Stat label="Planes aprobados" value={honestRate(m.plans.approved, m.plans.approved + m.plans.rejected)} hint="de los decididos" />
-          <Stat label="Tu nota en sombra (1-5)" value={m.plans.shadowAvg != null ? String(m.plans.shadowAvg) : '—'} hint={`${m.plans.shadowScored} plan${m.plans.shadowScored === 1 ? '' : 'es'} puntuados${m.plans.shadowScored < 5 ? ' · pocos para fiarse' : ''}`} />
+          <Stat label="Tu nota en sombra (1-5)" value={m.plans.shadowAvg != null ? String(m.plans.shadowAvg) : '—'} hint={`${m.plans.shadowScored} plan${m.plans.shadowScored === 1 ? ' puntuado' : 'es puntuados'}${m.plans.shadowScored < 5 ? ' · pocos para fiarse' : ''}`} />
           <Stat label="Orden según el puntuador" value={m.plans.scoreAvg != null ? `${m.plans.scoreAvg}/100` : '—'} hint="media; avisa, no veta" />
           <Stat label="Evidencias descartadas por plan" value={m.plans.rejectedEvidenceAvg != null ? String(m.plans.rejectedEvidenceAvg) : '—'} hint="descartadas por el código (media)" />
           <Stat label="Cambios del chat aceptados" value={honestRate(m.changes.accepted, m.changes.decided)} />

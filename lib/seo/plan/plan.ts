@@ -89,9 +89,10 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
   const lentos = new Set(open.filter((f) => f.kind === 'seo.link_gap' || f.kind === 'seo.ai_competitor_only').map((f) => f.id));
   const LENTO_MS = 75 * 86_400_000;
   const unverified = (i: (typeof items)[number]) => i.status === 'hecha' && (manual(i) || Date.now() - i.updatedAt.getTime() > VERIFY_MS) && Boolean(lastAudit?.at && lastAudit.at > i.updatedAt);
-  // Quien no quiere cambiar la plantilla sigue teniendo títulos que no caben: se proponen página a página.
-  const sinColetilla = items.some((i) => i.technique === COLETILLA && i.status === 'descartada');
-  const covered = new Set(items.filter((i) => !(i.technique === COLETILLA && i.status === 'descartada') && i.status !== 'pendiente' && i.status !== 'caducada' && !unverified(i)).flatMap((i) => i.findingIds));
+  // Quien no quiere cambiar la plantilla sigue teniendo títulos que no caben: se proponen página a página. Lo aplazado o ya hecho, no.
+  const noQuiere = (i: (typeof items)[number]) => i.technique === COLETILLA && i.status === 'descartada' && ![DISCARD_REASONS.no_prioritario, DISCARD_REASONS.ya_hecho].some((m) => i.rejectNote?.startsWith(m));
+  const sinColetilla = items.some(noQuiere);
+  const covered = new Set(items.filter((i) => !noQuiere(i) && i.status !== 'pendiente' && i.status !== 'caducada' && !unverified(i)).flatMap((i) => i.findingIds));
   for (const i of items) if (i.status === 'hecha' && Date.now() - i.updatedAt.getTime() < LENTO_MS) for (const id of i.findingIds) if (lentos.has(id)) covered.add(id);
   // Las búsquedas y temas del mapa traen sus impresiones y su valor de negocio en la evidencia.
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);

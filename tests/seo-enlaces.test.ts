@@ -178,13 +178,15 @@ describe('la página que enlaza a la competencia', () => {
     await db.insert(seoLinkSnapshots).values({ tenantId: T, projectId: P, domain: 'pinturasnorte.test', month: '2027-01-01', isClient: true, summary: {}, gap: [{ domain: 'tienda.test', rank: 20, linksTo: ['rival.test', 'otro.test'] }] } as never);
     await db.insert(seoLinkTargets).values({ tenantId: T, projectId: P, domain: 'tienda.test', origin: 'competencia', theirUrl: 'https://tienda.test/' });
     web.set('https://tienda.test/', '<p>Tienda de pinturas</p>');
-    web.set('https://tienda.test/blog/elegir-pintura/', '<h1>Elegir la pintura</h1><p>Consejos</p>');
+    web.set('https://tienda.test/blog/elegir-pintura/', '<h1>Elegir la pintura</h1><p>Consejos y la <a href="https://www.otro.test/guia/">guía</a></p>');
     expect(await mirar('tienda.test')).toMatchObject({ status: 'lista', theirUrl: 'https://tienda.test/blog/elegir-pintura/' });
     expect(ia.datos).toMatch(/ya enlaza a rival\.test[\s\S]*guía de colores/);
     expect(ia.datos).toContain('Elegir la pintura');
     await db.update(seoLinkTargets).set({ status: 'mirando' }).where(eq(seoLinkTargets.domain, 'tienda.test'));
     await mirar('tienda.test');
-    expect(ia.datos).toContain('ya enlaza a rival.test');
+    // La segunda vez se dice lo que se ve en la página, no lo que se supone.
+    expect(ia.datos).toContain('ya enlaza a otro.test');
+    expect(ia.datos).not.toContain('rival.test');
     expect(pedidas).toEqual(['tienda.test→rival.test']);
   });
 });

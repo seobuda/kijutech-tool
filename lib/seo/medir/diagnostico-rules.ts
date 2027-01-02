@@ -49,11 +49,11 @@ export function diagnoseLayers(i: LayerInput): Layer[] {
   if (t.length) out.push({ capa: 'tecnica', texto: `Hay problemas técnicos recientes (${[...new Set(t.map((f) => f.kind.replace('seo.', '')))].join(', ')}): revisarlos primero.`, datos: { hallazgos: t.slice(0, 10) } });
   const ix = by(INDEX);
   const noidx = i.changes.indexable ?? 0;
-  if (ix.length || noidx) out.push({ capa: 'indexacion', texto: `Indexación: ${ix.length} aviso${ix.length === 1 ? '' : 's'} reciente${ix.length === 1 ? '' : 's'}${noidx ? ` y ${noidx} página${noidx === 1 ? '' : 's'} que cambiaron de indexable` : ''}.`, datos: { hallazgos: ix.slice(0, 10), cambios: noidx } });
+  if (ix.length || noidx) out.push({ capa: 'indexacion', texto: `Indexación: ${ix.length} aviso${ix.length === 1 ? '' : 's'} reciente${ix.length === 1 ? '' : 's'}${noidx ? ` y ${noidx} página${noidx === 1 ? ' que cambió' : 's que cambiaron'} de indexable` : ''}.`, datos: { hallazgos: ix.slice(0, 10), cambios: noidx } });
   const ch = Object.entries(i.changes).filter(([f, n]) => n > 0 && f !== 'indexable');
   if (ch.length) out.push({ capa: 'cambios', texto: `Cambios en la web en esas semanas: ${ch.map(([f, n]) => `${f} (${n})`).join(', ')}. Ver «Cambios en la web» en Salud.`, datos: Object.fromEntries(ch) });
   const r = by(RANK);
-  if (r.length) out.push({ capa: 'posiciones', texto: `Posiciones: ${r.length} búsqueda${r.length === 1 ? '' : 's'} seguidas cayeron del top 10 o del mapa.`, datos: { hallazgos: r.slice(0, 10) } });
+  if (r.length) out.push({ capa: 'posiciones', texto: `Posiciones: ${r.length} búsqueda${r.length === 1 ? ' seguida cayó' : 's seguidas cayeron'} del top 10 o del mapa.`, datos: { hallazgos: r.slice(0, 10) } });
   if (impPct > -0.1 && clkPct <= -0.2) out.push({ capa: 'ctr', texto: `Se ve igual pero se pincha menos (clics ${pctTxt(clkPct)} con impresiones ${pctTxt(impPct)}): puede ser un resumen de IA (AI Overview), anuncios nuevos o un cambio de título.`, datos: { clkPct, impPct } });
   return out;
 }

@@ -76,7 +76,7 @@ export async function approveThisMonthAction(projectId: string): Promise<Ok<{ me
     if (r.approved) await syncTasks(user.tenantId, projectId).catch((e) => console.error('[seo] tareas del mes:', e instanceof Error ? e.message : e));
     revalidatePath(PATH(projectId));
     if (!r.approved && r.failed.length) return { ok: false, error: r.failed[0] };
-    return { ok: true, message: `${r.approved} encargo${r.approved === 1 ? '' : 's'} creados${r.failed.length ? `; ${r.failed.length} no se pudieron crear (${r.failed[0]})` : ''}.` };
+    return { ok: true, message: `${r.approved} encargo${r.approved === 1 ? ' creado' : 's creados'}${r.failed.length ? `; ${r.failed.length} no se pudieron crear (${r.failed[0]})` : ''}.` };
   } catch (e) {
     return { ok: false, error: err(e, 'No se pudo aprobar') };
   }

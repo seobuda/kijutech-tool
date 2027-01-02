@@ -353,7 +353,12 @@ it('quien descarta acortar la coletilla sigue teniendo los títulos largos para 
   await regeneratePlan(T, P);
   const una = await pendientes('coletilla_titulos');
   expect(una.f).toHaveLength(6);
-  await db.update(seoPlanItems).set({ status: 'descartada' }).where(eq(seoPlanItems.id, una.id));
+  // Aplazarla no la convierte en seis tareas.
+  await db.update(seoPlanItems).set({ status: 'descartada', rejectNote: 'No es prioritario' }).where(eq(seoPlanItems.id, una.id));
+  await regeneratePlan(T, P);
+  expect(await pendientes('coletilla_titulos')).toBeUndefined();
+  expect((await pendientes('titulo_reescrito'))?.f ?? []).not.toEqual(expect.arrayContaining(una.f));
+  await db.update(seoPlanItems).set({ rejectNote: 'No aplica' }).where(eq(seoPlanItems.id, una.id));
   await regeneratePlan(T, P);
   expect(await pendientes('coletilla_titulos')).toBeUndefined();
   expect((await pendientes('titulo_reescrito')).f).toEqual(expect.arrayContaining(una.f));

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BATCH, buildPlan, KIND_TECHNIQUE, MIN_PLANTILLA, NO_PROPOSAL, techniqueRecipe } from '@/lib/seo/plan/rules';
 import { auditCrawl } from '@/lib/seo/salud/audit-rules';
+import { stepsOf } from '@/lib/seo/tareas/rules';
 
 describe('recetas del plan', () => {
   it('ninguna técnica sin receta', () => {
@@ -80,7 +81,10 @@ describe('títulos largos por la misma coletilla', () => {
     const uno = plan.find((d) => d.technique === 'coletilla_titulos')!;
     expect(uno).toMatchObject({ title: `Acortar la coletilla de los títulos (${MIN_PLANTILLA} páginas)`, urls: [], estHours: 0.5 });
     expect(uno.description).toContain('«- Revista de Belleza y Cuidado Personal | MuyNoni»');
-    expect(uno.description).toContain('por «MuyNoni»');
+    // La tarea enseña estos pasos, con la coletilla y la marca de la web.
+    const pasos = stepsOf(uno.description);
+    expect(pasos.slice(0, 6)).toEqual(expect.arrayContaining([expect.stringContaining('Revista de Belleza'), expect.stringContaining('en su lugar «MuyNoni»')]));
+    expect(pasos.slice(0, 6).every((p) => p.split(/\s+/).length <= 20)).toBe(true);
     expect(plan.find((d) => d.technique === 'titulo_reescrito')!.findingIds.sort()).toEqual(['t90', 't91']);
   });
   it('con pocas páginas, o sin una marca corta clara, no se propone', () => {

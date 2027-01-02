@@ -126,18 +126,18 @@ export async function redactar(q: Quien, e: Encargo): Promise<{ no: string } | {
 }
 
 /** Desde qué página enlaza a la competencia: se juzga esa, no la portada. Si no se sabe o no cabe en el tope, se sigue con la portada. */
-async function desdeDonde(t: SeoLinkTarget): Promise<{ url: string; enlaza: { a: string; texto: string | null } } | null> {
+async function desdeDonde(t: SeoLinkTarget): Promise<{ url: string; enlaza: { a: string; texto: string | null } | null; suyos: string[] } | null> {
   const pagesFrom = serpSource()?.links?.pagesFrom;
   if (t.origin !== 'competencia') return null;
   const [foto] = await db.select({ gap: seoLinkSnapshots.gap }).from(seoLinkSnapshots).where(and(eq(seoLinkSnapshots.tenantId, t.tenantId), eq(seoLinkSnapshots.projectId, t.projectId), eq(seoLinkSnapshots.isClient, true))).orderBy(desc(seoLinkSnapshots.month)).limit(1);
   const suyos = (foto?.gap ?? []).find((g) => g.domain === t.domain)?.linksTo.slice(0, 2) ?? [];
-  // Mirada otra vez: la página ya se sabe y no se paga de nuevo.
-  if (t.theirUrl !== portada(t.theirUrl)) return suyos[0] ? { url: t.theirUrl, enlaza: { a: suyos[0], texto: null } } : null;
+  // Mirada otra vez: la página ya se sabe y no se paga de nuevo. A quién enlaza se ve al abrirla.
+  if (t.theirUrl !== portada(t.theirUrl)) return { url: t.theirUrl, enlaza: null, suyos };
   if (!pagesFrom) return null;
   for (const a of suyos) {
     const r = await spend(t.tenantId, t.projectId, `página de ${t.domain}`, COSTE_PAGINA, () => pagesFrom(t.tenantId, a, t.domain)).catch((e) => { console.error('[seo] página que enlaza:', t.domain, e instanceof Error ? e.message : e); return null; });
     const p = r && mejorOrigen(r.pages, t.domain);
-    if (p) return { url: p.url.slice(0, 2000), enlaza: { a, texto: p.anchor } };
+    if (p) return { url: p.url.slice(0, 2000), enlaza: { a, texto: p.anchor }, suyos };
   }
   return null;
 }
@@ -160,13 +160,16 @@ async function preparar(tenantId: string, projectId: string, id: string): Promis
     const ya = enlaceA(v.html, v.url, basics.domain);
     if (ya) { await pon(t, { status: 'conseguida', foundUrl: v.url, nofollow: ya.nofollow, checkedAt: new Date(), reason: 'Ya enlazaba al cliente.' }); return { conseguida: v.url }; }
   }
+  const suya = origen && vistas[0].url !== portada(vistas[0].url) ? vistas[0] : null;
+  const visto = suya && !origen!.enlaza ? origen!.suyos.find((a) => enlaceA(suya.html, suya.url, a)) : null;
+  const enlaza = suya ? (origen!.enlaza ?? (visto ? { a: visto, texto: null } : null)) : null;
   const textos = vistas.map((v) => ({ url: v.url, texto: sinPersonales(textoDe(v.html).slice(0, 9000), '').slice(0, 7000) }));
   if (textos.some((x) => vendeEnlaces(x.texto))) return descarta('Vende enlaces a la vista, y Google lo penaliza.');
   const paginas = await db.select({ url: seoContentPages.url, title: seoContentPages.title, h1: seoContentPages.h1 }).from(seoContentPages).where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true))).orderBy(sql`${seoContentPages.impressions} desc nulls last`, asc(seoContentPages.url)).limit(150);
   const nuestras = paginas.filter((p) => !sobran.has(urlKey(p.url))).map((p) => ({ url: p.url, titulo: pageName(p).slice(0, 120) }));
   if (!nuestras.length) return descarta('Falta el mapa de contenidos del cliente. Actualízalo y prueba otra vez.');
   try {
-    const r = await redactar({ tenantId, projectId }, { negocio: negocio.texto, cliente: negocio.nombre, agencia: agencia?.name ?? 'Kijutech', relacion: t.note, enlaza: origen && vistas[0]?.url !== portada(vistas[0].url) ? origen.enlaza : null, suya: textos, nuestras });
+    const r = await redactar({ tenantId, projectId }, { negocio: negocio.texto, cliente: negocio.nombre, agencia: agencia?.name ?? 'Kijutech', relacion: t.note, enlaza, suya: textos, nuestras });
     if ('no' in r) return descarta(r.no);
     await pon(t, { status: 'lista', ...r, contactUrl: vistas.map((v) => contactoDe(v.html, v.url)).find(Boolean) ?? null });
     return { lista: r.ourUrl };

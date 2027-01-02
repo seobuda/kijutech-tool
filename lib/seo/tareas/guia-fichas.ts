@@ -393,14 +393,8 @@ export const FICHAS: Record<string, Ficha> = {
     que: 'El plugin de SEO añade a cada título el nombre largo de la web. Google corta lo que no cabe.',
     gana: 'Títulos más claros en los resultados, también en lo que se publique después. Puede subir algo los clics.',
     concepto: ['¿Qué es la plantilla de título?', 'La fórmula con la que el plugin de SEO monta cada título. Suele ser el título de la página más el nombre de la web.'],
-    pasos: [
-      'Abre en WordPress los ajustes del plugin de SEO.',
-      'Busca la plantilla de título de las entradas. En Yoast está en Ajustes, Tipos de contenido.',
-      'Cambia la variable del nombre de la web por la marca corta.',
-      'Guarda y vacía la caché de la web.',
-      'Abre dos o tres páginas y mira el título en la pestaña del navegador.'
-    ],
-    bien: 'Los títulos terminan en la marca corta y caben en 65 caracteres.',
+    pasos: [], // los del plan, que llevan la coletilla y la marca de este caso
+    bien: 'El título de varias páginas termina en la marca corta, sin la frase larga.',
     error: 'Cambiar el nombre de la web en los ajustes generales: también cambia en la cabecera y en los correos.'
   },
   telefono_pulsable: {

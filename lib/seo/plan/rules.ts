@@ -315,7 +315,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado']);
+const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);
@@ -380,7 +380,8 @@ function recetaColetilla(cola: string, marca: string): Recipe {
   return {
     technique: COLETILLA,
     title: (n) => `Acortar la coletilla de los títulos (${n} páginas)`,
-    how: `Todos estos títulos terminan en «${cola}». Lo añade el plugin de SEO y por eso no caben en Google.\nEn WordPress, abre los ajustes del plugin de SEO y busca la plantilla de título de las entradas.\nCambia la variable del nombre de la web por «${marca}» y guarda.\nMira también la plantilla de las páginas: si lleva lo mismo, cámbiala igual.\nAbre dos o tres páginas: el título debe terminar en «| ${marca}».`,
+    // La guía de la tarea usa estos pasos: así se ven la coletilla y la marca de este caso.
+    how: `En el plugin de SEO, abre la plantilla de título de las entradas (Yoast: Ajustes, Tipos de contenido).\nAl final está el nombre de la web, que da «${cola}».\nQuítalo y escribe en su lugar «${marca}».\nHaz lo mismo en la plantilla de las páginas, si también lo lleva.\nGuarda y vacía la caché de la web.\nAbre dos o tres páginas: en la pestaña del navegador, el título acaba en «${marca}».`,
     minutesPerUrl: 0,
     baseHours: 0.5,
     metric: 'ctr',

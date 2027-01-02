@@ -87,7 +87,7 @@ export async function proposeCompetitorPlacesAction(projectId: string): Promise<
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const n = await proposeCompetitorPlaces(user.tenantId, projectId);
     revalidatePath(PATH(projectId));
-    return n ? { ok: true, message: `${n} ficha${n === 1 ? '' : 's'} de competidores propuestas: confírmalas.` } : { ok: false, error: 'No hay competidores directos confirmados sin ficha (confírmalos en Palabras → Competencia).' };
+    return n ? { ok: true, message: `${n === 1 ? '1 ficha de un competidor propuesta: confírmala' : `${n} fichas de competidores propuestas: confírmalas`}.` } : { ok: false, error: 'No hay competidores directos confirmados sin ficha (confírmalos en Palabras → Competencia).' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudieron buscar') };
   }

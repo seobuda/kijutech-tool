@@ -62,5 +62,5 @@ export async function runNap(tenantId: string, projectId: string): Promise<Outco
   // Solo se decide si se buscaron todos (si el tope cortó, no se resuelve lo que no se miró).
   if (searched === old.length) await syncFindings(tenantId, projectId, NAP_SOURCE, found, ['seo.old_nap_found']);
   if (searched < old.length && !found.length) return { status: 'aviso', summary: `Solo se pudieron buscar ${searched} de ${old.length} teléfonos antiguos (tope de gasto o fallo): se reintentará en la próxima pasada.` };
-  return { status: found.length ? 'aviso' : 'ok', summary: found.length ? `${found.length} teléfono${found.length === 1 ? '' : 's'} antiguo${found.length === 1 ? '' : 's'} siguen publicados en otras webs.` : `${searched} teléfono${searched === 1 ? '' : 's'} antiguo${searched === 1 ? '' : 's'} buscados: no aparecen publicados.` };
+  return { status: found.length ? 'aviso' : 'ok', summary: found.length ? `${found.length} teléfono${found.length === 1 ? '' : 's'} antiguo${found.length === 1 ? ' sigue publicado' : 's siguen publicados'} en otras webs.` : `${searched} teléfono${searched === 1 ? '' : 's'} antiguo${searched === 1 ? ' buscado: no aparece publicado' : 's buscados: no aparecen publicados'}.` };
 }
