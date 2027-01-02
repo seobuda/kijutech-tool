@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **2 ene 2027 · [Botones que no llevan a nada, restos de la IA y páginas de gracias](sessions/2027-01-02-17-brain-tanda-y-botones-y-restos.md).** Rama `feature/marca-y-siguiente`, sin migración, encima de la tanda X. Dos habilidades nuevas, `botones` y `restos`, y `mapa_sitio` ampliada; las tres, en prueba. La estrategia ya no da por hecho trabajo sin hacer.
+>
 > **2 ene 2027 · [Fotos que pone el tema, páginas fuera de Google y mantenimiento](sessions/2027-01-02-16-brain-tanda-x-fotos-del-tema-y-google.md).** Rama `feature/marca-x-siguiente`, sin migración, encima de la tanda W. Brain pone texto al logotipo y a la foto principal, la espera de Google es solo para páginas nuevas y hay avisos de tienda cerrada y PHP antiguo.
 >
 > **2 ene 2027 · [Llamadas a mitad de artículo y respuestas que sirven](sessions/2027-01-02-15-brain-tanda-w-llamadas-y-respuestas.md).** Rama `feature/marca-w-siguiente`, sin migración, encima de la tanda V. Aviso `web.articulo_sin_llamada`, la persona puede contestar cuando Brain no da con un texto y guías de cinco pasos.
