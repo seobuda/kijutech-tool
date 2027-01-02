@@ -31,6 +31,8 @@ Ninguna.
 
 ## Revisión
 - Construye Opus 5.6. `revisor-codigo` (Sonnet 5.6) sobre 9129af08..d9575345: aprobar, con 3 medios y 2 bajos. Los medios y uno de los bajos, arreglados después. Queda uno: cambiar el pie no hace copia previa de la web, aunque se aprueba antes y se deshace.
+- Segunda vuelta, sobre d9575345..be719f5e: **no aprobar**. Un fallo alto: las plantillas leídas se guardaban por conexión, y la conexión es la misma para todas las webs; un trabajo podía ver el pie de otro cliente. Corregido (se guarda por tramo) con su prueba. También el reintento de páginas que quedaron a mano y el H1 por una sola palabra en común. Nunca se publicó.
+- En Brain, estas aprobaciones salen a nombre de Enric porque Claude usa su sesión, como acordaron el 1 ene.
 
 ## Qué verificar manualmente
 - MuyNoni → Palabras → «Rehacer el mapa»: «radiofrecuencia corporal» sale como página por reforzar.

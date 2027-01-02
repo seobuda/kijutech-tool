@@ -17,6 +17,7 @@ let by: { userId: number; name: string };
 let pedido: ExecRequest | null = null;
 let real: string | null = 'por_revisar';
 let disponible: { ok: true; siteId: string; antes: boolean } | { ok: false; reason: 'sin_conectar'; message: string; href: string } = { ok: true, siteId: 's', antes: false };
+let cuenta = { hechos: 2, omitidos: 0 };
 const RUN = '11111111-1111-4111-8111-111111111111';
 const A = 'https://ejemplo.test/a/';
 const B = 'https://ejemplo.test/b/';
@@ -38,11 +39,11 @@ beforeAll(async () => {
   registerExecutionProvider('web', {
     availability: async () => disponible,
     request: async (_t, r) => { pedido = r; return { ok: true, id: RUN }; },
-    summary: async (_t, id) => real && ({ id, state: real, recipe: 'meta', title: 'x', counts: { total: 2, hechos: 2, dudosos: 0, omitidos: 0, fallidos: 0 }, error: null, updatedAt: '' })
+    summary: async (_t, id) => real && ({ id, state: real, recipe: 'meta', title: 'x', counts: { total: 2, dudosos: 0, fallidos: 0, ...cuenta }, error: null, updatedAt: '' })
   } as Parameters<typeof registerExecutionProvider>[1]);
 });
 afterAll(limpiar);
-beforeEach(async () => { pedido = null; real = 'por_revisar'; disponible = { ok: true, siteId: 's', antes: false }; await db.delete(seoTasks).where(eq(seoTasks.tenantId, tenantId)); });
+beforeEach(async () => { pedido = null; cuenta = { hechos: 2, omitidos: 0 }; real = 'por_revisar'; disponible = { ok: true, siteId: 's', antes: false }; await db.delete(seoTasks).where(eq(seoTasks.tenantId, tenantId)); });
 
 async function tarea(technique = 'titulo_reescrito', marks: SeoTask['marks'] = {}): Promise<SeoTask> {
   const [item] = await db.insert(seoPlanItems).values({ tenantId, projectId, planKey: `k${Math.random()}`, estHours: '1', technique, title: 'Reescribir títulos', description: `Cambiar el título de ${A} y ${B}.`, urls: [A, B], status: 'aprobada' } as unknown as typeof seoPlanItems.$inferInsert).returning();
@@ -131,6 +132,20 @@ describe('«Que lo haga Brain»', () => {
     await db.update(seoTasks).set({ title: 'Medir los contactos de la web', points: [] }).where(eq(seoTasks.id, t.id));
     await emitExecution(evento(t, 'aceptada', { urls: ['https://ejemplo.test/'] }));
     expect((await lee(t.id)).status).toBe('pendiente');
+  });
+  it('una página nueva que se quedó a mano por falta de un dato se puede volver a pedir; una ya creada, no', async () => {
+    const t = await tarea('paginas_traducidas');
+    const [f] = await db.insert(findings).values({ tenantId, projectId, kind: 'web.sin_traducir', severity: 'aviso', dedupeKey: 'tr', url: A, evidence: { faltan: ['ca'] }, source: 'prueba' } as typeof findings.$inferInsert).returning();
+    await db.update(seoPlanItems).set({ findingIds: [f.id] }).where(eq(seoPlanItems.id, t.originRef!));
+    await db.update(seoTasks).set({ execRef: RUN, execState: 'aceptada' }).where(eq(seoTasks.id, t.id));
+    real = 'aceptada';
+    for (const [c, dice] of [[{ hechos: 2, omitidos: 0 }, 'borrador ya está hecho'], [{ hechos: 0, omitidos: 1 }, 'no ha creado nada']] as const) {
+      cuenta = c;
+      expect(await pedirABrain(tenantId, t.id, by)).toMatchObject({ ok: false, error: expect.stringContaining(dice) });
+    }
+    cuenta = { hechos: 0, omitidos: 0 };
+    expect(await pedirABrain(tenantId, t.id, by)).toMatchObject({ ok: true });
+    await db.delete(findings).where(eq(findings.id, f.id));
   });
   it('si queda algo a mano, la tarea sigue abierta con lo demás marcado', async () => {
     const t = await tarea();

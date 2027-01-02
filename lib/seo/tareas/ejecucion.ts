@@ -60,6 +60,8 @@ const NADA: Record<string, string> = {
 };
 const BORRADOR_HECHO = 'El borrador ya está hecho: falta publicarlo en WordPress, en Páginas.';
 const SIN_CREAR = 'Brain no ha creado nada: el motivo está en «Ver el detalle». Si la web ya tiene esa página, pulsa «No es un problema».';
+/** Por qué no se pide otra vez. Null: se quedó a mano por falta de un dato, así que se puede repetir. */
+const yaCreada = (c: { hechos: number; omitidos: number }): string | null => (c.hechos ? BORRADOR_HECHO : c.omitidos ? SIN_CREAR : null);
 const APRENDE = 'Brain todavía está aprendiendo a hacer esto: de momento, a mano.';
 const conPaginas = (receta: string, pages: { url: string }[]): Trabajo | null => (pages.length ? { receta, input: { pages }, paginas: pages.length } : null);
 /** Falta que alguien las enlace: se eligen las páginas vecinas y lo hace la habilidad de poner enlaces. */
@@ -174,8 +176,8 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     if (e.quien === 'persona') return { tipo: 'persona', motivo: e.motivo, ultima };
     const w = await trabajoDe(t);
     if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
-    // Si se quedó a mano por falta de un dato, se puede volver a pedir.
-    if (DEJA_BORRADOR.has(w.receta) && ultima?.state === 'aceptada' && (ultima.counts.hechos || ultima.counts.omitidos)) return { tipo: 'no', motivo: ultima.counts.hechos ? BORRADOR_HECHO : SIN_CREAR, ultima };
+    const ya = DEJA_BORRADOR.has(w.receta) && ultima?.state === 'aceptada' ? yaCreada(ultima.counts) : null;
+    if (ya) return { tipo: 'no', motivo: ya, ultima };
     if (t.title === MEDIR_CONTACTOS && ultima?.state === 'aceptada') return { tipo: 'no', motivo: 'Brain ya apunta los contactos en la web. Falta marcarlos en Analytics.', ultima };
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     if (d.ok && w.soloPruebas && !d.pruebas) return { tipo: 'no', motivo: APRENDE, ultima };
@@ -193,7 +195,11 @@ export async function pedirABrain(tenantId: string, taskId: string, by: ExecBy, 
   if (await conBrainAhora(t)) return { ok: false, error: 'Brain ya está con esta tarea.' };
   const w = await trabajoDe(t);
   if (!w) return { ok: false, error: 'No queda nada que Brain pueda hacer en esta tarea.' };
-  if (DEJA_BORRADOR.has(w.receta) && t.execState === 'aceptada') return { ok: false, error: BORRADOR_HECHO };
+  if (DEJA_BORRADOR.has(w.receta) && t.execState === 'aceptada') {
+    const ultima = t.execRef ? await executionSummary('web', tenantId, t.execRef) : null;
+    const no = ultima ? yaCreada(ultima.counts) : BORRADOR_HECHO;
+    if (no) return { ok: false, error: no };
+  }
   const pedido = pedidoDe(w.receta, w.input);
   if (opts.piloto && (!LO_PIDE_EL_PILOTO.has(w.receta) || opts.fuera?.has(w.receta) || loDecidioAlguien(t) || yaPedido(t.execTries, pedido))) return { ok: false, error: 'Esto lo decide una persona.' };
   if (w.soloPruebas) {

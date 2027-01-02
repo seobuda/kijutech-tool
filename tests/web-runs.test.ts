@@ -296,8 +296,10 @@ describe('un solo H1', () => {
     expect((await una()).status).toBe('comprobado');
     expect(web.html('/a/')).toContain('<h1>Reformando oficinas desde 1985</h1>');
     expect(web.html('/a/')).toContain('<h2>Clientes</h2>');
-    web.pagina('/a/', [{ tipo: 'h2', html: 'Síguenos' }, relleno], { titulo: 'Reformas de oficinas' });
-    expect(await una()).toMatchObject({ status: 'manual', reason: expect.stringContaining('no dice de qué trata') });
+    for (const html of ['Síguenos', '¿Por qué elegirnos en Madrid?']) {
+      web.pagina('/a/', [{ tipo: 'h2', html }, relleno], { titulo: 'Reformas de oficinas en Madrid' });
+      expect(await una()).toMatchObject({ status: 'manual', reason: expect.stringContaining('no dice de qué trata') });
+    }
   });
   it('un H1 ajeno que no es el título nunca hace bajar el bueno', async () => {
     web.pagina('/a/', [h1('Piel seca'), relleno], { titulo: 'Piel seca' });

@@ -57,15 +57,16 @@ async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<P
 }
 
 const ZONA: Record<Zona, string> = { cabecera: 'la cabecera', cuerpo: 'una plantilla', pie: 'el pie', lateral: 'el lateral', otra: 'una plantilla' };
+/** Por `sitio`, que se crea nuevo en cada tramo. Nunca por `http`: es la misma función para todas las webs. */
 const LEIDAS = new WeakMap<object, ReturnType<typeof plantillas>>();
 /** Los enlaces a la dirección rota que están en la cabecera, el pie o el lateral: salen en todas las páginas y se arreglan una vez. */
 async function enPlantillas(ctx: Ctx, rota: string) {
   if (!ctx.puede('enlace.editar')) return [];
   // Una lectura por tramo: con veinte direcciones rotas serían cientos de peticiones iguales.
-  const suyas = LEIDAS.get(ctx.http) ?? plantillas(ctx, ['cabecera', 'pie', 'lateral', 'otra']);
-  LEIDAS.set(ctx.http, suyas);
+  const suyas = LEIDAS.get(ctx.sitio) ?? plantillas(ctx, ['cabecera', 'pie', 'lateral', 'otra']);
+  LEIDAS.set(ctx.sitio, suyas);
   // Si no se pueden leer, la redirección sigue valiendo por sí sola.
-  const ps = (await suyas.catch((err: unknown) => { if (err instanceof ConectorError && !err.red && err.status !== 401) return null; LEIDAS.delete(ctx.http); throw err; })) ?? [];
+  const ps = (await suyas.catch((err: unknown) => { if (err instanceof ConectorError && !err.red && err.status !== 401) return null; LEIDAS.delete(ctx.sitio); throw err; })) ?? [];
   return ps.flatMap((p) => {
     const suyos = p.enlaces.filter((l) => { const x = direccion(l.url, rota); return x && mismaUrl(x, rota); }).slice(0, 50);
     return suyos.length ? [{ objeto: p.objeto, zona: ZONA[p.zona], suyos }] : [];

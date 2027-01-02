@@ -23,6 +23,15 @@ describe('direcciones rotas enlazadas desde el pie', () => {
     await b.deshace(r.id);
     expect(w.html('/')).toBe(antes);
   });
+  it('cada trabajo lee las plantillas de nuevo, aunque la conexión sea la misma', async () => {
+    w.pagina('/', [relleno]);
+    w.pagina('/reformas-banos/', [relleno]);
+    pie('/otra/');
+    const PIDE = { pages: [{ url: `${O}/servicios/reformas-banos/`, desde: [`${O}/`] }] };
+    expect((await b.prepara('rotas', PIDE)).items[0].payload).toMatchObject({ vista: [{ etiqueta: 'Redirección' }] });
+    pie('/servicios/reformas-banos/');
+    expect((await b.prepara('rotas', PIDE)).items[0].payload).toMatchObject({ vista: [{ etiqueta: 'Redirección' }, { etiqueta: 'Enlace en el pie' }] });
+  });
   it('sin una página parecida dice dónde está el enlace y pregunta', async () => {
     w.pagina('/', [relleno]);
     pie('/zzz-antigua/');

@@ -6,15 +6,18 @@ import { abrirTextos, filas, norm, NO_SE_TOCA, txt, web } from '@/lib/web/habili
 import type { Receta } from '@/lib/web/habilidades/tipos';
 
 const VACIAS = new Set(['para', 'como', 'desde', 'hasta', 'sobre', 'entre', 'esta', 'este', 'todo', 'todos', 'nuestra', 'nuestro', 'nuestros', 'mejores', 'page', 'pagina']);
-const palabras = (s: string) => new Set(norm(s).split(/[^a-z0-9ñç]+/).filter((w) => w.length > 3 && !VACIAS.has(w)).map((w) => w.replace(/e?s$/, '')));
+const palabras = (s: string) => new Set(norm(s).split(/[^a-z0-9ñç]+/).filter((w) => w.length > 3 && !VACIAS.has(w)).map((w) => w.slice(0, 6).replace(/e?s$/, '')));
 /** La primera cabecera que ve la gente, si habla de lo mismo que la página: se sube a H1. Si no, lo decide una persona. */
 function candidata(html: string | null, url: string, titulo: string, segs: { tipo: string; texto: string; editable: boolean; ref: string; hash: string }[]) {
   const x = html && /<(h[2-6])\b[^>]*>([\s\S]*?)<\/\1>/i.exec(html);
   const texto = x ? norm(x[2].replace(/<[^>]*>/g, ' ')) : '';
   const s = texto ? segs.filter((t) => t.editable && /^h[23]$/.test(t.tipo) && norm(t.texto) === texto) : [];
   if (s.length !== 1) return null;
-  const tema = palabras(`${titulo} ${decodeURI(new URL(url).pathname.replace(/%(?![0-9a-f]{2})/gi, '')).replace(/[/_-]/g, ' ')}`);
-  return [...palabras(s[0].texto)].some((w) => tema.has(w)) ? s[0] : null;
+  let dir = '';
+  try { dir = decodeURIComponent(new URL(url).pathname).replace(/[/_-]/g, ' '); } catch { /* dirección mal escrita: basta el título */ }
+  const tema = palabras(`${titulo} ${dir}`);
+  // Una sola palabra puede ser la ciudad o la marca: «Contacta con nosotros en Madrid» no es el título de nada.
+  return [...palabras(s[0].texto)].filter((w) => tema.has(w)).length >= 2 ? s[0] : null;
 }
 
 export const encabezados: Receta = {
