@@ -1311,8 +1311,8 @@ export const FICHAS: Record<string, Ficha> = {
   },
   retirar_pagina: {
     para: 'Para que la web hable solo de lo que se vende.',
-    que: 'Estas páginas tratan de algo que el cliente no ofrece y casi nadie las visita. Dirección ya ha decidido quitarlas.',
-    queUna: 'Esta página trata de algo que el cliente no ofrece y casi nadie la visita. Dirección ya ha decidido quitarla.',
+    que: 'Estas páginas no aportan nada: tratan de algo que el cliente no ofrece o tienen textos de muestra sin cambiar.',
+    queUna: 'Esta página no aporta nada: trata de algo que el cliente no ofrece o tiene textos de muestra sin cambiar.',
     gana: 'Una web más clara para Google y para quien compra. No se notará en visitas.',
     concepto: ['¿Qué es un 404?', 'La respuesta de la web cuando una página no existe. Con el tiempo, Google deja de mostrarla.'],
     pasos: [

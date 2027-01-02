@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { esDeMuestra } from '@/lib/core/muestra';
 import { abrirTextos, esc, filas, filasTexto, norm, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 import { proponerMejoras, repasar } from '@/lib/web/runs/ia';
@@ -22,6 +23,8 @@ export const mejorar: Receta = {
     if ('plan' in a) return a.plan;
     const p = a.pagina;
     if (!p.segmentos.some((s) => s.editable)) return { tipo: 'manual', motivo: 'Brain no encuentra textos que pueda cambiar en esta página.' };
+    const html = await ctx.publica(e.url);
+    if (html && esDeMuestra(html, e.url)) return { tipo: 'manual', motivo: 'Es una plantilla de muestra sin terminar. Retocarla a trozos la dejaría a medias: hay que escribirla entera o retirarla.' };
     const ia = await proponerMejoras(ctx.q, p, txt(e.datos.encargo, 4000) || 'Mejorar la página para la búsqueda principal.', e.datos.busqueda as string | null, ctx.nota);
     ctx.gasto(ia.usd);
     // Lo que diga la persona que revisa también es un dato bueno.

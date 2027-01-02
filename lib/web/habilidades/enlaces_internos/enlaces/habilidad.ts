@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
+import { esDeMuestra } from '@/lib/core/muestra';
 import { abrirTextos, comoEnlace, filas, ruta, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
 import { deLaWeb } from '@/lib/web/habilidades/ia';
 import type { Plan, Receta } from '@/lib/web/habilidades/tipos';
@@ -37,6 +38,8 @@ export const enlaces: Receta = {
     const a = await abrirTextos(ctx, e.url, (x) => (x.enlaces.some((l) => mismaUrl(l.url, to, x.url) && !/\bnofollow\b/i.test(l.rel ?? '')) ? { tipo: 'ya', motivo: 'El enlace ya estaba puesto.' } : null));
     if ('plan' in a) return a.plan;
     const p = a.pagina;
+    const alli = await ctx.publica(to);
+    if (alli && esDeMuestra(alli, to)) return { tipo: 'manual', motivo: 'La página de destino tiene textos de muestra sin cambiar: termínala o retírala antes de enlazarla.' };
     const url = comoEnlace(ctx, to);
     const directo = buscarAncla(p.segmentos, anchor);
     const poner = (l: NonNullable<ReturnType<typeof buscarAncla>>, dudoso: string | null): Plan => ({

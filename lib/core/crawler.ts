@@ -12,6 +12,7 @@ import { db } from '@/lib/db/drizzle';
 import { crawlLinks, crawlPages, crawlRuns, type CrawlRun } from '@/lib/db/schema';
 import { publicFetch, resolvesPublic } from '@/lib/core/net';
 import { enqueueJob, registerJobKind, type JobContext } from '@/lib/core/jobs';
+import { esDeMuestra } from '@/lib/core/muestra';
 import { extractPage, normalizeUrl, sameSite, sha1 } from '@/lib/core/crawl-extract';
 import { isAllowed, locsFromSitemap, parseRobots, type RobotsRules } from '@/lib/core/robots';
 
@@ -165,6 +166,8 @@ export async function crawlSlice(ctx: Pick<JobContext, 'heartbeat' | 'signal'>, 
     const redirectTo = r.status >= 300 && r.status < 400 && r.location ? normalizeUrl(r.location, u) : null;
     const isHtml = /html/i.test(r.contentType ?? '') && r.status >= 200 && r.status < 300 && Boolean(r.body);
     const page = isHtml ? extractPage(r.body!, u) : null;
+    // Solo en las cortas: mirar el texto principal obliga a leer la página otra vez.
+    const firmas = [...(page?.signatures ?? []), ...(page && page.wordCount < 600 && esDeMuestra(r.body!, u) ? ['muestra'] : [])];
     await db
       .insert(crawlPages)
       .values({
@@ -195,7 +198,7 @@ export async function crawlSlice(ctx: Pick<JobContext, 'heartbeat' | 'signal'>, 
         schemaTypes: page?.schemaTypes.length ? page.schemaTypes : null,
         imagesWithoutAlt: page?.imagesWithoutAlt ?? null,
         // Hechos acotados (parte 1 SEO): enlaces a otras webs y recursos CSS/JS (para robots y enlaces rotos).
-        facts: page ? { ext: [...new Set(page.links.filter((l) => !l.internal && /^https?:/i.test(l.url)).map((l) => l.url.split('#')[0]))].slice(0, 100), res: page.resources, ...(page.generator ? { gen: page.generator } : {}), ...(page.signatures.length ? { sig: page.signatures } : {}) } : null,
+        facts: page ? { ext: [...new Set(page.links.filter((l) => !l.internal && /^https?:/i.test(l.url)).map((l) => l.url.split('#')[0]))].slice(0, 100), res: page.resources, ...(page.generator ? { gen: page.generator } : {}), ...(firmas.length ? { sig: firmas } : {}) } : null,
         bytes: r.bytes,
         fetchMs: r.ms,
         error: r.error?.slice(0, 500) ?? (page?.maybeJsRendered ? 'posible web pintada con JavaScript' : null)

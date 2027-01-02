@@ -62,6 +62,9 @@ describe('Salud: reglas de auditoría', () => {
     // La página 2 con el título de la 1, y el autor que el plugin de SEO manda a la portada, tampoco son trabajo para nadie.
     const mas = [page(ROOT, { depth: 0 }), page('https://web.es/blog/', { title: 'Blog' }), page('https://web.es/blog/page/2/', { title: 'Blog' }), page('https://web.es/author/juan/', { statusCode: 301, redirectTo: ROOT, inSitemap: false })];
     expect(kinds(auditCrawl({ rootUrl: ROOT, pages: mas, inlinks: new Map(mas.map((p) => [p.urlHash, 1])), truncated: false }).filter((f) => f.url && f.url !== ROOT))).toEqual([]);
+    // Una plantilla del constructor con sus textos de ejemplo es lo mismo: un solo aviso, no cuatro.
+    const muestra = [page(ROOT, { depth: 0 }), page('https://web.es/centros/', { ...malo, h1: ['Restaurant Finder'], facts: { sig: ['yoast', 'muestra'] } })];
+    expect(auditCrawl({ rootUrl: ROOT, pages: muestra, inlinks: new Map(muestra.map((p) => [p.urlHash, 1])), truncated: false }).filter((f) => f.url?.includes('centros')).map((f) => f.kind)).toEqual(['seo.sample_page']);
     // Con la misma dirección, pero ya escrita de verdad, es una página como las demás.
     const suya = [page(ROOT, { depth: 0 }), page('https://web.es/pagina-ejemplo/', { title: 'Nuestras tarifas' })];
     expect(auditCrawl({ rootUrl: ROOT, pages: suya, inlinks: new Map(suya.map((p) => [p.urlHash, 1])), truncated: false }).some((f) => f.kind === 'seo.sample_page')).toBe(false);

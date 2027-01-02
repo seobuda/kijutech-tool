@@ -20,6 +20,7 @@ export type AuditPage = {
   robotsMeta: string | null;
   xRobots: string | null;
   wordCount: number | null;
+  facts?: { ext?: string[]; res?: string[]; gen?: string; sig?: string[] } | null;
   contentHash: string | null;
   simhash: string | null;
   depth: number | null;
@@ -173,6 +174,11 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
     }
     // A partir de aquí, solo páginas indexables.
     if (sobra === 'ejemplo') add('seo.sample_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
+    // Una plantilla del constructor con sus textos de ejemplo: se termina o se retira, no se le mejora el título.
+    if (!sobra && p.facts?.sig?.includes('muestra')) {
+      add('seo.sample_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '', h1: p.h1?.[0]?.slice(0, 120) ?? '' } });
+      continue;
+    }
     if (sobra) continue; // ni título, ni descripción, ni más texto: no es una página de la empresa
     if (!p.title?.trim()) add('seo.title_missing', k, { url: p.url });
     else if (p.title.trim().length > 65) add('seo.title_long', k, { url: p.url, metric: 'caracteres', value: p.title.trim().length, evidence: { title: p.title.slice(0, 200) } });

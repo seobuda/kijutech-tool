@@ -188,6 +188,18 @@ describe('un trabajo de principio a fin', () => {
     await aceptar(tenantId, run.id, [], by);
     expect(eventos.at(-1)!.pendientes).toHaveLength(2);
   });
+  it('a una página de muestra sin terminar ni se la enlaza ni se la retoca a trozos, y no se gasta IA', async () => {
+    conAncla(1);
+    web.pagina('/banos/', ['China Palace', 'Hamburg (Germany)']);
+    web.pinta = (path, html) => ({ status: 200, html: path === '/banos/' ? '<html lang="es"><head><title>Baños</title></head><body><h1>Restaurant Finder</h1><p>All Types All Regions China Palace Hamburg Germany Schnitzel Restaurant Berlin Germany Pizzeria New York</p></body></html>' : html });
+    const enlazar = await nuevo('enlaces', enlaces(1));
+    await hasta(enlazar.id);
+    const retocar = await nuevo('mejorar', { pages: [{ url: `${O}/banos/`, encargo: 'mejorar' }] });
+    await hasta(retocar.id);
+    for (const r of [enlazar, retocar]) expect((await leerItems(r.id))[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('muestra') });
+    expect(web.escrituras).toBe(0);
+    web.pinta = null;
+  });
   it('si se corta justo después de escribir, repetir no escribe dos veces', async () => {
     conAncla(1);
     let una = true;
