@@ -139,6 +139,17 @@ describe('Plan: aprobar con vista previa, este mes y descartar con motivo (base 
     expect(calls.at(-1)!.title).toBe('Ordenar el H1 de 1 página');
   });
 
+  it('el encargo solo calla cómo se medirá si el trabajo no da clics', async () => {
+    const pon = async (technique: string, hypothesis: Record<string, unknown>) => {
+      const [i] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: PROJECT, planKey: `${technique}#98`, technique, origin: 'reglas', title: 'Un trabajo', description: 'x', urls: ['https://w.es/z'], findingIds: [], estHours: '1.0', hypothesis }).returning();
+      await approvePlanItem(T, PROJECT, i.id, 'Prueba', { listId: 'L1' });
+      return calls.at(-1)!.description;
+    };
+    expect(await pon('coletilla_titulos', {})).not.toContain('Cómo verificaremos');
+    expect(await pon('titulo_reescrito', {})).toContain('Cómo verificaremos');
+    expect(await pon('contenido_ampliado', { verify: { how: 'Se abre cada dirección.' } })).toContain('Se abre cada dirección.');
+  });
+
   it('descartar porque el cliente no lo quiere lo guarda en su memoria', async () => {
     const faq = (await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.projectId, PROJECT), eq(seoPlanItems.technique, 'schema_limpieza'))))[0];
     expect(await discardPlanItem(T, PROJECT, faq.id, 'Prueba', 'quiere las FAQ', 'cliente_no')).toBe(true);

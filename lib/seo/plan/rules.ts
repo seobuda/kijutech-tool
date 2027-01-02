@@ -315,7 +315,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos']);
+export const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);

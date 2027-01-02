@@ -16,6 +16,7 @@ import { syncFindings } from '@/lib/core/findings';
 import { canSpendOn, numberSetting, recordDataSpend, refundDataSpend } from '@/lib/seo/gasto';
 import { projectBasics } from '@/lib/seo/posiciones/posiciones';
 import { host } from '@/lib/seo/expediente/rules';
+import { mejorPrimero, noSeEscribe } from '@/lib/seo/enlaces/rules';
 import { filterGap } from '@/lib/seo/autoridad/rules';
 
 export const AUTORIDAD_KEY = 'seo.autoridad';
@@ -201,7 +202,8 @@ export async function getAutoridadView(tenantId: string, projectId: string): Pro
     spentOp: spent.spentOp,
     client: d.client,
     rows: latest.map((s) => ({ domain: s.domain, isClient: s.isClient, month: String(s.month).slice(0, 7), summary: s.summary as unknown as LinkSummary })).sort((a, b) => Number(b.isClient) - Number(a.isClient) || (b.summary.referringDomains ?? 0) - (a.summary.referringDomains ?? 0)),
-    gap: clientRow?.gap ?? [],
+    // En el mismo orden en que las mira «Buscar webs», y sin las que nunca se escriben.
+    gap: (clientRow?.gap ?? []).filter((g) => !noSeEscribe(g.domain)).sort(mejorPrimero),
     gapFallo: Boolean((clientRow?.summary as { huecosFallo?: boolean } | undefined)?.huecosFallo),
     newLost: clientRow?.newLost ?? [],
     history: snaps.filter((s) => s.isClient).map((s) => ({ month: String(s.month).slice(0, 7), referringDomains: (s.summary as unknown as LinkSummary).referringDomains })).reverse()

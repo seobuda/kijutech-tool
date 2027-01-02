@@ -27,7 +27,7 @@ async function filaDe(tenantId: string, taskId: string): Promise<SeoTask | null>
 
 async function hallazgosDe(item: SeoPlanItem) {
   if (!item.findingIds.length) return [];
-  return db.select({ kind: findings.kind, severity: findings.severity, url: findings.url, value: findings.value, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, item.tenantId), eq(findings.projectId, item.projectId), inArray(findings.id, item.findingIds)));
+  return db.select({ kind: findings.kind, status: findings.status, severity: findings.severity, url: findings.url, value: findings.value, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, item.tenantId), eq(findings.projectId, item.projectId), inArray(findings.id, item.findingIds)));
 }
 /** De un trabajo que mezcla errores, solo las direcciones que no existen. Las demás se quedan para una persona. */
 async function con404(item: SeoPlanItem, urls: string[]): Promise<string[]> {
@@ -98,7 +98,10 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
     return x && { receta: e.receta, ...x };
   }
   if (DE_WEB.has(e.receta)) {
-    const x = encargoDeWeb(e.receta, await hallazgosDe(item), e.receta === 'contacto' ? await paginasVivas(item) : []);
+    const todos = await hallazgosDe(item);
+    // El ejemplo sale de un título que siga largo: los que ya se arreglaron no cuentan.
+    const hs = e.receta === 'coletilla' ? todos.filter((h) => h.status === 'abierto') : todos;
+    const x = encargoDeWeb(e.receta, hs, e.receta === 'contacto' ? await paginasVivas(item) : []);
     const url = x && (await projectWebUrl(t.tenantId, item.projectId));
     // Lo que se ve en toda la web se comprueba en la portada: sin su dirección no se empieza.
     return x && url ? { receta: e.receta, input: { url, ...x.input }, paginas: x.paginas } : null;

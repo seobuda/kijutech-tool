@@ -35,6 +35,7 @@ describe('coletilla', () => {
   it('si la portada usa la plantilla de las páginas, esa no se toca', async () => {
     b.web.titulos!.de['/'] = 'page';
     const r = await pide();
+    expect(r.items[0]).toMatchObject({ payload: { vista: [{ contexto: expect.stringContaining('Las páginas no cambian') }] } });
     await b.aprueba(r.id);
     expect(b.web.titulos!.tipos).toMatchObject({ post: '[t] - Muy', page: '[t] - [nombre]' });
     expect((await pide(['/dos/'])).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('portada') });
@@ -43,8 +44,10 @@ describe('coletilla', () => {
     expect((await pide(undefined, 'Otra')).items[0]).toMatchObject({ status: 'manual' });
     b.web.titulos!.tipos.post = `[t] - ${NOMBRE}`;
     expect((await pide()).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('a mano') });
-    b.web.titulos!.tipos.post = '[t] - Muy';
+    b.web.titulos!.tipos = { post: '[t] - Muy', page: '[t] - Muy' };
     expect((await pide()).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
+    b.web.titulos!.tipos.page = '[t] - [nombre]';
+    expect((await pide()).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('otras siguen') });
     b.web.titulos!.tipos.post = '[t]';
     expect((await pide()).items[0]).toMatchObject({ status: 'manual' });
     b.web.titulos = null;
