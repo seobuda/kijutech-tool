@@ -29,7 +29,7 @@ export const SALUD_KINDS: SaludKind[] = [
   { kind: 'seo.sitemap_missing', group: 'indexacion', title: 'Sin sitemap o sitemap vacío', explain: 'No se encontró un sitemap con páginas de la web (ni en robots.txt ni en /sitemap.xml). Ayuda a Google a descubrir y priorizar las páginas.', severityDefault: 'aviso', ruleVersion: 1 },
   { kind: 'seo.noindex_in_sitemap', group: 'indexacion', title: 'Página con noindex dentro del sitemap', explain: 'El sitemap pide a Google que indexe una página que a la vez dice «no me indexes»: señales contradictorias.', severityDefault: 'importante', ruleVersion: 1 },
   { kind: 'seo.thanks_indexable', group: 'indexacion', title: 'Página de gracias o de compra a la vista de Google', explain: 'Quien llega desde Google cree que ya ha enviado algo, y Analytics cuenta un contacto que no existe.', severityDefault: 'aviso', ruleVersion: 1 },
-  { kind: 'seo.old_page', group: 'indexacion', title: 'Página antigua o de un anuncio a la vista de Google', explain: 'Por su dirección parece una versión vieja o la página de un anuncio, y casi nadie la enlaza. Compite con la buena.', severityDefault: 'aviso', ruleVersion: 1 },
+  { kind: 'seo.old_page', group: 'indexacion', title: 'Página antigua o de un anuncio a la vista de Google', explain: 'Por su dirección parece una versión vieja o la página de un anuncio, y casi nadie la enlaza. Puede competir con la buena.', severityDefault: 'aviso', ruleVersion: 1 },
   { kind: 'seo.non200_in_sitemap', group: 'indexacion', title: 'URL del sitemap que no responde 200', explain: 'El sitemap debe listar solo URLs finales que funcionan; esta redirige o da error.', severityDefault: 'aviso', ruleVersion: 1 },
   { kind: 'seo.canonical_other', group: 'indexacion', title: 'Canonical apuntando a otra URL', explain: 'La página dice que su versión principal es otra: Google indexará la otra. Correcto si es una variante; un error si no.', severityDefault: 'aviso', ruleVersion: 1 },
   { kind: 'seo.canonical_broken', group: 'indexacion', title: 'Canonical a una URL que no responde 200', explain: 'La versión principal que declara la página redirige o da error: Google ignorará el canonical o elegirá otra.', severityDefault: 'importante', ruleVersion: 1 },
@@ -40,7 +40,7 @@ export const SALUD_KINDS: SaludKind[] = [
   { kind: 'seo.meta_description_duplicate', group: 'contenido', title: 'Meta descripción repetida', explain: 'La misma descripción en varias páginas: no ayuda a distinguirlas en los resultados.', severityDefault: 'info', ruleVersion: 1 },
   { kind: 'seo.sample_page', group: 'contenido', title: 'Página de ejemplo a la vista', explain: 'Tiene los textos de muestra de WordPress o de una plantilla. No dice nada de la empresa y Google puede enseñarla.', severityDefault: 'aviso', ruleVersion: 2 },
   { kind: 'seo.ai_leftover', group: 'contenido', title: 'Se lee un resto de una conversación con una IA', explain: 'Alguien copió de más al pegar el texto. Quien lo lee deja de fiarse de la página.', severityDefault: 'importante', ruleVersion: 1 },
-  { kind: 'seo.past_year', group: 'contenido', title: 'Título con un año pasado', explain: 'El tema se sigue buscando y el título dice un año que ya pasó. Quien lo ve en Google elige otro más reciente.', severityDefault: 'aviso', ruleVersion: 1 },
+  { kind: 'seo.past_year', group: 'contenido', title: 'Título con un año pasado', explain: 'El tema se sigue buscando y el título dice un año que ya pasó. Quien lo ve en Google puede elegir otro más reciente.', severityDefault: 'aviso', ruleVersion: 1 },
   { kind: 'seo.broken_form', group: 'contenido', title: 'Formulario que no se ve', explain: 'En lugar del formulario se lee su código, a veces en la ventana que abre un botón. Puede pasar con el plugin encendido. Nadie puede escribir desde ahí.', severityDefault: 'importante', ruleVersion: 1 },
   { kind: 'seo.dead_button', group: 'enlazado', title: 'Botón que no lleva a ningún sitio', explain: 'Quien lo pulsa se queda donde estaba. Si es el de contactar, ese cliente se pierde.', severityDefault: 'importante', ruleVersion: 1 },
   { kind: 'seo.ai_tagged_links', group: 'enlazado', title: 'Enlaces propios con la etiqueta de ChatGPT', explain: 'Cada visita que los pulsa puede contarse en Analytics como llegada desde ChatGPT.', severityDefault: 'aviso', ruleVersion: 1 },
@@ -194,3 +194,9 @@ export const CIERRE_FINDING_KINDS: SaludKind[] = [
 
 export const SEO_KINDS: SaludKind[] = [...SALUD_KINDS, ...CIERRE_FINDING_KINDS, ...LOCAL_KINDS, ...MAPA_KINDS, ...VIGILANCIA_KINDS, ...EXTERNOS_KINDS, ...POSICIONES_KINDS, ...FICHA_KINDS, ...GEOGRID_KINDS, ...NAP_ANTIGUO_KINDS, ...PUERTAS_KINDS, ...HACKEO_FINDING_KINDS, ...DINERO_FINDING_KINDS, ...DEMANDA_FINDING_KINDS, ...DIAG_FINDING_KINDS, ...DECAY_FINDING_KINDS];
 export const SALUD_KIND_BY_KEY = new Map(SEO_KINDS.map((k) => [k.kind, k]));
+
+/** Lo que la auditoría ha visto en esa página, para no tener que buscarlo. Null: no apuntó nada concreto. */
+export function senalado(e: Record<string, unknown> | null | undefined): string | null {
+  const v = (k: string) => (typeof e?.[k] === 'string' && (e[k] as string).trim() ? (e[k] as string).trim().slice(0, 120) : null);
+  return v('boton') ? `Botón «${v('boton')}»` : v('frase') ? `Se lee «${v('frase')}»` : v('codigo') ? `Código a la vista: «${v('codigo')}»` : null;
+}

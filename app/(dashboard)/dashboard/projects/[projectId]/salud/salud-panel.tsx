@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Badge, EmptyState, Section } from '@/components/ui/page';
 import { cn } from '@/lib/utils';
 import { SeverityBadge } from '@/components/ui/severity';
-import { SALUD_GROUP_LABEL, SALUD_KIND_BY_KEY, type SaludGroup, type Severity } from '@/lib/seo/salud/kinds';
+import { SALUD_GROUP_LABEL, SALUD_KIND_BY_KEY, senalado, type SaludGroup, type Severity } from '@/lib/seo/salud/kinds';
 import type { SaludFinding, SaludView } from '@/lib/seo/salud/view';
 import { decideSaludFindingAction, saveSeoBusinessTypeAction, startSaludAuditAction } from '@/lib/seo/salud-actions';
 
@@ -297,6 +297,8 @@ function detail(f: SaludFinding): string {
   if (f.metric && f.value != null) parts.push(`${METRICA[f.metric] ?? f.metric.replace(/_/g, ' ')}: ${f.value}`);
   if (f.kind === 'seo.cannibalization' && Array.isArray(e.paginas) && e.paginas.length > 1) parts.push(`se turnan ${new Intl.ListFormat('es').format((e.paginas as unknown[]).slice(0, 4).map((u) => path(String(u))))}`);
   if (f.kind === 'seo.robots_blocks_resources' && Array.isArray(e.samples)) parts.push((e.samples as unknown[]).slice(0, 3).map((u) => path(String(u))).join(', '));
+  const visto = senalado(e);
+  if (visto) parts.push(visto);
   if (typeof e.status === 'number') parts.push(`respuesta ${e.status}`);
   if (typeof e.to === 'string') parts.push(`→ ${path(e.to)}`);
   if (typeof e.canonical === 'string') parts.push(`canonical: ${e.canonical}`);

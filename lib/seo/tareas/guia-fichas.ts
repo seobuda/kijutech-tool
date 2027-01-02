@@ -378,7 +378,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Une cada página con su traducción.',
       'Revisa los códigos: «es», «ca» o «es-ES», y «x-default» para el resto.',
       'Quita de la lista las versiones que dan error o no deben salir en Google.',
-      'Abre cada versión, pulsa Ctrl + U y mira «lang=» y que «hreflang» nombre a todas, también a ella.'
+      'Abre cada versión, pulsa Ctrl + U y busca «hreflang»: deben salir todas, también la que miras.'
     ],
     bien: 'Los códigos son correctos y todas las versiones de la lista se abren.',
     error: 'Dejar un código mal escrito, como «cat» en vez de «ca».'
@@ -451,7 +451,7 @@ export const FICHAS: Record<string, Ficha> = {
       'En el plugin de SEO, marca que no salga en Google.',
       'Si ya no sirve a nadie, redirígela a la buena.'
     ],
-    bien: 'La página se abre con su enlace y lleva «noindex».',
+    bien: 'La página se abre con su enlace y está marcada para no salir en Google.',
     error: 'Ocultar la página que sí trae visitas.'
   },
   botones_arreglados: {

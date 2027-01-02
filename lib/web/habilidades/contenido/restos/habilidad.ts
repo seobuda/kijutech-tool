@@ -10,7 +10,7 @@ import { decodificar } from '@/lib/web/runs/rules';
 
 /** Con tantas páginas a la vez, lo normal es que los enlaces estén en una plantilla. */
 const MUCHAS = 5;
-const NO_ABRE = 'Brain no ha podido abrir la página para mirarla.';
+const NO_ABRE = 'Brain no ha podido abrir la página: mira si la web funciona y vuelve a pedirlo.';
 const LIMPIA = 'Ya no queda nada de la conversación con la IA.';
 const enlacesDe = (p: Leido, origen: string) => p.enlaces.flatMap((l) => { const url = sinEtiquetaDeIA(l.url); return url && mismoDominio(new URL(url, origen).toString(), origen) ? [{ l, url }] : []; }).slice(0, 50);
 const cambioDe = ({ l, url }: ReturnType<typeof enlacesDe>[number], donde: string): { op: Op; vista: Vista } => ({
@@ -84,10 +84,10 @@ export const restos: Receta = {
     });
     const enlaces = enlacesDe(p, ctx.origen).filter(({ l }) => ![...tocados].some((r) => l.ref.startsWith(`${r}:`)));
     for (const x of enlaces) { const c = cambioDe(x, ''); ops.push(c.op); vista.push(c.vista); }
-    const pendiente = aMano ? `Brain no puede quitar sin romper el formato: «${String(aMano).slice(0, 120)}». Hazlo en WordPress.` : null;
+    const pendiente = aMano ? `Quítalo en WordPress, porque Brain rompería el formato: «${String(aMano).slice(0, 80)}».` : null;
     if (!ops.length) {
       if (pendiente) return { tipo: 'manual', motivo: pendiente };
-      if (frase) return { tipo: 'manual', motivo: `Se lee «${frase.slice(0, 120)}» y no está en los textos que Brain puede cambiar. Búscalo en WordPress.` };
+      if (frase) return { tipo: 'manual', motivo: `Se lee «${frase.slice(0, 80)}». Brain no puede cambiar ese texto: búscalo en WordPress.` };
       if (!seVen) return { tipo: 'ya', motivo: LIMPIA };
       if (ctx.hermanas?.some((x) => x.plantilla === true)) return { tipo: 'omitir', motivo: 'Sus enlaces están en la plantilla: se arreglan una sola vez, para todas.' };
       return { tipo: 'manual', motivo: 'Los enlaces con la etiqueta de la IA los pone el menú, el pie o el tema. Cámbialos allí, en WordPress.' };
@@ -98,8 +98,8 @@ export const restos: Receta = {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
     const visible = extractMain(p.html).text.replace(/\s+/g, ' ');
     const queda = (espera.textos as string[]).find((t) => visible.includes(t));
-    if (queda) return `todavía se lee «${queda.slice(0, 80)}».`;
-    return typeof espera.enlaces === 'number' && propiosConEtiqueta(p.html, url).length > espera.enlaces ? 'un enlace sigue con la etiqueta de la IA.' : null;
+    if (queda) return `Todavía se lee «${queda.slice(0, 80)}».`;
+    return typeof espera.enlaces === 'number' && propiosConEtiqueta(p.html, url).length > espera.enlaces ? 'Un enlace sigue con la etiqueta de la IA.' : null;
   }
 };
 

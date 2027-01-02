@@ -27,7 +27,7 @@ export const botones: Receta = {
     const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
     const { pagina: p, html } = a;
-    if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para probar sus botones.' };
+    if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página: mira si la web funciona y vuelve a pedirlo.' };
     const malos = new Map(botonesMuertos(html).map((b) => [clave(b.href, b.texto), b]));
     if (!malos.size) return { tipo: 'ya', motivo: YA };
     const suyos = p.enlaces.flatMap((l) => { const b = malos.get(clave(l.url, l.texto)); return b ? [{ l, b }] : []; }).slice(0, 20);
@@ -52,7 +52,7 @@ export const botones: Receta = {
     return {
       tipo: 'cambiar',
       peticiones: [{ objeto: p.objeto, ops: bien.map((x) => ({ op: 'enlace.editar', ref: x.l.ref, hash: x.l.hash, url: x.url! })) }],
-      vista: bien.map((x) => ({ etiqueta: `Botón ${nombre(x.b)}`, antes: x.b.href ? `${x.b.href}: no existe` : 'No lleva a ningún sitio', despues: x.url!, contexto: `Ahora lleva a ${x.que.replace(/^al /, 'l ')}` })),
+      vista: bien.map((x) => ({ etiqueta: `Botón ${nombre(x.b)}`, antes: x.b.href ? `${x.b.href}: no existe` : 'No lleva a ningún sitio', despues: x.url!, contexto: `Ahora lleva ${/^al /.test(x.que) ? '' : 'a '}${x.que}` })),
       dudoso: pide,
       espera: { quedan: malos.size - new Set(bien.map((x) => clave(x.b.href, x.b.texto))).size, urls: [...new Set(bien.map((x) => x.url!))], pregunta: Boolean(pide) }
     };
@@ -60,6 +60,6 @@ export const botones: Receta = {
   sigueTocando: async (ctx, url) => { const html = await ctx.publica(url); return html !== null && !botonesMuertos(html).length ? { hecho: true, motivo: YA } : null; },
   comprobar: (p, espera) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
-    return new Set(botonesMuertos(p.html).map((b) => clave(b.href, b.texto))).size > Number(espera.quedan) ? 'un botón sigue sin llevar a ningún sitio. Vacía la caché en WordPress.' : null;
+    return new Set(botonesMuertos(p.html).map((b) => clave(b.href, b.texto))).size > Number(espera.quedan) ? 'Un botón sigue sin llevar a ningún sitio. Vacía la caché en WordPress.' : null;
   }
 };

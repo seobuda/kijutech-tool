@@ -1,6 +1,6 @@
 # Plan · plugins con fallos de seguridad o abandonados
 
-2 ene 2027. Encargo BRAIN-MARCA. **Sin construir: falta la auditoría independiente (Fable) antes de empezar.**
+2 ene 2027. Encargo BRAIN-MARCA. **Auditado por Fable y construido el 2 ene 2027 sin el punto 6 ni `web.plugin_retirado`** ([auditoría](AUDITORIA-PLANES-2-ENE.md)). Código en `lib/web/diagnostico/seguridad.ts`. Medido con la fuente real: avisa de Elementor 4.4.3, LiteSpeed 7.9.5, MainWP Child 6.5.1 y WP Rocket 3.18.1.5.
 
 ## Qué pasa
 Brain avisa de «Plugins sin actualizar» y los actualiza. No distingue una versión nueva sin más de un agujero conocido, no dice nada de los plugins retirados de WordPress.org y no cuenta los desactivados, cuyo código sigue en el servidor.

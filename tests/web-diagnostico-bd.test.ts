@@ -10,6 +10,7 @@ import { getSaludView } from '@/lib/seo/salud/view';
 import { registerTaskChecks } from '@/lib/seo/tareas/comprobar';
 import { markPoint, syncTasks } from '@/lib/seo/tareas/tareas';
 import { DEL_PLUGIN } from '@/lib/web/diagnostico/reglas';
+import type { Consulta } from '@/lib/web/diagnostico/seguridad';
 import { turno } from '@/lib/web/diagnostico/agotados';
 import type { LeerJson } from '@/lib/web/diagnostico/catalogo';
 import { banco, O } from './web-hab-banco';
@@ -55,6 +56,23 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     expect(await abiertos()).toEqual(MALAS);
     await pasada((r) => (MALAS.includes(r) ? { status: 404 } : { status: 200, html: BIEN }));
     expect(await abiertos()).toEqual([]);
+  });
+  it('plugins con fallo: si la fuente no contesta no cambia nada; al actualizar se cierra', async () => {
+    const plugins = [{ archivo: 'uno/u.php', nombre: 'Uno', version: '1.0', disponible: '2.0' }, { archivo: 'dos/d.php', nombre: 'Dos', version: '1.0', disponible: null }];
+    const http = async () => ({ status: 200, body: JSON.stringify({ plugins }) });
+    const pasa = (seguridad: Consulta) => diagnosticarWeb(b.tenantId, { ...site, env: { ...(site.env ?? {}), version: '2.6.0' } }, { fetcher: async () => ({ status: 200, location: null, contentType: 'text/html', xRobots: null, body: BIEN, bytes: 0, ms: 1 }), contenedor: async () => null, http, seguridad, pausa: 0 });
+    const quedan = async () => (await db.select({ e: findings.evidence }).from(findings).where(and(eq(findings.projectId, site.projectId!), eq(findings.kind, 'web.plugin_con_fallo'), eq(findings.status, 'abierto')))).map((f) => (f.e as { nombre: string }).nombre).sort();
+    const rango = [{ desde: null, desdeOp: null, hasta: '2.0', hastaOp: 'lt', nota: 9.8, cuenta: false, pica: false }];
+    await pasa(async () => rango);
+    expect(await quedan()).toEqual(['Dos', 'Uno']);
+    await pasa(async () => { throw new Error('caída'); });
+    expect(await quedan()).toEqual(['Dos', 'Uno']);
+    plugins[0].version = '2.0';
+    await pasa(async (n) => (n === 'uno' ? rango : null));
+    expect(await quedan()).toEqual(['Dos']);
+    plugins.pop();
+    await pasa(async () => rango);
+    expect(await quedan()).toEqual([]);
   });
   it('detrás del cartel de «Próximamente» nada se da por arreglado; al abrir la tienda, el cartel se cierra', async () => {
     const CARTEL = `<html><head><meta name='woo-coming-soon-page' content='yes'></head><body>Muy pronto</body></html>`;

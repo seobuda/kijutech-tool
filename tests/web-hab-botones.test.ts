@@ -44,6 +44,11 @@ describe('habilidad botones', () => {
     expect((await b.prepara('botones', PIDE)).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining(que), payload: { elige: true } });
     expect(b.web.escrituras).toBe(0);
   });
+  it('lleva al apartado que se llama casi igual, y lo dice bien', async () => {
+    b.web.pagina('/curso/', [relleno, '<h2 id="reserva">Reserva</h2>', '<a href="#RESERVA">Reservar plaza</a>']);
+    const c = JSON.stringify((await b.prepara('botones', PIDE)).items[0].payload);
+    expect(c).toContain('Ahora lleva al apartado de esta página');
+  });
   it('la respuesta vale para el botón que preguntaba, no para los de contactar', async () => {
     b.web.pagina('/contacto/', [relleno]);
     b.web.pagina('/tarifas/', [relleno]);

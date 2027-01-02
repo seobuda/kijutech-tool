@@ -131,7 +131,7 @@ export default async function VivoPage({ params }: { params: Promise<{ projectId
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title="Trabajo hecho" description="Últimos 4 meses, con su resultado medido.">
+        <Section title="Trabajo hecho" description={`Últimos 4 meses, con su resultado medido.${v.work.length > 20 ? ` Los 20 últimos de ${v.work.length}.` : ''}`}>
           {!v.work.length ? (
             <p className="text-sm text-muted-foreground">Aún no hay trabajos terminados.</p>
           ) : (

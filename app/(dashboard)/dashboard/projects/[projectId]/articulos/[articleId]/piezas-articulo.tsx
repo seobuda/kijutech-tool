@@ -159,24 +159,33 @@ export function PonerPortada({ id }: { id: string }) {
   const [p, setP] = useState<Portadas | null>(null);
   const [foto, setFoto] = useState<number | null>(null);
   const abre = useVuelta(Boolean(p));
+  const grupo = useRef<HTMLDivElement>(null);
+  // Como en «Publicar»: el foco espera a que los controles estén encendidos.
+  const porEnfocar = useRef(false);
+  useEffect(() => {
+    if (!p || pendiente || !porEnfocar.current) return;
+    porEnfocar.current = false;
+    (grupo.current?.querySelector<HTMLElement>('input[type=radio], [data-cierra]'))?.focus();
+  }, [p, pendiente]);
   const mira = () => lanzar(async () => {
     const r = await articleCoversAction(id);
     if (!r.ok) return r;
     setFoto(null);
+    porEnfocar.current = true;
     setP(r.portadas);
     return { ok: true, message: '' };
   });
   return (
     <div className="space-y-2">
       {p ? (
-        <div role="group" aria-label="Portada" className="space-y-2">
+        <div ref={grupo} role="group" aria-label="Portada" className="space-y-2">
           <ElegirPortada id={id} p={p} elegida={foto} elige={setFoto} apagado={pendiente} />
           <div className="flex flex-wrap gap-2">
             {!p.actual && Boolean(p.candidatas?.length) && <button type="button" disabled={pendiente || !foto} onClick={() => foto && lanzar(() => setArticleCoverAction(id, { hash: p.hash, poner: foto }), () => setP(null))} className={boton('secundario')}>{pendiente ? 'Un momento…' : 'Ponerla'}</button>}
-            <button type="button" autoFocus disabled={pendiente} onClick={() => setP(null)} className={boton('borde')}>Cerrar</button>
+            <button type="button" data-cierra disabled={pendiente} onClick={() => setP(null)} className={boton('borde')}>Cerrar</button>
           </div>
         </div>
-      ) : <button ref={abre} type="button" disabled={pendiente} onClick={mira} className={boton('borde')}>{pendiente ? 'Un momento…' : 'Poner portada'}</button>}
+      ) : <button ref={abre} type="button" aria-disabled={pendiente} aria-busy={pendiente} onClick={() => !pendiente && mira()} className={`${boton('borde')} aria-disabled:opacity-60`}>{pendiente ? 'Un momento…' : 'Revisar la portada'}</button>}
       {aviso?.text && <Mensaje aviso={aviso} />}
     </div>
   );

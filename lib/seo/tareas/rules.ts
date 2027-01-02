@@ -103,7 +103,7 @@ export function linkPoints(links: { url: string; anchor: string }[], tituloDe: T
 }
 export type TituloDe = (url: string) => string | null;
 /** Con más páginas, una lista de casillas deja de ayudar. */
-const MAX_POINTS = 60;
+export const MAX_POINTS = 60;
 
 /** Hoy en Madrid (AAAA-MM-DD). */
 export const madridToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(now);
@@ -184,7 +184,7 @@ function puntosDe(ds: Detalle[], tituloDe: TituloDe): SeoTaskPoint[] {
   for (const d of ds.slice(0, MAX_POINTS)) {
     const key = d.url ? claveUrl(d.url) : 'toda-la-tienda';
     const ya = por.get(key);
-    por.set(key, ya ? { ...ya, detail: `${(ya.detail ?? '').replace(/[.?]$/, '')}. ${d.detalle}` } : { key, text: d.url ? (d.nombre || (tituloDe(d.url) ?? path(d.url))) : 'En toda la tienda', detail: d.detalle, url: d.url });
+    por.set(key, ya ? { ...ya, detail: [(ya.detail ?? '').replace(/[.?]$/, ''), d.detalle].filter(Boolean).join('. ') } : { key, text: d.url ? (d.nombre || (tituloDe(d.url) ?? path(d.url))) : 'En toda la tienda', detail: d.detalle, url: d.url });
   }
   return [...por.values()];
 }

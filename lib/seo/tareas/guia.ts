@@ -111,7 +111,7 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   retirar_pagina: (p) => `Retirar ${p}, que no aporta`,
   redirigir_pagina: (p) => `Redirigir ${p} a su equivalente`,
   telefono_pulsable: (p) => `Poner el teléfono pulsable en ${p}`,
-  anio_quitado: (p) => `Quitar el año pasado de ${p}`,
+  anio_quitado: (p) => `Quitar un año ya pasado de ${p}`,
   botones_arreglados: (p) => `Arreglar los botones que no llevan a nada en ${p}`,
   paginas_ocultas: (p) => `Ocultar a Google ${p}`,
   llamada_accion: (p) => `Añadir una llamada a la acción en ${p}`,

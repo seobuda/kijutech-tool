@@ -44,7 +44,7 @@ export const al_dia: Receta = {
   fase: 'en_prueba',
   estreno: true,
   piensa: 'medio',
-  accion: 'Quitar el año pasado del artículo',
+  accion: 'Quitar del artículo un año ya pasado',
   necesita: ['texto.sustituir', 'meta', 'contenido.campos'],
   antes: true,
   sigueViva: true,
@@ -54,11 +54,11 @@ export const al_dia: Receta = {
     const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
     const { pagina: p, html } = a;
-    if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para leerla.' };
+    if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página: mira si la web funciona y vuelve a pedirlo.' };
     const g = p.meta.guardado ?? p.meta;
     const h1 = p.segmentos.filter((s) => s.tipo === 'h1');
     if (![p.titulo, g.titulo ?? '', ...h1.map((s) => s.texto)].some((t) => tituloPasado(t, hoy))) return { tipo: 'ya', motivo: YA };
-    if (!p.campos_hash) return { tipo: 'manual', motivo: 'El plugin de esta web está sin actualizar.' };
+    if (!p.campos_hash) return { tipo: 'manual', motivo: 'El plugin de Brain de esta web es antiguo. Actualízalo en WordPress y vuelve a pedirlo.' };
     const anios = new Set([p.titulo, g.titulo ?? '', ...h1.map((s) => s.texto)].flatMap((t) => (tituloPasado(t, hoy) ? aniosPasados(t, hoy) : [])));
     const con = (t: string | null | undefined) => Boolean(t && aniosPasados(t, hoy).some((x) => anios.has(x)));
     const suelta = (id: string, que: string, t: string | null | undefined): Pieza[] => { if (!con(t)) return []; const v = sinVariables(t!.replace(/\s+/g, ' ').trim()); return [{ id, que, viejo: v.texto, etiquetas: v.etiquetas }]; };
@@ -92,7 +92,7 @@ export const al_dia: Receta = {
     const sale = piezas.filter((x) => listas.has(x.id) && listas.get(x.id) !== x.viejo);
     const falla = piezas.find((x) => !listas.has(x.id));
     // El título sin lo demás, o al revés, dejaría la página diciendo dos cosas.
-    if (falla) return { tipo: 'manual', elige: true, motivo: `Brain no ha sabido quitar el año de «${sinMarcas(falla.viejo).slice(0, 60)}»: ${pegas.get(falla.id) ?? 'faltaba un texto'}. Escribe cómo lo dirías y lo intenta otra vez.` };
+    if (falla) return { tipo: 'manual', elige: true, motivo: `Brain no ha sabido quitar el año de «${sinMarcas(falla.viejo).slice(0, 60)}». Motivo: ${pegas.get(falla.id) ?? 'faltaba un texto'}. Escribe cómo lo dirías y lo intenta otra vez.` };
     if (!sale.length) return { tipo: 'manual', motivo: 'El año cuenta algo que pasó entonces. Decide si el artículo se reescribe o se queda así.' };
     const titulo = listas.get('titulo') ?? p.titulo;
     const gemela = (await ctx.publicadas()).find((c) => c.objeto.id !== p.objeto.id && norm(c.titulo) === norm(titulo));
@@ -109,7 +109,7 @@ export const al_dia: Receta = {
       tipo: 'cambiar',
       peticiones: [{ objeto: p.objeto, ops }],
       vista: sale.map((x) => ({ etiqueta: x.que, antes: sinMarcas(x.viejo), despues: sinMarcas(listas.get(x.id)!) })),
-      dudoso: sinRepasar ? SIN_REPASAR : cerrado ? `Brain no puede cambiar «${cerrado.texto.trim().slice(0, 80)}», que también lleva el año.` : abiertos.length > MAX ? `Quedan ${abiertos.length - MAX} textos con el año. Quítalo en WordPress.` : /\b(precios?|cu[aá]nto cuesta|preus?)\b/i.test(titulo) ? 'Habla de precios: mira que las cifras sigan valiendo.' : null,
+      dudoso: sinRepasar ? SIN_REPASAR : cerrado ? `Brain no puede cambiar «${cerrado.texto.trim().slice(0, 80)}», que también lleva el año. Quítalo en WordPress.` : abiertos.length > MAX ? `${abiertos.length - MAX === 1 ? 'Queda un texto' : `Quedan ${abiertos.length - MAX} textos`} con el año. Quítalo en WordPress.` : /\b(precios?|cu[aá]nto cuesta|preus?)\b/i.test(titulo) ? 'Habla de precios: mira que las cifras sigan valiendo.' : null,
       espera: { titulo: listas.has('titulo') ? titulo : null, google: listas.has('gt') ? listas.get('gt')!.split(MARCA).map((x) => x.trim()).filter((x) => x.length > 2) : null, textos: sale.filter((x) => x.seg).map((x) => sinMarcas(listas.get(x.id)!).slice(0, 80)) }
     };
   },

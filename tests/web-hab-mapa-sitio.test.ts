@@ -54,7 +54,7 @@ describe('mapa_sitio', () => {
   it('una página que no es de servicio la decide una persona', async () => {
     b.web.pagina('/reformas/', [relleno]);
     b.web.pinta = CON_NOINDEX;
-    expect((await pide('/reformas/')).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('Decide si debe salir') });
+    expect((await pide('/reformas/')).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('Si debe salir') });
     expect(b.web.escrituras).toBe(0);
   });
   it.each(['/gracias-por-contactarnos/', '/order-confirmation/'])('%s visible en Google: la oculta, la saca del mapa y se deshace', async (path) => {

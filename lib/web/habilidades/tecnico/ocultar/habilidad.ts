@@ -18,19 +18,20 @@ export const ocultar: Receta = {
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Página que no debe salir en Google', datos: {} })),
   planificar: async (ctx, e) => {
+    const NO_ABRE = 'Brain no ha podido abrir la página: mira si la web funciona y vuelve a pedirlo.';
     const manual = (motivo: string): Plan => ({ tipo: 'manual', motivo });
     if (ruta(e.url) === '/') return { tipo: 'omitir', motivo: 'La portada no se oculta.' };
     const v = await ctx.estado(e.url);
-    if (!v.status) return manual('Brain no ha podido abrir la página.');
+    if (!v.status) return manual(NO_ABRE);
     if (v.status === 404 || v.status === 410) return { tipo: 'ya', motivo: 'Ya no existe: Google la quitará solo.' };
     if (v.status !== 200) return manual(`Ahora da un error ${v.status}. Pruébalo más tarde.`);
     if (!mismaUrl(v.finalUrl, e.url)) return { tipo: 'ya', motivo: `Ahora lleva a ${ruta(v.finalUrl)}.` };
     const html = await ctx.publica(e.url);
-    if (!html) return manual('Brain no ha podido abrir la página.');
+    if (!html) return manual(NO_ABRE);
     if (ocultaEnGoogle(html, e.url)) return { tipo: 'ya', motivo: 'Ya está oculta a Google.' };
     const origen = `${new URL(ctx.origen).origin}/`;
     const portada = await ctx.publica(origen);
-    if (!portada) return manual('Brain no ha podido abrir la portada para ver si la enlaza.');
+    if (!portada) return manual('Brain no ha podido abrir la portada: mira si la web funciona y vuelve a pedirlo.');
     const a = await abrir(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;
@@ -43,5 +44,5 @@ export const ocultar: Receta = {
       espera: {}
     };
   },
-  comprobar: (p) => (!p.html ? 'Brain no ha podido abrir la página para comprobarlo.' : ocultaEnGoogle(p.html, p.finalUrl) ? null : 'la página sigue visible para Google. Vacía la caché en WordPress.')
+  comprobar: (p) => (!p.html ? 'Brain no ha podido abrir la página para comprobarlo.' : ocultaEnGoogle(p.html, p.finalUrl) ? null : 'La página sigue visible para Google. Vacía la caché en WordPress.')
 };

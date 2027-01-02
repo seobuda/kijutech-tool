@@ -25,6 +25,13 @@ Encargo BRAIN-MARCA. Va encima de la tanda X (`8de7279f`). Base de publicación:
 - El informe del mes cuenta lo hecho página por página (`hechoPorPagina` en `lib/seo/vivo/para-cliente.ts`): las ocho con más trabajo y cuántas más.
 - `docs/web/habilidades/PLAN-FORMULARIO-A-LA-VISTA.md`: sin construir, espera auditoría.
 
+**Tanda CC (rama `feature/marca-cc-seguridad`, encima de la AA; es la que se publica):**
+- `lib/web/diagnostico/seguridad.ts`: aviso `web.plugin_con_fallo`. Cruza los plugins de la web con WPVulnerability, sin IA ni clave. Solo se manda el nombre público del plugin. Cuenta los desactivados.
+- «Actualizar plugins» empieza por los que tienen un fallo. Sin versión nueva, lo decide una persona.
+- `alt`: examen con fotos reales, 3 de 3.
+- Informe del mes: solo páginas de la web del cliente.
+- Diseño: «Revisar la portada» no pierde el foco, Salud web y la tarea dicen qué botón o qué frase falla, y cada motivo dice qué hacer.
+
 ## Migraciones aplicadas
 Ninguna.
 
@@ -51,6 +58,9 @@ Ninguna.
 - WordPress real de pruebas, título, texto y Google en la misma operación y vuelta atrás: 31 bien, 0 mal.
 - Construyó Opus 5.6. Sonnet 5.6 revisó `7a38227e`: aprobar con cambios, tres medios y dos bajos, corregidos en `62122850`. En el conjunto (`4be41e09`) vio cuatro medios y dos bajos, corregidos después: solo se va el año del título, las guías de ayudas o impuestos no se tocan y lo que se dice de toda la web sale de páginas fijas. La revisión final y la de diseño se anotan en el registro de Brain.
 
+- Sonnet 5.6 aprobó `43a692c6`, rango completo desde `6142fe75`. Fable 5.2 (`auditor-ux`) sobre ese commit: aprobar con cambios, sin altos, tres medios y trece bajos. Corregidos los medios y casi todos los bajos en la tanda CC.
+- Fable 5.2 auditó los planes pendientes: [resultado](../web/habilidades/AUDITORIA-PLANES-2-ENE.md).
+
 ## Qué verificar manualmente
 - En muynoni.com: la frase de `/nutricion/te-miras-al-espejo-…/` y el teléfono sin número de `/barcelona/centros-de-estetica-en-gava/`.
 - En decoranwo.com: «Quitar el año pasado» en un artículo de tendencias de 2024.
@@ -58,4 +68,5 @@ Ninguna.
 
 ## Pendientes detectados
 - Las cuatro habilidades siguen en prueba hasta hacerlas en real, en una o dos páginas.
+- Diseño, sin corregir: en «PÁGINA POR PÁGINA» el cliente lee la ruta y no el nombre, y algunas frases van en plural para una sola página.
 - Lo que falta está en [PLAN-HUECOS-PROFESIONALES](../web/habilidades/PLAN-HUECOS-PROFESIONALES.md).
