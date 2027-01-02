@@ -62,6 +62,7 @@ export const PARA_CLIENTE: Record<string, string> = {
   coletilla_titulos: 'Títulos más cortos, que se leen enteros en Google',
   h1_comentarios: 'Un solo titular principal en cada artículo',
   telefono_pulsable: 'Teléfonos que se pueden pulsar para llamar',
+  anio_quitado: 'Artículos que se leen bien cualquier año',
   botones_arreglados: 'Botones que no funcionaban y ahora llevan a contactar',
   llamada_accion: 'Invitaciones a contactar más claras',
   accesibilidad_web: 'Una web más fácil de usar para todo el mundo',

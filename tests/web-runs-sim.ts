@@ -34,7 +34,7 @@ export class WebFalsa {
   /** Las de la última entrada creada. */
   categorias: number[] = [];
   private clase = () => ({ terminos: this.categorias, hash: h(`cat${this.categorias}`) });
-  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.borrar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'contenido.mudar', 'datos_estructurados'];
+  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.borrar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'contenido.mudar', 'contenido.campos', 'datos_estructurados'];
   /** Otras direcciones: webs ajenas o variantes, por dirección completa. Estado 0: no contesta. */
   fuera = new Map<string, { status: number; location?: string }>();
   /** Averías que se quieran probar: se llama antes de cada petición al plugin. */
@@ -294,6 +294,13 @@ export class WebFalsa {
         pasa(vieja, nueva);
         this.redir.set(vieja, this.origen + nueva);
         apunta(o.op, { slug: vieja, url: this.origen + vieja }, { slug: nueva, url: this.origen + nueva }, () => { if (this.paginas.has(vieja)) return false; this.redir.delete(vieja); pasa(nueva, vieja); return true; });
+        continue;
+      }
+      if (o.op === 'contenido.campos') {
+        if (o.hash !== h(this.porId(p.id)![0])) return { status: 409, code: 'kiju_cambiada' };
+        const antes = p.titulo;
+        p.titulo = o.titulo!;
+        apunta(o.op, antes, o.titulo, () => { p.titulo = antes; return true; });
         continue;
       }
       if (o.op === 'contenido.estado') {

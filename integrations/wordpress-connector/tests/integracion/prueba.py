@@ -348,6 +348,15 @@ def g_estado():
     ok(e == 200 and f['post_title'] in ('Título "nuevo" & \\ñ', 'Título "nuevo" &amp; \\ñ') and f['post_excerpt'] == 'Otro extracto' and f['post_name'] == t0['fila']['post_name'], 'campos', (x, f['post_title']))
     ok(operar(id, [{'op': 'contenido.campos', 'hash': r['campos_hash'], 'titulo': 'z'}])[0] == 409, 'campos con hash viejo')
     ok(deshacer(x['cambios'][0]['id'])[1]['estado'] == 'deshecho' and contenido(crudo(id)) == contenido(t0), 'deshacer campos')
+    # Título, un texto y Google a la vez: todo o nada, y vuelve todo (habilidad «al_dia»).
+    r = leer(id)
+    s0 = next(s for s in r['segmentos'] if s['editable'])
+    e, x = operar(id, [{'op': 'meta', 'hash': r['meta']['hash'], 'titulo': 'Título de Google sin el año'}, {'op': 'texto.sustituir', 'ref': s0['ref'], 'hash': s0['hash'], 'html': 'Texto sin el año'}, {'op': 'contenido.campos', 'hash': r['campos_hash'], 'titulo': 'Sin el año'}])
+    f = crudo(id)['fila']
+    ok(e == 200 and f['post_title'] == 'Sin el año' and 'Texto sin el año' in f['post_content'], 'título, texto y Google juntos', x)
+    for c in reversed(x['cambios']):
+        ok(deshacer(c['id'])[1]['estado'] == 'deshecho', 'deshacer juntos: ' + c['op'])
+    ok(contenido(crudo(id)) == contenido(t0), 'deshacer juntos: queda igual')
     e, y = operar(id, [{'op': 'contenido.campos', 'hash': r['campos_hash'], 'slug': 'Mal Escrito'}])
     ok(e == 422, 'slug mal escrito', y)
     ok(operar(id, [{'op': 'contenido.estado', 'hash_estado': 'draft', 'estado': 'draft'}])[0] == 409, 'estado con hash viejo')

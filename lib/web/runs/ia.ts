@@ -4,6 +4,7 @@ import 'server-only';
 // simulan este archivo para no gastar.
 export { repasar, type ConCoste, type Pieza, type QuienPide, type Repaso } from '@/lib/web/habilidades/ia';
 export { describirImagenes } from '@/lib/web/habilidades/accesibilidad/alt/ia';
+export { quitarAnio, type TextoFechado } from '@/lib/web/habilidades/contenido/al_dia/ia';
 export { escribirMeta } from '@/lib/web/habilidades/contenido/meta/ia';
 export { proponerMejoras } from '@/lib/web/habilidades/contenido/mejorar/ia';
 export { proponerAnclas, type AnclaPedida } from '@/lib/web/habilidades/enlaces_internos/anclas/ia';

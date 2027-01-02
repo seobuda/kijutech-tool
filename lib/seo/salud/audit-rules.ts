@@ -5,6 +5,7 @@
 // constancia en cada hallazgo (findings.rule_version).
 import { hamming, sha1 } from '@/lib/core/crawl-extract';
 import type { FindingInput } from '@/lib/core/findings-rules';
+import { tituloPasado } from '@/lib/core/fechado';
 import { esDeTramite, sePuedeOcultar } from '@/lib/core/tramite';
 
 
@@ -41,6 +42,7 @@ export type AuditInput = {
   inlinks: Map<string, number>;
   /** ¿El rastreo se cortó por el tope de páginas? Rebaja los hallazgos que dependen de haberlo visto todo. */
   truncated: boolean;
+  now?: Date;
   /** Páginas con impresiones en Search Console (últimos 90 días), si el proyecto tiene la propiedad. */
   gscPages?: { url: string; impressions: number; clicks: number }[];
 };
@@ -189,6 +191,8 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       continue;
     }
     if (sobra) continue; // ni título, ni descripción, ni más texto: no es una página de la empresa
+    const anio = [p.title ?? '', ...(p.h1 ?? [])].map((t) => tituloPasado(t, input.now ?? new Date())).find(Boolean);
+    if (anio) add('seo.past_year', k, { url: p.url, evidence: { anio, title: p.title?.slice(0, 200) ?? '' } });
     const resto = firma('ia:');
     if (resto) add('seo.ai_leftover', k, { url: p.url, evidence: { frase: resto } });
     if (p.facts?.sig?.includes('ia_enlaces')) add('seo.ai_tagged_links', k, { url: p.url });

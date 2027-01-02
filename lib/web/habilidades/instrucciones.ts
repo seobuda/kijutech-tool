@@ -10,6 +10,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  al_dia: {
+    descripcion: "Quita el año pasado del título y los textos de un artículo que se sigue buscando, sin fingir que es nuevo. Una persona lo ve antes.",
+    huella: '8db5299ae683',
+    texto: "Tarea: este artículo lleva en el título un año que ya pasó y el tema se sigue buscando. Reescribe los textos numerados para que se lean bien cualquier año.\n- Quita el año y retoca lo justo para que la frase siga siendo natural: «Tendencias de cocinas para 2024: ideas» pasa a «Tendencias de cocinas: ideas».\n- No pongas otro año, ni «este año», ni «actualizado». No añadas datos, opiniones ni promesas.\n- Si la frase cuenta algo que ocurrió de verdad ese año (una ley, un estudio, un lanzamiento), devuélvela idéntica.\n- Conserva las marcas ⟦1⟧ en el mismo orden y con el mismo texto dentro.\n- Los títulos, en mayúscula solo la primera letra y los nombres propios, si ya estaban así.\nResponde {\"textos\":[{\"id\":\"…\",\"texto\":\"…\"}]}, con todos los identificadores. Texto sin HTML."
+  },
   alt: {
     descripcion: "Describe las imágenes de una página para quien no puede verlas.",
     huella: '812e0bb08e9d',

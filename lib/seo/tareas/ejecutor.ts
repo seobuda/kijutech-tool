@@ -66,6 +66,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   telefono_pulsable: brain('telefono'),
   coletilla_titulos: brain('coletilla'),
   h1_comentarios: brain('comentarios'),
+  anio_quitado: brain('al_dia'),
   botones_arreglados: brain('botones'),
   llamada_accion: brain('llamada'),
   accesibilidad_web: brain('nombres'),

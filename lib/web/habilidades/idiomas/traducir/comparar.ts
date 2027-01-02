@@ -1,17 +1,8 @@
 // Módulo Web · qué tiene que ser idéntico entre un texto y su traducción. PURO.
-import { esc } from '@/lib/web/habilidades/comun';
-import { contarPalabras, decodificar, plano } from '@/lib/web/runs/rules';
+import { desmarcar, MARCA, marcar, sinMarcas } from '@/lib/web/habilidades/comun/marcas';
+import { contarPalabras, plano } from '@/lib/web/runs/rules';
 
-const TROZO = /<[^>]+>|\[\/?[a-z]\w*[-_][^\]]*\]/gi;
-const MARCA = /⟦\d+⟧/g;
-/** El texto sin etiquetas: cada una queda como una marca numerada, y la IA nunca ve ni escribe una dirección. */
-export function marcar(html: string): { texto: string; etiquetas: string[] } {
-  const etiquetas: string[] = [];
-  const texto = decodificar(html.replace(TROZO, (t) => `⟦${etiquetas.push(t)}⟧`)).replace(/\s+/g, ' ').trim();
-  return { texto, etiquetas };
-}
-export const desmarcar = (texto: string, etiquetas: string[]) => texto.split(/(⟦\d+⟧)/).map((x) => (/^⟦\d+⟧$/.test(x) ? etiquetas[Number(x.slice(1, -1)) - 1] ?? '' : esc(x))).join('');
-export const sinMarcas = (s: string) => s.replace(MARCA, '').replace(/\s+/g, ' ').trim();
+export { desmarcar, marcar, sinMarcas };
 /** Cada etiqueta se cierra donde toca. */
 function encajan(html: string): boolean {
   const pila: string[] = [];

@@ -24,6 +24,7 @@ export const PASO_EN_PAGINA = 'Abre el borrador desde la ficha del artículo';
 export const TIPO_TECNICA: Record<string, TipoTarea> = {
   enlazado_interno: 'enlaces',
   telefono_pulsable: 'error',
+  anio_quitado: 'contenido',
   botones_arreglados: 'error',
   llamada_accion: 'contenido',
   accesibilidad_web: 'estructura',
@@ -420,6 +421,22 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Al tocar el número en el móvil se abre la llamada con el teléfono correcto.',
     error: 'Escribir el número con espacios dentro del enlace.'
+  },
+  anio_quitado: {
+    para: 'Para que el artículo no parezca viejo en Google.',
+    que: 'Estos artículos llevan en el título un año que ya pasó, y el tema se sigue buscando.',
+    queUna: 'El artículo lleva en el título un año que ya pasó, y el tema se sigue buscando.',
+    gana: 'Más clics de quien ya lo ve en Google. Cuántos, depende de la posición.',
+    concepto: ['¿Por qué no ponemos el año nuevo?', 'Cambiar la fecha sin cambiar el contenido engaña a quien lee, y Google pide no hacerlo.'],
+    pasos: [
+      'Quita el año del título y del título que sale en Google.',
+      'Busca el año en el texto y cambia las frases que lo repiten.',
+      'Deja el año donde cuente algo que pasó entonces.',
+      'No cambies la dirección de la página.',
+      'Si lo que cuenta ya no vale, escríbelo de nuevo.'
+    ],
+    bien: 'El título no lleva año y el texto se lee bien hoy.',
+    error: 'Poner el año nuevo sin haber cambiado nada más.'
   },
   botones_arreglados: {
     para: 'Para que quien pulsa un botón llegue a donde espera.',

@@ -12,6 +12,7 @@ import { urlVariants } from '@/lib/core/measure';
 /** Campos del registro que cuentan como «el cambio» de cada técnica (vacío = no consta en el registro). */
 export const FIELDS_BY_TECHNIQUE: Record<string, string[]> = {
   titulo_reescrito: ['title'],
+  anio_quitado: ['title', 'h1', 'content'],
   meta_descripcion: ['meta_description'],
   encabezados: ['h1'],
   contenido_ampliado: ['content', 'title', 'h1'],
