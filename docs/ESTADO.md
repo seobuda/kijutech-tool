@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **2 ene 2027 · [Mapa del sitio y enlaces de cabecera y pie](sessions/2027-01-02-13-brain-tanda-u-mantenimiento.md).** Rama `feature/marca-u-mantenimiento`, sin migración; el registro de Brain indica si está desplegada. Habilidad `mapa_sitio`, en prueba: saca del mapa las páginas de compra, cuenta y gracias ya ocultas a Google. Los enlaces con rodeo o rotos del pie se cambian una vez para toda la web.
+>
 > **2 ene 2027 · [Lo que sale haciendo de Jesús](sessions/2027-01-02-12-brain-tanda-t.md).** Rama `feature/marca-t-sigue-jesus`, sin migración; el registro de Brain indica si está desplegada. Brain no pide páginas que la web ya tiene ni repite lo marcado como hecho, y corrige los enlaces rotos del pie y la cabecera.
 >
 > **2 ene 2027 · [Páginas de muestra, contactos y páginas de compra](sessions/2027-01-02-10-brain-marca-muestra-y-contactos.md).** Rama `feature/marca-s-imagenes-rotas`, sin migración; el registro de Brain indica si está desplegada. Brain avisa de las páginas de ejemplo sin terminar y no las retoca a trozos. Puede poner la medición de contactos que pide la estrategia. Una web con los temas confirmados sigue yendo por temas. Checkout y «gracias» no cuentan como páginas aisladas. El informe del mes habla con palabras de cliente (`lib/seo/vivo/para-cliente.ts`).

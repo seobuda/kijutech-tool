@@ -58,6 +58,7 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Trabajo | Web | Resultado |
 |---|---|---|
 | Encabezados, nofollow y direcciones rotas | DecoranWo | Bien. Estaban activadas sin haberlas visto cambiar nada |
+| Mapa del sitio (`mapa_sitio`) | Ninguna todavía | En prueba. Falta verla en decoranwo.com tras publicar |
 | Enlaces rotos a otras webs, teléfono pulsable, teléfono bueno, imagen principal | DecoranWo | Bien. Los teléfonos, solo en una página; en la cabecera y el pie, no |
 | Página vacía | DecoranWo | Bien, respondiendo «retirar». Llevarla a otra página, sin probar |
 | Oculta a Google | DecoranWo | Bien. Se paró porque la página estaba abierta en el editor, con un mensaje confuso: corregido. Con «Seguir», terminó |
