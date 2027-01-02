@@ -255,7 +255,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/seo/salud/audit-rules.ts',
     when: 'Cuando termina el rastreo (trabajo «seo.salud.audit» en la cola).',
     ai: 'Nada: son reglas fijas y versionadas (cada hallazgo guarda la versión de la regla que lo detectó).',
-    code: 'La sonda de soft 404 no sigue redirecciones; con 401/403/429/5xx o error de red no decide y deja el aviso como estaba. El rastreo guarda en facts el generator y las firmas de plugins de SEO (comentarios y clases). Solo las páginas indexables (200, sin noindex y con canonical propio) cuentan para títulos y contenido. Las huérfanas solo si el rastreo fue completo. Repetidos: un hallazgo por grupo. Casi duplicados: simhash a ≤ 3 bits, hasta 1.500 páginas.',
+    code: 'Una página de ejemplo sin terminar da un solo aviso y calla los demás (lib/core/muestra.ts). Los pasos de una compra y las páginas de gracias no cuentan como huérfanas ni profundas. La sonda de soft 404 no sigue redirecciones; con 401/403/429/5xx o error de red no decide y deja el aviso como estaba. El rastreo guarda en facts el generator y las firmas de plugins de SEO (comentarios y clases). Solo las páginas indexables (200, sin noindex y con canonical propio) cuentan para títulos y contenido. Las huérfanas solo si el rastreo fue completo. Repetidos: un hallazgo por grupo. Casi duplicados: simhash a ≤ 3 bits, hasta 1.500 páginas.',
     tables: ['crawl_pages', 'crawl_links', 'client_locations', 'findings']
   },
   {
