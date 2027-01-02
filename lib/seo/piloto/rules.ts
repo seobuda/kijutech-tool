@@ -17,7 +17,8 @@ export const MAX_MIRADAS = 15;
 export const LO_PIDE_EL_PILOTO: ReadonlySet<string> = new Set([
   'meta', 'encabezados', 'alt', 'enlaces', 'anclas', 'nofollow', 'cadenas', 'salientes', 'rotas', 'canonical', 'indexacion', 'soft404',
   'negocio', 'servicio', 'producto', 'hreflang', 'respuesta', 'mejorar', 'recuperar', 'telefono', 'contacto', 'nombres', 'imagenes',
-  'imagen_principal', 'pagina_servicio', 'pagina_zona', 'traducir', 'categoria', 'ficha_producto', 'agotados', 'medir_contactos'
+  'imagen_principal', 'pagina_servicio', 'pagina_zona', 'traducir', 'categoria', 'ficha_producto', 'agotados', 'medir_contactos',
+  'coletilla', 'comentarios'
 ]);
 
 const corta = (x: string) => createHash('sha1').update(x).digest('hex').slice(0, 10);

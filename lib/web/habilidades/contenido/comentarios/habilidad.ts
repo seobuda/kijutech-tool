@@ -12,7 +12,7 @@ export const comentarios: Receta = {
   key: 'comentarios',
   area: 'contenido',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Quitar el H1 de los comentarios',

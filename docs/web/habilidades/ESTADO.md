@@ -68,7 +68,7 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Datos del negocio | MuyNoni | Bien como empresa. Con local a la calle, sin probar |
 | Año del pie | DecoranWo | Bien, en dos pies a la vez; uno estaba atrasado de verdad |
 | Botón de contacto en el móvil | las dos | Bien, sin número se niega. En DecoranWo tapaba el sello de reCAPTCHA: corregido en el plugin 2.3.1 y visto en real |
-| Quitar el H1 de los comentarios | ninguna todavía | En prueba. Bien en el WordPress de pruebas |
+| Quitar el H1 de los comentarios | MuyNoni | **Probada.** 2 ene 2027: 133 entradas de una vez; solo cambia la etiqueta. Deshecha con vuelta exacta, rehecha y dada por buena |
 | Acortar el final de todos los títulos | muynoni.com (Yoast) | Probada el 2 ene 2027: publicada, deshecha y rehecha desde su tarea. Rank Math, solo en el WordPress de pruebas |
 
 **Tienda:** fichas, categorías y agotados, probadas en la tienda de ensayo de decoranwo.com.
