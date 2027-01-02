@@ -238,7 +238,7 @@ export async function runLocal(tenantId: string, projectId: string, confirmPass 
   }
   return {
     status: found.length ? 'aviso' : 'ok',
-    summary: found.length ? found.map((f) => findingKind(f.kind)?.title ?? f.kind).join(' · ') : `Ficha correcta: ${info.rating ?? '—'} ★ con ${info.votes ?? 0} reseñas${compPoints.length ? `; ${compPoints.length} competidor(es) comparados` : ''}.`
+    summary: found.length ? found.map((f) => findingKind(f.kind)?.title ?? f.kind).join(' · ') : `Ficha correcta: ${info.rating ?? '—'} ★ con ${info.votes ?? 0} reseñas${compPoints.length ? `; ${compPoints.length} competidor${compPoints.length === 1 ? '' : 'es'} comparados` : ''}.`
   };
 }
 

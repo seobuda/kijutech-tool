@@ -202,7 +202,7 @@ export function PalabrasPanel({
           <OpportunitiesSection projectId={projectId} items={opportunities} />
           {cannibal > 0 && (
             <div className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm">
-              {cannibal} búsqueda(s) con canibalización: Google alterna entre varias páginas.{' '}
+              {cannibal} búsqueda{cannibal === 1 ? '' : 's'} con canibalización: Google alterna entre varias páginas.{' '}
               <Link href={`/dashboard/projects/${projectId}/salud`} className="text-brand underline underline-offset-2">
                 Verlas en Salud web
               </Link>{' '}

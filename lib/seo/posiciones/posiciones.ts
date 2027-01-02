@@ -180,7 +180,7 @@ export async function runPositions(tenantId: string, projectId: string, heartbea
   }
   const posted = await postPending(tenantId, projectId, runId);
   await enqueueCollect(tenantId, projectId, 10);
-  return { status: posted.errors ? 'aviso' : 'ok', summary: `${posted.sent} búsqueda(s) enviada(s) a Google${posted.errors ? `, ${posted.errors} con error` : ''}; se recogen en unos minutos. Ubicación: ${loc.name}${loc.approx ? ' (aproximada: confirma la zona en el Expediente)' : ''}.${seed.added ? ` ${seed.added} búsqueda(s) nueva(s).` : ''}${seed.hasLocal ? '' : ' Sin servicios y zona confirmados no hay búsquedas «servicio + población».'}` };
+  return { status: posted.errors ? 'aviso' : 'ok', summary: `${posted.sent} búsqueda${posted.sent === 1 ? '' : 's'} enviada${posted.sent === 1 ? '' : 's'} a Google${posted.errors ? `, ${posted.errors} con error` : ''}; se recogen en unos minutos. Ubicación: ${loc.name}${loc.approx ? ' (aproximada: confirma la zona en el Expediente)' : ''}.${seed.added ? ` ${seed.added} búsqueda${seed.added === 1 ? '' : 's'} nueva${seed.added === 1 ? '' : 's'}.` : ''}${seed.hasLocal ? '' : ' Sin servicios y zona confirmados no hay búsquedas «servicio + población».'}` };
 }
 
 /** Envía las filas pendientes (sin task_id) de una ejecución y apunta el gasto al enviar. */

@@ -34,14 +34,14 @@ export async function seoWeeklyLines(tenantId: string, from: string, to: string)
     const pend = Number(pending.find((x) => x.projectId === p.id)?.n ?? 0);
     spentTotal += await dataSpentThisMonth(p.id).catch(() => 0);
     const bits: string[] = [];
-    if (crit) bits.push(`🚨 ${crit} crítico(s) nuevo(s)`);
-    if (imp) bits.push(`${imp} importante(s) nuevo(s)`);
+    if (crit) bits.push(`🚨 ${crit} crítico${crit === 1 ? '' : 's'} nuevo${crit === 1 ? '' : 's'}`);
+    if (imp) bits.push(`${imp} importante${imp === 1 ? '' : 's'} nuevo${imp === 1 ? '' : 's'}`);
     if (drop) bits.push('📉 caída de visitas');
-    if (pend) bits.push(`${pend} propuesta(s) por aprobar`);
+    if (pend) bits.push(`${pend} propuesta${pend === 1 ? '' : 's'} por aprobar`);
     if (crit || imp || drop) lines.push(`• <b>${esc(p.name)}</b>: ${bits.join(' · ')}`);
   }
   const quiet = list.length - lines.length;
-  if (quiet) lines.push(`${quiet} proyecto(s) sin novedades graves.`);
+  if (quiet) lines.push(`${quiet} proyecto${quiet === 1 ? '' : 's'} sin novedades graves.`);
   lines.push(`Gasto en datos este mes: ${spentTotal.toFixed(2)} $ (tope ${await dataBudgetUsd().catch(() => 5)} $ por proyecto).`);
   return lines;
 }

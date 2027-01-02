@@ -152,8 +152,8 @@ function QuestionsSection({ summary }: { summary: DossierQuestionsSummary }) {
   const href = summary.clientId ? `/dashboard/clientes/${summary.clientId}?tab=preguntas` : null;
   const parts = [
     summary.pending ? `${summary.pending} por preguntar` : null,
-    summary.sent ? `${summary.sent} enviada(s), esperando respuesta` : null,
-    summary.answered ? `${summary.answered} respondida(s)` : null
+    summary.sent ? `${summary.sent} enviada${summary.sent === 1 ? '' : 's'}, esperando respuesta` : null,
+    summary.answered ? `${summary.answered} respondida${summary.answered === 1 ? '' : 's'}` : null
   ].filter(Boolean);
   return (
     <Section

@@ -140,7 +140,7 @@ export async function runAutoridad(tenantId: string, projectId: string): Promise
       .onConflictDoNothing();
   }
   await syncLinkFindings(tenantId, projectId).catch((e) => console.error('[seo] autoridad: hallazgos', e instanceof Error ? e.message : e));
-  return { status: stopped || sinHuecos ? 'aviso' : 'ok', summary: `${sinHuecos ? 'No se han podido mirar los huecos de enlaces: se repite con «Consultar ahora». ' : ''}${calls} consulta(s) de enlaces (${d.competitors.length} competidor(es) confirmado(s)).${stopped ? ' Parado por el tope de Autoridad del mes.' : ''}${d.competitors.length < 2 ? ' Con menos de 2 competidores confirmados no se buscan huecos.' : ''}` };
+  return { status: stopped || sinHuecos ? 'aviso' : 'ok', summary: `${sinHuecos ? 'No se han podido mirar los huecos de enlaces: se repite con «Consultar ahora». ' : ''}${calls} consulta${calls === 1 ? '' : 's'} de enlaces (${d.competitors.length} competidor${d.competitors.length === 1 ? '' : 'es'} confirmado${d.competitors.length === 1 ? '' : 's'}).${stopped ? ' Parado por el tope de Autoridad del mes.' : ''}${d.competitors.length < 2 ? ' Con menos de 2 competidores confirmados no se buscan huecos.' : ''}` };
 }
 
 /** Un hallazgo por proyecto si hay 5 o más huecos de calidad: se propone «Conseguir enlaces externos». */

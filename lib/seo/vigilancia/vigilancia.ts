@@ -273,9 +273,9 @@ export async function runVelocidad(tenantId: string, projectId: string, heartbea
   const labKinds = labRows.length ? LAB_KINDS.filter((k) => imagesKnown || !k.startsWith('seo.images_')) : [];
   const labSet = labSyncSet(lab, measured, labOpen.filter((f) => labKinds.includes(f.kind)));
   await syncFindings(tenantId, projectId, VELOCIDAD_SOURCE, [...found, ...labSet], ['seo.cwv_slow', 'seo.cwv_average', ...labKinds]);
-  const labText = labTried ? ` Laboratorio: ${labRows.length} de ${labTried} página(s) medida(s)${lab.length ? `, ${lab.length} problema(s)` : ''}${labRows.length && !imagesKnown ? '; Lighthouse no trajo las auditorías de imágenes (no se juzgan)' : ''}.` : '';
+  const labText = labTried ? ` Laboratorio: ${labRows.length} de ${labTried} página${labTried === 1 ? '' : 's'} medida${labTried === 1 ? '' : 's'}${lab.length ? `, ${lab.length} problema${lab.length === 1 ? '' : 's'}` : ''}${labRows.length && !imagesKnown ? '; Lighthouse no trajo las auditorías de imágenes (no se juzgan)' : ''}.` : '';
   if (!rows.length) return { status: lab.length ? 'aviso' : 'ok', summary: `Google aún no tiene datos reales de velocidad de esta web (poco tráfico de Chrome).${labText}` };
-  return { status: found.some((f) => f.kind === 'seo.cwv_slow') || lab.length ? 'aviso' : 'ok', summary: `${rows.length} página(s) medida(s) con datos reales: ${found.length ? `${found.length} con velocidad mejorable o lenta` : 'velocidad correcta'}.${labText}` };
+  return { status: found.some((f) => f.kind === 'seo.cwv_slow') || lab.length ? 'aviso' : 'ok', summary: `${rows.length} página${rows.length === 1 ? '' : 's'} medida${rows.length === 1 ? '' : 's'} con datos reales: ${found.length ? `${found.length} con velocidad mejorable o lenta` : 'velocidad correcta'}.${labText}` };
 }
 
 export async function runRepaso(tenantId: string, projectId: string): Promise<number> {
@@ -307,7 +307,7 @@ export async function runDetectores(tenantId: string, projectId: string): Promis
       : null;
     const drops = pageDropFindings(c, pv, yoy);
     found.push(...drops);
-    parts.push(`${drops.length} página(s) perdiendo clics${yoy ? '' : ' (sin año anterior para comparar temporada)'}`);
+    parts.push(`${drops.length} página${drops.length === 1 ? '' : 's'} perdiendo clics${yoy ? '' : ' (sin año anterior para comparar temporada)'}`);
     // Parte 9a: contenido que pierde tráfico (90 días); se calcula siempre, aunque haya «página en caída» (corto plazo).
     const decay = await computeDecay(prop).catch((e) => {
       console.error('[seo] detectores: contenido que pierde tráfico:', e instanceof Error ? e.message : e);
@@ -315,7 +315,7 @@ export async function runDetectores(tenantId: string, projectId: string): Promis
     });
     if (decay) {
       found.push(...decay);
-      parts.push(`${decay.length} página(s) perdiendo tráfico a 90 días`);
+      parts.push(`${decay.length} página${decay.length === 1 ? '' : 's'} perdiendo tráfico a 90 días`);
     }
     await syncFindings(tenantId, projectId, DETECTORES_SOURCE, found, decay ? ['seo.page_drop', 'seo.content_decay'] : ['seo.page_drop']);
     // Un cambio que ha ido peor que el resto de la web: que alguien lo mire.
@@ -323,7 +323,7 @@ export async function runDetectores(tenantId: string, projectId: string): Promis
       console.error('[seo] detectores: repaso de cambios:', e instanceof Error ? e.message : e);
       return 0;
     });
-    if (peores) parts.push(`${peores} cambio(s) que repasar`);
+    if (peores) parts.push(`${peores} cambio${peores === 1 ? '' : 's'} que repasar`);
     // Parte 6: señales de web hackeada (fuente propia; un fallo aquí no tumba el resto de detectores).
     const h = await runHackeo(tenantId, projectId, prop).catch((e) => {
       console.error('[seo] detectores: hackeo:', e instanceof Error ? e.message : e);

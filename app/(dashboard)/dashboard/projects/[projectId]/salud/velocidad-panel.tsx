@@ -74,7 +74,7 @@ function LabRow({ r }: { r: SpeedRow }) {
   const d = r.data as { viewportOk?: boolean | null; insecureRequests?: number; unsizedImages?: number; imageSavingsKb?: number; totalKb?: number | null; imagesKnown?: boolean };
   const issues: string[] = [];
   if (d.viewportOk === false) issues.push('Sin adaptar al móvil');
-  if ((d.insecureRequests ?? 0) > 0) issues.push(`${d.insecureRequests} recurso(s) sin HTTPS`);
+  if ((d.insecureRequests ?? 0) > 0) issues.push(`${d.insecureRequests} recurso${d.insecureRequests === 1 ? '' : 's'} sin HTTPS`);
   if (d.imagesKnown && (d.unsizedImages ?? 0) >= 3) issues.push(`${d.unsizedImages} imágenes sin tamaño`);
   if (d.imagesKnown && (d.imageSavingsKb ?? 0) >= 150) issues.push(`Imágenes: se pueden ahorrar ${d.imageSavingsKb} KB`);
   return (

@@ -103,7 +103,7 @@ export function PosicionesPanel({ projectId, view, canEdit }: { projectId: strin
         <>
           <Section
             title="Resumen de la última consulta"
-            description={`${fmt(view.lastCheck)} · desde ${view.location ?? '—'} · móvil${view.failedLast ? ` · ${view.failedLast} búsqueda(s) sin respuesta` : ''}`}
+            description={`${fmt(view.lastCheck)} · desde ${view.location ?? '—'} · móvil${view.failedLast ? ` · ${view.failedLast} búsqueda${view.failedLast === 1 ? '' : 's'} sin respuesta` : ''}`}
             actions={consult || undefined}
           >
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

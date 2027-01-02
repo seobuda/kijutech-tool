@@ -56,7 +56,7 @@ export async function seoProjectSummary(tenantId: string, query: string): Promis
     for (const [kind, e] of top) {
       const meta = KIND.get(kind);
       const recipe = KIND_TECHNIQUE[kind] ? techniqueRecipe(KIND_TECHNIQUE[kind]) : null;
-      out.push(`- ${meta?.title ?? kind} [${e.sev}, ${e.n} caso(s)]. ${clip(meta?.explain ?? '', 300)}${recipe ? ` Cómo arreglarlo: ${clip(recipe, 600)}` : ''}`);
+      out.push(`- ${meta?.title ?? kind} [${e.sev}, ${e.n} caso${e.n === 1 ? '' : 's'}]. ${clip(meta?.explain ?? '', 300)}${recipe ? ` Cómo arreglarlo: ${clip(recipe, 600)}` : ''}`);
     }
   } else out.push('Sin problemas abiertos.');
   if (BASE_URL()) out.push(`Detalle: ${BASE_URL()}/dashboard/projects/${p.id}/resumen`);

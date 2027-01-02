@@ -111,7 +111,7 @@ export function PlanPanel({ projectId, items, canEdit, ctx }: { projectId: strin
       onClick={() =>
         run(async () => {
           const r = await regeneratePlanAction(projectId);
-          return r.ok ? { ok: true, message: `Arreglos al día: ${r.pending} propuesta(s) pendiente(s)${r.created ? `, ${r.created} nueva(s)` : ''}.` } : r;
+          return r.ok ? { ok: true, message: `Arreglos al día: ${r.pending} propuesta${r.pending === 1 ? '' : 's'} pendiente${r.pending === 1 ? '' : 's'}${r.created ? `, ${r.created} nueva${r.created === 1 ? '' : 's'}` : ''}.` } : r;
         })
       }
     >
@@ -217,7 +217,7 @@ export function PlanPanel({ projectId, items, canEdit, ctx }: { projectId: strin
           <Section
             key={m}
             title={`${cap(ctx.monthNames[m] ?? `dentro de ${m} meses`)}${m === 0 ? ' · este mes' : ''}`}
-            description={`${list.length} propuesta(s), ${fmtH(list.reduce((s, i) => s + i.estHours, 0))}${list.some((i) => i.gainPerMonth) ? ` · ≈ +${list.reduce((s, i) => s + i.gainPerMonth, 0).toLocaleString('es-ES')} clics/mes posibles` : ''}.`}
+            description={`${list.length} propuesta${list.length === 1 ? '' : 's'}, ${fmtH(list.reduce((s, i) => s + i.estHours, 0))}${list.some((i) => i.gainPerMonth) ? ` · ≈ +${list.reduce((s, i) => s + i.gainPerMonth, 0).toLocaleString('es-ES')} clics/mes posibles` : ''}.`}
           >
             <ul className="flex flex-col gap-3">
               {list.map((i) => (

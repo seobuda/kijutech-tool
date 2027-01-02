@@ -204,7 +204,7 @@ export function PlanChanges({ projectId, changes }: { projectId: string; changes
   const decided = changes.filter((c) => c.status !== 'pendiente');
   return (
     <Section
-      title={`Cambios propuestos por el Jefe${pending.length ? ` · ${pending.length} pendiente(s)` : ''}`}
+      title={`Cambios propuestos por el Jefe${pending.length ? ` · ${pending.length} pendiente${pending.length === 1 ? '' : 's'}` : ''}`}
       description="Salen de la conversación con el Jefe. Aceptar no cambia el rumbo aprobado: el cambio entra en la próxima versión (genérala cuando quieras), que revisas y apruebas como siempre. Si apruebas otra versión antes de decidir, los pendientes caducan."
     >
       <ul className="divide-y">

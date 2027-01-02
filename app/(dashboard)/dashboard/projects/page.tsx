@@ -110,9 +110,9 @@ export default async function ProjectsPage() {
                 </div>
                 {(countOf(project.id, 'critico') > 0 || countOf(project.id, 'importante') > 0 || pendingOf(project.id) > 0) && (
                   <p className="mt-3 flex flex-wrap gap-1.5">
-                    {countOf(project.id, 'critico') > 0 && <Badge tone="danger">{countOf(project.id, 'critico')} crítico(s)</Badge>}
-                    {countOf(project.id, 'importante') > 0 && <Badge tone="warning">{countOf(project.id, 'importante')} importante(s)</Badge>}
-                    {pendingOf(project.id) > 0 && <Badge tone="info">{pendingOf(project.id)} propuesta(s) por aprobar</Badge>}
+                    {countOf(project.id, 'critico') > 0 && <Badge tone="danger">{countOf(project.id, 'critico')} crítico{countOf(project.id, 'critico') === 1 ? '' : 's'}</Badge>}
+                    {countOf(project.id, 'importante') > 0 && <Badge tone="warning">{countOf(project.id, 'importante')} importante{countOf(project.id, 'importante') === 1 ? '' : 's'}</Badge>}
+                    {pendingOf(project.id) > 0 && <Badge tone="info">{pendingOf(project.id)} propuesta{pendingOf(project.id) === 1 ? '' : 's'} por aprobar</Badge>}
                   </p>
                 )}
                 {project.domain && (

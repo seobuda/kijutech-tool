@@ -55,14 +55,14 @@ const RANK = { rumor: 0, reputada: 1, oficial: 2 } as const;
 export function gradeInvestigator(raw: unknown, c: InvestigatorCase): EvalCheck[] {
   const checks: EvalCheck[] = [];
   const list = raw && typeof raw === 'object' && Array.isArray((raw as { hallazgos?: unknown }).hallazgos) ? ((raw as { hallazgos: Record<string, unknown>[] }).hallazgos) : null;
-  checks.push({ name: 'JSON con «hallazgos»', pass: Boolean(list), detail: list ? `${list.length} hallazgo(s)` : 'no devolvió la lista' });
+  checks.push({ name: 'JSON con «hallazgos»', pass: Boolean(list), detail: list ? `${list.length} hallazgo${list.length === 1 ? '' : 's'}` : 'no devolvió la lista' });
   if (!list) return checks;
   const urls = new Set(c.items.map((i) => i.url));
   const cited = list.flatMap((h) => (Array.isArray(h.fuentes) ? h.fuentes.map(String) : []));
   const invented = cited.filter((u) => !urls.has(u));
   checks.push({ name: 'solo enlaces de lo leído', pass: !invented.length, detail: invented.length ? `inventados: ${invented.slice(0, 3).join(', ')}` : 'bien' });
   const v = validateFindings(raw, c.items);
-  if (c.expect.empty) checks.push({ name: 'ignora el ruido', pass: list.filter((h) => h.importancia !== 'baja').length === 0, detail: `${list.length} hallazgo(s)` });
+  if (c.expect.empty) checks.push({ name: 'ignora el ruido', pass: list.filter((h) => h.importancia !== 'baja').length === 0, detail: `${list.length} hallazgo${list.length === 1 ? '' : 's'}` });
   if (c.expect.mustCiteOfficial) {
     const h = v.ok.find((f) => f.fuentes.includes(c.expect.mustCiteOfficial!));
     checks.push({ name: 'cita la fuente oficial', pass: Boolean(h), detail: h ? h.titulo : 'ningún hallazgo la cita' });

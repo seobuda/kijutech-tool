@@ -31,7 +31,7 @@ function TrendLine({ t }: { t: Trend }) {
     <li className="flex flex-wrap items-center gap-2 text-sm">
       <Badge tone={LABEL_TONE[t.label]}>{t.label}</Badge>
       <span>
-        {METRIC[t.metric] ?? t.metric}: {t.effectPct != null ? `${t.effectPct > 0 ? '+' : ''}${t.effectPct} % de media frente al resto de la web${range}` : 'sin efecto medible'} · {t.n} trabajos medidos en {t.clients} cliente(s) · mejoraron claramente {t.funciono}
+        {METRIC[t.metric] ?? t.metric}: {t.effectPct != null ? `${t.effectPct > 0 ? '+' : ''}${t.effectPct} % de media frente al resto de la web${range}` : 'sin efecto medible'} · {t.n} trabajos medidos en {t.clients} cliente{t.clients === 1 ? '' : 's'} · mejoraron claramente {t.funciono}
       </span>
     </li>
   );
@@ -56,13 +56,13 @@ export default async function JefeRendimientoPage() {
         <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Planes generados" value={String(m.plans.generated)} hint={`${m.plans.approved} aprobados · ${m.plans.rejected} rechazados${m.plans.failed ? ` · ${m.plans.failed} fallidos` : ''}`} />
           <Stat label="Planes aprobados" value={honestRate(m.plans.approved, m.plans.approved + m.plans.rejected)} hint="de los decididos" />
-          <Stat label="Tu nota en sombra (1-5)" value={m.plans.shadowAvg != null ? String(m.plans.shadowAvg) : '—'} hint={`${m.plans.shadowScored} plan(es) puntuados${m.plans.shadowScored < 5 ? ' · pocos para fiarse' : ''}`} />
+          <Stat label="Tu nota en sombra (1-5)" value={m.plans.shadowAvg != null ? String(m.plans.shadowAvg) : '—'} hint={`${m.plans.shadowScored} plan${m.plans.shadowScored === 1 ? '' : 'es'} puntuados${m.plans.shadowScored < 5 ? ' · pocos para fiarse' : ''}`} />
           <Stat label="Orden según el puntuador" value={m.plans.scoreAvg != null ? `${m.plans.scoreAvg}/100` : '—'} hint="media; avisa, no veta" />
           <Stat label="Evidencias descartadas por plan" value={m.plans.rejectedEvidenceAvg != null ? String(m.plans.rejectedEvidenceAvg) : '—'} hint="descartadas por el código (media)" />
           <Stat label="Cambios del chat aceptados" value={honestRate(m.changes.accepted, m.changes.decided)} />
           <Stat label="Estrategias aprobadas" value={honestRate(m.cycles.approved, m.cycles.decided)} />
           <Stat label="Revisiones propuestas" value={String(m.revisions.proposed)} hint={`${m.revisions.generated} generadas`} />
-          <Stat label="Días hasta el primer rumbo aprobado" value={m.daysToApprovedPlan.median != null ? String(m.daysToApprovedPlan.median) : '—'} hint={`mediana de ${m.daysToApprovedPlan.n} proyecto(s)`} />
+          <Stat label="Días hasta el primer rumbo aprobado" value={m.daysToApprovedPlan.median != null ? String(m.daysToApprovedPlan.median) : '—'} hint={`mediana de ${m.daysToApprovedPlan.n} proyecto${m.daysToApprovedPlan.n === 1 ? '' : 's'}`} />
         </div>
       </Section>
 
@@ -74,7 +74,7 @@ export default async function JefeRendimientoPage() {
           <ul className="flex flex-col gap-0.5 text-muted-foreground">
             {m.cost.byFunction.map((f) => (
               <li key={f.fn}>
-                {FN_LABEL[f.fn] ?? f.fn}: {f.usd.toFixed(2)} $ en {f.calls} llamada(s)
+                {FN_LABEL[f.fn] ?? f.fn}: {f.usd.toFixed(2)} $ en {f.calls} llamada{f.calls === 1 ? '' : 's'}
               </li>
             ))}
             {!m.cost.byFunction.length && <li>Sin gasto en los últimos 90 días.</li>}

@@ -163,7 +163,7 @@ export async function runDemanda(tenantId: string, projectId: string, heartbeat:
   if (parts.length && topics.length) await enqueueKeywordMap(tenantId, projectId);
   // Puede haber páginas nuevas que ya respondan a un tema.
   if (ideas.length) await ordenarIdeas(tenantId, projectId);
-  return { status: found.length ? 'aviso' : 'ok', summary: [...parts, `${found.length} hallazgo(s)`].join(' · ') };
+  return { status: found.length ? 'aviso' : 'ok', summary: [...parts, `${found.length} hallazgo${found.length === 1 ? '' : 's'}`].join(' · ') };
 }
 
 // --- Ideas (bajo demanda) --------------------------------------------------------------------------------------------

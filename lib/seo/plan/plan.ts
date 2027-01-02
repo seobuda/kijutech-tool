@@ -455,7 +455,7 @@ export async function monthlyPlanNotice(tenantId: string, now = new Date()): Pro
     const these = items.filter((i) => now0.has(i.id));
     if (!these.length) continue;
     const h = these.reduce((a, i) => a + Number(i.estHours), 0);
-    lines.push(`• <b>${esc(r.client ?? r.project)}</b>: ${these.length} propuesta(s), ${h.toLocaleString('es-ES', { maximumFractionDigits: 1 })} h${sch.monthlyHours ? ` de ${sch.monthlyHours} h` : ''}`);
+    lines.push(`• <b>${esc(r.client ?? r.project)}</b>: ${these.length} propuesta${these.length === 1 ? '' : 's'}, ${h.toLocaleString('es-ES', { maximumFractionDigits: 1 })} h${sch.monthlyHours ? ` de ${sch.monthlyHours} h` : ''}`);
   }
   if (!lines.length) return false;
   const base = (process.env.BASE_URL || '').replace(/\/+$/, '');

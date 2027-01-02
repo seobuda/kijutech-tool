@@ -221,7 +221,7 @@ export async function runDinero(tenantId: string, projectId: string, batch: stri
   const alerts = out.filter((f) => f.kind === 'seo.money_page_changed').length;
   return {
     status: alerts || needConfirm ? 'aviso' : 'ok',
-    summary: `${read} de ${toCheck.length} página(s) leídas${needConfirm ? ' · algo cambió: se confirma en 30 min' : ''}${alerts ? ` · ${alerts} con problema` : ''}`
+    summary: `${read} de ${toCheck.length} página${toCheck.length === 1 ? '' : 's'} leídas${needConfirm ? ' · algo cambió: se confirma en 30 min' : ''}${alerts ? ` · ${alerts} con problema` : ''}`
   };
 }
 

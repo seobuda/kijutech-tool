@@ -127,7 +127,7 @@ export async function runIndexacion(tenantId: string, projectId: string, heartbe
   });
   await datosYMapas(tenantId, projectId, prop, src.sitemaps, todas, ahora).catch((e) => console.error('[seo] datos y mapas en Google:', e instanceof Error ? e.message : e));
   const r = resumenDe(todas, miradas, ahora);
-  return { status: avisos.length ? 'aviso' : 'ok', summary: `${bien} página(s) consultadas a Google. Están en Google ${r.dentro} de las ${r.miradas} miradas este mes (${r.total} en total). ${avisos.length} por arreglar${fallos ? `; ${fallos} sin respuesta` : ''}.` };
+  return { status: avisos.length ? 'aviso' : 'ok', summary: `${bien} página${bien === 1 ? '' : 's'} consultadas a Google. Están en Google ${r.dentro} de las ${r.miradas} miradas este mes (${r.total} en total). ${avisos.length} por arreglar${fallos ? `; ${fallos} sin respuesta` : ''}.` };
 }
 
 /** Datos con error y mapas del sitio. Cada uno solo se toca si se ha podido mirar. */

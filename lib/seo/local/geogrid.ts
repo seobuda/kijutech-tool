@@ -126,7 +126,7 @@ export async function runGeogrid(tenantId: string, projectId: string, _heartbeat
   }
   if (cost > 0) await recordDataSpend(tenantId, projectId, 'serp', 'local: mapa por zonas', cost);
   await enqueueCollect(tenantId, projectId, 10);
-  return { status: errors ? 'aviso' : 'ok', summary: `Mapa por zonas enviado: ${keywords.length} búsqueda(s) × ${points.length} puntos (± ${Math.round(params.stepKm * 2 * 10) / 10} km)${errors ? `, ${errors} con error` : ''}. Se recoge en unos minutos.` };
+  return { status: errors ? 'aviso' : 'ok', summary: `Mapa por zonas enviado: ${keywords.length} búsqueda${keywords.length === 1 ? '' : 's'} × ${points.length} puntos (± ${Math.round(params.stepKm * 2 * 10) / 10} km)${errors ? `, ${errors} con error` : ''}. Se recoge en unos minutos.` };
 }
 
 /** Recoge por id; caduca a las 48 h; al terminar el lote, resúmenes y hallazgos. */

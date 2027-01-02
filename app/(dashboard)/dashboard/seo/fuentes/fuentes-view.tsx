@@ -187,7 +187,7 @@ function Investigator({ inv, canEdit }: { inv: Investigation; canEdit: boolean }
       <div className="flex flex-col gap-2 p-5 text-sm">
         <p>
           {inv.at ? `Última pasada: ${fmt(inv.at)}. ` : 'Aún no ha pasado. '}
-          {inv.result && `${n('leidas')} novedades nuevas, ${n('pertinentes')} pertinentes, ${n('propuestas')} propuesta(s) a la base.`}
+          {inv.result && `${n('leidas')} novedades nuevas, ${n('pertinentes')} pertinentes, ${n('propuestas')} propuesta${n('propuestas') === 1 ? '' : 's'} a la base.`}
           {inv.result && typeof r.motivo === 'string' ? ` (${r.motivo})` : ''}
         </p>
         {inv.error && <p className="text-destructive">La última pasada falló: {inv.error}</p>}

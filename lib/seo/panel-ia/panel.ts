@@ -91,7 +91,7 @@ export async function runAiPanel(tenantId: string, projectId: string): Promise<O
   let qs = await db.select({ id: seoAiQuestions.id }).from(seoAiQuestions).where(and(eq(seoAiQuestions.projectId, projectId), eq(seoAiQuestions.status, 'activa')));
   if (!qs.length) {
     const added = await proposeAiQuestions(tenantId, projectId).catch(() => 0);
-    return { status: 'omitido', summary: added ? `${added} pregunta(s) propuesta(s): actívalas en la pestaña IA para empezar.` : 'Sin preguntas activas (pestaña IA): no se gasta nada.' };
+    return { status: 'omitido', summary: added ? `${added} pregunta${added === 1 ? '' : 's'} propuesta${added === 1 ? '' : 's'}: actívalas en la pestaña IA para empezar.` : 'Sin preguntas activas (pestaña IA): no se gasta nada.' };
   }
   qs = qs.slice(0, MAX_AI_QUESTIONS);
   const { month, day } = madridParts();
@@ -108,7 +108,7 @@ export async function runAiPanel(tenantId: string, projectId: string): Promise<O
     const r = await enqueueJob({ tenantId, kind: QUESTION_KIND, payload: { projectId, questionId: q.id, month, sample }, scopeType: 'proyecto', scopeId: projectId, priority: 7, dedupeKey: `${QUESTION_KIND}:${q.id}:${month}:${sample}` });
     if (r.created) jobs++;
   }
-  return { status: 'ok', summary: `Muestra ${sample} de ${month.slice(0, 7)}: ${qs.length} pregunta(s) × ${AI_ASSISTANTS.length} asistentes en cola (${jobs} trabajo(s) nuevo(s)); coste estimado ${est.toFixed(2)} $.` };
+  return { status: 'ok', summary: `Muestra ${sample} de ${month.slice(0, 7)}: ${qs.length} pregunta${qs.length === 1 ? '' : 's'} × ${AI_ASSISTANTS.length} asistentes en cola (${jobs} trabajo${jobs === 1 ? '' : 's'} nuevo${jobs === 1 ? '' : 's'}); coste estimado ${est.toFixed(2)} $.` };
 }
 
 /** Un trabajo: las (hasta 4) respuestas de una pregunta en una muestra. */
@@ -166,7 +166,7 @@ export async function runAiQuestion(tenantId: string, payload: Record<string, un
     await heartbeat();
   }
   await syncAiFindings(tenantId, projectId).catch((e) => console.error('[seo] panel IA: hallazgos', e instanceof Error ? e.message : e));
-  return { status: failed ? 'aviso' : 'ok', summary: `«${q.question.slice(0, 60)}»: ${done} respuesta(s)${failed ? `, ${failed} fallida(s)` : ''}.` };
+  return { status: failed ? 'aviso' : 'ok', summary: `«${q.question.slice(0, 60)}»: ${done} respuesta${done === 1 ? '' : 's'}${failed ? `, ${failed} fallida${failed === 1 ? '' : 's'}` : ''}.` };
 }
 
 /** Hallazgos con margen por pregunta activa: dos meses con cuota 0 del cliente y competencia confirmada > 50 %. */

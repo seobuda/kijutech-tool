@@ -45,7 +45,7 @@ export function seoPlanCard(i: SeoCardInput): ActionCard {
   const verify =
     h.verify?.how ??
     (h.metric && h.windowDays ? `Se mide a los ${h.windowDays} días: ${METRIC[h.metric] ?? h.metric} ${h.direction === 'baja' ? 'deberían bajar' : 'deberían subir'}${h.magnitudePct ? ` ≈ ${h.magnitudePct} %` : ''}.` : null);
-  const more = i.urls.length > 4 ? [`y ${i.urls.length - 4} página(s) más`] : [];
+  const more = i.urls.length > 4 ? [`y ${i.urls.length - 4} página${i.urls.length === 5 ? '' : 's'} más`] : [];
   return {
     taskType: SEO_PLAN_TYPE,
     problem: plural(i.title),
