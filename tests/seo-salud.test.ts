@@ -152,12 +152,13 @@ describe('Salud: reglas de auditoría', () => {
   });
 
   it('una página de gracias a la vista de Google se avisa; un resto de la IA y los enlaces de ChatGPT, también', () => {
-    const pages = [page(ROOT, { depth: 0 }), page('https://web.es/gracias/'), page('https://web.es/blog/', { facts: { sig: ['ia:¿Te lo preparo?', 'ia_enlaces', 'boton:Más información'] } })];
+    const pages = [page(ROOT, { depth: 0 }), page('https://web.es/gracias/'), page('https://web.es/blog/', { facts: { sig: ['ia:¿Te lo preparo?', 'ia_enlaces', 'boton:Más información', 'form:[gravityform id=”1″]'] } })];
     const f = auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(pages.map((p) => [p.urlHash, 1])), truncated: false });
     expect(f.filter((x) => x.kind === 'seo.thanks_indexable').map((x) => x.url)).toEqual(['https://web.es/gracias/']);
     expect(f.find((x) => x.kind === 'seo.ai_leftover')).toMatchObject({ url: 'https://web.es/blog/', evidence: { frase: '¿Te lo preparo?' } });
     expect(f.some((x) => x.kind === 'seo.ai_tagged_links')).toBe(true);
     expect(f.find((x) => x.kind === 'seo.dead_button')).toMatchObject({ evidence: { boton: 'Más información' } });
+    expect(f.find((x) => x.kind === 'seo.broken_form')).toMatchObject({ evidence: { codigo: '[gravityform id=”1″]' } });
   });
 
   it('sitemap ausente, negocio sin marcar, FAQ y reseñas propias', () => {

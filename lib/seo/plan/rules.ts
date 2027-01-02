@@ -195,6 +195,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.duplicate_content': 'contenido_duplicado',
   'seo.near_duplicate': 'contenido_duplicado',
   'seo.sample_page': 'retirar_pagina',
+  'seo.broken_form': 'formulario_arreglado',
   'seo.dead_button': 'botones_arreglados',
   'seo.ai_leftover': 'restos_ia',
   'seo.ai_tagged_links': 'restos_ia',

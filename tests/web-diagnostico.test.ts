@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { aCiegas, cuentaContactos, diagnosticar, mirados, mirarPagina, TIPOS } from '@/lib/web/diagnostico/reglas';
 import { estadoMapa, idiomasSueltos, paresDeIdioma, preguntasDe, sinTraducir, yaResponde } from '@/lib/web/diagnostico/sitio';
+import { formularioEnCodigo } from '@/lib/core/formulario-roto';
 import { deEstaSemana, elegirPaginas } from '@/lib/web/diagnostico/paginas';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { raiz } from '@/lib/web/runs/rules';
@@ -247,6 +248,18 @@ describe('Diagnóstico de la web', () => {
     const f = (url: string, o = {}) => ({ url: `https://a.es${url}`, statusCode: 200, title: null, wordCount: 300, depth: 1, robotsMeta: null, ...o });
     const r = elegirPaginas('https://a.es/', [f('/'), f('/reformas/'), f('/blog/x/'), f('/contacto/'), f('/rota/', { statusCode: 404 }), f('/oculta/', { robotsMeta: 'noindex' })]);
     expect(r).toEqual([{ url: 'https://a.es/', vende: true }, { url: 'https://a.es/reformas/', vende: true }, { url: 'https://a.es/contacto/', vende: false }, { url: 'https://a.es/blog/x/', vende: false }]);
+  });
+  it('las cuatro que más venden, siempre; las demás se turnan y en unas semanas pasan todas', () => {
+    const filas = ['/', ...Array.from({ length: 20 }, (_, i) => `/servicio-${String(i).padStart(2, '0')}/`)].map((u) => ({ url: `https://a.es${u}`, statusCode: 200, title: null, wordCount: 300, depth: 1, robotsMeta: null }));
+    const semanas = [0, 1, 2, 3].map((n) => elegirPaginas('https://a.es/', filas, 12, new Date(Date.UTC(2027, 0, 4 + 7 * n))).map((p) => p.url));
+    for (const s of semanas) { expect(s).toHaveLength(10); for (const n of ['00', '01', '02', '03']) expect(s).toContain(`https://a.es/servicio-${n}/`); }
+    expect(new Set(semanas.flat()).size).toBe(21);
+  });
+  it('ve el código de un formulario en una ventana emergente, no en un artículo que lo explica', () => {
+    const form = '<div class="popup" style="display:none"><p>[gravityform id=”1″ title=”false”]</p></div>';
+    expect(formularioEnCodigo(`<body class="page">${form}</body>`)).toContain('[gravityform');
+    expect(formularioEnCodigo(`<body class="post single-post">${form}</body>`)).toBeNull();
+    expect(formularioEnCodigo('<body><pre>[contact-form-7 id="1"]</pre><script>var a="[wpforms id=1]"</script></body>')).toBeNull();
   });
   it('la raíz junta singular y plural', () => {
     for (const [a, b] of [['bano', 'banos'], ['reforma', 'reformas'], ['plan', 'planes'], ['clase', 'clases']]) expect(raiz(a)).toBe(raiz(b));

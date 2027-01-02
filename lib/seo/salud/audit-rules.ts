@@ -161,6 +161,8 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
     // Se mira aunque la página no salga en Google: las de los anuncios también pierden contactos.
     const muerto = firma('boton:');
     if (muerto) add('seo.dead_button', k, { url: p.url, evidence: { boton: muerto } });
+    const codigo = firma('form:');
+    if (codigo) add('seo.broken_form', k, { url: p.url, evidence: { codigo } });
 
     if (p.url.startsWith('http://')) add('seo.not_https', k, { url: p.url });
     if (p.error && /pintada con JavaScript/.test(p.error)) add('seo.js_rendered', k, { url: p.url, metric: 'palabras', value: p.wordCount ?? 0 });

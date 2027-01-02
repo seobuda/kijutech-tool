@@ -1,6 +1,7 @@
 // Módulo Web · qué le falta a una web, mirando las 20 áreas (31 dic 2026; docs/web/habilidades/PLAN.md). PURO: recibe el código
 // de las páginas y lo que cuenta el plugin. Solo lo que SEO no mira ya (lib/seo/salud). Ante la duda, no avisa.
 import { parse } from 'parse5';
+import { CODIGO_FORM } from '@/lib/core/formulario-roto';
 import type { Severity } from '@/lib/core/findings';
 import type { FindingInput } from '@/lib/core/findings-rules';
 import { extractPage } from '@/lib/core/crawl-extract';
@@ -102,7 +103,6 @@ const MIDE = /googletagmanager\.com\/(gtag|gtm)|google-analytics\.com\/(analytic
 export const CMP_EN_GTM = /cookiebot|cookieyes|complianz|iubenda|onetrust|borlabs|didomi|usercentrics|osano|klaro|tarteaucitron|axeptio|cookiefirst|termly|consentmanager/i;
 const ES_CONTACTO = /\/(contact[oae]?|contactar|contacta-?nos|contactanos|contacteu?-?nos|contact-us)\/?$/i;
 export const esPaginaContacto = (u: string): boolean => URL.canParse(u) && ES_CONTACTO.test(new URL(u).pathname);
-const CODIGO_FORM = /\[(contact-form-7|wpforms|gravityforms?|fluentform|ninja_form|formidable|forminator_form|caldera_form)\s[^\]]{1,200}\]|formulario de contacto no encontrado|contact form not found/i;
 /** Cualquier señal de que se puede contactar, aunque el formulario se pinte después: ante la duda, sí. */
 const HAY_CONTACTO = /mailto:|tel:|wa\.me|whatsapp|joinchat|tawk\.to|crisp\.chat|intercom|cf_?email|hsforms|hubspot|typeform|jotform|tally\.so|calendly|leadconnector|msgsndr|recaptcha/i;
 const CLASE_FORM = /(^|[\s_-])(forms?|formulario|formulari|wpforms|wpcf7|gform|fluentform)([\s_-]|$)/i;

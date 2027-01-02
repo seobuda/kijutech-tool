@@ -171,7 +171,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   if (!site.projectId) return null;
   const run = await lastCrawl(site.projectId);
   const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta, xRobots: crawlPages.xRobots, canonical: crawlPages.canonical, lang: crawlPages.lang, hreflang: crawlPages.hreflang }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
-  const elegidas = elegirPaginas(`https://${site.domain}/`, filas);
+  const elegidas = elegirPaginas(`https://${site.domain}/`, filas, 12, dep.hoy ?? new Date());
   // Donde ya había un fallo se vuelve siempre: si no, nadie sabría que se ha arreglado.
   // Una tienda puede tener cientos sin texto: van los últimos, para que no dejen fuera a los demás.
   // Y la del cartel, la primera: de ella depende todo lo que tapa.

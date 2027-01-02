@@ -13,6 +13,7 @@ import { crawlLinks, crawlPages, crawlRuns, type CrawlRun } from '@/lib/db/schem
 import { publicFetch, resolvesPublic } from '@/lib/core/net';
 import { enqueueJob, registerJobKind, type JobContext } from '@/lib/core/jobs';
 import { botonesMuertos, puedeTenerMuertos } from '@/lib/core/botones';
+import { formularioEnCodigo } from '@/lib/core/formulario-roto';
 import { esDeMuestra } from '@/lib/core/muestra';
 import { propiosConEtiqueta, puedeLlevarRestos, restoDeIA } from '@/lib/core/restos-ia';
 import { extractMain, extractPage, normalizeUrl, sameSite, sha1 } from '@/lib/core/crawl-extract';
@@ -175,6 +176,8 @@ export async function crawlSlice(ctx: Pick<JobContext, 'heartbeat' | 'signal'>, 
     if (page && propiosConEtiqueta(r.body!, u).length) firmas.push('ia_enlaces');
     const muerto = page && puedeTenerMuertos(r.body!) ? botonesMuertos(r.body!)[0] : undefined;
     if (muerto) firmas.push(`boton:${muerto.texto}`);
+    const codigo = page && formularioEnCodigo(r.body!);
+    if (codigo) firmas.push(`form:${codigo}`);
     await db
       .insert(crawlPages)
       .values({
