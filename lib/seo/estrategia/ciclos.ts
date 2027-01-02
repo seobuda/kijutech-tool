@@ -13,7 +13,7 @@ import { clientDirectives, directiveHours, workSource, type ClientDirectives } f
 // - Un hueco sin aprobar 3 semanas después de su semana se salta con su motivo; cancelar el ciclo salta lo pendiente.
 import { and, asc, desc, eq, inArray, isNotNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientCompetitors, findings, projects, seoArticles, seoBriefs, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSnapshots, seoLinkSuggestions, seoLocalPlaces, seoPlanItems, seoStrategyProposals, seoTasks, seoTopics, type SeoCycle, type SeoCycleSlot, type StrategyDoc } from '@/lib/db/schema';
+import { clientCompetitors, findings, projects, seoArticles, seoBriefs, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSnapshots, seoLinkSuggestions, seoLocalPlaces, seoPlanItems, seoStrategyProposals, seoTasks, seoTopics, type SeoCycle, type SeoCycleSlot, type SeoPlanItem, type StrategyDoc } from '@/lib/db/schema';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { confirmedFacts } from '@/lib/seo/posiciones/posiciones';
@@ -170,7 +170,7 @@ const KIND_BY_PLAYBOOK: Partial<Record<PlaybookKey, string[]>> = {
   autoridad_enlaces: ['seo.link_gap']
 };
 
-type OwnWork = { technique: string; description: string; findingIds: string[]; planItemId: string | null } | { skip: string } | { /** Una tarea suelta del mismo sitio está en marcha o por comprobar: se decide después. */ wait: true };
+type OwnWork = { technique: string; description: string; findingIds: string[]; planItemId: string | null; /** El de la propuesta viva, si no es la que se aprobó. */ title?: string } | { skip: string } | { /** Una tarea suelta del mismo sitio está en marcha o por comprobar: se decide después. */ wait: true };
 /** Trabajo que no es contenido con su tema ya puesto. Nulo: hueco antiguo sin tema. */
 /** El mismo trabajo de base, encargado por una estrategia anterior y sin comprobar: se sigue con ese, no se encarga otro (1 ene 2027). */
 async function openFoundation(tenantId: string, projectId: string, s: SeoCycleSlot): Promise<string | null> {
@@ -185,11 +185,27 @@ async function openFoundation(tenantId: string, projectId: string, s: SeoCycleSl
   return item?.id ?? null;
 }
 
+/** El plan reparte por tandas y se rehace: decidida o caducada una propuesta, puede quedar otra viva del mismo trabajo (2 ene 2027). */
+async function loQueQueda(tenantId: string, projectId: string, technique: string, slotId: string): Promise<SeoPlanItem | null> {
+  const [r] = await db
+    .select()
+    .from(seoPlanItems)
+    .where(
+      and(eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId), eq(seoPlanItems.technique, technique), eq(seoPlanItems.origin, 'reglas'), eq(seoPlanItems.status, 'pendiente'),
+        sql`NOT EXISTS (SELECT 1 FROM seo_cycle_slots x WHERE x.plan_item_id = ${seoPlanItems.id} AND x.id <> ${slotId} AND x.status IN ('previsto', 'aprobado', 'encargado'))`)
+    )
+    .limit(1);
+  return r ?? null;
+}
+
 async function ownWork(tenantId: string, projectId: string, pb: (typeof PLAYBOOKS)[PlaybookKey], s: SeoCycleSlot): Promise<OwnWork | null> {
   if (s.topicKey?.startsWith('plan:')) {
     const [item] = s.planItemId ? await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.id, s.planItemId), eq(seoPlanItems.tenantId, tenantId), eq(seoPlanItems.projectId, projectId))).limit(1) : [];
     // Si se arregló antes o alguien lo decidió por su cuenta, no se encarga dos veces.
-    if (!item || ['caducada', 'hecha', 'descartada'].includes(item.status) || (item.status === 'aprobada' && item.cycleId !== s.cycleId)) return { skip: 'Ya no hace falta: se arregló o se decidió aparte' };
+    if (!item || ['caducada', 'hecha', 'descartada'].includes(item.status) || (item.status === 'aprobada' && item.cycleId !== s.cycleId)) {
+      const resto = item && item.status !== 'descartada' ? await loQueQueda(tenantId, projectId, item.technique, s.id) : null;
+      return resto ? { technique: resto.technique, description: resto.description, findingIds: resto.findingIds, planItemId: resto.id, title: resto.title } : { skip: 'Ya no hace falta: se arregló o se decidió aparte' };
+    }
     return { technique: item.technique, description: item.description, findingIds: item.findingIds, planItemId: item.id };
   }
   const base = s.topicKey ? FOUNDATIONS[s.topicKey] : undefined;
@@ -432,7 +448,7 @@ export async function materialize(tenantId: string, projectId: string, by = 'est
       const reactive = new Set((await db.select({ f: seoPlanItems.findingIds }).from(seoPlanItems).where(and(eq(seoPlanItems.projectId, projectId), inArray(seoPlanItems.status, ['pendiente', 'aprobada'])))).flatMap((r) => r.f));
       const used = new Set((await db.select({ f: seoCycleSlots.findingIds }).from(seoCycleSlots).where(and(eq(seoCycleSlots.cycleId, cycle.id), ne(seoCycleSlots.id, s.id)))).flatMap((r) => r.f));
       const f = kinds.length ? (await openKinds(projectId, kinds)).find((x) => !reactive.has(x.id) && !used.has(x.id)) : undefined;
-      const title = own ? s.title : `${pb.label}${f?.url ? `: ${f.url.replace(/^https?:\/\/[^/]+/, '') || '/'}` : f?.query ? `: ${f.query}` : ` · ${pb.unitLabel} ${s.n}`}`.slice(0, 300);
+      const title = own ? (own.title ?? s.title) : `${pb.label}${f?.url ? `: ${f.url.replace(/^https?:\/\/[^/]+/, '') || '/'}` : f?.query ? `: ${f.query}` : ` · ${pb.unitLabel} ${s.n}`}`.slice(0, 300);
       if (own?.planItemId) {
         await db.update(seoPlanItems).set({ cycleId: cycle.id, cycleLineId: line.id, updatedAt: new Date() }).where(and(eq(seoPlanItems.id, own.planItemId), eq(seoPlanItems.tenantId, tenantId)));
         await db.update(seoTasks).set({ cycleLineId: line.id, updatedAt: new Date() }).where(and(eq(seoTasks.tenantId, tenantId), eq(seoTasks.projectId, projectId), eq(seoTasks.origin, 'plan'), eq(seoTasks.originRef, own.planItemId)));

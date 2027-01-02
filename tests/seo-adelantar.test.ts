@@ -307,6 +307,27 @@ describe('Encargos y adelantar', () => {
     expect(orders).toHaveLength(n + 1);
     expect(await slotOf(x.id)).toMatchObject({ status: 'encargado' });
   });
+  it('encargada aparte una tanda, la estrategia sigue con lo que queda; sin nada vivo, o si alguien la descartó, lo salta', async () => {
+    const s = await seed();
+    const l = (await db.insert(seoCycleLines).values({ tenantId: T, projectId: s.P, cycleId: s.cycle, playbook: 'cimientos', technique: 'otra', sort: 6 }).returning())[0].id;
+    const ficha = async (n: number, status: string) => (await db.insert(seoPlanItems).values({ tenantId: T, projectId: s.P, planKey: `meta_reescrita#${n}`, technique: 'meta_reescrita', title: `Tanda ${n}`, description: 'x', estHours: '1', status }).returning())[0].id;
+    const hueco = async (item: string) => (await db.insert(seoCycleSlots).values({ tenantId: T, projectId: s.P, cycleId: s.cycle, lineId: l, dueWeek: monday(6), n: 1 + Math.floor(Math.random() * 30000), title: 'De la estrategia', role: 'tecnico', topicKey: `plan:${item}`, planItemId: item, status: 'aprobado' }).returning())[0].id;
+    const aparte = await ficha(1, 'aprobada');
+    const queda = await ficha(2, 'pendiente');
+    const [a, b] = [await hueco(aparte), await hueco(aparte)];
+    expect(await bringForward(T, s.P, [a], 'Jesus')).toMatchObject({ ready: 1, skipped: [] });
+    expect(await slotOf(a)).toMatchObject({ status: 'encargado', planItemId: queda, title: 'Tanda 2' });
+    expect(await itemOf(queda)).toMatchObject({ status: 'aprobada', cycleId: s.cycle });
+    expect(await bringForward(T, s.P, [b], 'Jesus')).toMatchObject({ ready: 0, skipped: [expect.stringContaining('Ya no hace falta')] });
+    const no = await hueco(await ficha(3, 'descartada'));
+    const viva = await ficha(4, 'pendiente');
+    expect(await bringForward(T, s.P, [no], 'Jesus')).toMatchObject({ ready: 0 });
+    // Ni se quita a otro trabajo de la estrategia la que ya es suya.
+    await hueco(viva);
+    const otro = await hueco(aparte);
+    expect(await bringForward(T, s.P, [otro], 'Jesus')).toMatchObject({ ready: 0 });
+    expect((await itemOf(viva)).status).toBe('pendiente');
+  });
   it('en prórroga o de otra cuenta no se adelanta', async () => {
     const s = await seed();
     const x = await s.slot(1, 6, `${W}/x`);

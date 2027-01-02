@@ -50,6 +50,7 @@ async function destinoDe(ctx: Ctx, url: string, html: string): Promise<Destino |
 const YA = 'La página ya lleva a contactar.';
 /** ¿Lo resuelve ya? En un artículo no basta con que esté: tiene que verse antes de acabarlo. */
 const yaInvita = (html: string, medio: boolean): boolean => { const v = mirarPagina(html); return v.contacto && !(medio && tardaEnInvitar(v)); };
+const PUESTA = 'Brain ya puso una llamada en esta página.';
 /** Título, fecha y pies de foto también cuentan al leer, y no están en los textos que se editan. */
 const MARGEN = 100;
 /** Un texto de la primera parte tras el que empieza otro apartado: así no parte una explicación. Nunca tan abajo que siga quedando lejos. */
@@ -84,7 +85,7 @@ export const llamada: Receta = {
     const medio = e.datos.medio === true;
     if (yaInvita(html, medio)) return { tipo: 'ya', motivo: YA };
     // Aunque quede más abajo de lo que gustaría: dos llamadas de Brain en la misma página, nunca.
-    if (SUYA.test(html)) return { tipo: 'ya', motivo: 'Brain ya puso una llamada en esta página.' };
+    if (SUYA.test(html)) return { tipo: 'ya', motivo: PUESTA };
     if (esContacto(e.url)) return { tipo: 'omitir', motivo: 'Es la página de contacto: no la necesita.' };
     const ultimo = medio ? aMitad(p.segmentos) : p.segmentos.filter((s) => s.editable).at(-1);
     if (!ultimo) return { tipo: 'manual', motivo: medio ? 'El principio del artículo no tiene apartados, y Brain no quiere partir una explicación. Ponla tú donde encaje.' : SIN_SITIO };
@@ -128,7 +129,8 @@ export const llamada: Receta = {
   },
   sigueTocando: async (ctx, url, espera) => {
     const html = await ctx.publica(url);
-    return html !== null && (yaInvita(html, espera?.medio === true) || SUYA.test(html)) ? { hecho: true, motivo: YA } : null;
+    if (html === null) return null;
+    return SUYA.test(html) ? { hecho: true, motivo: PUESTA } : yaInvita(html, espera?.medio === true) ? { hecho: true, motivo: YA } : null;
   },
   comprobar: (p, espera, url) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';

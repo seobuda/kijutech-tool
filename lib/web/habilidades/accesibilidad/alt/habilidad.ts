@@ -59,7 +59,7 @@ export const alt: Receta = {
       }
     }).slice(0, 12);
     if (!sin.length && ids.some((x) => enOtra.has(x))) return { tipo: 'omitir', motivo: 'Su foto ya se describe en otra página de este trabajo.' };
-    if (!sin.length && a.html !== null && !SIN_TEXTO.test(soloCuerpo(a.html))) return { tipo: 'ya', motivo: 'Todas sus imágenes tienen ya texto.' };
+    if (!sin.length && a.html !== null && !SIN_TEXTO.test(a.html)) return { tipo: 'ya', motivo: 'Todas sus imágenes tienen ya texto.' };
     if (!sin.length) return { tipo: 'manual', motivo: 'Las imágenes sin texto no están en el contenido: las pone el tema.' };
     if (!ver.length && sin.every((x) => deFuera(x.src, ctx.origen))) return { tipo: 'manual', motivo: 'Esas imágenes están guardadas en otra web: súbelas a WordPress y cámbialas en la página.' };
     if (!ver.length) return { tipo: 'manual', motivo: 'Brain no puede abrir esas imágenes para describirlas.' };

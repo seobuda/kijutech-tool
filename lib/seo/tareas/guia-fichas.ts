@@ -522,7 +522,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Actualiza un solo plugin y abre la portada, un servicio y el formulario.',
       'Si algo se rompe, vuelve a la versión anterior y apúntalo.',
       'Sigue con el resto, de uno en uno.',
-      'Deja WordPress para el final y repite la comprobación.'
+      'Deja WordPress para el final. Brain solo actualiza plugins: esto lo haces tú.'
     ],
     bien: 'Todo está al día y la portada, los servicios y los formularios funcionan.',
     error: 'Actualizar todo a la vez y no saber qué rompió la web.'
@@ -697,15 +697,15 @@ export const FICHAS: Record<string, Ficha> = {
   },
   mantenimiento_web: {
     para: 'Para que la web no dé sustos.',
-    que: 'Hay algo del mantenimiento por revisar: copias, correos, tareas de WordPress o errores que se ven.',
+    que: 'Hay algo del mantenimiento por revisar: copias, correos, PHP, errores a la vista o la tienda cerrada.',
     gana: 'Una web que se puede recuperar y que no pierde contactos. No trae más visitas.',
     concepto: ['¿Qué es una copia de seguridad?', 'Un duplicado de la web guardado aparte. Sirve para volver atrás si algo se rompe.'],
     pasos: [
-      'Pregunta al alojamiento si hace copias y cada cuánto.',
-      'Envía un formulario de prueba y comprueba que llega el correo.',
-      'Si no llega, configura un plugin de envío de correo.',
-      'Si la web enseña errores, pide que apaguen los avisos de error de WordPress.',
-      'Apunta en la tarea lo que has encontrado.'
+      'Haz solo el paso de lo que haya avisado Brain.',
+      'Copias: pregunta al alojamiento si las hace y cada cuánto.',
+      'Correos: envía un formulario de prueba. Si no llega, configura un plugin de envío.',
+      'PHP o errores a la vista: pídeselo al alojamiento, con una copia hecha antes.',
+      'Tienda cerrada: ábrela en WooCommerce → Ajustes → Visibilidad del sitio.'
     ],
     bien: 'Hay copias recientes, los formularios llegan y la web no enseña errores.',
     error: 'Dar por hecho que las copias existen sin haber visto ninguna.'
