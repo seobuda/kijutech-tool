@@ -50,6 +50,7 @@ const ok = (p: AuditPage) => p.statusCode != null && p.statusCode >= 200 && p.st
 const noindex = (p: AuditPage) => /noindex|none/i.test(`${p.robotsMeta ?? ''} ${p.xRobots ?? ''}`);
 const short = (u: string) => sha1(u).slice(0, 16);
 
+const DE_TIENDA = /\/(product-category|categoria-producto|categoria-producte|producte-categoria|categorie-produit|product-cat|tienda|shop|store|botiga|colecci(on|ones)|collections?)\//i;
 /** Lo que WordPress crea al instalarse y nadie ha borrado, y los listados que pone solo. */
 export function deWordPress(url: string, titulo?: string | null): 'ejemplo' | 'listado' | null {
   const p = URL.canParse(url) ? new URL(url).pathname.toLowerCase() : '';
@@ -187,7 +188,9 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
     const h1 = (p.h1 ?? []).filter((h) => h.trim());
     if (!h1.length) add('seo.h1_missing', k, { url: p.url });
     else if (h1.length > 1) add('seo.h1_multiple', k, { url: p.url, metric: 'h1', value: h1.length, evidence: { h1: h1.slice(0, 5) } });
-    if ((p.wordCount ?? 0) < 200 && !(p.error && /JavaScript/.test(p.error))) add('seo.thin_content', k, { url: p.url, metric: 'palabras', value: p.wordCount ?? 0 });
+    // Ni la categoría de un blog, que solo lista sus artículos, ni «gracias por escribir» necesitan más texto. La de una tienda, sí.
+    const noEsDeTexto = esDeTramite(p.url) || ((p.schemaTypes ?? []).includes('CollectionPage') && !DE_TIENDA.test(p.url));
+    if ((p.wordCount ?? 0) < 200 && !noEsDeTexto && !(p.error && /JavaScript/.test(p.error))) add('seo.thin_content', k, { url: p.url, metric: 'palabras', value: p.wordCount ?? 0 });
     if ((p.imagesWithoutAlt ?? 0) > 0) add('seo.images_without_alt', k, { url: p.url, metric: 'imagenes', value: p.imagesWithoutAlt });
     const isHome = sameUrl(p.url, input.rootUrl) || sameUrl(p.url, `${rootHost}/`);
     const tramite = esDeTramite(p.url);

@@ -122,6 +122,12 @@ describe('Salud: reglas de auditoría', () => {
     expect(out.find((f) => f.kind === 'seo.duplicate_content')?.value).toBe(2);
   });
 
+  it('ni la categoría de un blog ni «gracias» necesitan más texto; la de una tienda, sí', () => {
+    const pages = [page(ROOT, { depth: 0 }), page('https://web.es/limpieza/', { wordCount: 40, schemaTypes: ['CollectionPage'] }), page('https://web.es/gracias/', { wordCount: 20 }), page('https://web.es/categoria-producto/sofas/', { wordCount: 40, schemaTypes: ['CollectionPage'] }), page('https://web.es/servicio/', { wordCount: 40 })];
+    const out = auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(pages.map((p) => [p.urlHash, 1])), truncated: false });
+    expect(out.filter((f) => f.kind === 'seo.thin_content').map((f) => f.url)).toEqual(['https://web.es/categoria-producto/sofas/', 'https://web.es/servicio/']);
+  });
+
   it('casi duplicados por simhash (≤ 3 bits) y sin repetir la pareja', () => {
     const pages = [
       page(ROOT, { depth: 0 }),

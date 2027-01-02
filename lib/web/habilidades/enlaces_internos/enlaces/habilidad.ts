@@ -2,7 +2,7 @@ import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
 import { esDeMuestra } from '@/lib/core/muestra';
-import { abrirTextos, comoEnlace, filas, ruta, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
+import { abrirTextos, comoEnlace, filas, ruta, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
 import { deLaWeb } from '@/lib/web/habilidades/ia';
 import type { Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { elegirSitio, repasar } from '@/lib/web/runs/ia';
@@ -73,11 +73,13 @@ export const enlaces: Receta = {
       ctx.gasto(rep.usd);
       const t = trasRepaso(rep.valor, piezas, () => false);
       if (!t.quedan.length) return NO_ENCAJA;
+      // Se publica sin enseñarla antes: una frase que nadie ha repasado no sale.
+      if (t.sinRepasar) return { tipo: 'manual', motivo: 'Brain ha escrito una frase, pero no ha podido repasarla. Vuelve a pedirlo más tarde.' };
       return {
         tipo: 'cambiar',
         peticiones: [{ objeto: p.objeto, ops: [{ op: 'texto.sustituir', ref: seg.ref, hash: seg.hash, html: f.html }] }],
         vista: [{ etiqueta: 'Frase nueva', antes: null, despues: f.frase, contexto: `${cola(seg.texto.replace(/\s+/g, ' ').trim(), 160)} ${f.frase}` }],
-        dudoso: t.sinRepasar ? SIN_REPASAR : 'Brain ha escrito una frase nueva para el enlace.',
+        dudoso: 'Brain ha escrito una frase nueva para el enlace.',
         espera: { to, ancla: ia.valor.ancla }
       };
     };

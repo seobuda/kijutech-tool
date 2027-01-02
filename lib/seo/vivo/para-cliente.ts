@@ -98,7 +98,7 @@ const POR_TITULO: [RegExp, string][] = [
   [/plantilla/i, 'Un fallo que se repetía en muchas páginas']
 ];
 /** Nulo: un trabajo interno sin una frase para el cliente. No se enseña. */
-const fraseDe = (technique: string, title: string): string | null => PARA_CLIENTE[technique] ?? POR_TITULO.find(([r]) => r.test(title))?.[1] ?? (technique === 'web_cambio' ? title : null);
+export const fraseDe = (technique: string, title: string): string | null => PARA_CLIENTE[technique] ?? POR_TITULO.find(([r]) => r.test(title))?.[1] ?? (technique === 'web_cambio' ? title : null);
 
 export type Hecho = { technique: string; title: string; verdict: string | null; urls: string[] };
 /** Un renglón por tipo de trabajo, con sus páginas sumadas. El resultado solo se dice si es el mismo en todos. */

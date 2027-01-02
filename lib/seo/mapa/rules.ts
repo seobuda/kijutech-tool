@@ -148,11 +148,32 @@ function metricsOf(qs: QueryStat[], brandTokens: string[]): TopicMetrics {
   };
 }
 
+export type PaginaWeb = { url: string; title: string | null; h1: string[] };
+/** La página de la web que ya trata el tema: su dirección, su título o su H1 llevan todas las palabras. La que menos añade. PURO. */
+export function paginaDe(tema: string, paginas: PaginaWeb[]): string | null {
+  const suyas = [...tokens(tema)];
+  if (!suyas.length) return null;
+  const sobran = (texto: string): number => {
+    const w = tokens(texto);
+    return suyas.every((x) => w.has(x)) ? w.size - suyas.length : Infinity;
+  };
+  const ultima = (url: string): string => {
+    try {
+      return decodeURIComponent(new URL(url).pathname).split('/').filter(Boolean).at(-1)?.replace(/[-_.]+/g, ' ') ?? '';
+    } catch {
+      return '';
+    }
+  };
+  // La portada nombra de todo: no es la página de nada.
+  const con = paginas.flatMap((p) => { const u = ultima(p.url); const n = u ? Math.min(...[u, p.title ?? '', ...p.h1].map(sobran)) : Infinity; return n < Infinity ? [{ url: p.url, n }] : []; });
+  return con.sort((a, b) => a.n - b.n || a.url.length - b.url.length)[0]?.url ?? null;
+}
+
 /**
  * Temas del proyecto. «similar» agrupa las consultas sin página clara (por defecto, por palabras). Devuelve los temas
  * ordenados por impresiones; los de una sola consulta sin página y con pocas impresiones se descartan (ruido).
  */
-export function buildTopics(stats: QueryStat[], opts: { brandTokens?: string[]; similar?: (queries: string[]) => string[][] } = {}): TopicDraft[] {
+export function buildTopics(stats: QueryStat[], opts: { brandTokens?: string[]; similar?: (queries: string[]) => string[][]; /** Las páginas que tiene la web, salgan o no en Google. */ paginas?: PaginaWeb[] } = {}): TopicDraft[] {
   const brand = opts.brandTokens ?? [];
   const topics: TopicDraft[] = [];
   const byPage = new Map<string, QueryStat[]>();
@@ -206,6 +227,10 @@ export function buildTopics(stats: QueryStat[], opts: { brandTokens?: string[]; 
     if (best) {
       metrics.candidata = best[0];
       metrics.candidataPos = Math.round((best[1].posw / best[1].impr) * 10) / 10;
+    } else {
+      // La página puede existir y que Google aún no la enseñe para esto: se refuerza, no se crea otra igual.
+      const ya = paginaDe(qs[0].query, opts.paginas ?? []);
+      if (ya) metrics.candidata = ya;
     }
     topics.push({ topicKey: `q:${sha(key).slice(0, 16)}`, name: qs[0].query, url: null, origin: 'parecido', queries: qs, metrics });
   }

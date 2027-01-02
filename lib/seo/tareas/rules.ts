@@ -208,7 +208,7 @@ export function planTask(p: PlanSource, projectId: string, tituloDe: TituloDe = 
     ...(enlaces.length && p.urls[0]
       ? { title: tituloEnlaces(enlaces.length, { url: p.urls[0], titulo: tituloDe(p.urls[0]) }), target: { url: p.urls[0], titulo: tituloDe(p.urls[0]) }, points: linkPoints(enlaces, tituloDe) }
       : { title: tituloPlan(p.technique, pl(p.title), p.urls, tituloDe), points: p.detalles?.length ? puntosDe(p.detalles, tituloDe) : p.perPage && p.urls.length > 1 && p.urls.length <= MAX_POINTS ? p.urls.map((u) => ({ key: claveUrl(u), text: tituloDe(u) ?? path(u), url: u })) : [] }),
-    why: `${sev}${caso}${ev.valor ? ' Toca un servicio que el cliente quiere vender.' : ''}`,
+    why: `${sev}${caso}${Number(ev.valor) >= 2 ? ' Toca un servicio que el cliente quiere vender.' : ''}`,
     gain: ev.gainPerMonth ? `Unos ${nf(ev.gainPerMonth)} clics más al mes, si sale bien.` : h.metric ? `Deberían mejorar ${METRIC[h.metric] ?? h.metric}${h.windowDays ? ` en ${h.windowDays} días` : ''}.` : 'Quita un freno. No se puede estimar en clics.',
     // Los enlaces concretos, no la receta general: es lo que se comprueba.
     steps: enlaces.length && p.urls[0] ? enlaces.map((e) => `En ${path(e.url)}, enlaza hacia ${path(p.urls[0])} con el texto «${e.anchor}»`) : stepsOf(p.recipe ?? p.description),

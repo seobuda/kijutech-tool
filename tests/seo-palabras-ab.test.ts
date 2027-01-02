@@ -2,7 +2,7 @@
 // oportunidades (tema sin página, elegir página, al alcance y CTR bajo) que van al plan; valor de negocio con lo que
 // sabemos del cliente; temporada; y que el plan pesa por las impresiones de las búsquedas y por el valor.
 import { describe, expect, it } from 'vitest';
-import { buildTopics, expectedCtr, opportunities, queryStats, seasonality, topicGain, topicValue, type QueryPageRow } from '@/lib/seo/mapa/rules';
+import { buildTopics, expectedCtr, opportunities, paginaDe, queryStats, seasonality, topicGain, topicValue, type QueryPageRow } from '@/lib/seo/mapa/rules';
 import { buildPlan, KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { brandTokens } from '@/lib/seo/expediente/rules';
 
@@ -91,6 +91,16 @@ describe('Palabras: oportunidades', () => {
     expect(kinds('seo.low_ctr').map((x) => x.url)).toContain('https://w.es/fachadas'); // posición 4 con 2 clics de 1200
     expect(o.some((x) => x.query === 'cm iberica')).toBe(false);
     for (const x of o) expect(x.gain).toBeGreaterThanOrEqual(0);
+  });
+
+  it('si la web ya tiene la página, aunque Google no la enseñe, se refuerza esa en vez de crear otra', () => {
+    const P = (path: string, title: string, h1: string[] = []) => ({ url: `https://w.es${path}`, title, h1 });
+    expect(paginaDe('pintura suelos industriales', [P('/', 'Pintura de suelos industriales'), P('/blog/guia/', 'Guía: pintura de suelos industriales paso a paso'), P('/servicios/pintura-de-suelos-industriales/', 'Suelos')])).toBe('https://w.es/servicios/pintura-de-suelos-industriales/');
+    expect(paginaDe('pintura suelos industriales', [P('/pintura/', 'Pintura industrial'), P('/%E0%A4%A/', 'x')])).toBeNull();
+    const ts = buildTopics(stats, { brandTokens: brand, paginas: [P('/pintura-suelos-industriales/', 'Suelos')] });
+    const o = opportunities(ts, stats, brand);
+    expect(o.some((x) => x.kind === 'seo.topic_new_page')).toBe(false);
+    expect(o.filter((x) => x.kind === 'seo.topic_unclear_page').map((x) => x.url)).toContain('https://w.es/pintura-suelos-industriales/');
   });
 
   it('lo que el cliente no quiere no propone trabajo', () => {

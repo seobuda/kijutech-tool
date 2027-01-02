@@ -497,7 +497,8 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
     ];
     drafts.push({
       technique,
-      title: plural(r.title(r.minutesPerFinding ? chosen.length : pages)),
+      // Una página nueva dice de qué es: sin eso, quien la coge no sabe qué crear.
+      title: NEW_PAGE.has(technique) && chosen.length === 1 && chosen[0].query ? `Crear una página sobre «${chosen[0].query.slice(0, 80)}»` : plural(r.title(r.minutesPerFinding ? chosen.length : pages)),
       description: lines.join('\n'),
       findingIds: chosen.map((f) => f.id),
       // Sin páginas: es un arreglo del tema. Lo que se comprueba, página a página, son sus hallazgos.

@@ -9,7 +9,7 @@ import 'server-only';
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import { HDBSCAN } from 'hdbscan-ts';
 import { db } from '@/lib/db/drizzle';
-import { clientMemory, clients, projects, seoDemand, seoDossierFacts, seoTextEmbeddings, seoTopicQueries, seoTopics } from '@/lib/db/schema';
+import { clientMemory, clients, crawlPages, projects, seoDemand, seoDossierFacts, seoTextEmbeddings, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { keywordKey, topicVolume } from '@/lib/seo/demanda/rules';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { syncFindings } from '@/lib/core/findings';
@@ -18,12 +18,13 @@ import { getEmbeddingConfig } from '@/lib/ai/gateway';
 import { embedTexts, GeminiRateLimitError } from '@/lib/ai/clustering/layers/1-embeddings';
 import { assertBudget } from '@/lib/ai/budget';
 import { brandTokens, isBrandQuery } from '@/lib/seo/expediente/rules';
-import { ownBrand } from '@/lib/seo/inventario/rules';
+import { lastCrawl } from '@/lib/core/crawler';
+import { esDeApoyo, ownBrand } from '@/lib/seo/inventario/rules';
 import { leerGuardado } from '@/lib/seo/paginas/datos';
 import { nombraAlguna } from '@/lib/seo/paginas/rules';
 import { serviciosDe, variantesDe } from '@/lib/seo/expediente/servicios-rules';
 import { MAPA_KINDS } from '@/lib/seo/salud/kinds';
-import { anonymousShare, buildTopics, cannibalization, followUpAt, lexicalGroups, opportunities, queryHash, queryStats, seasonality, topicGain, topicValue, type MonthRow, type QueryPageRow, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
+import { anonymousShare, buildTopics, cannibalization, followUpAt, lexicalGroups, opportunities, queryHash, queryStats, seasonality, topicGain, topicValue, type MonthRow, type PaginaWeb, type QueryPageRow, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
 
 export const MAPA_SOURCE = 'seo.mapa:gsc';
 const MAX_EMBED = 1500;
@@ -173,6 +174,14 @@ export async function valueContext(tenantId: string, projectId: string, clientId
   return { services, avoid, prefer, variantes: variantesDe(dicho) };
 }
 
+/** Las páginas buenas del último rastreo. Sin rastreo, ninguna: el mapa sale igual. */
+async function paginasDeLaWeb(projectId: string): Promise<PaginaWeb[]> {
+  const run = await lastCrawl(projectId);
+  if (!run) return [];
+  const rows = await db.select({ url: crawlPages.url, title: crawlPages.title, h1: crawlPages.h1, robotsMeta: crawlPages.robotsMeta }).from(crawlPages).where(and(eq(crawlPages.runId, run.id), eq(crawlPages.statusCode, 200)));
+  return rows.filter((r) => !/noindex/i.test(r.robotsMeta ?? '') && !esDeApoyo(r.url)).map((r) => ({ url: r.url, title: r.title, h1: r.h1 ?? [] }));
+}
+
 export async function buildKeywordMap(tenantId: string, projectId: string, round = 0): Promise<MapaResult> {
   const [p] = await db
     .select({ id: projects.id, clientId: projects.clientId, clientName: clients.name, aliases: clients.aliases, offerings: clients.offerings })
@@ -201,7 +210,7 @@ export async function buildKeywordMap(tenantId: string, projectId: string, round
   const semGroups = sem?.groups ?? null;
   const ctx = await valueContext(tenantId, projectId, p.clientId, p.offerings);
   const brand = ownBrand(brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]), ctx.services);
-  const topics = buildTopics(stats, { brandTokens: brand, similar: semGroups ? () => semGroups : undefined });
+  const topics = buildTopics(stats, { brandTokens: brand, similar: semGroups ? () => semGroups : undefined, paginas: await paginasDeLaWeb(projectId) });
 
   // Valor de negocio, oportunidad y temporada de cada tema.
   for (const t of topics) {
