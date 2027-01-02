@@ -315,12 +315,12 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
         .where(and(eq(seoTasks.id, cur.id), eq(seoTasks.status, cur.status), sql`${seoTasks.assigneeId} IS NOT DISTINCT FROM ${cur.assigneeId}::uuid`, sql`${seoTasks.assignedBy} IS NOT DISTINCT FROM ${cur.assignedBy}::varchar`))
         .returning();
       // Brain lo hizo, una persona lo dio por bueno y ya no queda ningún punto: no hace falta que nadie pulse «Ya está hecha». La comprobación de siempre la mira después.
-      if (puesta && terminadaPorBrain(puesta)) await answerTask(tenantId, puesta.id, { kind: 'hecha' }, { name: SYSTEM, userId: null }, now);
+      if (puesta && terminadaPorBrain(puesta)) await cerrarSola(puesta, 'la cerró Brain porque su trabajo ya estaba dado por bueno.', now);
     } else if (d.cycleLineId && !cur.cycleLineId) await db.update(seoTasks).set({ cycleLineId: d.cycleLineId }).where(eq(seoTasks.id, cur.id));
   }
-  // Search Console ya trae datos: la tarea de conectarlo está hecha, la pulse alguien o no.
+  // Search Console trae datos de ahora (misma condición que `searchTraffic`): la tarea de conectarlo está hecha. Parado o sin acceso, sigue pidiéndose.
   const conectar = existing.filter((t) => t.origin === 'plan' && t.title === CONECTAR_GSC && ['pendiente', 'esperando'].includes(t.status));
-  if (conectar.length && (await gscPropertiesForProject(tenantId, projectId).catch(() => [])).some((x) => x.lastDate)) for (const t of conectar) await answerTask(tenantId, t.id, { kind: 'hecha', completar: true }, { name: SYSTEM, userId: null }, now);
+  if (conectar.length && (await gscPropertiesForProject(tenantId, projectId).catch(() => [])).some((x) => x.status !== 'inactiva' && x.lastDate && x.lastDate >= addDays(today, -10))) for (const t of conectar) await cerrarSola(t, 'la cerró Brain porque Search Console ya trae datos.', now, true);
   const outOfPlan = existing.filter((t) => ['pendiente', 'esperando'].includes(t.status) && retiredBy(t));
   const begun = await startedIds(db, outOfPlan);
   for (const t of existing) {
@@ -359,6 +359,11 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
     if (m.event === 'sigue_mal') await settleBack(row, now); // si no, su encargo cerrado la daría otra vez por hecha
   }
   return { created, moved };
+}
+/** Brain cierra una tarea por su cuenta una sola vez: si una persona la reabre, o al comprobarla faltaba algo, ya no insiste. */
+async function cerrarSola(t: Pick<SeoTask, 'id' | 'tenantId'>, motivo: string, now: Date, completar = false): Promise<void> {
+  const [antes] = await db.select({ id: seoTaskEvents.id }).from(seoTaskEvents).where(and(eq(seoTaskEvents.taskId, t.id), eq(seoTaskEvents.tenantId, t.tenantId), or(eq(seoTaskEvents.kind, 'reabierta'), and(eq(seoTaskEvents.kind, 'hecha'), eq(seoTaskEvents.byName, SYSTEM))))).limit(1);
+  if (!antes) await answerTask(t.tenantId, t.id, { kind: 'hecha', completar, motivo }, { name: SYSTEM, userId: null }, now);
 }
 export const terminadaPorBrain = (t: Pick<SeoTask, 'execState' | 'points' | 'marks' | 'origin' | 'status'>): boolean =>
   t.origin === 'plan' && t.status === 'pendiente' && t.execState === 'aceptada' && t.points.length > 0 && t.points.every((p) => puntoHecho(t, p.key) && t.marks[p.key]?.by.startsWith('Brain'));
@@ -529,7 +534,7 @@ export async function taskEvents(tenantId: string, taskId: string): Promise<Task
   return rows.map((e) => ({ id: e.id, kind: e.kind, byName: e.byName, note: e.note, at: e.createdAt.toISOString() }));
 }
 
-export type Answer = { kind: 'hecha'; /** Tiempo real, si lo apunta. */ minutes?: number | null; /** Da por hechos los puntos sin marcar. */ completar?: boolean } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' } | { kind: 'responder'; note: string };
+export type Answer = { kind: 'hecha'; /** Tiempo real, si lo apunta. */ minutes?: number | null; /** Da por hechos los puntos sin marcar. */ completar?: boolean; /** Por qué la cierra Brain. */ motivo?: string } | { kind: 'no_problema'; note: string } | { kind: 'esperar'; reason: WaitReason; until?: string | null; note?: string | null } | { kind: 'reabrir' } | { kind: 'responder'; note: string };
 /** Respuesta de una persona. Con encargo, «hecha» no lo cierra: se dice en la pantalla y se cierra donde está. */
 export async function answerTask(tenantId: string, taskId: string, a: Answer, by: { name: string; userId: number | null }, now = new Date()): Promise<{ ok: boolean; error?: string; projectId?: string; /** No hay nada que comprobar después. */ closed?: boolean; /** Puntos del checklist sin marcar: hay que decidir antes de terminar. */ faltanPuntos?: number }> {
   const today = madridToday(now);
@@ -552,7 +557,7 @@ export async function answerTask(tenantId: string, taskId: string, a: Answer, by
     set = { status: 'hecha', doneAt: now, ...(faltan.length ? { marks: sql`${seoTasks.marks} || ${JSON.stringify(Object.fromEntries(faltan.map((p) => [p.key, marca])))}::jsonb` as never } : {}), verifyOn: addDays(today, days), waitUntil: null, waitReason: null, // Si volvió, el tiempo se suma: es trabajo de más.
       ...(a.minutes ? { actualMinutes: sql`coalesce(${seoTasks.actualMinutes}, 0) + ${a.minutes}::int` } : {}) };
     kind = 'hecha';
-    if (a.minutes) note = `Tardó ${a.minutes} min`;
+    note = a.minutes ? `Tardó ${a.minutes} min` : (a.motivo ?? null);
   } else if (a.kind === 'no_problema') {
     note = a.note.trim();
     if (note.length < 3) return { ok: false, error: 'Di por qué no es un problema' };

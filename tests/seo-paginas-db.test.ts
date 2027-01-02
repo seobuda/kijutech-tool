@@ -28,7 +28,7 @@ import { regeneratePlan } from '@/lib/seo/plan/plan';
 import { LOCAL_SOURCE } from '@/lib/seo/local/rules';
 import { SALUD_SOURCE } from '@/lib/seo/salud/audit';
 import { checkTask } from '@/lib/seo/tareas/comprobar';
-import { syncTasks } from '@/lib/seo/tareas/tareas';
+import { answerTask, syncTasks } from '@/lib/seo/tareas/tareas';
 import { RevisarVista } from '@/app/(dashboard)/dashboard/projects/[projectId]/contenidos/revisar-vista';
 
 const h = vi.hoisted(() => ({ role: 'admin' as string, tenant: '', llamadas: [] as { function: string; texto: string }[], falla: false }));
@@ -333,6 +333,16 @@ it('con Search Console ya conectado, la tarea de conectarlo se cierra sola', asy
   const estado = async () => (await db.select({ s: seoTasks.status }).from(seoTasks).where(and(eq(seoTasks.projectId, P), eq(seoTasks.originRef, item.id))))[0]?.s;
   await syncTasks(T, P);
   expect(await estado()).toBe('pendiente');
+  // Datos parados hace más de diez días: la tarea sigue pidiéndose.
+  await db.update(gscProperties).set({ lastDate: '2026-01-01' }).where(eq(gscProperties.tenantId, T));
+  await syncTasks(T, P);
+  expect(await estado()).toBe('pendiente');
+  await db.update(gscProperties).set({ lastDate: new Date().toISOString().slice(0, 10) }).where(eq(gscProperties.tenantId, T));
   await syncTasks(T, P);
   expect(await estado()).toBe('hecha');
+  // Si una persona la reabre, manda ella: no se vuelve a cerrar sola.
+  const [t] = await db.select({ id: seoTasks.id }).from(seoTasks).where(and(eq(seoTasks.projectId, P), eq(seoTasks.originRef, item.id)));
+  await answerTask(T, t.id, { kind: 'reabrir' }, { name: 'Ana', userId: null });
+  await syncTasks(T, P);
+  expect(await estado()).toBe('pendiente');
 });

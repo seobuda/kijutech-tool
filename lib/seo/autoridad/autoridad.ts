@@ -100,8 +100,9 @@ export async function runAutoridad(tenantId: string, projectId: string): Promise
   if (done.has(d.client) && d.competitors.length >= 2) {
     const suya = and(eq(seoLinkSnapshots.tenantId, tenantId), eq(seoLinkSnapshots.projectId, projectId), eq(seoLinkSnapshots.domain, d.client), eq(seoLinkSnapshots.month, month));
     const [x] = await db.select({ id: seoLinkSnapshots.id, gap: seoLinkSnapshots.gap, summary: seoLinkSnapshots.summary }).from(seoLinkSnapshots).where(suya).limit(1);
-    const h = x && !(x.gap ?? []).length && !(x.summary as { huecosVistos?: boolean }).huecosVistos ? await huecos(d.client) : null;
-    if (x && h) await db.update(seoLinkSnapshots).set({ gap: h.gap, summary: { ...x.summary, huecosVistos: true, huecosFallo: false } }).where(and(eq(seoLinkSnapshots.id, x.id), eq(seoLinkSnapshots.tenantId, tenantId)));
+    const toca = Boolean(x && !(x.gap ?? []).length && !(x.summary as { huecosVistos?: boolean }).huecosVistos);
+    const h = toca ? await huecos(d.client) : null;
+    if (x && toca) await db.update(seoLinkSnapshots).set({ ...(h ? { gap: h.gap } : {}), summary: { ...x.summary, huecosVistos: Boolean(h), huecosFallo: !h } }).where(and(eq(seoLinkSnapshots.id, x.id), eq(seoLinkSnapshots.tenantId, tenantId)));
   }
   for (const dom of [d.client, ...d.competitors]) {
     if (done.has(dom)) continue;
