@@ -1,7 +1,7 @@
 # El H1 «N comentarios» se quita de una vez
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-p-comentarios  
-**Commit:** 4934f86e  
+**Commit:** 2bc3dae7  
 
 Encargo BRAIN-MARCA. Base: 83a1fa1c. Construye Opus 5.6. Sale de pedir a Brain «Ordenar el H1 de 6 páginas» en muynoni.com: no pudo con ninguna.
 
