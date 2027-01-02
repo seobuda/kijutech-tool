@@ -12,6 +12,8 @@ Encargo BRAIN-MARCA. Sale de hacer de Jesús en decoranwo.com y muynoni.com: un 
 - «Poner portada» en un artículo ya publicado, sin retirarlo (`lib/core/entradas.ts`, `lib/web/entradas.ts`, `articulos-actions.ts`, `piezas-articulo.tsx`). Permiso `seo`, como publicar.
 - `lib/seo/inventario-actions.ts`: al aprobar una propuesta, el artículo entra en la cola en ese momento.
 - `lib/web/habilidades/mantenimiento/actualizar/habilidad.ts`: si la versión nueva pide otro PHP o WordPress, lo dice.
+- `lib/seo/inventario/rules.ts` (`nombraElTema`): «tratamiento diatermia facial» ya no se propone si existe «Diatermia facial: la técnica…». Si el artículo ya está escrito, el control avisa y da la página.
+- `lib/seo/contenido/article-rules.ts` (`encargoBase`, `frasesDeVenta`): en una web que solo publica, el encargo al redactor ya no pide contactar, y el control avisa si el texto habla como un negocio.
 - `lib/seo/cartera/rules.ts`: «Empieza el 4 de enero» en vez de «Aún no ha empezado».
 - `brain.tsx` y `trabajo.tsx`: no llaman páginas a los plugins.
 - `docs/web/habilidades/PLAN-SEGURIDAD-PLUGINS.md`: plan con medidas, sin construir.
@@ -21,6 +23,7 @@ Ninguna.
 
 ## Decisiones técnicas tomadas en auto mode
 - **La página de contacto se busca entre las que Brain puede enlazar.** Si no está ahí, el texto no nombra ninguna vía: mejor sin llamada que con una inventada.
+- **Quitar la orden de vender en vez de añadir otra.** El ajuste «no pidas contacto» ya iba en el mensaje y el redactor no lo cumplía: el encargo base pedía lo contrario. Probado con una redacción real (Opus 5.6): sin frases de venta, sin nombrar la web y sin huecos por verificar. Si alguien edita ese encargo en el panel y cambia esas frases, la sustitución no se aplica; queda el aviso del control.
 - **Portada en lo publicado:** solo si no tiene. Cambiar una que ya está sigue siendo de WordPress.
 
 ## Qué verificar manualmente

@@ -21,7 +21,7 @@ import { ConnectionError, createWordPressDraft, wordPressPostState } from '@/lib
 import { EntradaError, entradasWeb, type EntradasDonde, type AlPublicar, type Categorias, type Portadas } from '@/lib/core/entradas';
 import { draftHtml } from '@/lib/core/connections-rules';
 import { callAI, getPrompt } from '@/lib/ai/gateway';
-import { notasRedactor, parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
+import { encargoBase, notasRedactor, parseArticle, type Article } from '@/lib/seo/contenido/article-rules';
 import { registerScheduled } from '@/lib/core/capabilities';
 import { demoMode } from '@/lib/core/demo';
 import { draftBlock, palabrasRepetidas, unconfirmed } from '@/lib/seo/articulos/rules';
@@ -489,6 +489,7 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
     .from(seoContentPages)
     .where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true)))
     .limit(3000);
+  const soloPublica = await vaPorTemas(projectId);
   const res = await callAI({
     tenantId,
     projectId,
@@ -500,8 +501,8 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
     maxTokens: 16000, // el pensamiento cuenta aquí; el artículo son unos 3.000-4.000
     timeoutMs: 300_000,
     messages: [
-      { role: 'system', content: prompt.system_prompt },
-      { role: 'user', content: `${fill(prompt.user_prompt_template)}\n\n${notasRedactor(await vaPorTemas(projectId), leidas.some((x) => esContacto(x.url)))}` }
+      { role: 'system', content: encargoBase(prompt.system_prompt, soloPublica) },
+      { role: 'user', content: `${fill(prompt.user_prompt_template)}\n\n${notasRedactor(soloPublica, leidas.some((x) => esContacto(x.url)))}` }
     ]
   });
   const article = parseArticle(res.content, b.keyword);

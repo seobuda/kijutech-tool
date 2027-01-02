@@ -1,7 +1,7 @@
 // SEO v2 · artículos (26 dic 2026; docs/seo/SEO-V2-ESPECIFICACION.md §6). PURO.
 // El paso NO se guarda: se calcula del brief y de lo que lleva el artículo, para no tener dos verdades (auditoría G4).
 // Sin imports de Node: lo usan también componentes del navegador.
-import { countWords, sanitizeArticleHtml } from '@/lib/seo/contenido/article-rules';
+import { countWords, frasesDeVenta, sanitizeArticleHtml } from '@/lib/seo/contenido/article-rules';
 
 export const ARTICLE_STEPS = ['propuesta', 'brief', 'articulo', 'enlaces', 'imagenes', 'control', 'borrador', 'medicion'] as const;
 export type ArticleStep = (typeof ARTICLE_STEPS)[number];
@@ -362,6 +362,10 @@ export type CheckInput = {
   /** Páginas publicadas del proyecto, sin la que se actualiza ni la que se une. */
   others: PublishedPage[];
   images: { slot: string; status: string; alt: string }[];
+  /** La web publica artículos y no vende nada. */
+  soloPublica?: boolean;
+  /** La página que ya trata ese tema, si el artículo es nuevo. */
+  suPagina?: string | null;
 };
 export const SIMILAR_BLOCK = 0.7;
 
@@ -421,7 +425,10 @@ export function articleChecks(i: CheckInput): ArticleCheck[] {
   const sim = mostSimilar({ title: i.title, headings: headingsOf(i.finalHtml) }, i.others);
   const pct = Math.round((sim?.score ?? 0) * 100);
   const clash = Boolean(sim && sim.score >= SIMILAR_BLOCK);
-  add('parecido', clash ? 'Se parece a otra página' : 'No se pisa con nada', !clash, true, sim && pct ? `${pathOf(sim.url)}, ${pct} %` : 'Ninguna página parecida');
+  if (!clash && i.suPagina) add('parecido', 'Ya hay una página de este tema', false, false, `${pathOf(i.suPagina)}. Mejor ampliar esa`);
+  else add('parecido', clash ? 'Se parece a otra página' : 'No se pisa con nada', !clash, true, sim && pct ? `${pathOf(sim.url)}, ${pct} %` : 'Ninguna página parecida');
+  const vende = i.soloPublica ? frasesDeVenta(text) : [];
+  if (vende.length) add('vende', 'Habla como si esta web vendiera', false, false, vende.slice(0, 3).join(' · '));
 
   const ready = i.images.filter((x) => x.status === 'lista');
   const noAlt = ready.filter((x) => !x.alt.trim() || x.alt.length > ALT_MAX);

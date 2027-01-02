@@ -666,15 +666,28 @@ export const yaEnMarcha = (keyword: string, enMarcha: EnMarcha[], zones: string[
   return enMarcha.some((a) => loNombra(w, `${a.keyword} ${a.title}`) && w.length * 2 > palabrasDe(a.keyword, zones).length);
 };
 
+const TRATAMIENTO = /^tratamientos?$/;
+/** Una página de las causas o los síntomas no es la del tratamiento. */
+const OTRA_COSA = /(?<!\p{L})(causas?|s[ií]ntomas?|por qu[eé]|tipos de)(?!\p{L})/iu;
+/**
+ * ¿Su título o su dirección nombran el tema entero? «Tratamiento diatermia facial» es la página «Diatermia facial: la técnica…»:
+ * con dos palabras más, «tratamiento» no hace falta.
+ */
+export function nombraElTema(keyword: string, p: { url: string; title: string | null; h1: string | null }, zones: string[] = []): boolean {
+  const texto = `${subjectOf(p)} ${decodeSlug(p.url)}`;
+  if (loNombra(palabrasDe(keyword, zones), texto)) return true;
+  const sin = keyword.split(/\s+/).filter((w) => !TRATAMIENTO.test(w.toLowerCase())).join(' ');
+  if (sin === keyword.trim().replace(/\s+/g, ' ') || OTRA_COSA.test(subjectOf(p))) return false;
+  const w = palabrasDe(sin, zones);
+  return w.length >= 2 && loNombra(w, texto);
+}
 /** ¿Alguna página publicada responde ya a esta búsqueda? Por sus búsquedas reales o porque su título la nombra entera. */
 export function coveredBy(keyword: string, pages: Page[], zones: string[] = []): Page | null {
   const key = keywordKey(keyword);
-  const words = palabrasDe(keyword, zones);
   for (const p of pages) {
     if (p.utility || !p.indexable) continue;
     if (p.queries.some((q) => q.impressions >= MIN_QUERY_IMPRESSIONS && (q.position ?? 99) <= 20 && keywordKey(q.query) === key)) return p;
-    if (!words.length || p.isHome) continue;
-    if (loNombra(words, `${subjectOf(p)} ${decodeSlug(p.url)}`)) return p;
+    if (!p.isHome && nombraElTema(keyword, p, zones)) return p;
   }
   return null;
 }

@@ -1,7 +1,7 @@
 // SEO · artículo completo redactado con IA (27 nov 2026): lectura de la respuesta y limpieza del HTML (lista blanca).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { countWords, notasRedactor, parseArticle, sanitizeArticleHtml, slugify } from '@/lib/seo/contenido/article-rules';
+import { countWords, encargoBase, frasesDeVenta, notasRedactor, parseArticle, sanitizeArticleHtml, slugify } from '@/lib/seo/contenido/article-rules';
 
 const body = Array.from({ length: 40 }, (_, i) => `<p>Párrafo ${i} con varias palabras de prueba para el artículo.</p>`).join('\n');
 
@@ -38,6 +38,14 @@ describe('artículo: HTML con lista blanca', () => {
 });
 
 describe('artículo: el prompt existe y es de Opus', () => {
+  it('a una revista no se le pide vender: ni en el encargo base ni en el texto', () => {
+    const sql = readFileSync('lib/db/migrations/0076_seo_redactar_articulo.sql', 'utf8');
+    expect(encargoBase(sql, false)).toBe(sql);
+    const r = encargoBase(sql, true);
+    expect(r).not.toMatch(/en contacto del negocio|llamada a contactar concreta|termina invitando a actuar|por qué con este negocio|profesional \(el negocio\)/);
+    expect(frasesDeVenta('Escríbenos y reserva tu cita en nuestro centro.')).toEqual(['escríbenos', 'reserva tu cita', 'nuestro centro']);
+    expect(frasesDeVenta('Pregunta al centro qué equipo usa. Escribe lo que comes cada día.')).toEqual([]);
+  });
   it('en una web que solo publica, el redactor no pide contacto', () => {
     expect(notasRedactor(true)).toMatch(/No pidas contacto/);
     expect(notasRedactor(false)).not.toMatch(/No pidas contacto/);

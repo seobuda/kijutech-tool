@@ -11,7 +11,7 @@ import { sha1, simhash } from '@/lib/core/crawl-extract';
 import { ensureGscPartition } from '@/lib/core/gsc';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { buildInventory, correctPage, decideOverlap, decideProposal, getAnchorConflicts, getContentMap, setLinkStatus } from '@/lib/seo/inventario/inventario';
-import { anchorConflicts, assignRoles, candidatePairs, classifyPage, contentLinks, coveredBy, findOverlaps, missingLinks, ownBrand, pickProperty, proposeArticles, publishedOn, queryIntent, staleProposal, urlKey, yaEnMarcha, type Page, type ProposalInput, type RawPage } from '@/lib/seo/inventario/rules';
+import { anchorConflicts, assignRoles, candidatePairs, classifyPage, contentLinks, coveredBy, findOverlaps, missingLinks, nombraElTema, ownBrand, pickProperty, proposeArticles, publishedOn, queryIntent, staleProposal, urlKey, yaEnMarcha, type Page, type ProposalInput, type RawPage } from '@/lib/seo/inventario/rules';
 import { clusters } from '@/lib/seo/inventario/vista';
 import { CalendarioVista } from '@/app/(dashboard)/dashboard/projects/[projectId]/contenidos/calendario-vista';
 import { EnlacesVista } from '@/app/(dashboard)/dashboard/projects/[projectId]/contenidos/enlaces-vista';
@@ -203,6 +203,14 @@ describe('Mapa de contenidos: propuestas', () => {
     expect(p.evidence.length).toBeGreaterThan(0);
     expect(p.value).toBeGreaterThan(0);
     expect(p.value).toBeLessThanOrEqual(100);
+  });
+  it('«tratamiento X» es la página de X, aunque la llame técnica; la de sus causas, no', () => {
+    const p = (title: string, url = 'https://x.es/a/') => ({ url, title, h1: null });
+    expect(nombraElTema('tratamiento diatermia facial', p('Diatermia Facial: Técnica para Reafirmar tu Piel sin Cirugía'))).toBe(true);
+    expect(nombraElTema('tratamiento diatermia facial', p('Tratamientos faciales para pieles sensibles'))).toBe(false);
+    expect(nombraElTema('tratamiento manchas cara', p('Causas de las manchas en la cara'))).toBe(false);
+    // Con una sola palabra más, el tema es muy ancho.
+    expect(nombraElTema('tratamientos faciales', p('Masaje facial en casa'))).toBe(false);
   });
   it('nunca lo ya cubierto, lo que tiene brief, lo que pide una página de venta ni variantes de lo mismo', () => {
     expect(coveredBy('dolor de implante', pages)?.urlHash).toBe(h('/blog/dolor-implante'));

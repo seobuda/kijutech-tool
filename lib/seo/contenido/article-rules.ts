@@ -19,6 +19,18 @@ export function notasRedactor(soloPublica: boolean, hayContacto = false): string
   ].join('\n');
 }
 
+/** Lo que el encargo base pide para un negocio y en una revista sobra. Con las dos órdenes a la vez, ganaba la de vender. */
+const DE_NEGOCIO: [string, string][] = [
+  [' y (3) convierta al lector en contacto del negocio', ' y (3) resuelva su duda sin que tenga que buscar en otra web'],
+  ['qué va a encontrar y por qué con este negocio; termina invitando a actuar', 'qué va a encontrar, sin invitar a contactar'],
+  ['cuándo conviene contar con un profesional (el negocio)', 'cuándo conviene contar con un profesional, sin nombrar esta web'],
+  ['Habla del negocio por su nombre y su zona cuando encaje. Termina con una llamada a contactar concreta.', 'No hables de esta web como si prestara servicios. Termina con el siguiente paso práctico para quien lee.']
+];
+export const encargoBase = (system: string, soloPublica: boolean): string => (soloPublica ? DE_NEGOCIO.reduce((s, [de, a]) => s.replace(de, a), system) : system);
+/** Frases con las que una web que solo publica se hace pasar por un negocio. */
+const VENDE = /(?<!\p{L})(escr[ií]benos|ll[aá]manos|cont[aá]cta(?:nos| con nosotros)|p[ií]denos|(?:pide|reserva|solicita) (?:tu |una )?(?:cita|presupuesto)(?: con nosotros)?|nuestr[oa]s? (?:centro|cl[ií]nica|cabina|tienda|servicios?|tratamientos?))(?!\p{L})/giu;
+export const frasesDeVenta = (text: string): string[] => [...new Set([...text.matchAll(VENDE)].map((m) => m[0].toLowerCase()))];
+
 export type Article = { title: string; meta: string; slug: string; html: string; words: number };
 
 const ALLOWED = new Set(['h2', 'h3', 'h4', 'p', 'ul', 'ol', 'li', 'strong', 'em', 'b', 'i', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'br']);

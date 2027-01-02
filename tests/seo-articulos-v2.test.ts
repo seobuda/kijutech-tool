@@ -140,6 +140,12 @@ describe('artículo: enlaces después de la limpieza', () => {
 describe('artículo: control', () => {
   const ok: CheckInput = { title: 'Cuánto dura un implante dental', keyword: 'cuánto dura un implante', finalHtml: `<h2>Cuidados</h2><p>${FILL}</p><p><a href="${SITE}/guia">guía</a></p>`, briefWords: 60, inventory: new Set([`${SITE}/guia`]), site: SITE, others: [], images: [{ slot: 'portada', status: 'lista', alt: 'Un implante' }] };
   const bad = (i: Partial<CheckInput>) => articleChecks({ ...ok, ...i }).filter((c) => !c.ok).map((c) => `${c.key}${c.blocking ? '!' : ''}`);
+  it('avisa si ya hay una página del tema o si una revista habla como un negocio', () => {
+    expect(bad({ suPagina: 'https://x.es/nutricion/diatermia-facial/' })).toContain('parecido');
+    expect(bad({ suPagina: null })).not.toContain('parecido');
+    expect(bad({ finalHtml: `${ok.finalHtml}<p>Escríbenos.</p>`, soloPublica: true })).toContain('vende');
+    expect(bad({ finalHtml: `${ok.finalHtml}<p>Escríbenos.</p>` })).not.toContain('vende');
+  });
   it('uno correcto pasa entero', () => expect(bad({})).toEqual([]));
   it('bloquean: enlace ajeno, dato sin confirmar, parecido alto y alt que falta', () => {
     expect(bad({ finalHtml: `${ok.finalHtml}<p><a href="https://mala.example/">x</a></p>` })).toEqual(['enlaces!']);
