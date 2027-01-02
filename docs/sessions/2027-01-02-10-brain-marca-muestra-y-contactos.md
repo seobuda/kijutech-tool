@@ -1,7 +1,7 @@
 # Páginas de muestra, contactos y páginas de compra
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-s-imagenes-rotas  
-**Commit:** 830823f7  
+**Commit:** 1a3d35b9  
 
 Encargo BRAIN-MARCA. Base: 87639670 (tanda R). Construye Opus 5.6. Sale de trabajar como Jesús las tareas de enero de muynoni.com.
 
