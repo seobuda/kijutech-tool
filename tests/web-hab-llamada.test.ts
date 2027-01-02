@@ -139,10 +139,15 @@ describe('llamada', () => {
       expect(vaAntes(w.html('/articulo/'), A.titulo, 'Apartado 9')).toBe(true);
       expect(vaAntes(w.html('/articulo/'), A.titulo, 'Parte0')).toBe(false);
     });
+    it('nunca pone dos, aunque la primera haya quedado más abajo de la cuenta', async () => {
+      w.pagina('/articulo/', [P(700), `<div class="kiju-seccion kiju-seccion-llamada"><a href="/contacto/">Pide cita</a></div>`, { tipo: 'h2', html: 'Otro' }, P(100)], { titulo: 'Artículo' });
+      expect((await b.prepara('llamada', MEDIO)).items[0]).toMatchObject({ status: 'comprobado', reason: expect.stringContaining('ya puso') });
+      expect(ia.escribe).not.toHaveBeenCalled();
+    });
     it('un botón puesto por Brain cuenta como invitación, aunque no diga contacto', () => {
-      const html = `<body><p>${'palabra '.repeat(200)}</p><div class="x kiju-seccion"><a href="/hablemos/">Cuéntanos tu caso</a></div><p>${'palabra '.repeat(600)}</p></body>`;
+      const html = `<body><p>${'palabra '.repeat(200)}</p><div class="kiju-seccion kiju-seccion-llamada"><a href="/hablemos/">Cuéntanos tu caso</a></div><p>${'palabra '.repeat(600)}</p></body>`;
       expect(tardaEnInvitar(mirarPagina(html))).toBe(false);
-      expect(tardaEnInvitar(mirarPagina(html.replace('kiju-seccion', 'otra')))).toBe(true);
+      expect(tardaEnInvitar(mirarPagina(html.replace('-llamada', '-tarjetas')))).toBe(true);
     });
     it('sin un hueco entre apartados, a mano', async () => {
       w.pagina('/articulo/', [P(700)], { titulo: 'Artículo' });

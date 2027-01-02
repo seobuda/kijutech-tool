@@ -44,6 +44,7 @@ Ensayo de la habilidad `alt` en tres artículos elegidos a mano:
 
 ## Hipótesis: C
 
+0. Se construye junto con [PLAN-IMAGENES-ROTAS.md](PLAN-IMAGENES-ROTAS.md): los dos necesitan que el rastreo apunte las imágenes de cada página. Un solo cambio del núcleo y una sola auditoría.
 1. `extractPage` apunta en `facts.mudas` hasta 20 direcciones de imagen con `alt` vacío, sin medida ni consulta. Fuera cabecera, pie, `nav`, `aside`, `data:`, SVG, iconos, logos y anchos declarados de menos de 200.
 2. La auditoría quita las que salen en 3 páginas o más: son de la plantilla.
 3. Aviso nuevo, `seo.photos_undescribed`, gravedad informativa, técnica `imagenes_alt`. El de ahora no cambia.

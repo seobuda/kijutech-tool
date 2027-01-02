@@ -5,7 +5,7 @@ import { elegidaEn, otrasDe, porque, prisasNuevas, SIN_SITIO } from '@/lib/web/h
 import { telefonosDe } from '@/lib/web/habilidades/comun/telefonos';
 import { claveEnlace, enlacesVistos, seLee, vaAntes } from '@/lib/web/habilidades/comun/vista';
 import type { Ctx, Receta } from '@/lib/web/habilidades/tipos';
-import { LEJOS, mirarPagina, tardaEnInvitar } from '@/lib/web/diagnostico/reglas';
+import { LEJOS, mirarPagina, SUYA, tardaEnInvitar } from '@/lib/web/diagnostico/reglas';
 import { escribirLlamada, repasar } from '@/lib/web/runs/ia';
 import type { Leido, Segmento } from '@/lib/web/runs/protocolo';
 import { contarPalabras, datosInventados, mismaUrl, plano, promesasNuevas } from '@/lib/web/runs/rules';
@@ -83,9 +83,11 @@ export const llamada: Receta = {
     if (html === null) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para ver si ya invita a contactar.' };
     const medio = e.datos.medio === true;
     if (yaInvita(html, medio)) return { tipo: 'ya', motivo: YA };
+    // Aunque quede más abajo de lo que gustaría: dos llamadas de Brain en la misma página, nunca.
+    if (SUYA.test(html)) return { tipo: 'ya', motivo: 'Brain ya puso una llamada en esta página.' };
     if (esContacto(e.url)) return { tipo: 'omitir', motivo: 'Es la página de contacto: no la necesita.' };
     const ultimo = medio ? aMitad(p.segmentos) : p.segmentos.filter((s) => s.editable).at(-1);
-    if (!ultimo) return { tipo: 'manual', motivo: SIN_SITIO };
+    if (!ultimo) return { tipo: 'manual', motivo: medio ? 'El principio del artículo no tiene apartados, y Brain no quiere partir una explicación. Ponla tú donde encaje.' : SIN_SITIO };
     // Al elegir otra opción, la indicación es su texto («Llamar ahora»), no un destino: se queda el que había.
     const elegida = elegidaEn(ctx.nota);
     const era = ctx.previa;

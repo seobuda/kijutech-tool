@@ -159,8 +159,8 @@ export function mirarPagina(html: string): Vista {
     articulo: /\b(single-post|archive|category|blog|tag|author|search)\b/.test(at(body, 'class') ?? '') || nodos.some((n) => n.tagName === 'meta' && at(n, 'property') === 'og:type' && at(n, 'content') === 'article' && nodos.some((m) => m.tagName === 'meta' && at(m, 'property') === 'article:published_time'))
   };
 }
-/** Un botón de una sección que puso Brain invita a algo, diga lo que diga. */
-const SUYA = /\bkiju-seccion\b/;
+/** La llamada que puso Brain invita a algo, diga lo que diga su botón. */
+export const SUYA = /\bkiju-seccion-llamada\b/;
 /** Un texto largo en el que hay que leer casi todo para encontrar cómo contactar. */
 export const LEJOS = 500;
 export const tardaEnInvitar = (v: Vista): boolean => v.bloques.reduce((n, b) => n + b.texto.split(' ').filter(Boolean).length, 0) >= LEJOS && (v.hastaContacto === null || v.hastaContacto >= LEJOS);
