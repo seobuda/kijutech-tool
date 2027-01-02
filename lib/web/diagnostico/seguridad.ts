@@ -45,19 +45,19 @@ export function fallosDe(version: string, rangos: Rango[]): { cuantos: number; g
 /** `elementor/elementor.php` → `elementor`. Los de un solo archivo no dicen su nombre público. */
 const nombreDe = (archivo: string | undefined): string | null => /^([a-z0-9][a-z0-9._-]{1,80})\/[^/]+\.php$/i.exec(archivo ?? '')?.[1].toLowerCase() ?? null;
 const clave = (archivo: string) => `${CON_FALLO}:${archivo}`.slice(0, 500);
-const dice = (g: Gravedad) => (g === 'critico' ? 'Se puede atacar desde fuera, sin cuenta' : g === 'importante' ? 'Es grave' : 'Hace falta una cuenta o que alguien pique');
+const dice = (g: Gravedad) => (g === 'critico' ? 'Cualquiera puede atacarlo desde fuera, sin cuenta' : g === 'importante' ? 'El daño puede ser grave' : 'Para atacarlo hace falta una cuenta o engañar a alguien de la web');
 
 /** Cuenta también los desactivados: su código sigue en el servidor. `dudosos`: los que esta vez no se sabe; su aviso no se toca. */
 export async function mirarPlugins(salud: Salud, consulta: Consulta, pausa = 300, signal?: AbortSignal): Promise<{ fallos: FindingInput[]; dudosos: Set<string> }> {
   const fallos: FindingInput[] = [];
   const dudosos = new Set<string>();
   let mudas = 0;
-  for (const p of (salud.plugins ?? []).slice(0, 80)) {
+  for (const [i, p] of (salud.plugins ?? []).entries()) {
     const nombre = nombreDe(p.archivo);
     if (!nombre || nombre === 'kijutech-connector') continue;
     const k = clave(p.archivo!);
     // Si la fuente está caída no se insiste con los demás.
-    const r = mudas >= 3 || signal?.aborted ? null : await consulta(nombre).then((x) => ((mudas = 0), x), () => (mudas++, null));
+    const r = i >= 80 || mudas >= 3 || signal?.aborted ? null : await consulta(nombre).then((x) => ((mudas = 0), x), () => (mudas++, null));
     if (r === null) { dudosos.add(k); continue; }
     if (!partes(p.version)) { dudosos.add(k); continue; }
     const f = fallosDe(p.version, r);
@@ -65,7 +65,7 @@ export async function mirarPlugins(salud: Salud, consulta: Consulta, pausa = 300
     if (!f) continue;
     fallos.push({
       kind: CON_FALLO, dedupeKey: k, url: null, severity: f.gravedad, value: f.cuantos,
-      evidence: { archivo: p.archivo, nombre: p.nombre, tiene: p.version, hay: p.disponible ?? null, arregla: f.arregla, apagado: p.activo === false, fuente: `https://www.wpvulnerability.net/plugin/${nombre}/`, detalle: `Lleva la ${p.version}${f.arregla ? ` y se arregla en la ${f.arregla}` : ''}. ${dice(f.gravedad)}` }
+      evidence: { archivo: p.archivo, nombre: p.nombre, tiene: p.version, hay: p.disponible ?? null, arregla: f.arregla, apagado: p.activo === false, fuente: `https://www.wpvulnerability.net/plugin/${nombre}/`, detalle: `Lleva la ${p.version}${f.arregla ? ` y se arregla en la ${f.arregla}` : ''}. ${dice(f.gravedad)}${p.activo === false ? '. Está desactivado: si no se usa, bórralo' : ''}` }
     });
   }
   return { fallos, dudosos };

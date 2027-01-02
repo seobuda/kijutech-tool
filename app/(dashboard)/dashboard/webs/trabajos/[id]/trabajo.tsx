@@ -287,7 +287,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
             {estado === 'pausada' && tocadas && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => cancelarTrabajoAction(id))} className={boton()}>Dejarlo aquí y revisar</button>}
             {(mirando || faltan > 0) && <p id="faltan" role="status" className="text-sm text-muted-foreground">{mirando ? 'Brain está mirando cómo ha quedado. Espera un momento.' : faltan === 1 ? 'Queda 1 por mirar' : `Quedan ${faltan} por mirar`}</p>}
           </div>
-          {revisa && tarea && asi > 0 && <p className="text-sm text-muted-foreground">{asi === 1 ? 'Una página está bien como está' : `${asi} páginas están bien como están`}. Al cerrar la revisión no se vuelve a avisar. Están en «No hacía falta» y se reabren en «Salud web».</p>}
+          {revisa && tarea && asi > 0 && <p className="text-sm text-muted-foreground">{asi === 1 ? 'Una página está bien como está' : `${asi} páginas están bien como están`}. Al cerrar la revisión no se vuelve a avisar. {asi === 1 ? 'Está en «No hacía falta» y se reabre' : 'Están en «No hacía falta» y se reabren'} en «Salud web».</p>}
           {deshacer && <Confirmar texto="Todo vuelve a como estaba." si="Sí, deshacer" a={a} hace={() => deshacerTrabajoAction(id)} no={() => setDeshacer(false)} />}
         </Caja>
       )}

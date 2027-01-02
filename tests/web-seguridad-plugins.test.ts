@@ -36,7 +36,7 @@ describe('plugins con fallos conocidos', () => {
     const visto: string[] = [];
     const m = await mirarPlugins({ plugins: [p('uno', '1.0', { activo: false }), p('pago', '1.0'), p('kijutech-connector', '1.0'), { archivo: 'hello.php', nombre: 'Hello', version: '1' }, p('bien', '3.0')] }, async (n) => { visto.push(n); return n === 'pago' ? null : [r('2.0')]; }, 0);
     expect(visto).toEqual(['uno', 'pago', 'bien']);
-    expect(m.fallos).toMatchObject([{ kind: 'web.plugin_con_fallo', severity: 'aviso', evidence: { archivo: 'uno/x.php', arregla: '2.0', apagado: true } }]);
+    expect(m.fallos).toMatchObject([{ kind: 'web.plugin_con_fallo', severity: 'aviso', evidence: { archivo: 'uno/x.php', arregla: '2.0', apagado: true, detalle: expect.stringContaining('bórralo') } }]);
     expect([...m.dudosos]).toEqual(['web.plugin_con_fallo:pago/x.php']);
     let veces = 0;
     const caida = await mirarPlugins({ plugins: ['a1', 'b1', 'c1', 'd1', 'e1'].map((n) => p(n, '1.0')) }, async () => { veces++; throw new Error('caída'); }, 0);

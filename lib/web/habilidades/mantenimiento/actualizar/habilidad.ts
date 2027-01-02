@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { filas, norm, txt } from '@/lib/web/habilidades/comun';
+import { comparar } from '@/lib/web/diagnostico/seguridad';
 import { portadaDe, simular } from '@/lib/web/habilidades/comun/plantillas';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 import { llamar } from '@/lib/web/runs/protocolo';
@@ -47,7 +48,7 @@ export const actualizar: Receta = {
   entradas: (i) => {
     const url = portadaDe(i);
     return url
-      ? filas(i.plugins).map((p) => ({ archivo: txt(p.archivo, 200), nombre: txt(p.nombre, 200), tiene: txt(p.tiene, 40), hay: txt(p.hay, 40), fallo: p.fallo === true, arregla: txt(p.arregla, 40) })).filter((p) => p.archivo || p.nombre).sort((a, b) => Number(b.fallo) - Number(a.fallo) || PESO[salto(a.tiene, a.hay)] - PESO[salto(b.tiene, b.hay)]).map((p) => ({ url, clave: p.archivo || p.nombre, etiqueta: p.nombre || p.archivo, datos: { archivo: p.archivo, nombre: p.nombre, ...(p.fallo ? { fallo: true, arregla: p.arregla } : {}) } }))
+      ? filas(i.plugins).map((p) => ({ archivo: txt(p.archivo, 200), nombre: txt(p.nombre, 200), tiene: txt(p.tiene, 40), hay: txt(p.hay, 40), fallo: p.fallo === true, arregla: txt(p.arregla, 40) })).filter((p) => p.archivo || p.nombre).sort((a, b) => Number(b.fallo) - Number(a.fallo) || PESO[salto(a.tiene, a.hay)] - PESO[salto(b.tiene, b.hay)]).map((p) => ({ url, clave: p.archivo || p.nombre, etiqueta: p.nombre || p.archivo, datos: { archivo: p.archivo, nombre: p.nombre, ...(p.fallo ? { fallo: true, arregla: p.arregla, tiene: p.tiene } : {}) } }))
       : [];
   },
   planificar: async (ctx, e) => {
@@ -57,8 +58,9 @@ export const actualizar: Receta = {
     const p = suyos[0];
     const grave = e.datos.fallo === true;
     const arregla = String(e.datos.arregla ?? '');
-    // Sin saber qué versión lo arregla, no se da por resuelto.
-    const sigue = grave && (!arregla || sePasa(arregla, p.version));
+    const llega = (v: string) => (comparar(v, arregla) ?? -1) >= 0;
+    // Sin saber qué versión lo arregla, solo se habla de la que se miró: si ha cambiado, lo dirá el próximo repaso.
+    const sigue = grave && (arregla ? !llega(p.version) : p.version === e.datos.tiene);
     if (!p.disponible && sigue) return { tipo: 'manual', motivo: `${p.nombre} ${p.version} tiene un fallo de seguridad conocido y WordPress no ofrece otra versión. Renueva su licencia, cámbialo por otro o, si no se usa, bórralo.` };
     if (!p.disponible) return { tipo: 'ya', motivo: `Ya está al día (${p.version}).` };
     const que = `${sigue ? 'Tiene un fallo de seguridad conocido: hazlo cuanto antes. ' : ''}De la ${p.version} a la ${p.disponible}`;
@@ -69,7 +71,7 @@ export const actualizar: Receta = {
     if (salto(p.version, p.disponible) === 'mayor') return { tipo: 'manual', motivo: `${p.nombre}. ${que}: es un salto grande y puede cambiar cómo funciona. Mira sus novedades y hazlo a mano.` };
     const ops = [{ op: 'plugin.actualizar', archivo: p.archivo, version_actual: p.version }];
     if ('no' in (await simular(ctx, null, ops))) return { tipo: 'manual', motivo: `${p.nombre}. ${que}: WordPress no deja actualizarlo desde aquí. Hazlo en Plugins; puede ser la licencia, el espacio o el servidor.` };
-    return { tipo: 'cambiar', peticiones: [{ objeto: null, ops }], vista: [{ etiqueta: p.nombre, antes: `Versión ${p.version}`, despues: `Versión ${p.disponible}` }], espera: {} };
+    return { tipo: 'cambiar', peticiones: [{ objeto: null, ops }], vista: [{ etiqueta: p.nombre, antes: `Versión ${p.version}`, despues: `Versión ${p.disponible}`, ...(sigue ? { contexto: arregla && llega(p.disponible) ? 'Tiene un fallo de seguridad conocido. La versión nueva lo arregla.' : 'Tiene un fallo de seguridad conocido. No consta que la versión nueva lo arregle.' } : {}) }], espera: {} };
   },
   // El plugin de Brain abre la portada y el panel tras actualizar, y vuelve a la versión anterior si algo falla.
   comprobar: (p) => (p.status === 200 ? null : 'La portada no se abre bien después de actualizar.')

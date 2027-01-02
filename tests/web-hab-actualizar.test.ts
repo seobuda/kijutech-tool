@@ -34,11 +34,17 @@ describe('actualizar', () => {
     const pide = PIDE();
     Object.assign(pide.plugins[1], { fallo: true, arregla: '3.2' });
     expect((await b.prepara('actualizar', pide)).items.map((i) => i.label)[0]).toBe('Menor');
+    expect(JSON.stringify((await b.prepara('actualizar', { url: pide.url, plugins: [pide.plugins[1]] })).items[0].payload)).toContain('La versión nueva lo arregla');
     w.plugins[1].disponible = null;
     const sin = { url: pide.url, plugins: [pide.plugins[1]] };
     const i = (await b.prepara('actualizar', sin)).items[0];
     expect(i).toMatchObject({ status: 'manual' });
     expect(JSON.stringify(i)).toContain('no ofrece otra versión');
+    // Cuatro números cuentan, y sin saber cuál lo arregla solo vale la versión que se miró.
+    const con = (version: string, mas: object) => { w.plugins[1].version = version; return b.prepara('actualizar', { url: pide.url, plugins: [{ ...pide.plugins[1], ...mas }] }); };
+    expect((await con('3.20.0.1', { arregla: '3.20.0.2' })).items[0]).toMatchObject({ status: 'manual' });
+    expect((await con('3.1', { arregla: null, tiene: '3.1' })).items[0]).toMatchObject({ status: 'manual' });
+    expect((await con('3.5', { arregla: null, tiene: '3.1' })).items[0]).toMatchObject({ status: 'comprobado' });
     w.plugins[1].version = '3.2';
     expect((await b.prepara('actualizar', sin)).items[0]).toMatchObject({ status: 'comprobado' });
   });

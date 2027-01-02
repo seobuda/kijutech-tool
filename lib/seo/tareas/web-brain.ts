@@ -54,7 +54,8 @@ export function encargoDeWeb(receta: string, hs: HalladoWeb[], vivas: string[] =
   if (receta === 'pie') return de('web.anio_antiguo').length ? { input: { pie: true }, paginas: 1 } : null;
   if (receta === 'actualizar') {
     // Los que tienen un fallo de seguridad, primero. Cada plugin, una sola vez.
-    const graves = de('web.plugin_con_fallo').map(({ e }) => ({ archivo: e.archivo, nombre: e.nombre, tiene: e.tiene, hay: e.hay, fallo: true, arregla: e.arregla }));
+    const abiertos = hs.filter((h) => h.kind === 'web.plugin_con_fallo' && (!h.status || h.status === 'abierto')).map((h) => ({ e: (h.evidence ?? {}) as Record<string, unknown> }));
+    const graves = abiertos.map(({ e }) => ({ archivo: e.archivo, nombre: e.nombre, tiene: e.tiene, hay: e.hay, fallo: true, arregla: e.arregla }));
     const plugins = [...graves, ...lista(de('web.plugins_antiguos')[0]?.e.plugins).filter((p) => !graves.some((g) => g.archivo === (p as { archivo?: unknown }).archivo))];
     return plugins.length ? { input: { plugins }, paginas: plugins.length } : null;
   }
