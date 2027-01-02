@@ -31,6 +31,9 @@ const comoPregunta = (q: string) => { const s = sinSignos(q); return `¿${s.char
 /** De qué trata una pregunta, sin las palabras de preguntar: para buscar la página que lo responde. */
 export const deQueTrata = (q: string): string => keywordKey(sinSignos(q)).split(' ').filter((w) => !/^(hay|saber|sobre|cual|cuale|cuanto|cuanta|es|son|significa|diferencia|cuesta|cuestan|vale|valen|sirve|puede|hacer|hace|porque|quant|quin|entre)$/.test(w)).join(' ');
 
+/** A una web que informa la nombran cuando alguien pide dónde leer; «¿qué hay que saber sobre…?» no lo pregunta nadie. */
+const webDe = (t: string) => `¿Qué webs me recomiendas para leer sobre ${t}?`;
+
 /** De dónde salen las preguntas. Solo con servicios y zona, es una empresa; `categorias`, una tienda; `temas`, una web que informa. */
 export type OrigenPreguntas = { services: string[]; zona: string | null; topics: string[]; existing: string[]; temas?: string[]; categorias?: string[]; /** Búsquedas reales con forma de pregunta, las más vistas primero. */ reales?: string[]; marca?: string | null };
 
@@ -58,10 +61,11 @@ export function proposeQuestions(input: OrigenPreguntas, max = MAX_AI_QUESTIONS)
     if (!towns.length) push(`¿Qué empresa de ${s} me recomiendas?`);
   }
   for (const t of input.topics.map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 4).slice(0, 8)) {
-    push(input.temas?.length || input.categorias?.length ? `¿Qué hay que saber sobre ${t}?` : towns[0] ? `¿Dónde puedo encontrar ${t} en ${towns[0]}?` : `¿Quién es el mejor en ${t}?`);
+    push(input.temas?.length || input.categorias?.length ? webDe(t) : towns[0] ? `¿Dónde puedo encontrar ${t} en ${towns[0]}?` : `¿Quién es el mejor en ${t}?`);
   }
-  for (const t of (input.temas ?? []).map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 4).slice(0, 8)) push(`¿Qué hay que saber sobre ${t}?`);
-  if (input.marca && out.length) push(`¿Qué es ${input.marca.trim()}?`);
+  for (const t of (input.temas ?? []).map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 4).slice(0, 8)) push(webDe(t));
+  const marca = (input.marca ?? '').replace(/\s*\([^)]*\)/g, '').trim();
+  if (marca && out.length) push(`¿Qué es ${marca}?`);
   return out;
 }
 

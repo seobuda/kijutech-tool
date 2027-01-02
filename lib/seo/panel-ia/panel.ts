@@ -10,7 +10,7 @@ import 'server-only';
 // - Detección sin IA (rules.ts). Hallazgo «seo.ai_competitor_only» con margen: dos meses con cuota 0 y competencia > 50 %.
 import { and, arrayOverlaps, asc, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientCompetitors, interventions, projects, seoAiChecks, seoAiQuestions, seoContentPages, seoDemand, seoTopics } from '@/lib/db/schema';
+import { clientCompetitors, interventions, projects, seoAiChecks, seoAiQuestions, seoBriefs, seoContentPages, seoDemand, seoTopics } from '@/lib/db/schema';
 import { serpSource, type AiAnswerAssistant } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { syncFindings } from '@/lib/core/findings';
@@ -46,7 +46,10 @@ async function preguntasReales(tenantId: string, projectId: string): Promise<str
       AND q.query ~* '^¿?(c[oó]mo?|qu[eéè]|cu[aá]nt|cu[aá]l|quant|quin|p[oe]r qu|para qu) ?'
     GROUP BY q.query HAVING sum(d.impressions) >= 30 ORDER BY 2 DESC LIMIT 40`)) as unknown as { query: string }[]) : [];
   const buscadas = await db.select({ q: seoDemand.keyword }).from(seoDemand).where(and(eq(seoDemand.tenantId, tenantId), eq(seoDemand.projectId, projectId), sql`${seoDemand.status} <> 'descartada'`, sql`${seoDemand.volume} >= 20`)).orderBy(desc(seoDemand.volume)).limit(300);
-  return [...vistas.map((r) => r.query), ...buscadas.map((r) => r.q)].filter(esInformativa);
+  // Las dudas que resuelven las primeras páginas de Google sobre lo que se va a publicar: una por artículo.
+  const briefs = await db.select({ data: seoBriefs.data }).from(seoBriefs).where(and(eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.projectId, projectId), inArray(seoBriefs.status, ['borrador', 'listo', 'usado']))).orderBy(desc(seoBriefs.updatedAt)).limit(20);
+  const dudas = briefs.flatMap((b) => ((b.data as { questions?: unknown }).questions as unknown[] | undefined ?? []).map(String).filter((q) => q.length <= 90 && esInformativa(q)).slice(0, 1));
+  return [...vistas.map((r) => r.query), ...dudas, ...buscadas.map((r) => r.q)].filter(esInformativa);
 }
 /** Las categorías de su tienda, por el nombre que llevan en la web. */
 async function categoriasDe(projectId: string): Promise<string[]> {

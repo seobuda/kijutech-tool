@@ -93,7 +93,7 @@ describe('panel de IA: tiendas y webs que informan', () => {
   const nada = { services: [], zona: null, topics: [], existing: [] };
   it('una tienda pregunta por sus categorías y una revista por sus temas, sin servicios', () => {
     expect(proposeQuestions({ ...nada, categorias: ['Jarrones'] })).toEqual(['¿Dónde puedo comprar jarrones online?', '¿Qué jarrones me recomiendas?']);
-    expect(proposeQuestions({ ...nada, temas: ['Body pump'], marca: 'MuyNoni' })).toEqual(['¿Qué hay que saber sobre body pump?', '¿Qué es MuyNoni?']);
+    expect(proposeQuestions({ ...nada, temas: ['Body pump'], marca: 'MuyNoni (prueba)' })).toEqual(['¿Qué webs me recomiendas para leer sobre body pump?', '¿Qué es MuyNoni?']);
   });
   it('las preguntas reales van primero y tal como se buscan; la marca sola no basta', () => {
     expect(proposeQuestions({ ...nada, reales: ['como limpiar parquet', 'cómo llegar a la tienda', 'mejor sofá'], temas: ['sofás'] })[0]).toBe('¿Como limpiar parquet?');
