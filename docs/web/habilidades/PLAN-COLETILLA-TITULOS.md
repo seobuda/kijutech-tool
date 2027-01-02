@@ -1,6 +1,6 @@
 # Coletilla de los títulos: arreglar la plantilla y no página a página
 
-**Estado:** auditada el 2 ene 2027 por Fable 5.2: «construir con cambios». Construidas las dos partes (plugin 2.5.0, habilidad `coletilla`, en prueba).
+**Estado:** auditada el 2 ene 2027 por Fable 5.2: «construir con cambios». Construidas las dos partes (plugin 2.5.0, habilidad `coletilla`, probada en muynoni.com el 2 ene 2027).
 
 ## Lo que se decidió tras la auditoría (manda sobre lo de abajo)
 

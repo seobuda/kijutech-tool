@@ -1,7 +1,7 @@
 # El H1 «N comentarios» se quita de una vez
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-p-comentarios  
-**Commit:** pendiente  
+**Commit:** 4934f86e  
 
 Encargo BRAIN-MARCA. Base: 83a1fa1c. Construye Opus 5.6. Sale de pedir a Brain «Ordenar el H1 de 6 páginas» en muynoni.com: no pudo con ninguna.
 
@@ -11,6 +11,9 @@ Encargo BRAIN-MARCA. Base: 83a1fa1c. Construye Opus 5.6. Sale de pedir a Brain �
 - `lib/core/h1.ts`, `lib/seo/plan/rules.ts`: «1 Comentario» y «0 comentarios» son el mismo rótulo. Técnica nueva `h1_comentarios`, que hace Brain. Los demás H1 repetidos siguen en la tarea de la plantilla, para una persona.
 - `encabezados`: cuando el H1 lo pone el tema o es una categoría, el motivo dice qué hacer.
 - `lib/seo/autoridad/autoridad.ts`: el hallazgo de huecos cuenta la misma lista que se ve.
+
+- `lib/web/runs/register.ts`: si al plugin le falta algo, Brain se lo vuelve a preguntar por detrás. Antes, tras actualizarlo, la tarea seguía sin botón hasta seis horas.
+- `lib/seo/posiciones/posiciones.ts`: la búsqueda de marca ya no lleva la nota entre paréntesis del nombre del cliente.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -24,4 +27,6 @@ Ninguna.
 
 ## Pendientes detectados
 - Cuatro categorías de MuyNoni no enseñan su nombre en la página: su plantilla de Divi no lo lleva. Brain no lo arregla todavía.
+- En producción, `coletilla` publicada, deshecha y rehecha en muynoni.com desde su tarea: bien. Pasa a probada, así que también vale para webs de clientes.
+- MuyNoni solo sigue una búsqueda en Posiciones, con el nombre viejo: quitarla y mirar cuáles entran solas.
 - Probar en muynoni.com antes de pasarla a probada.

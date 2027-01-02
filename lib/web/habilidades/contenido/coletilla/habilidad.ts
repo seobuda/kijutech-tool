@@ -16,7 +16,7 @@ export const coletilla: Receta = {
   key: 'coletilla',
   area: 'contenido',
   version: 1,
-  fase: 'en_prueba',
+  fase: 'probada',
   estreno: true,
   piensa: 'codigo',
   accion: 'Acortar la coletilla de los títulos',

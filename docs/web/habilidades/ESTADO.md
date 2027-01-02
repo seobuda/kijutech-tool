@@ -69,7 +69,7 @@ Mismo día y mismas webs. Al terminar se compararon 15 páginas con la foto de a
 | Año del pie | DecoranWo | Bien, en dos pies a la vez; uno estaba atrasado de verdad |
 | Botón de contacto en el móvil | las dos | Bien, sin número se niega. En DecoranWo tapaba el sello de reCAPTCHA: corregido en el plugin 2.3.1 y visto en real |
 | Quitar el H1 de los comentarios | ninguna todavía | En prueba. Bien en el WordPress de pruebas |
-| Acortar el final de todos los títulos | ninguna todavía | En prueba. Bien en el WordPress de pruebas con Yoast y Rank Math |
+| Acortar el final de todos los títulos | muynoni.com (Yoast) | Probada el 2 ene 2027: publicada, deshecha y rehecha desde su tarea. Rank Math, solo en el WordPress de pruebas |
 
 **Tienda:** fichas, categorías y agotados, probadas en la tienda de ensayo de decoranwo.com.
 
