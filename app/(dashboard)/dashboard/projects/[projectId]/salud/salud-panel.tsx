@@ -296,6 +296,7 @@ function detail(f: SaludFinding): string {
   const parts: string[] = [];
   if (f.metric && f.value != null) parts.push(`${METRICA[f.metric] ?? f.metric.replace(/_/g, ' ')}: ${f.value}`);
   if (f.kind === 'seo.cannibalization' && Array.isArray(e.paginas) && e.paginas.length > 1) parts.push(`se turnan ${new Intl.ListFormat('es').format((e.paginas as unknown[]).slice(0, 4).map((u) => path(String(u))))}`);
+  if (f.kind === 'seo.robots_blocks_resources' && Array.isArray(e.samples)) parts.push((e.samples as unknown[]).slice(0, 3).map((u) => path(String(u))).join(', '));
   if (typeof e.status === 'number') parts.push(`respuesta ${e.status}`);
   if (typeof e.to === 'string') parts.push(`→ ${path(e.to)}`);
   if (typeof e.canonical === 'string') parts.push(`canonical: ${e.canonical}`);

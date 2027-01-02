@@ -107,7 +107,7 @@ export class WebFalsaC extends WebFalsa {
         const m = [...t.html.matchAll(re)][Number(o.ref.split(sub)[1])];
         if (!m || h(m[0]) !== o.hash) return no(409, 'kiju_cambiada');
         if (m[0].includes('data-divi')) return no(400, 'kiju_sin_capacidad');
-        cambia(m.index, m[0], o.op === 'imagen.carga' ? pon(pon(m[0], 'loading', o.carga === 'normal' ? 'eager' : 'lazy'), 'fetchpriority', o.prioridad ? 'high' : null) : o.aria !== undefined ? pon(m[0], 'aria-label', o.aria) : pon(m[0], 'rel', o.rel || null));
+        cambia(m.index, m[0], o.op === 'imagen.carga' ? pon(pon(m[0], 'loading', o.carga === 'normal' ? 'eager' : 'lazy'), 'fetchpriority', o.prioridad ? 'high' : null) : o.url ? pon(m[0], 'href', o.url) : o.aria !== undefined ? pon(m[0], 'aria-label', o.aria) : pon(m[0], 'rel', o.rel || null));
         continue;
       }
       if (h(t.html) !== o.hash) return no(409, 'kiju_cambiada');

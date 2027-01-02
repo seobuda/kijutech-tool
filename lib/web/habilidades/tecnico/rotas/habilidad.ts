@@ -2,8 +2,9 @@ import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
 import { redirigir } from '@/lib/web/habilidades/tecnico/redirigir/habilidad';
-import { abrirTextos, anclaVacia, comoEnlace, direccion, filas, norm, pedidaEn, ruta, txt, web } from '@/lib/web/habilidades/comun';
+import { abrirTextos, anclaVacia, comoEnlace, corto, direccion, filas, norm, pedidaEn, ruta, txt, web } from '@/lib/web/habilidades/comun';
 import type { Ctx, Peticion, Plan, Receta, Vista } from '@/lib/web/habilidades/tipos';
+import { admitidos, plantillas, type Zona } from '@/lib/web/habilidades/comun/plantillas';
 import { resolver } from '@/lib/web/runs/protocolo';
 import { elegirDestino, mismaUrl, parecidas } from '@/lib/web/runs/rules';
 
@@ -55,6 +56,17 @@ async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<P
   };
 }
 
+const ZONA: Record<Zona, string> = { cabecera: 'la cabecera', cuerpo: 'una plantilla', pie: 'el pie', lateral: 'el lateral', otra: 'una plantilla' };
+/** Los enlaces a la dirección rota que están en la cabecera, el pie o el lateral: salen en todas las páginas y se arreglan una vez. */
+async function enPlantillas(ctx: Ctx, rota: string) {
+  if (!ctx.puede('enlace.editar')) return [];
+  const ps = (await plantillas(ctx, ['cabecera', 'pie', 'lateral', 'otra'])) ?? [];
+  return ps.flatMap((p) => {
+    const suyos = p.enlaces.filter((l) => { const x = direccion(l.url, rota); return x && mismaUrl(x, rota); }).slice(0, 50);
+    return suyos.length ? [{ objeto: p.objeto, zona: ZONA[p.zona], suyos }] : [];
+  });
+}
+
 /** Direcciones que dan 404. Se redirigen si hay adónde; si no, se quitan los enlaces que llevan a ellas. Sin IA. */
 export const rotas: Receta = {
   key: 'rotas',
@@ -92,6 +104,8 @@ export const rotas: Receta = {
     }
     if (d === 'ninguna') {
       if (de?.objeto) return falta('WordPress la guarda sin publicar: vuelve a publicarla o elige a cuál llevarla.');
+      const fijos = desde.length ? await enPlantillas(ctx, e.url) : [];
+      if (fijos.length) return falta(`El enlace «${corto(fijos[0].suyos[0].texto.trim() || 'sin texto')}» está en ${fijos[0].zona} y sale en muchas páginas: elige tú a cuál llevarlo.`);
       if (desde.length > MAX_DESDE) return falta(`La enlazan ${desde.length} páginas y ninguna se le parece: elige tú a cuál llevarla.`);
       if (desde.length && !ctx.puede('enlace.editar')) return falta('Ninguna página se le parece, y Brain no tiene permiso para quitar enlaces en esta web: elige tú a cuál llevarla.');
       if (desde.length) return falta('Ninguna página se le parece, y Brain no puede quitar los enlaces que llevan a ella: elige tú a cuál llevarla.');
@@ -100,12 +114,23 @@ export const rotas: Receta = {
     if (d === 'varias') return falta(`Se parecen varias: ${parecidas(e.url, de?.titulo ?? null, await ctx.publicadas()).slice(0, 2).map((x) => ruta(x.url)).join(' y ')}. Elige tú.`);
     const a = await ctx.estado(d.url);
     if (a.status !== 200 || !mismaUrl(a.finalUrl, d.url)) return falta(pedida ? 'La página que has escrito no se abre bien.' : 'La página más parecida no se abre bien: elige tú a cuál llevarla.');
+    const peticiones: Peticion[] = [{ objeto: null, ops: [{ op: 'redireccion.crear', desde: u.pathname, hasta: comoEnlace(ctx, d.url), codigo: 301 }] }];
+    const vista: Vista[] = [{ etiqueta: 'Redirección', antes: ruta(e.url), despues: ruta(d.url), ...(d.titulo ? { contexto: d.titulo } : {}) }];
+    for (const f of desde.length ? await enPlantillas(ctx, e.url) : []) {
+      const ops = await admitidos(ctx, f.objeto, f.suyos.map((l) => ({ op: 'enlace.editar', ref: l.ref, hash: l.hash, url: comoEnlace(ctx, d.url) })));
+      if (!ops.length) continue;
+      peticiones.push({ objeto: f.objeto, ops });
+      vista.push({ etiqueta: `Enlace en ${f.zona}`, antes: ruta(e.url), despues: ruta(d.url), contexto: `Texto del enlace: «${f.suyos.filter((l) => ops.some((o) => o.ref === l.ref)).map((l) => l.texto.trim() || 'sin texto').join(' · ')}»` });
+    }
+    // El cambio del pie se mira en una de las páginas que lo enseñan.
+    const muestra = peticiones.length > 1 ? desde[0] : null;
+    const html = muestra ? await ctx.publica(muestra) : null;
     return {
       tipo: 'cambiar',
-      peticiones: [{ objeto: null, ops: [{ op: 'redireccion.crear', desde: u.pathname, hasta: comoEnlace(ctx, d.url), codigo: 301 }] }],
-      vista: [{ etiqueta: 'Redirección', antes: ruta(e.url), despues: ruta(d.url), ...(d.titulo ? { contexto: d.titulo } : {}) }],
+      peticiones,
+      vista,
       dudoso: de?.objeto ? 'WordPress la guarda sin publicar: quizá sea mejor volver a publicarla.' : 'seccion' in d ? 'No hay una página parecida: se lleva a la sección de la que colgaba.' : d.exacta ? null : 'Se parecen, pero no son iguales: mira si tratan de lo mismo.',
-      espera: { to: d.url }
+      espera: { to: d.url, ...(muestra && html ? { fijo: e.url, habia: enlacesA(html, muestra, e.url), tambien: [muestra] } : {}) }
     };
   },
   sigueTocando: async (ctx, url, espera) => {
@@ -121,6 +146,10 @@ export const rotas: Receta = {
     return { hecho: false, motivo: 'Brain no ha podido comprobar la dirección: la web no responde bien.' };
   },
   comprobar: (p, espera, url) => {
+    if (espera.fijo && !mismaUrl(url, String(espera.fijo))) {
+      if (p.status !== 200 || !p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
+      return enlacesA(p.html, url, String(espera.fijo)) >= Number(espera.habia) ? 'El enlace de la cabecera o el pie sigue llevando a la dirección rota.' : null;
+    }
     if (!espera.rota) return redirigir.comprobar(p, espera, url);
     if (mismaUrl(url, String(espera.rota))) return null;
     if (p.status !== 200 || !p.html) return 'Brain no ha podido abrir la página para comprobarlo.';

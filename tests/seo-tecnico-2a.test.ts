@@ -62,6 +62,8 @@ describe('robots.txt como Googlebot', () => {
     expect(f.map((x) => x.kind).sort()).toEqual(['seo.robots_blocks_resources', 'seo.sitemap_blocked']);
     expect(f.find((x) => x.kind === 'seo.robots_blocks_resources')?.value).toBe(1);
     expect(robotsGoogleIssues('https://w.com/', 'User-agent: *\nDisallow:', pages)).toEqual([]);
+    const wp = 'User-agent: *\nDisallow: /wp-admin/\nDisallow: /x/';
+    expect(robotsGoogleIssues('https://w.com/', wp, [page('https://w.com/', { facts: { res: ['https://w.com/wp-admin/js/a.js'] } }), page('https://w.com/cuenta/', { robotsMeta: 'noindex, follow', facts: { res: ['https://w.com/x/b.js'] } })])).toEqual([]);
   });
 
   it('rastreadores de IA: los de búsqueda son aviso; solo los de entrenamiento, informativo', () => {

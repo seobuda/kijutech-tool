@@ -167,9 +167,12 @@ export function robotsGoogleIssues(rootUrl: string, robotsTxt: string | null, pa
   const out: FindingInput[] = [];
   const blockedRes = new Set<string>();
   for (const p of pages) {
+    // Lo que carga una página que no sale en Google (la cuenta, el pago) no cambia lo que Google ve.
+    if (/noindex/i.test(`${p.robotsMeta ?? ''} ${p.xRobots ?? ''}`)) continue;
     for (const r of p.facts?.res ?? []) {
       const x = pathOf(r);
-      if (x && x.origin === root.origin && !isAllowed(g, x.path)) blockedRes.add(r);
+      // WordPress cierra /wp-admin/ de serie: no es un descuido.
+      if (x && x.origin === root.origin && !x.path.startsWith('/wp-admin/') && !isAllowed(g, x.path)) blockedRes.add(r);
     }
   }
   if (blockedRes.size) out.push(mk('seo.robots_blocks_resources', short(rootUrl), { url: rootUrl, metric: 'recursos', value: blockedRes.size, evidence: { samples: [...blockedRes].slice(0, 10) } }));
