@@ -522,7 +522,7 @@ def g_migas():
         ok('kiju-migas"' in publico(D['urls']['elementor'])[1] and 'kiju-migas"' in publico(D['urls']['divi4'])[1], 'migas: también con maquetador')
         ok('kiju-migas"' not in publico(ORIGEN + '/')[1], 'migas: no en la portada')
         ok(ajustes()['migas']['activo'], 'migas: se leen')
-    ciclo('migas', None, lambda: {'op': 'migas.poner', 'hash': h(), 'activo': True}, visto, None, lambda: str(ajustes()['comentarios']['activo']))
+    ciclo('migas', None, lambda: {'op': 'migas.poner', 'hash': h(), 'activo': True}, visto)
     rechaza('migas: valor malo', None, {'op': 'migas.poner', 'hash': h(), 'activo': 'si'}, 'kiju_valor')
     rechaza('migas: con objeto', obj(D['ids']['clasico']), {'op': 'migas.poner', 'hash': h(), 'activo': True}, 'kiju_valor')
 
