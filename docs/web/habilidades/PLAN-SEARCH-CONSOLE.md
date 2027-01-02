@@ -40,7 +40,7 @@ Auditada por Fable 5.2 el 1 ene 2027: **seguir con cambios**. Lo que cambió:
 - **Tabla** `gsc_inspections`: una fila por dirección, con motivo, fecha y desde cuándo está mal.
 - **Qué se mira:** las páginas del inventario que se pueden guardar. Sin legales, listados ni parámetros.
 - **Ritmo:** cada día, entre 30 y 200. Lo que está mal se repite a los 14 días; lo que está bien, a los 27.
-- **Espera:** 21 días antes de avisar, salvo la portada y las 7 con más clics.
+- **Espera:** 21 días antes de avisar, salvo la portada y las 7 con más clics. Se cuentan desde que se publicó la página o desde la última visita de Google, no desde que Brain la mira (2 ene 2027).
 - **Dónde se ve:** una línea en Salud web, con la lista de las que no salen y su motivo.
 
 ### Tandas

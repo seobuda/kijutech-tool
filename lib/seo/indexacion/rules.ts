@@ -83,6 +83,8 @@ export function paraHoy(todas: Candidata[], miradas: Map<string, Mirada>, ahora:
 
 /** Días que se espera antes de avisar de una página que Google aún no guarda. */
 export const ESPERA = 21;
+/** Desde cuándo está fuera. Un artículo de hace años no acaba de quedarse fuera el día que Brain lo mira. */
+const fueraDesde = (c: Candidata, m: Mirada): number => Math.min(m.malDesde!.getTime(), ...[c.publicada, m.motivo === 'sin_indexar' ? m.ultimoRastreo : null].map((d) => Date.parse(d ?? '')).filter(Number.isFinite));
 
 export type Contexto = {
   ahora: Date;
@@ -108,7 +110,7 @@ export function avisosDe(filas: { c: Candidata; m: Mirada }[], x: Contexto): Fin
       continue;
     }
     if (!fuera(m.motivo) || !m.malDesde) continue;
-    if (!c.importante && x.ahora.getTime() - m.malDesde.getTime() < ESPERA * DIA) continue;
+    if (!c.importante && x.ahora.getTime() - fueraDesde(c, m) < ESPERA * DIA) continue;
     const k = clave(c.url);
     const mejora = x.mejoradas.get(k);
     if (mejora && (!m.ultimoRastreo || m.ultimoRastreo <= mejora)) continue;

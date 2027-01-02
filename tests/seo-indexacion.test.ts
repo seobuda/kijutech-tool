@@ -64,6 +64,13 @@ describe('avisos', () => {
     expect(uno('sin_indexar', { malDesde: hace(ESPERA - 1) })).toEqual([]);
     expect(uno('sin_indexar', { malDesde: hace(1) }, { importante: true })).toEqual(['seo.google_sin_indexar']);
   });
+  it('la espera es para páginas nuevas: una antigua avisa el primer día que Brain la mira', () => {
+    const hoy = { malDesde: AHORA };
+    expect(uno('sin_rastrear', { ...hoy, ultimoRastreo: null }, { publicada: '2021-06-01' })).toEqual(['seo.google_sin_rastrear']);
+    expect(uno('sin_indexar', { ...hoy, ultimoRastreo: '2026-09-01' })).toEqual(['seo.google_sin_indexar']);
+    expect(uno('sin_rastrear', { ...hoy, ultimoRastreo: null }, { publicada: hace(5).toISOString().slice(0, 10) })).toEqual([]);
+    expect(uno('sin_rastrear', { ...hoy, ultimoRastreo: null })).toEqual([]);
+  });
   it('lo que está bien así no avisa', () => {
     for (const k of ['indexada', 'otra', 'redirige', 'otro'] as Motivo[]) expect(uno(k, vieja, { importante: true })).toEqual([]);
   });
