@@ -1,7 +1,7 @@
 # Lo que falló al usarlo como Jesús
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-m-detalles  
-**Commit:** 60b9a787  
+**Commit:** 8280dbb8  
 
 Encargo BRAIN-MARCA. Base en producción: 66ef8804. Construye Opus 5.6. Todo sale de usar Brain en muynoni.com y decoranwo.com con la versión recién publicada.
 
@@ -15,7 +15,7 @@ Encargo BRAIN-MARCA. Base en producción: 66ef8804. Construye Opus 5.6. Todo sal
 - `lib/seo/salud/audit-rules.ts`, `tareas/comprobar-rules.ts` y habilidad `canonical`: los listados, sus páginas 2, 3… y los autores de WordPress dejan de contar como trabajo. Una página de ejemplo ya escrita no se retira.
 - `lib/seo/plan/plan.ts`: dos pasadas a la vez ya no chocan al crear la misma propuesta.
 
-- `lib/seo/tareas/tareas.ts`: lo que hizo Brain y dio por bueno una persona se cierra solo cuando la auditoría marca el último punto. «Conectar Search Console» se cierra al llegar los datos.
+- `lib/seo/tareas/tareas.ts`: lo que hizo Brain y dio por bueno una persona se cierra solo cuando la auditoría marca el último punto. «Conectar Search Console» se cierra al llegar datos de los últimos diez días. Brain lo hace una sola vez, con el motivo escrito, y si una persona reabre la tarea no insiste (fallo visto en la revisión: se la volvía a cerrar).
 - Panel de Autoridad: distingue «no se pudieron mirar» de «sin huecos», y lo leído no se paga otra vez.
 
 ## Probado en real
