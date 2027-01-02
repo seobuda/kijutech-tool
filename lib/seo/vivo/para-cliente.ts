@@ -1,5 +1,7 @@
 // SEO · cómo se le cuenta cada trabajo a un cliente (2 ene 2027). PURO. Sin palabras del oficio: nada de H1, canonical ni schema.
 // La misma frase vale para lo hecho y para lo que viene. tests/seo-vivo.test.ts falla si una técnica de SEO no tiene la suya.
+import { sameSite } from '@/lib/core/crawl-extract';
+
 export const PARA_CLIENTE: Record<string, string> = {
   error_servidor_corregido: 'Páginas que daban error',
   redireccion_corregida: 'Enlaces que daban un rodeo antes de llegar',
@@ -118,8 +120,8 @@ export function hechoParaCliente(work: Hecho[]): { title: string; verdict: strin
   }
   return [...grupos].map(([k, g]) => ({ title: g.paginas.size > 1 ? `${k} (${g.paginas.size} páginas)` : k, verdict: g.resultados.size === 1 ? [...g.resultados][0] : null }));
 }
-/** Lo mismo, visto desde cada página. Primero las que más trabajo han llevado. */
-export function hechoPorPagina(work: Hecho[]): { pagina: string; hecho: string[] }[] {
+/** Lo mismo, visto desde cada página de su web. Hay trabajos sobre páginas de otros (un teléfono antiguo en un directorio): esas no son suyas. */
+export function hechoPorPagina(work: Hecho[], web: string | null): { pagina: string; hecho: string[] }[] {
   const paginas = new Map<string, Set<string>>();
   for (const w of work) {
     const k = fraseDe(w.technique, w.title);
@@ -127,7 +129,10 @@ export function hechoPorPagina(work: Hecho[]): { pagina: string; hecho: string[]
     for (const u of w.urls) {
       let pagina: string;
       try {
-        pagina = decodeURI(new URL(u).pathname).replace(/(.)\/$/, '$1');
+        if (!web || !sameSite(u, web)) continue;
+        const x = new URL(u);
+        // «/?page_id=12» no es la portada.
+        pagina = `${decodeURI(x.pathname).replace(/(.)\/$/, '$1')}${x.pathname === '/' ? x.search : ''}`;
       } catch {
         continue;
       }

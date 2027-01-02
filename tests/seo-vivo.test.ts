@@ -51,11 +51,13 @@ describe('informe mensual: texto determinista', () => {
   });
   it('cuenta lo hecho en cada página, sin repetir y con un tope', () => {
     const t = (technique: string, urls: string[]) => ({ technique, title: 'Cosa', urls, verdict: null });
-    const pages = hechoPorPagina([t('meta_descripcion', ['https://a.es/itv/', 'https://a.es/']), t('encabezados', ['https://a.es/itv']), t('encabezados', ['https://a.es/itv/', 'no es una dirección']), t('otra', ['https://a.es/x/'])]);
+    const pages = hechoPorPagina([t('meta_descripcion', ['https://a.es/itv/', 'https://a.es/']), t('encabezados', ['https://a.es/itv']), t('encabezados', ['https://a.es/itv/', 'no es una dirección']), t('otra', ['https://a.es/x/']), t('nap_antiguo_corregido', ['https://directorio.com/empresas/a-123', 'https://directorio.com/'])], 'https://www.a.es');
     expect(pages).toEqual([{ pagina: '/itv', hecho: ['Descripciones nuevas para los resultados de Google', 'Titulares ordenados dentro de las páginas'] }, { pagina: 'La portada', hecho: ['Descripciones nuevas para los resultados de Google'] }]);
     expect(monthlyReportText({ ...base, pages }).body).toContain('PÁGINA POR PÁGINA\n- /itv: descripciones nuevas para los resultados de Google; titulares ordenados dentro de las páginas.\n- La portada:');
     expect(monthlyReportText({ ...base, pages: Array.from({ length: 11 }, (_, i) => ({ pagina: `/p${i}`, hecho: ['Algo'] })) }).body).toContain('- Y otras 3 páginas más.');
     expect(monthlyReportText(base).body).not.toContain('PÁGINA POR');
+    expect(hechoPorPagina([t('encabezados', ['https://a.es/?page_id=12'])], 'https://a.es').map((x) => x.pagina)).toEqual(['/?page_id=12']);
+    expect(hechoPorPagina([t('encabezados', ['https://a.es/'])], null)).toEqual([]);
   });
   it('sin GoHighLevel ni datos, no inventa', () => {
     const r = monthlyReportText({ ...base, leads: { connected: false, month: 0, prev: 0, organic: 0, topPages: [] }, gsc: { clicks: null, prevClicks: null, impressions: null }, positions: null, ai: null, work: [], next: [] });
