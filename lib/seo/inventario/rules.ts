@@ -104,7 +104,7 @@ export const esDeApoyo = (url: string): boolean => {
   return UTILITY.test(path) || LISTING.test(path);
 };
 const COMMERCIAL_PATH = /\/(servicios?|serveis|productos?|producto|tienda|shop|tratamientos?|soluciones)\//i;
-const TIENDA = /\/(product-category|categoria-producto|product-cat|productos?|tienda|shop|store|botiga|coleccion(es)?|collections?)\//i;
+const TIENDA = /\/(product-category|categoria-producto|categoria-producte|producte-categoria|categorie-produit|product-cat|productos?|productes?|tienda|shop|store|botiga|coleccion(es)?|collections?)\//i;
 const ARTICLE_SCHEMA = /^(Article|BlogPosting|NewsArticle|TechArticle|HowTo)$/;
 const SALE_SCHEMA = /^(Service|Product|Offer|ProductGroup|MedicalProcedure|Course)$/;
 
@@ -142,7 +142,7 @@ const typesOf = (jsonld: unknown, types: string[]) => {
 };
 const lastSlug = (u: string) => urlKey(u).split('?')[0].split('/').pop() ?? '';
 
-export type ClassifyContext = { value: ValueContext; brand: string[]; intentOf?: (query: string) => string | null | undefined };
+export type ClassifyContext = { value: ValueContext; brand: string[]; /** La web vende: sus listados pueden ser categorías de la tienda sin «categoria-producto» en la dirección. */ tienda?: boolean; intentOf?: (query: string) => string | null | undefined };
 
 /** Tipo, intención, servicio y búsqueda principal de una página, con motivos que se pueden leer. */
 export function classifyPage(p: RawPage, ctx: ClassifyContext): Omit<Page, 'role' | 'parentHash'> {
@@ -171,7 +171,7 @@ export function classifyPage(p: RawPage, ctx: ClassifyContext): Omit<Page, 'role
 
   const types = typesOf(p.jsonld, p.schemaTypes);
   // La categoría de una revista («/nutricion/») no es un artículo: no tiene texto donde poner un enlace. Las de una tienda sí son páginas de venta.
-  if (types.includes('CollectionPage') && !service && !types.some((t) => ARTICLE_SCHEMA.test(t) || SALE_SCHEMA.test(t)) && !TIENDA.test(path) && queries !== 'transaccional' && queries !== 'local') return done('otra', ['Es un listado de artículos'], true);
+  if (!ctx.tienda && types.includes('CollectionPage') && !service && !types.some((t) => ARTICLE_SCHEMA.test(t) || SALE_SCHEMA.test(t)) && !TIENDA.test(path) && queries !== 'transaccional' && queries !== 'local') return done('otra', ['Es un listado de artículos'], true);
   const art: [number, string][] = [];
   const sale: [number, string][] = [];
   if (types.some((t) => ARTICLE_SCHEMA.test(t))) art.push([3, 'Sus datos estructurados dicen que es un artículo']);

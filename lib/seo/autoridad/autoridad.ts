@@ -96,12 +96,12 @@ export async function runAutoridad(tenantId: string, projectId: string): Promise
     calls++;
     return { gap: filterGap(g.domains, d.competitors.length), cost: g.costUsd };
   };
-  // El resumen del mes ya está, pero sin huecos: se vuelve a mirar solo eso.
+  // El resumen del mes ya está, pero los huecos no se llegaron a leer: se mira solo eso. Si se leyeron y no había, no se paga otra vez.
   if (done.has(d.client) && d.competitors.length >= 2) {
     const suya = and(eq(seoLinkSnapshots.tenantId, tenantId), eq(seoLinkSnapshots.projectId, projectId), eq(seoLinkSnapshots.domain, d.client), eq(seoLinkSnapshots.month, month));
-    const [x] = await db.select({ id: seoLinkSnapshots.id, gap: seoLinkSnapshots.gap }).from(seoLinkSnapshots).where(suya).limit(1);
-    const h = x && !(x.gap ?? []).length ? await huecos(d.client) : null;
-    if (x && h?.gap.length) await db.update(seoLinkSnapshots).set({ gap: h.gap }).where(and(eq(seoLinkSnapshots.id, x.id), eq(seoLinkSnapshots.tenantId, tenantId)));
+    const [x] = await db.select({ id: seoLinkSnapshots.id, gap: seoLinkSnapshots.gap, summary: seoLinkSnapshots.summary }).from(seoLinkSnapshots).where(suya).limit(1);
+    const h = x && !(x.gap ?? []).length && !(x.summary as { huecosVistos?: boolean }).huecosVistos ? await huecos(d.client) : null;
+    if (x && h) await db.update(seoLinkSnapshots).set({ gap: h.gap, summary: { ...x.summary, huecosVistos: true, huecosFallo: false } }).where(and(eq(seoLinkSnapshots.id, x.id), eq(seoLinkSnapshots.tenantId, tenantId)));
   }
   for (const dom of [d.client, ...d.competitors]) {
     if (done.has(dom)) continue;
@@ -135,11 +135,11 @@ export async function runAutoridad(tenantId: string, projectId: string): Promise
     }
     await db
       .insert(seoLinkSnapshots)
-      .values({ tenantId, projectId, domain: dom, isClient, month, summary: s.summary as unknown as Record<string, unknown>, gap, newLost, costUsd: cost.toFixed(4) })
+      .values({ tenantId, projectId, domain: dom, isClient, month, summary: { ...(s.summary as unknown as Record<string, unknown>), ...(isClient && d.competitors.length >= 2 ? { huecosVistos: !sinHuecos, huecosFallo: sinHuecos } : {}) }, gap, newLost, costUsd: cost.toFixed(4) })
       .onConflictDoNothing();
   }
   await syncLinkFindings(tenantId, projectId).catch((e) => console.error('[seo] autoridad: hallazgos', e instanceof Error ? e.message : e));
-  return { status: stopped || sinHuecos ? 'aviso' : 'ok', summary: `${sinHuecos ? 'No se han podido mirar los huecos de enlaces. ' : ''}${calls} consulta(s) de enlaces (${d.competitors.length} competidor(es) confirmado(s)).${stopped ? ' Parado por el tope de Autoridad del mes.' : ''}${d.competitors.length < 2 ? ' Con menos de 2 competidores confirmados no se buscan huecos.' : ''}` };
+  return { status: stopped || sinHuecos ? 'aviso' : 'ok', summary: `${sinHuecos ? 'No se han podido mirar los huecos de enlaces: se repite con «Consultar ahora». ' : ''}${calls} consulta(s) de enlaces (${d.competitors.length} competidor(es) confirmado(s)).${stopped ? ' Parado por el tope de Autoridad del mes.' : ''}${d.competitors.length < 2 ? ' Con menos de 2 competidores confirmados no se buscan huecos.' : ''}` };
 }
 
 /** Un hallazgo por proyecto si hay 5 o más huecos de calidad: se propone «Conseguir enlaces externos». */
@@ -175,6 +175,8 @@ export type AutoridadView = {
   client: string | null;
   rows: { domain: string; isClient: boolean; month: string; summary: LinkSummary }[];
   gap: { domain: string; rank: number | null; linksTo: string[] }[];
+  /** No se pudieron mirar: no es lo mismo que no haber ninguno. */
+  gapFallo: boolean;
   newLost: { month: string; newDomains: number; lostDomains: number }[];
   history: { month: string; referringDomains: number | null }[];
 };
@@ -197,6 +199,7 @@ export async function getAutoridadView(tenantId: string, projectId: string): Pro
     client: d.client,
     rows: latest.map((s) => ({ domain: s.domain, isClient: s.isClient, month: String(s.month).slice(0, 7), summary: s.summary as unknown as LinkSummary })).sort((a, b) => Number(b.isClient) - Number(a.isClient) || (b.summary.referringDomains ?? 0) - (a.summary.referringDomains ?? 0)),
     gap: clientRow?.gap ?? [],
+    gapFallo: Boolean((clientRow?.summary as { huecosFallo?: boolean } | undefined)?.huecosFallo),
     newLost: clientRow?.newLost ?? [],
     history: snaps.filter((s) => s.isClient).map((s) => ({ month: String(s.month).slice(0, 7), referringDomains: (s.summary as unknown as LinkSummary).referringDomains })).reverse()
   };

@@ -7,6 +7,7 @@ import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoArticleImages, seoArticles, seoBriefs, seoContentOverlaps, seoContentPages, seoCycleLines, seoCycleSlots, seoCycles, seoLinkSuggestions, seoPlanItems, seoTaskEvents, seoTasks, type SeoTask } from '@/lib/db/schema';
 import { alias } from 'drizzle-orm/pg-core';
 import { teamDirectory } from '@/lib/core/capabilities';
+import { gscPropertiesForProject } from '@/lib/core/gsc';
 import { EXEC_OPEN, executionState } from '@/lib/core/executions';
 import { techniquePerPage, techniqueRecipe } from '@/lib/seo/plan/rules';
 import { articleStep } from '@/lib/seo/articulos/rules';
@@ -19,11 +20,13 @@ import { isReminder, reminderTask } from '@/lib/seo/resenas/programa-rules';
 import { settleBack } from '@/lib/seo/tareas/comprobar';
 import { origenesDe, tecnicasDe, tituloEnlaces, tituloLimpio } from '@/lib/seo/tareas/guia';
 import type { TipoTarea } from '@/components/tareas/tipos';
-import { DESMARCADO, addDays, articleTask, claveUrl, detallesDePaginas, isStarted, linkTasks, madridToday, mergePoints, nextMove, overlapTask, paceFactor, pacedMinutes, planTask, marcasSolas, sinMarcar, sortTasks, validMinutes, verifyDaysOf, type Detalle, type TaskDraft, type TituloDe, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
+import { DESMARCADO, addDays, puntoHecho, articleTask, claveUrl, detallesDePaginas, isStarted, linkTasks, madridToday, mergePoints, nextMove, overlapTask, paceFactor, pacedMinutes, planTask, marcasSolas, sinMarcar, sortTasks, validMinutes, verifyDaysOf, type Detalle, type TaskDraft, type TituloDe, type Verdict, type WaitReason } from '@/lib/seo/tareas/rules';
 
 export { madridToday };
 export type TaskTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const SYSTEM = 'Brain';
+/** El título con el que la estrategia la crea (caso-rules.ts). */
+const CONECTAR_GSC = 'Conectar Search Console';
 
 type Source = { draft: TaskDraft; requestDone?: boolean; avisos?: Aviso[] };
 const LINK_KEY = (url: string) => `enlaces:${url}`.slice(0, 200);
@@ -307,11 +310,17 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
       // Lo que Brain ve ya arreglado se marca solo. Si vuelve a fallar, se desmarca.
       const solas = avisos && !d.target && !conBrain(cur) ? marcasSolas({ points: nuevo.points, marks: cur.marks }, avisos, now.toISOString()) : null;
       const marks = solas && (Object.keys(solas.poner).length || solas.quitar.length) ? { marks: sql`(${JSON.stringify(solas.poner)}::jsonb || ${seoTasks.marks}) - ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(solas.quitar)}::jsonb))` } : {};
-      await db.update(seoTasks).set({ ...nuevo, ...marks, dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
+      const [puesta] = await db.update(seoTasks).set({ ...nuevo, ...marks, dueOn: cur.dueOn ?? d.dueOn ?? null, assigneeId, updatedAt: now })
         // Solo si nadie la cambió desde que se leyó; si no, se pone al día en la próxima pasada.
-        .where(and(eq(seoTasks.id, cur.id), eq(seoTasks.status, cur.status), sql`${seoTasks.assigneeId} IS NOT DISTINCT FROM ${cur.assigneeId}::uuid`, sql`${seoTasks.assignedBy} IS NOT DISTINCT FROM ${cur.assignedBy}::varchar`));
+        .where(and(eq(seoTasks.id, cur.id), eq(seoTasks.status, cur.status), sql`${seoTasks.assigneeId} IS NOT DISTINCT FROM ${cur.assigneeId}::uuid`, sql`${seoTasks.assignedBy} IS NOT DISTINCT FROM ${cur.assignedBy}::varchar`))
+        .returning();
+      // Brain lo hizo, una persona lo dio por bueno y ya no queda ningún punto: no hace falta que nadie pulse «Ya está hecha». La comprobación de siempre la mira después.
+      if (puesta && terminadaPorBrain(puesta)) await answerTask(tenantId, puesta.id, { kind: 'hecha' }, { name: SYSTEM, userId: null }, now);
     } else if (d.cycleLineId && !cur.cycleLineId) await db.update(seoTasks).set({ cycleLineId: d.cycleLineId }).where(eq(seoTasks.id, cur.id));
   }
+  // Search Console ya trae datos: la tarea de conectarlo está hecha, la pulse alguien o no.
+  const conectar = existing.filter((t) => t.origin === 'plan' && t.title === CONECTAR_GSC && ['pendiente', 'esperando'].includes(t.status));
+  if (conectar.length && (await gscPropertiesForProject(tenantId, projectId).catch(() => [])).some((x) => x.lastDate)) for (const t of conectar) await answerTask(tenantId, t.id, { kind: 'hecha', completar: true }, { name: SYSTEM, userId: null }, now);
   const outOfPlan = existing.filter((t) => ['pendiente', 'esperando'].includes(t.status) && retiredBy(t));
   const begun = await startedIds(db, outOfPlan);
   for (const t of existing) {
@@ -351,6 +360,8 @@ export async function syncTasks(tenantId: string, projectId: string, now = new D
   }
   return { created, moved };
 }
+export const terminadaPorBrain = (t: Pick<SeoTask, 'execState' | 'points' | 'marks' | 'origin' | 'status'>): boolean =>
+  t.origin === 'plan' && t.status === 'pendiente' && t.execState === 'aceptada' && t.points.length > 0 && t.points.every((p) => puntoHecho(t, p.key) && t.marks[p.key]?.by.startsWith('Brain'));
 function content(d: TaskDraft, cur?: SeoTask) {
   // Los enlaces ya puestos dejan de pedirse, pero siguen en el checklist: el avance no vuelve a empezar.
   const points = cur && d.origin === 'enlaces' ? mergePoints(cur.points, cur.marks, d.points ?? []) : (d.points ?? []);

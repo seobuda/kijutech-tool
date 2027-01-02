@@ -327,3 +327,12 @@ describe('Encargar', () => {
     expect(Object.values((await leerGuardado(T, P)).veredictos).filter((v) => v.a === 'retirar' || v.a === 'redirigir').length).toBe(antes);
   });
 });
+
+it('con Search Console ya conectado, la tarea de conectarlo se cierra sola', async () => {
+  const [item] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: P, planKey: 'ciclo:gsc', title: 'Conectar Search Console', description: 'Pide acceso.', technique: 'otro', urls: [], priority: 2, estHours: '1.0', origin: 'ia', status: 'aprobada' }).returning({ id: seoPlanItems.id });
+  const estado = async () => (await db.select({ s: seoTasks.status }).from(seoTasks).where(and(eq(seoTasks.projectId, P), eq(seoTasks.originRef, item.id))))[0]?.s;
+  await syncTasks(T, P);
+  expect(await estado()).toBe('pendiente');
+  await syncTasks(T, P);
+  expect(await estado()).toBe('hecha');
+});

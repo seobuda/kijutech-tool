@@ -288,7 +288,8 @@ export async function buildInventory(tenantId: string, projectId: string, now = 
       }
       return { ...x, inlinks: crawl && !kept.has(x.urlHash) ? (linkers.get(x.urlHash)?.size ?? 0) : (row?.inlinks ?? null), clicks: gsc ? (m?.clicks ?? 0) : null, queries: m?.queries ?? [], fixed };
     });
-    const classified = raw.map((x) => classifyPage(x, { value, brand, intentOf: (q) => intents.get(keywordKey(q)) }));
+    const tienda = raw.some((x) => /\/(producto|product|producte|produit)\//i.test(x.url)) || raw.filter((x) => x.schemaTypes.includes('Product')).length >= 3;
+    const classified = raw.map((x) => classifyPage(x, { value, brand, tienda, intentOf: (q) => intents.get(keywordKey(q)) }));
 
     // 1b) Qué hacer con cada artículo: el juicio de Brain (o de una persona) y las cifras. Se decide antes que los papeles y los
     //     enlaces, porque una página que sobra ni es pilar, ni se enlaza, ni se mejora.

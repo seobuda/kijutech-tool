@@ -35,7 +35,9 @@ it('la categoría de una revista no es un artículo; la de una tienda o de un se
   const lista = { schemaTypes: ['CollectionPage', 'BreadcrumbList'], words: 300 };
   const type = (p: RawPage) => classifyPage(p, { value, brand: [] });
   expect(type(raw('/nutricion/', 'Consejos de nutrición y guía de productos', lista))).toMatchObject({ pageType: 'otra', utility: true });
-  for (const p of [raw('/product-category/guias-de-cepillos-electricos/', 'Cepillos eléctricos', lista), raw('/implantes-dentales/', 'Implantes dentales', lista)]) expect(type(p).utility, p.url).toBe(false);
+  for (const p of [raw('/product-category/guias-de-cepillos-electricos/', 'Cepillos eléctricos', lista), raw('/implantes-dentales/', 'Implantes dentales', lista), raw('/categoria-producte/gerros/', 'Gerros', lista)]) expect(type(p).utility, p.url).toBe(false);
+  // Una tienda que ha quitado la base de sus categorías.
+  expect(classifyPage(raw('/jarrones/', 'Guía de jarrones', lista), { value, brand: [], tienda: true }).utility).toBe(false);
 });
 
 describe('Mapa de contenidos: tipo, intención y fecha', () => {

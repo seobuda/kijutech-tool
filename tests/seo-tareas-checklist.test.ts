@@ -7,7 +7,7 @@ import { clientAssets, clients, projectAssets, projects, seoContentPages, seoLin
 import type { Fetcher } from '@/lib/core/crawler';
 import { checkTask } from '@/lib/seo/tareas/comprobar';
 import { avanceDe, claveUrl, linkPoints, mergePoints, sinMarcar } from '@/lib/seo/tareas/rules';
-import { ABIERTAS, answerTask, commentTask, getTask, historyClients, historyTasks, listTasks, logMinutes, markPoint, recentDone, syncTasks, taskEvents } from '@/lib/seo/tareas/tareas';
+import { ABIERTAS, answerTask, commentTask, getTask, historyClients, historyTasks, listTasks, logMinutes, markPoint, recentDone, syncTasks, taskEvents, terminadaPorBrain } from '@/lib/seo/tareas/tareas';
 
 const h = vi.hoisted(() => ({ people: [] as { profileId: string; name: string; userId: number | null; clickupUserId: string | null }[] }));
 vi.mock('@/lib/core/capabilities', async (orig) => ({ ...(await orig<object>()), teamDirectory: () => ({ people: async () => h.people }) }));
@@ -173,3 +173,10 @@ describe('Comentarios e historial', () => {
   });
 });
 
+it('lo que hizo Brain y revisó una persona se cierra solo cuando la auditoría marca el último punto', () => {
+  const de = (by: string, falta?: string) => ({ by, at: '2027-01-02T00:00:00Z', ...(falta ? { falta } : {}) });
+  const t = { origin: 'plan', status: 'pendiente', execState: 'aceptada', points: [{ key: 'a', text: 'A' }, { key: 'b', text: 'B' }], marks: { a: de('Brain, revisado por Jesús'), b: de('Brain') } } as never as Parameters<typeof terminadaPorBrain>[0];
+  expect(terminadaPorBrain(t)).toBe(true);
+  // Sin revisar, con algo pendiente o con puntos que marcó una persona, la cierra ella.
+  for (const x of [{ execState: 'por_revisar' }, { execState: null }, { marks: { a: de('Brain') } }, { marks: { a: de('Brain'), b: de('Brain', 'sigue mal') } }, { marks: { a: de('Brain'), b: de('Jesús') } }, { points: [] }]) expect(terminadaPorBrain({ ...t, ...x } as never), JSON.stringify(x)).toBe(false);
+});
