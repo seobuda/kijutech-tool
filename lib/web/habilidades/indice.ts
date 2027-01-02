@@ -39,6 +39,7 @@ import { categoria } from '@/lib/web/habilidades/tienda/categoria/habilidad';
 import { ficha_producto } from '@/lib/web/habilidades/tienda/ficha_producto/habilidad';
 import { nombres } from '@/lib/web/habilidades/accesibilidad/nombres/habilidad';
 import { llamada } from '@/lib/web/habilidades/conversion/llamada/habilidad';
+import { botones } from '@/lib/web/habilidades/conversion/botones/habilidad';
 import { telefono } from '@/lib/web/habilidades/conversion/telefono/habilidad';
 import { coletilla } from '@/lib/web/habilidades/contenido/coletilla/habilidad';
 import { comentarios } from '@/lib/web/habilidades/contenido/comentarios/habilidad';
@@ -83,6 +84,7 @@ export const HABILIDADES: Receta[] = [
   salientes,
   respuesta,
   telefono,
+  botones,
   llamada,
   seccion,
   alt,

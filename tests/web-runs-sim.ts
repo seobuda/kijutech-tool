@@ -126,7 +126,7 @@ export class WebFalsa {
       if (!e) return error(404, 'kiju_no_objeto');
       const [path, p] = e;
       const segmentos = this.segs(p);
-      const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
+      const enlaces = segmentos.flatMap((s) => [...s.html.matchAll(/<a href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map((m, i) => ({ ref: `${s.ref}:a${i}`, url: m[1], texto: m[2], rel: /rel="([^"]*)"/.exec(m[0])?.[1] ?? null, hash: h(m[0]) })));
       return { status: 200, body: { objeto: b.objeto, url: this.origen + path, titulo: p.titulo, slug: path, campos_hash: h(path), estado: p.estado, editor: 'gutenberg', huella: h(this.html(path)), segmentos, imagenes: [], enlaces, meta: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex === true, fuente: 'yoast', hash: this.metaHash(p), guardado: { titulo: p.titulo, descripcion: p.descripcion, canonical: p.canonical, noindex: p.noindex } }, h1: null, datos_estructurados: p.datos ?? null, ...(p.termino ? { editable: false, motivo: 'termino_solo_meta', descripcion: p.termino.descripcion, hash_campos: h(p.titulo + p.termino.descripcion) } : { extras: { ...(this.capacidades.includes('contenido.terminos') ? { terminos: { category: this.clase() } } : {}), ...(this.conPortada || this.capacidades.includes('portada.poner') ? { portada: this.suPortada(p.id) } : {}), hreflang: { idiomas: p.idiomas ?? null, hash: h(JSON.stringify(p.idiomas ?? null)) }, ...(p.producto ? { producto: { descripcion: p.producto.descripcion, descripcion_corta: p.producto.corta, hash: h(p.producto.descripcion + p.producto.corta) } } : {}) } }), ...(p.producto ? { editor: p.producto.editor } : {}), ...(p.termino ? { segmentos: [], enlaces: [] } : {}) } };
     }
     if (ruta === '/operar') {
@@ -316,7 +316,7 @@ export class WebFalsa {
       const t = orden[Number(String(o.ref).split(':')[1])];
       if (o.op === 'enlace.editar') {
         // Si antes se ha quitado otro del mismo párrafo, la posición ya no vale: se busca por su contenido.
-        const todos = t ? [...t.html.matchAll(/<a href="[^"]+"[^>]*>.*?<\/a>/g)].map((m) => m[0]) : [];
+        const todos = t ? [...t.html.matchAll(/<a href="[^"]*"[^>]*>.*?<\/a>/g)].map((m) => m[0]) : [];
         const suyo = todos[Number(String(o.ref).split(':a')[1])];
         const viejo = suyo && h(suyo) === o.hash ? suyo : todos.find((x) => h(x) === o.hash);
         if (!viejo || h(viejo) !== o.hash) return { status: 409, code: 'kiju_cambiada' };
@@ -324,7 +324,7 @@ export class WebFalsa {
         t.html = antes.replace(viejo, () => {
           if (o.quitar) return viejo.replace(/^<a [^>]*>|<\/a>$/g, '');
           const x = 'rel' in o ? viejo.replace(/ rel="[^"]*"/, o.rel ? ` rel="${o.rel}"` : '') : viejo;
-          return o.url ? x.replace(/href="[^"]+"/, () => `href="${o.url}"`) : x;
+          return o.url ? x.replace(/href="[^"]*"/, () => `href="${o.url}"`) : x;
         });
         const despues = t.html;
         apunta(o.op, viejo, despues, () => { if (t.html !== despues) return false; t.html = antes; return true; });

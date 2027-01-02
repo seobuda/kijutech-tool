@@ -10,7 +10,7 @@ import { banco } from './web-hab-banco';
 const b = banco('webhab-prueba-test');
 beforeAll(b.montar);
 afterAll(b.limpiar);
-const NUEVAS = ['bloque', 'mapa_sitio', 'restos'];
+const NUEVAS = ['bloque', 'mapa_sitio', 'restos', 'botones'];
 // Hechas, miradas y deshechas en las webs de pruebas (docs/web/habilidades/ESTADO.md). Las tres primeras de cada web se ven antes.
 const PROBADAS = ['traducir', 'seccion', 'cadenas', 'canonical', 'menu', 'migas', 'medir_contactos', 'imagenes', 'actualizar', 'nombres', 'recuperar', 'respuesta', 'unir', 'pagina_servicio', 'pagina_zona', 'aterrizaje',
   'salientes', 'llamada', 'telefono', 'negocio', 'producto', 'servicio', 'anclas', 'hreflang', 'contacto', 'equipo_casos', 'pie', 'imagen_principal', 'indexacion', 'soft404', 'categoria', 'ficha_producto', 'agotados', 'boton_contacto'];

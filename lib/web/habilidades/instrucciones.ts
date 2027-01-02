@@ -35,6 +35,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'e3b0c44298fc',
     texto: ""
   },
+  botones: {
+    descripcion: "Arregla los botones que al pulsarlos no hacen nada, por no tener dirección o apuntar a un apartado que no existe. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   cadenas: {
     descripcion: "Cambia los enlaces de los textos que pasan por una redirección para que vayan directos a su página. Sin IA.",
     huella: 'e3b0c44298fc',

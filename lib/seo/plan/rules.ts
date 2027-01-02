@@ -83,6 +83,7 @@ const RECIPES: Record<string, Recipe> = {
   enlaces_externos: { technique: 'enlaces_externos', title: () => 'Conseguir enlaces de las webs que ya enlazan a la competencia', how: 'Abre la pestaña Autoridad y pulsa «Buscar webs»: Brain elige las que encajan y escribe el mensaje. Lo envías tú. En «Huecos» están las webs que enlazan a dos o más competidores y no al cliente. Para cada una, mira por qué enlazan (asociación, patrocinio, proveedor, prensa local, directorio sectorial de calidad) y pide lo mismo para el cliente. Nunca comprar enlaces ni usar redes de blogs. Apunta en el encargo qué webs se contactaron y cuáles aceptaron.', minutesPerUrl: 0, baseHours: 3, metric: 'posicion', windowDays: 90 },
   citaciones_locales: { technique: 'citaciones_locales', title: () => 'Aparecer en las fuentes que citan los asistentes de IA', how: 'Abre Posiciones → Asistentes de IA y busca las preguntas donde sale la competencia y no el cliente. Mira qué webs citan los asistentes (directorios del sector, comparativas, prensa local, reseñas). Da de alta o corrige al cliente en esas fuentes con el mismo nombre, dirección y teléfono que su ficha de Google. Asegúrate de que su web tiene una página clara que responde a esa pregunta. Se comprueba en el panel de los dos meses siguientes.', minutesPerUrl: 0, baseHours: 2, metric: 'impresiones', windowDays: 90 },
   telefono_pulsable: { technique: 'telefono_pulsable', title: (n) => (n ? `Poner el teléfono pulsable en ${n} página(s)` : 'Poner el teléfono pulsable en toda la web'), how: 'Convierte cada teléfono escrito en un enlace para llamar. Si se repite en todas las páginas, cámbialo en la cabecera o el pie.', minutesPerUrl: 4, baseHours: 0.25, metric: 'clics', windowDays: 56 },
+  botones_arreglados: { technique: 'botones_arreglados', title: (n) => `Arreglar los botones que no llevan a nada en ${n} página(s)`, how: 'Pulsa cada botón señalado. Ponle la dirección de la página de contacto, el teléfono o el apartado al que debía llevar.', minutesPerUrl: 5, baseHours: 0, metric: 'clics', windowDays: 56 },
   llamada_accion: { technique: 'llamada_accion', title: (n) => `Añadir una llamada a la acción en ${n} página(s)`, how: 'Pon un botón o una frase que lleve a contactar, a pedir presupuesto o a reservar, según lo que venda el cliente.', minutesPerUrl: 10, baseHours: 0.25, metric: 'clics', windowDays: 56 },
   accesibilidad_web: { technique: 'accesibilidad_web', title: (n) => (n ? `Quitar barreras de accesibilidad en ${n} página(s)` : 'Quitar barreras de accesibilidad en toda la web'), how: 'Pon nombre a los botones que son solo un icono y deja que la página se amplíe en el móvil.', minutesPerUrl: 8, baseHours: 0.5, metric: 'clics', windowDays: 56 },
   legal_web: { technique: 'legal_web', title: () => 'Completar los textos legales de la web', how: 'Pide al cliente su política de privacidad, su aviso legal y su política de cookies, y enlázalos en el pie. Los redacta quien le lleva lo legal.', minutesPerUrl: 0, baseHours: 1, metric: 'clics', windowDays: 56 },
@@ -194,6 +195,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.duplicate_content': 'contenido_duplicado',
   'seo.near_duplicate': 'contenido_duplicado',
   'seo.sample_page': 'retirar_pagina',
+  'seo.dead_button': 'botones_arreglados',
   'seo.ai_leftover': 'restos_ia',
   'seo.ai_tagged_links': 'restos_ia',
   'seo.images_without_alt': 'imagenes_alt',
@@ -324,7 +326,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-export const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos', 'restos_ia', 'h1_comentarios']);
+export const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'botones_arreglados', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos', 'restos_ia', 'h1_comentarios']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);

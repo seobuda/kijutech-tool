@@ -12,6 +12,7 @@ import { db } from '@/lib/db/drizzle';
 import { crawlLinks, crawlPages, crawlRuns, type CrawlRun } from '@/lib/db/schema';
 import { publicFetch, resolvesPublic } from '@/lib/core/net';
 import { enqueueJob, registerJobKind, type JobContext } from '@/lib/core/jobs';
+import { botonesMuertos, puedeTenerMuertos } from '@/lib/core/botones';
 import { esDeMuestra } from '@/lib/core/muestra';
 import { propiosConEtiqueta, puedeLlevarRestos, restoDeIA } from '@/lib/core/restos-ia';
 import { extractMain, extractPage, normalizeUrl, sameSite, sha1 } from '@/lib/core/crawl-extract';
@@ -172,6 +173,8 @@ export async function crawlSlice(ctx: Pick<JobContext, 'heartbeat' | 'signal'>, 
     const resto = page && puedeLlevarRestos(r.body!) ? restoDeIA(extractMain(r.body!).text) : null;
     if (resto) firmas.push(`ia:${resto}`);
     if (page && propiosConEtiqueta(r.body!, u).length) firmas.push('ia_enlaces');
+    const muerto = page && puedeTenerMuertos(r.body!) ? botonesMuertos(r.body!)[0] : undefined;
+    if (muerto) firmas.push(`boton:${muerto.texto}`);
     await db
       .insert(crawlPages)
       .values({

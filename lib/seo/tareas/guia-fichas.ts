@@ -24,6 +24,7 @@ export const PASO_EN_PAGINA = 'Abre el borrador desde la ficha del artículo';
 export const TIPO_TECNICA: Record<string, TipoTarea> = {
   enlazado_interno: 'enlaces',
   telefono_pulsable: 'error',
+  botones_arreglados: 'error',
   llamada_accion: 'contenido',
   accesibilidad_web: 'estructura',
   legal_web: 'otro',
@@ -419,6 +420,22 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'Al tocar el número en el móvil se abre la llamada con el teléfono correcto.',
     error: 'Escribir el número con espacios dentro del enlace.'
+  },
+  botones_arreglados: {
+    para: 'Para que quien pulsa un botón llegue a donde espera.',
+    que: 'En estas páginas hay botones que no hacen nada al pulsarlos. Quien quería contactar se va.',
+    queUna: 'En la página hay un botón que no hace nada al pulsarlo. Quien quería contactar se va.',
+    gana: 'Contactos que hoy se pierden. Cuántos, depende de las visitas de cada página.',
+    concepto: ['¿Por qué deja de funcionar un botón?', 'Casi siempre apuntaba a un apartado de la página que alguien borró o cambió de nombre.'],
+    pasos: [
+      'Abre la página y pulsa el botón señalado para confirmarlo.',
+      'Decide a dónde debe llevar: contacto, teléfono o un apartado de la página.',
+      'Pon esa dirección en el botón, en WordPress.',
+      'Si el botón sale en muchas páginas, cámbialo en la plantilla.',
+      'Pulsa Actualizar y prueba el botón en el móvil.'
+    ],
+    bien: 'Todos los botones de la página llevan a donde dicen.',
+    error: 'Quitar el botón en lugar de arreglarlo.'
   },
   llamada_accion: {
     para: 'Para que quien se interesa sepa cómo contactar.',

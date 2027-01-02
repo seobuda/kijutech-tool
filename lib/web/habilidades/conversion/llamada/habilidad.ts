@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { abrirTextos, anclaVacia, comoEnlace, filas, norm, pedidaEn, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
+import { destinoDe, esContacto } from '@/lib/web/habilidades/comun/destino';
 import { elegidaEn, otrasDe, porque, prisasNuevas, SIN_SITIO } from '@/lib/web/habilidades/comun/propuestas';
 import { telefonosDe } from '@/lib/web/habilidades/comun/telefonos';
 import { claveEnlace, enlacesVistos, seLee, vaAntes } from '@/lib/web/habilidades/comun/vista';
@@ -11,7 +12,6 @@ import type { Leido, Segmento } from '@/lib/web/runs/protocolo';
 import { contarPalabras, datosInventados, mismaUrl, plano, promesasNuevas } from '@/lib/web/runs/rules';
 
 type Opcion = { titulo: string; frase: string; boton: string };
-type Destino = { url: string; que: string };
 // Se elige entera, con un clic: título, frase y botón viajan en una línea.
 const junta = (o: Opcion) => `${o.titulo} · ${o.frase} · ${o.boton}`;
 const separa = (s: string): Opcion | null => { const [titulo, frase, boton, mas] = s.split(' · ').map((x) => x.trim()); return titulo && frase && boton && !mas ? { titulo, frase, boton } : null; };
@@ -23,28 +23,6 @@ export function vale(o: Opcion, conocido: string): string | null {
   if (!/[.!?]$/.test(o.frase) || anclaVacia(o.boton)) return 'frase sin terminar o botón que no dice nada';
   const mal = [...datosInventados(todo, conocido), ...promesasNuevas(todo, conocido), ...prisasNuevas(todo, conocido)];
   return mal.length ? `no está en la web: ${mal[0]}` : null;
-}
-
-const CONTACTO = /^(contacto|contacta|contactar|contactanos|contacte|contact|contact-us|pide-cita|pedir-cita|presupuesto|pide-presupuesto|pedir-presupuesto|solicitar-presupuesto|solicita-presupuesto|demana-pressupost)$/;
-const partes = (u: string) => { const [a, ...r] = plano(decodeURIComponent(new URL(u).pathname)).split('/').filter(Boolean); return /^[a-z]{2}$/.test(a ?? '') ? { idioma: a, resto: r } : { idioma: '', resto: a ? [a, ...r] : [] }; };
-const esContacto = (u: string) => { const { resto } = partes(u); return resto.length === 1 && CONTACTO.test(resto[0]); };
-async function destinoDe(ctx: Ctx, url: string, html: string): Promise<Destino | null> {
-  const nota = ctx.nota ?? '';
-  const pedida = pedidaEn(nota, ctx.origen);
-  const pide = plano(nota);
-  const pagina = async (): Promise<Destino | null> => {
-    const todas = await ctx.publicadas();
-    const suya = pedida ? todas.filter((c) => mismaUrl(c.url, pedida)) : todas.filter((c) => esContacto(c.url) && partes(c.url).idioma === partes(url).idioma).sort((a, b) => Number(partes(b.url).resto[0].startsWith('contact')) - Number(partes(a.url).resto[0].startsWith('contact')));
-    for (const c of suya.slice(0, 3)) if ((await ctx.estado(c.url)).status === 200) return { url: comoEnlace(ctx, c.url), que: `la página «${c.titulo}»` };
-    return null;
-  };
-  const tel = async (): Promise<Destino | null> => { const [t] = telefonosDe(ctx.conocido); return t ? { url: `tel:+34${t}`, que: 'una llamada de teléfono' } : null; };
-  // El número de WhatsApp no está en la ficha: vale el que ya usa la web.
-  const whatsapp = async (): Promise<Destino | null> => { const l = enlacesVistos(html, url).find((x) => /^https:\/\/(wa\.me\/\+?\d{8,}|api\.whatsapp\.com\/send\/?\?(.*&)?phone=\d{8,})/i.test(x.clave)); return l ? { url: l.clave, que: 'un mensaje de WhatsApp' } : null; };
-  if (pedida) return pagina();
-  if (/whats/.test(pide)) return whatsapp();
-  if (/\b(telefono|llamar|llamada|llame)\b/.test(pide)) return tel();
-  return (await pagina()) ?? (await tel()) ?? whatsapp();
 }
 
 const YA = 'La página ya lleva a contactar.';

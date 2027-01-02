@@ -157,6 +157,10 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
     }
     if (p.inSitemap && !ok(p)) add('seo.non200_in_sitemap', k, { url: p.url, evidence: { status: p.statusCode, to: p.redirectTo } });
     if (!isHtml(p) || !ok(p)) continue;
+    const firma = (de: string) => p.facts?.sig?.find((s) => s.startsWith(de))?.slice(de.length);
+    // Se mira aunque la página no salga en Google: las de los anuncios también pierden contactos.
+    const muerto = firma('boton:');
+    if (muerto) add('seo.dead_button', k, { url: p.url, evidence: { boton: muerto } });
 
     if (p.url.startsWith('http://')) add('seo.not_https', k, { url: p.url });
     if (p.error && /pintada con JavaScript/.test(p.error)) add('seo.js_rendered', k, { url: p.url, metric: 'palabras', value: p.wordCount ?? 0 });
@@ -183,7 +187,7 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       continue;
     }
     if (sobra) continue; // ni título, ni descripción, ni más texto: no es una página de la empresa
-    const resto = p.facts?.sig?.find((s) => s.startsWith('ia:'))?.slice(3);
+    const resto = firma('ia:');
     if (resto) add('seo.ai_leftover', k, { url: p.url, evidence: { frase: resto } });
     if (p.facts?.sig?.includes('ia_enlaces')) add('seo.ai_tagged_links', k, { url: p.url });
     if (!p.title?.trim()) add('seo.title_missing', k, { url: p.url });
