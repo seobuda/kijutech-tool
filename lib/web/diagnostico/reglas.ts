@@ -65,6 +65,7 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.sin_traducir', area: 'idiomas', severity: 'info', title: 'Páginas sin traducir', explain: 'Casi todas las páginas que venden están en todos los idiomas. A esta le falta alguno.' },
   { kind: 'web.pregunta_sin_respuesta', area: 'geo', severity: 'info', title: 'Pregunta sin respuesta clara', explain: 'La página sale en Google para una pregunta y no la responde al principio ni en un apartado.' },
   { kind: 'web.servicio_sin_datos', area: 'datos_estructurados', severity: 'info', title: 'Servicio sin datos para Google', explain: 'La página del servicio no lleva el código que dice a Google qué se ofrece y quién lo da.' },
+  { kind: 'web.tienda_cerrada', area: 'tienda', severity: 'importante', title: 'La tienda sigue en «Próximamente»', explain: 'Quien entra ve un cartel y no puede comprar. Se abre en WooCommerce → Ajustes → Visibilidad del sitio.' },
   { kind: 'web.aviso_agotado_de_mas', area: 'tienda', severity: 'aviso', title: 'Dice agotado y ya se puede comprar', explain: 'Brain puso un aviso de agotado y vuelve a haber existencias. Quien entra puede irse sin comprar.' },
   { kind: 'web.agotado_en_google', area: 'tienda', severity: 'info', title: 'Producto agotado que sigue en Google', explain: 'La gente llega desde Google a un producto que no se puede comprar, y la página no propone otro.' },
   { kind: 'web.producto_sin_datos', area: 'datos_estructurados', severity: 'aviso', title: 'Producto sin datos para Google', explain: 'La ficha enseña un precio y no lleva el código que se lo dice a Google.' },
@@ -90,6 +91,9 @@ const cifras = (s: string) => s.replace(/\D/g, '').replace(/^(0034|34)(?=\d{9}$)
 const CONTACTA = /^(tel:|mailto:|https?:\/\/(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com))/i;
 const PIDE = /\b(contact|presupuest|reserv|cita|pide|solicit|llam|escrib|comprar|carrito|cart|checkout|demo|prueba|appointment|pressupost|truca|demana)/;
 const RELLENO = /lorem ipsum|dolor sit amet|hello world!|¡hola, mundo!|esto es una pagina de ejemplo|this is an example page|your content goes here|haz clic en el boton editar para cambiar este texto|edita o elimina este texto/;
+/** La marca que pone WooCommerce cuando la web o la tienda no están abiertas al público. */
+const CARTEL = /<meta\s[^>]*name=["']woo-coming-soon-page["']/i;
+export const esCartel = (html: string): boolean => CARTEL.test(html);
 const CMP = /cookiebot|cookieyes|complianz|cmplz|iubenda|onetrust|cookie-?law|cookie-?notice|borlabs|moove_gdpr|didomi|usercentrics|osano|klaro|consent['"]\s*,\s*['"]default|wp-consent|gdpr|tarteaucitron/i;
 const MIDE = /googletagmanager\.com\/(gtag|gtm)|google-analytics\.com\/(analytics|ga)|gtag\(\s*['"]config|['"=]GTM-[A-Z0-9]{4,}\b|['"=]G-[A-Z0-9]{8,12}\b/;
 
@@ -273,7 +277,11 @@ function delCorreo(salud: Salud, mas: Ademas): FindingInput[] {
 export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Date, mas: Ademas = {}): FindingInput[] {
   const out: FindingInput[] = [];
   if (!paginas.length && !salud) return out;
-  const vistas = paginas.map((p) => ({ ...p, v: mirarPagina(p.html) }));
+  // El cartel de WooCommerce tapa la página de verdad: lo que se viera en él no es un fallo suyo.
+  const cerradas = paginas.filter((p) => esCartel(p.html));
+  // Con la dirección de una de ellas: la próxima vez se vuelve a abrir esa, y solo así se sabe si ya está abierta.
+  if (cerradas.length) out.push(h('web.tienda_cerrada', cerradas[0].url));
+  const vistas = paginas.filter((p) => !cerradas.includes(p)).map((p) => ({ ...p, v: mirarPagina(p.html) }));
   // Lo que se repite en todas sale de la cabecera o el pie: es un solo arreglo, en la plantilla.
   const deTodas = new Set<string>();
   if (vistas.length >= 3) for (const t of vistas[0].v.telefonos) if (vistas.every((x) => x.v.telefonos.some((y) => cifras(y) === cifras(t)))) deTodas.add(cifras(t));
@@ -299,7 +307,7 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
     if (v.categoria !== null && v.categoria < 20) out.push(h('web.categoria_sin_texto', url, {}, v.categoria));
     if (v.relleno) out.push(h('web.texto_de_relleno', url, { texto: v.relleno }));
   }
-  const portada = vistas[0]?.v;
+  const portada = cerradas.includes(paginas[0]) ? undefined : vistas[0]?.v;
   if (portada) {
     const nombres = Math.min(...vistas.map((x) => x.v.sinNombre));
     if (vistas.length >= 3 && nombres > 0) out.push(h('web.boton_sin_nombre', null, { plantilla: true }, nombres));

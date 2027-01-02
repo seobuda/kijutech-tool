@@ -55,6 +55,17 @@ describe('diagnóstico con la base de datos', { timeout: 60_000 }, () => {
     await pasada((r) => (MALAS.includes(r) ? { status: 404 } : { status: 200, html: BIEN }));
     expect(await abiertos()).toEqual([]);
   });
+  it('detrás del cartel de «Próximamente» nada se da por arreglado; al abrir la tienda, el cartel se cierra', async () => {
+    const CARTEL = `<html><head><meta name='woo-coming-soon-page' content='yes'></head><body>Muy pronto</body></html>`;
+    const cartel = async () => (await kinds('web.tienda_cerrada')).length;
+    await pasada((r) => ({ status: 200, html: r === '/a/' ? RELLENO : BIEN }));
+    for (const cerrada of [['/a/'], RUTAS]) {
+      await pasada((r) => ({ status: 200, html: cerrada.includes(r) ? CARTEL : BIEN }));
+      expect([await abiertos(), await cartel()]).toEqual([['/a/'], 1]);
+    }
+    await pasada(() => ({ status: 200, html: BIEN }));
+    expect([await abiertos(), await cartel()]).toEqual([[], 0]);
+  });
   it('tienda: manda el catálogo entero; si no contesta, ni abre ni cierra', async () => {
     const TIENDA = '<link href="/wp-content/plugins/woocommerce/x.css"><h1>Tienda</h1><a href="/contacto/">Contacto</a>';
     const FICHA = '<body class="single-product"><h1>Foco</h1><div id="tab-description">Bonito</div><a href="/contacto/">Contacto</a></body>';

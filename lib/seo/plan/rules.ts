@@ -309,6 +309,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'web.plugins_antiguos': 'actualizar_web',
   'web.sin_copias': 'mantenimiento_web',
   'web.errores_a_la_vista': 'mantenimiento_web',
+  'web.tienda_cerrada': 'mantenimiento_web',
   'web.tareas_atrasadas': 'mantenimiento_web',
   'web.correo_sin_configurar': 'mantenimiento_web',
   'web.avisos_fallan': 'avisos_contacto',

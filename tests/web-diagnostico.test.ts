@@ -84,6 +84,13 @@ describe('Diagnóstico de la web', () => {
     expect(ver(BIEN, pie('2019-2027'))).toEqual([]);
     expect(diagnosticar([{ url: 'https://a.es/', vende: true, html: pag(BIEN, pie('2026')) }], null, new Date('2027-01-10T10:00:00Z'))).toEqual([]);
   });
+  it('tienda en «Próximamente»: un solo aviso, y lo demás se mira en lo que está abierto', () => {
+    const cartel = `<html><head><meta name='woo-coming-soon-page' content='yes'></head><body><p>Lorem ipsum</p></body></html>`;
+    const abierta = { url: 'https://a.es/', vende: true, html: pag(BIEN) };
+    const tienda = { url: 'https://a.es/producto/x/', vende: true, html: cartel };
+    expect(diagnosticar([abierta, tienda], null, HOY).map((f) => [f.kind, f.url])).toEqual([['web.tienda_cerrada', tienda.url]]);
+    expect(diagnosticar([{ ...abierta, html: cartel }, { ...tienda, html: pag(BIEN) }], null, HOY).map((f) => f.kind)).toEqual(['web.tienda_cerrada']);
+  });
   it('lo que cuenta el plugin', () => {
     const k = diagnosticar([], { wp: { version: '6.8', disponible: '6.9' }, plugins: [{ nombre: 'A', version: '1', disponible: '2', activo: true }, { nombre: 'B', version: '1', disponible: '2', activo: false }], copias: { plugin: null }, correo: { plugin_smtp: null }, formularios: [{}], depuracion_visible: true, tareas_atrasadas: 9 }, HOY);
     expect(k.map((f) => f.kind)).toEqual(['web.wordpress_antiguo', 'web.plugins_antiguos', 'web.sin_copias', 'web.errores_a_la_vista', 'web.tareas_atrasadas', 'web.correo_sin_configurar']);

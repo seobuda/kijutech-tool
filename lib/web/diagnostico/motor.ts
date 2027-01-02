@@ -20,7 +20,7 @@ import { correoDe } from '@/lib/web/correo/prueba';
 import { recibe } from '@/lib/web/correo/dominios';
 import { mismaUrl } from '@/lib/web/runs/rules';
 import type { FindingInput } from '@/lib/core/findings-rules';
-import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, dominiosDe, mirados, mirarPagina, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
+import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, esCartel, dominiosDe, mirados, mirarPagina, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { DE_MAS, EN_GOOGLE, mirarAgotados } from './agotados';
 import { deEstaSemana, elegirPaginas } from './paginas';
 import { auditarDatos } from './google';
@@ -233,7 +233,10 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   if (dep.signal?.aborted) return null;
   fallos.push(...(agotados?.fallos ?? []));
   const ciegos = new Set(aCiegas(mas));
-  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => (loDice(f.kind) ? cierraCatalogo(f) : deTienda === null && DE_LOS_DOS.includes(f.kind) ? false : [DE_MAS, EN_GOOGLE].includes(f.kind) ? Boolean(agotados?.resuelto(f.kind, f.url)) : !ciegos.has(f.kind) && !(f.kind === 'web.sin_traducir' && sinTraducirAun(f.url)) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url))));
+  // Detrás del cartel de «Próximamente» no se ve la página: lo que le faltaba le sigue faltando.
+  const cerradas = new Set(paginas.filter((p) => esCartel(p.html)).map((p) => p.url));
+  const tapada = (f: { kind: string; url: string | null }) => f.kind !== 'web.tienda_cerrada' && (f.url ? cerradas.has(f.url) : cerradas.has(casa));
+  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => (tapada(f) ? false : loDice(f.kind) ? cierraCatalogo(f) : deTienda === null && DE_LOS_DOS.includes(f.kind) ? false : [DE_MAS, EN_GOOGLE].includes(f.kind) ? Boolean(agotados?.resuelto(f.kind, f.url)) : !ciegos.has(f.kind) && !(f.kind === 'web.sin_traducir' && sinTraducirAun(f.url)) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url))));
   if (deTienda === null) await logOperation(tenantId, site.id, { kind: 'catálogo', status: 'aviso', summary: 'El catálogo de la tienda no ha contestado. Brain solo ha mirado unas cuantas páginas.', by: 'Brain' });
   await emitReview({ tenantId, projectId: site.projectId });
   return { paginas: paginas.length, salud: Boolean(salud), fallos: fallos.length };
