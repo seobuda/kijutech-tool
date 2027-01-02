@@ -97,6 +97,8 @@ describe('Palabras: oportunidades', () => {
     const P = (path: string, title: string, h1: string[] = []) => ({ url: `https://w.es${path}`, title, h1 });
     expect(paginaDe('pintura suelos industriales', [P('/', 'Pintura de suelos industriales'), P('/blog/guia/', 'Guía: pintura de suelos industriales paso a paso'), P('/servicios/pintura-de-suelos-industriales/', 'Suelos')])).toBe('https://w.es/servicios/pintura-de-suelos-industriales/');
     expect(paginaDe('pintura suelos industriales', [P('/pintura/', 'Pintura industrial'), P('/%E0%A4%A/', 'x')])).toBeNull();
+    // La marca repetida en los títulos no convierte a «Equipo» en la página del tema.
+    expect(paginaDe('pintura industrial madrid', ['equipo', 'historia', 'proyectos'].map((x) => P(`/${x}/`, `${x} - Pintura industrial Madrid`)))).toBeNull();
     const ts = buildTopics(stats, { brandTokens: brand, paginas: [P('/pintura-suelos-industriales/', 'Suelos')] });
     const o = opportunities(ts, stats, brand);
     expect(o.some((x) => x.kind === 'seo.topic_new_page')).toBe(false);

@@ -164,8 +164,13 @@ export function paginaDe(tema: string, paginas: PaginaWeb[]): string | null {
       return '';
     }
   };
+  // «Equipo - Pintura industrial Madrid»: lo que se repite en tres títulos es la marca, no el tema de esa página.
+  const trozos = (t: string) => t.split(/\s+[-–—|·»:]\s+/).map((x) => x.trim()).filter(Boolean);
+  const veces = new Map<string, number>();
+  for (const p of paginas) for (const x of new Set(trozos(p.title ?? ''))) veces.set(x, (veces.get(x) ?? 0) + 1);
+  const propio = (t: string | null) => trozos(t ?? '').filter((x) => veces.get(x)! < 3).join(' ');
   // La portada nombra de todo: no es la página de nada.
-  const con = paginas.flatMap((p) => { const u = ultima(p.url); const n = u ? Math.min(...[u, p.title ?? '', ...p.h1].map(sobran)) : Infinity; return n < Infinity ? [{ url: p.url, n }] : []; });
+  const con = paginas.flatMap((p) => { const u = ultima(p.url); const n = u ? Math.min(...[u, propio(p.title), ...p.h1].map(sobran)) : Infinity; return n < Infinity ? [{ url: p.url, n }] : []; });
   return con.sort((a, b) => a.n - b.n || a.url.length - b.url.length)[0]?.url ?? null;
 }
 

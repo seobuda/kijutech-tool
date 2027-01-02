@@ -291,6 +291,14 @@ describe('un solo H1', () => {
     expect(web.html('/a/')).toContain('<h1>Uno</h1>');
     expect(web.html('/a/')).toContain('<h2>Dos</h2>');
   });
+  it('sin ningún H1 sube la primera cabecera si habla de la página; si no, pregunta', async () => {
+    web.pagina('/a/', [{ tipo: 'h2', html: 'Reformando oficinas desde 1985' }, relleno, { tipo: 'h2', html: 'Clientes' }], { titulo: 'Reformas de oficinas' });
+    expect((await una()).status).toBe('comprobado');
+    expect(web.html('/a/')).toContain('<h1>Reformando oficinas desde 1985</h1>');
+    expect(web.html('/a/')).toContain('<h2>Clientes</h2>');
+    web.pagina('/a/', [{ tipo: 'h2', html: 'Síguenos' }, relleno], { titulo: 'Reformas de oficinas' });
+    expect(await una()).toMatchObject({ status: 'manual', reason: expect.stringContaining('no dice de qué trata') });
+  });
   it('un H1 ajeno que no es el título nunca hace bajar el bueno', async () => {
     web.pagina('/a/', [h1('Piel seca'), relleno], { titulo: 'Piel seca' });
     conTema('0 comentarios');

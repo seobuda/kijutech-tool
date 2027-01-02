@@ -59,7 +59,7 @@ const NADA: Record<string, string> = {
   unir: 'No hay dos páginas claras que unir: míralo a mano.'
 };
 const BORRADOR_HECHO = 'El borrador ya está hecho: falta publicarlo en WordPress, en Páginas.';
-const YA_HABIA = 'La web ya tiene una página o un borrador sobre esto: no hace falta otra. Pulsa «No es un problema».';
+const SIN_CREAR = 'Brain no ha creado nada: el motivo está en «Ver el detalle». Si la web ya tiene esa página, pulsa «No es un problema».';
 const APRENDE = 'Brain todavía está aprendiendo a hacer esto: de momento, a mano.';
 const conPaginas = (receta: string, pages: { url: string }[]): Trabajo | null => (pages.length ? { receta, input: { pages }, paginas: pages.length } : null);
 /** Falta que alguien las enlace: se eligen las páginas vecinas y lo hace la habilidad de poner enlaces. */
@@ -174,7 +174,8 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     if (e.quien === 'persona') return { tipo: 'persona', motivo: e.motivo, ultima };
     const w = await trabajoDe(t);
     if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
-    if (DEJA_BORRADOR.has(w.receta) && ultima?.state === 'aceptada') return { tipo: 'no', motivo: ultima.counts.hechos ? BORRADOR_HECHO : YA_HABIA, ultima };
+    // Si se quedó a mano por falta de un dato, se puede volver a pedir.
+    if (DEJA_BORRADOR.has(w.receta) && ultima?.state === 'aceptada' && (ultima.counts.hechos || ultima.counts.omitidos)) return { tipo: 'no', motivo: ultima.counts.hechos ? BORRADOR_HECHO : SIN_CREAR, ultima };
     if (t.title === MEDIR_CONTACTOS && ultima?.state === 'aceptada') return { tipo: 'no', motivo: 'Brain ya apunta los contactos en la web. Falta marcarlos en Analytics.', ultima };
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     if (d.ok && w.soloPruebas && !d.pruebas) return { tipo: 'no', motivo: APRENDE, ultima };

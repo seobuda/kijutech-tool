@@ -5,7 +5,7 @@ import { redirigir } from '@/lib/web/habilidades/tecnico/redirigir/habilidad';
 import { abrirTextos, anclaVacia, comoEnlace, corto, direccion, filas, norm, pedidaEn, ruta, txt, web } from '@/lib/web/habilidades/comun';
 import type { Ctx, Peticion, Plan, Receta, Vista } from '@/lib/web/habilidades/tipos';
 import { admitidos, plantillas, type Zona } from '@/lib/web/habilidades/comun/plantillas';
-import { resolver } from '@/lib/web/runs/protocolo';
+import { ConectorError, resolver } from '@/lib/web/runs/protocolo';
 import { elegirDestino, mismaUrl, parecidas } from '@/lib/web/runs/rules';
 
 /** Más páginas que estas no se tocan de una vez: mejor que una persona diga adónde llevarla. */
@@ -57,10 +57,15 @@ async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<P
 }
 
 const ZONA: Record<Zona, string> = { cabecera: 'la cabecera', cuerpo: 'una plantilla', pie: 'el pie', lateral: 'el lateral', otra: 'una plantilla' };
+const LEIDAS = new WeakMap<object, ReturnType<typeof plantillas>>();
 /** Los enlaces a la dirección rota que están en la cabecera, el pie o el lateral: salen en todas las páginas y se arreglan una vez. */
 async function enPlantillas(ctx: Ctx, rota: string) {
   if (!ctx.puede('enlace.editar')) return [];
-  const ps = (await plantillas(ctx, ['cabecera', 'pie', 'lateral', 'otra'])) ?? [];
+  // Una lectura por tramo: con veinte direcciones rotas serían cientos de peticiones iguales.
+  const suyas = LEIDAS.get(ctx.http) ?? plantillas(ctx, ['cabecera', 'pie', 'lateral', 'otra']);
+  LEIDAS.set(ctx.http, suyas);
+  // Si no se pueden leer, la redirección sigue valiendo por sí sola.
+  const ps = (await suyas.catch((err: unknown) => { if (err instanceof ConectorError && !err.red && err.status !== 401) return null; LEIDAS.delete(ctx.http); throw err; })) ?? [];
   return ps.flatMap((p) => {
     const suyos = p.enlaces.filter((l) => { const x = direccion(l.url, rota); return x && mismaUrl(x, rota); }).slice(0, 50);
     return suyos.length ? [{ objeto: p.objeto, zona: ZONA[p.zona], suyos }] : [];
@@ -129,7 +134,7 @@ export const rotas: Receta = {
       tipo: 'cambiar',
       peticiones,
       vista,
-      dudoso: de?.objeto ? 'WordPress la guarda sin publicar: quizá sea mejor volver a publicarla.' : 'seccion' in d ? 'No hay una página parecida: se lleva a la sección de la que colgaba.' : d.exacta ? null : 'Se parecen, pero no son iguales: mira si tratan de lo mismo.',
+      dudoso: muestra && !html ? 'Brain no ha podido abrir la página que enseña ese enlace: míralo tú después.' : de?.objeto ? 'WordPress la guarda sin publicar: quizá sea mejor volver a publicarla.' : 'seccion' in d ? 'No hay una página parecida: se lleva a la sección de la que colgaba.' : d.exacta ? null : 'Se parecen, pero no son iguales: mira si tratan de lo mismo.',
       espera: { to: d.url, ...(muestra && html ? { fijo: e.url, habia: enlacesA(html, muestra, e.url), tambien: [muestra] } : {}) }
     };
   },

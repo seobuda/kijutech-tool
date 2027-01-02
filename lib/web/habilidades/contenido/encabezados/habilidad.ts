@@ -5,10 +5,22 @@ import { esRotuloComentarios } from '@/lib/core/h1';
 import { abrirTextos, filas, norm, NO_SE_TOCA, txt, web } from '@/lib/web/habilidades/comun';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 
+const VACIAS = new Set(['para', 'como', 'desde', 'hasta', 'sobre', 'entre', 'esta', 'este', 'todo', 'todos', 'nuestra', 'nuestro', 'nuestros', 'mejores', 'page', 'pagina']);
+const palabras = (s: string) => new Set(norm(s).split(/[^a-z0-9ñç]+/).filter((w) => w.length > 3 && !VACIAS.has(w)).map((w) => w.replace(/e?s$/, '')));
+/** La primera cabecera que ve la gente, si habla de lo mismo que la página: se sube a H1. Si no, lo decide una persona. */
+function candidata(html: string | null, url: string, titulo: string, segs: { tipo: string; texto: string; editable: boolean; ref: string; hash: string }[]) {
+  const x = html && /<(h[2-6])\b[^>]*>([\s\S]*?)<\/\1>/i.exec(html);
+  const texto = x ? norm(x[2].replace(/<[^>]*>/g, ' ')) : '';
+  const s = texto ? segs.filter((t) => t.editable && /^h[23]$/.test(t.tipo) && norm(t.texto) === texto) : [];
+  if (s.length !== 1) return null;
+  const tema = palabras(`${titulo} ${decodeURI(new URL(url).pathname.replace(/%(?![0-9a-f]{2})/gi, '')).replace(/[/_-]/g, ' ')}`);
+  return [...palabras(s[0].texto)].some((w) => tema.has(w)) ? s[0] : null;
+}
+
 export const encabezados: Receta = {
   key: 'encabezados',
   area: 'contenido',
-  version: 1,
+  version: 2,
   fase: 'probada',
   piensa: 'codigo',
   accion: 'Ordenar los encabezados',
@@ -31,7 +43,11 @@ export const encabezados: Receta = {
       return i < 0;
     });
     if (vistos?.length === 1) return { tipo: 'ya', motivo: 'La página ya tiene un solo H1.' };
-    if (!h1.length && !ajenos.length) return { tipo: 'manual', motivo: 'La página no tiene H1 y Brain no puede decidir dónde va.' };
+    if (!h1.length && !ajenos.length) {
+      const s = candidata(html, e.url, p.titulo, p.segmentos);
+      if (!s) return { tipo: 'manual', motivo: 'La página no tiene H1 y su primera cabecera no dice de qué trata: escribe el título en WordPress como H1.' };
+      return { tipo: 'cambiar', peticiones: [{ objeto: p.objeto, ops: [{ op: 'texto.nivel', ref: s.ref, hash: s.hash, nivel: 1 }] }], vista: [{ etiqueta: `De ${s.tipo.toUpperCase()} a H1`, antes: null, despues: s.texto.slice(0, 200) }], espera: {} };
+    }
     // Solo se bajan todos los del contenido si el de fuera es de verdad el título de la página, no un «0 comentarios».
     const titulo = ajenos.find((x) => [p.titulo, p.h1].some((t) => t && norm(t) === norm(x)));
     const extra = ajenos.find((x) => x !== titulo);

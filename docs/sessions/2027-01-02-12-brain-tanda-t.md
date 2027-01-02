@@ -12,6 +12,8 @@
 - `lib/seo/tareas/ejecucion.ts`: productos, categorías, teléfonos y demás avisos del repaso ya no vuelven a encargar lo marcado como hecho. En DecoranWo pedía 14 productos con 9 terminados.
 - `enlaces`: una frase sin repasar no se publica. `lib/seo/prepara/datos.ts`: la revisión trimestral calla los trabajos internos, como el informe.
 - `tecnico/rotas`: si el enlace roto está en la cabecera, el pie o el lateral, Brain lo cambia allí una vez, pone la redirección y mira en la web que ha cambiado. Sin destino claro, dice dónde está el enlace.
+- `encabezados`: sin ningún H1, sube la primera cabecera si habla de lo mismo que el título de la página. Si no, pregunta.
+- `actualizar`: dice el nombre del plugin que queda a mano. `imagenes`: aclara que el peso suma todas las copias.
 - `lib/seo/salud/audit-rules-tecnico.ts`: `/wp-admin/` cerrado de serie ya no se cuenta como «Google no puede abrir tus estilos», ni lo que solo carga una página oculta. El aviso dice ahora qué archivo es.
 - `lib/core/crawl-extract.ts`: una página corta con su menú no es «una web pintada con JavaScript».
 - Arreglos (`plan.ts`, `plan-panel.tsx`): dice cuántas horas del mes quedan tras las de la estrategia.
@@ -24,6 +26,11 @@ Ninguna.
 
 ## Hecho en las webs de prueba
 - MuyNoni: auditoría nueva (de 188 problemas a 28). 15 enlaces que daban un rodeo van directos, comprobados en la web. Un enlace interno nuevo.
+
+- DecoranWo, publicados y comprobados desde fuera: dos plugins al día, tres iconos del pie con nombre, dos enlaces a una web caída quitados y siete imágenes de la portada más ligeras.
+
+## Revisión
+- Construye Opus 5.6. `revisor-codigo` (Sonnet 5.6) sobre 9129af08..d9575345: aprobar, con 3 medios y 2 bajos. Los medios y uno de los bajos, arreglados después. Queda uno: cambiar el pie no hace copia previa de la web, aunque se aprueba antes y se deshace.
 
 ## Qué verificar manualmente
 - MuyNoni → Palabras → «Rehacer el mapa»: «radiofrecuencia corporal» sale como página por reforzar.

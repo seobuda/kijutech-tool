@@ -56,7 +56,7 @@ export const imagenes: Receta = {
       const [antes, despues] = [kbDe(c?.antes) ?? m.kb, kbDe(c?.despues)];
       if (despues !== null && despues >= antes) continue;
       peticiones.push({ objeto: m.objeto, ops });
-      vista.push({ etiqueta: nombre(m.url), antes: `${Math.round(antes)} KB`, despues: despues === null ? 'Más ligera' : `${Math.round(despues)} KB` });
+      vista.push({ etiqueta: nombre(m.url), antes: `${Math.round(antes)} KB`, despues: despues === null ? 'Más ligera' : `${Math.round(despues)} KB`, ...(Number((c?.antes as { archivos?: unknown } | null)?.archivos) > 1 ? { contexto: 'Suma de todas las copias que guarda WordPress: la página solo carga una.' } : {}) });
     }
     if (!peticiones.length) return noDeja ? { tipo: 'manual', motivo: 'El servidor no puede aligerarla sin estropearla: es animada, está girada o tiene un color especial.' } : { tipo: 'ya', motivo: 'Ya pesa lo que tiene que pesar.' };
     return { tipo: 'cambiar', peticiones, vista, dudoso: noDeja ? `${noDeja === 1 ? 'Una imagen no se puede' : `${noDeja} imágenes no se pueden`} aligerar desde aquí.` : null, espera: {} };
