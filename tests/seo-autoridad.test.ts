@@ -1,5 +1,6 @@
 // SEO parte 10 · Autoridad (27 nov 2026; docs/DISENO-SEO-CIERRE.md §B): huecos filtrados y cobertura frente a Search Console.
 import { describe, expect, it } from 'vitest';
+import { leerInterseccion } from '@/lib/agentes/integrations';
 import { coverageShare, filterGap } from '@/lib/seo/autoridad/rules';
 import { SEO_KINDS } from '@/lib/seo/salud/kinds';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
@@ -19,6 +20,11 @@ describe('autoridad: huecos', () => {
       3
     );
     expect(g.map((x) => x.domain)).toEqual(['diarisabadell.cat', 'gremi-tallers.cat']);
+  });
+  it('lee la respuesta real de DataForSEO (forma de su documentación)', () => {
+    const x = (target: string, rank: number) => ({ type: 'backlinks_domain_intersection', target, rank, backlinks: 5 });
+    const items = [{ domain_intersection: { '1': x('www.gremi.cat', 12), '2': x('www.gremi.cat', 40) }, summary: { intersections_count: 2 } }, { domain_intersection: { '2': x('solo-uno.es', 60) }, summary: {} }, null];
+    expect(leerInterseccion(items, { '1': 'a.com', '2': 'b.com' })).toEqual([{ domain: 'gremi.cat', rank: 40, linksTo: ['a.com', 'b.com'] }, { domain: 'solo-uno.es', rank: 60, linksTo: ['b.com'] }]);
   });
   it('con un solo competidor basta con 1', () => {
     expect(filterGap([{ domain: 'x.es', rank: 20, linksTo: ['a.com'] }], 1)).toHaveLength(1);

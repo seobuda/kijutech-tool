@@ -148,7 +148,7 @@ export function distinctiveNames(names: string[], question: string): string[] {
 }
 
 /** Directorios, buscadores y redes: no son «la competencia que aparece en su lugar». */
-const NOT_COMPETITORS = /(^|\.)(google|youtube|facebook|instagram|linkedin|twitter|tiktok|wikipedia|reddit|tripadvisor|doctoralia|paginasamarillas|yelp|cylex|habitissimo|cronoshare|milanuncios|infoisinfo|guiaempresa|einforma|axesor|empresite|booking|trustpilot|apple|bing|yahoo|amazon|elmundo|elpais|lavanguardia|20minutos|abc|cadenaser|rtve)\.[a-z.]+$/i;
+const NOT_COMPETITORS = /(^|\.)(google|youtube|facebook|instagram|linkedin|twitter|tiktok|pinterest|wikipedia|reddit|tripadvisor|doctoralia|paginasamarillas|yelp|cylex|habitissimo|cronoshare|milanuncios|infoisinfo|guiaempresa|einforma|axesor|empresite|booking|trustpilot|apple|bing|yahoo|amazon|elmundo|elpais|lavanguardia|20minutos|abc|cadenaser|rtve)\.[a-z.]+$/i;
 export function otherSources(sources: string[], clientDomain: string | null): string[] {
   const own = host(clientDomain);
   return sources.filter((s) => s && s !== own && !(own && s.endsWith(`.${own}`)) && !NOT_COMPETITORS.test(s));

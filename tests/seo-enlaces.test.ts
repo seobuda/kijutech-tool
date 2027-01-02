@@ -83,6 +83,9 @@ describe('qué no puede salir', () => {
     expect(E.noSeEscribe('elpais.com')).toBe(true);
     expect(E.noSeEscribe('sede.gob.es')).toBe(true);
     expect(E.noSeEscribe('gremiodepintores.es')).toBe(false);
+    for (const x of ['pinterest.com', 'es.pinterest.com', 'amazon.es']) expect(E.noSeEscribe(x), x).toBe(true);
+    const orden = [{ domain: 'nytimes-blog.com', rank: 90 }, { domain: 'casa.com', rank: 30 }, { domain: 'grande.es', rank: 80 }, { domain: 'mediana.es', rank: 35 }].sort(E.mejorPrimero);
+    expect(orden.map((x) => x.domain)).toEqual(['mediana.es', 'grande.es', 'casa.com', 'nytimes-blog.com']);
   });
 });
 

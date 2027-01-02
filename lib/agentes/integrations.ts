@@ -523,23 +523,26 @@ export async function dataForSeoLinkSummary(tenantId: string, domain: string): P
   return { summary: { backlinks: num(x.backlinks), referringDomains: num(x.referring_domains), rank: num(x.rank), spamScore: num(x.info?.target_spam_score ?? x.backlinks_spam_score) }, costUsd: cost };
 }
 
+/** Cada resultado es `{ domain_intersection: { "1": { target, rank }, "2": … }, summary }`: `target` es la web que enlaza y el número, el competidor. */
+export function leerInterseccion(items: unknown[], destinos: Record<string, string>): { domain: string; rank: number | null; linksTo: string[] }[] {
+  return items.flatMap((it) => {
+    const por = (it as { domain_intersection?: Record<string, { target?: string; rank?: number } | null> } | null)?.domain_intersection ?? {};
+    const hits = Object.entries(por).flatMap(([k, v]) => (v?.target && destinos[k] ? [{ a: destinos[k], v }] : []));
+    if (!hits.length) return [];
+    return [{ domain: String(hits[0].v.target).replace(/^www\./, ''), rank: hits.reduce<number | null>((m, h) => (typeof h.v.rank === 'number' ? Math.max(m ?? 0, h.v.rank) : m), null), linksTo: hits.map((h) => h.a) }];
+  });
+}
+
 export async function dataForSeoLinkIntersection(tenantId: string, targets: string[], exclude: string[], limit: number): Promise<{ domains: { domain: string; rank: number | null; linksTo: string[] }[]; costUsd: number }> {
   const creds = await dfsAuth(tenantId);
   const tg = Object.fromEntries(targets.slice(0, 20).map((d, i) => [String(i + 1), d]));
-  type Item = Record<string, { domain?: string; rank?: number } | undefined>;
-  const r = await dfs<{ cost?: number; tasks?: DfsTask<{ items?: Item[] | null }>[] }>(creds, '/backlinks/domain_intersection/live', [
-    { targets: tg, exclude_targets: exclude.slice(0, 10), include_subdomains: true, limit: Math.min(Math.max(limit, 1), 100), intersection_mode: 'partial', rank_scale: 'one_hundred' }
+  const r = await dfs<{ cost?: number; tasks?: DfsTask<{ items?: unknown[] | null }>[] }>(creds, '/backlinks/domain_intersection/live', [
+    { targets: tg, order_by: ['1.rank,desc'], exclude_targets: exclude.slice(0, 10), include_subdomains: true, limit: Math.min(Math.max(limit, 1), 300), intersection_mode: 'partial', rank_scale: 'one_hundred' }
   ]);
   const t = r.tasks?.[0];
   const cost = typeof t?.cost === 'number' ? t.cost : 0;
   if (!t || t.status_code !== 20000) throw costError(`DataForSEO huecos de enlaces: ${t?.status_code ?? '?'} ${t?.status_message ?? ''}`, cost);
-  const out: { domain: string; rank: number | null; linksTo: string[] }[] = [];
-  for (const it of t.result?.[0]?.items ?? []) {
-    const hits = Object.entries(it ?? {}).filter(([, v]) => v && typeof v === 'object' && v.domain);
-    if (!hits.length) continue;
-    out.push({ domain: String(hits[0][1]!.domain).replace(/^www\./, ''), rank: num(hits[0][1]!.rank), linksTo: hits.map(([k]) => tg[k]).filter(Boolean) });
-  }
-  return { domains: out, costUsd: cost };
+  return { domains: leerInterseccion(t.result?.[0]?.items ?? [], tg), costUsd: cost };
 }
 
 export async function dataForSeoLinkNewLost(tenantId: string, domain: string, fromYmd: string): Promise<{ months: { month: string; newDomains: number; lostDomains: number }[]; costUsd: number }> {

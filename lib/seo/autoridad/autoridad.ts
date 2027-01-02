@@ -81,7 +81,28 @@ export async function runAutoridad(tenantId: string, projectId: string): Promise
   const done = new Set((await db.select({ domain: seoLinkSnapshots.domain }).from(seoLinkSnapshots).where(and(eq(seoLinkSnapshots.projectId, projectId), eq(seoLinkSnapshots.month, month)))).map((r) => r.domain));
   let calls = 0;
   let stopped = false;
+  let sinHuecos = false;
   const links = src.links;
+  /** Quién enlaza a dos o más competidores y no al cliente. Un fallo se dice: si no, parece que no hay ninguno. */
+  const huecos = async (client: string) => {
+    const g = await spend(tenantId, projectId, 'huecos', COST.gap, () => links.intersection(tenantId, d.competitors, [client], 300)).catch((e) => {
+      console.error('[seo] autoridad: huecos', e instanceof Error ? e.message : e);
+      return undefined;
+    });
+    if (!g) {
+      sinHuecos = true;
+      return null;
+    }
+    calls++;
+    return { gap: filterGap(g.domains, d.competitors.length), cost: g.costUsd };
+  };
+  // El resumen del mes ya está, pero sin huecos: se vuelve a mirar solo eso.
+  if (done.has(d.client) && d.competitors.length >= 2) {
+    const suya = and(eq(seoLinkSnapshots.tenantId, tenantId), eq(seoLinkSnapshots.projectId, projectId), eq(seoLinkSnapshots.domain, d.client), eq(seoLinkSnapshots.month, month));
+    const [x] = await db.select({ id: seoLinkSnapshots.id, gap: seoLinkSnapshots.gap }).from(seoLinkSnapshots).where(suya).limit(1);
+    const h = x && !(x.gap ?? []).length ? await huecos(d.client) : null;
+    if (x && h?.gap.length) await db.update(seoLinkSnapshots).set({ gap: h.gap }).where(and(eq(seoLinkSnapshots.id, x.id), eq(seoLinkSnapshots.tenantId, tenantId)));
+  }
   for (const dom of [d.client, ...d.competitors]) {
     if (done.has(dom)) continue;
     const isClient = dom === d.client;
@@ -107,12 +128,9 @@ export async function runAutoridad(tenantId: string, projectId: string): Promise
         calls++;
       }
       if (d.competitors.length >= 2) {
-        const g = await spend(tenantId, projectId, 'huecos', COST.gap, () => links.intersection(tenantId, d.competitors, [dom], 100)).catch(() => undefined);
-        if (g) {
-          gap = filterGap(g.domains, d.competitors.length);
-          cost += g.costUsd;
-          calls++;
-        }
+        const h = await huecos(dom);
+        gap = h?.gap ?? [];
+        cost += h?.cost ?? 0;
       }
     }
     await db
@@ -121,7 +139,7 @@ export async function runAutoridad(tenantId: string, projectId: string): Promise
       .onConflictDoNothing();
   }
   await syncLinkFindings(tenantId, projectId).catch((e) => console.error('[seo] autoridad: hallazgos', e instanceof Error ? e.message : e));
-  return { status: stopped ? 'aviso' : 'ok', summary: `${calls} consulta(s) de enlaces (${d.competitors.length} competidor(es) confirmado(s)).${stopped ? ' Parado por el tope de Autoridad del mes.' : ''}${d.competitors.length < 2 ? ' Con menos de 2 competidores confirmados no se buscan huecos.' : ''}` };
+  return { status: stopped || sinHuecos ? 'aviso' : 'ok', summary: `${sinHuecos ? 'No se han podido mirar los huecos de enlaces. ' : ''}${calls} consulta(s) de enlaces (${d.competitors.length} competidor(es) confirmado(s)).${stopped ? ' Parado por el tope de Autoridad del mes.' : ''}${d.competitors.length < 2 ? ' Con menos de 2 competidores confirmados no se buscan huecos.' : ''}` };
 }
 
 /** Un hallazgo por proyecto si hay 5 o más huecos de calidad: se propone «Conseguir enlaces externos». */

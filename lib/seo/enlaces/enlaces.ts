@@ -19,7 +19,7 @@ import { negocioDe } from '@/lib/seo/prepara/datos';
 import { deFuera, delNegocio, escribir, type Quien } from '@/lib/seo/prepara/ia';
 import { sinPersonales } from '@/lib/seo/prepara/rules';
 import { projectBasics } from '@/lib/seo/posiciones/posiciones';
-import { contactoDe, enlaceA, EN_MARCHA, fallosEnlace, MAX_EN_MARCHA, montar, noSeEscribe, porQueNo, PROMPT_ENLACE, recordatorio, textoDe, tocaCerrar, tocaRecordar, vendeEnlaces, type Mensaje, type Origen } from '@/lib/seo/enlaces/rules';
+import { contactoDe, enlaceA, EN_MARCHA, fallosEnlace, MAX_EN_MARCHA, montar, mejorPrimero, noSeEscribe, porQueNo, PROMPT_ENLACE, recordatorio, textoDe, tocaCerrar, tocaRecordar, vendeEnlaces, type Mensaje, type Origen } from '@/lib/seo/enlaces/rules';
 
 export const ENLACE_JOB = 'seo.enlace';
 const UA = 'Mozilla/5.0 (compatible; KijutechBot/1.0; +https://kijutech.com)';
@@ -88,7 +88,7 @@ export async function buscar(tenantId: string, projectId: string, by: string): P
   if (!basics?.domain) return { ok: false, error: 'El proyecto no tiene web. Ponla en la ficha del cliente.' };
   const no = new Set([...fuera, ...ya.map((x) => x.d), basics.domain]);
   const salen: { d: string; origin: Origen }[] = [];
-  for (const x of [...(foto?.gap ?? []).map((g) => ({ d: g.domain, origin: 'competencia' as const })), ...ia.citadas.map((c) => ({ d: c.web, origin: 'ia' as const }))]) {
+  for (const x of [...[...(foto?.gap ?? [])].sort(mejorPrimero).map((g) => ({ d: g.domain, origin: 'competencia' as const })), ...ia.citadas.map((c) => ({ d: c.web, origin: 'ia' as const }))]) {
     if (salen.length >= caben) break;
     if (no.has(x.d) || noSeEscribe(x.d)) continue;
     no.add(x.d);

@@ -15,8 +15,11 @@ export type Mensaje = { asunto: string; texto: string; /** En catalán. */ ca?: 
 const llano = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const palabras = (s: string) => s.split(/\s+/).filter(Boolean).length;
 
-/** Medios enormes, foros y administraciones: un mensaje nuestro no consigue nada y quema la marca. */
-const NO_SE_ESCRIBE = /(^|\.)(elpais|elmundo|lavanguardia|abc|20minutos|elconfidencial|marca|as|sport|elperiodico|eldiario|huffingtonpost|vogue|elle|cosmopolitan|telva|glamour|forocoches|quora|stackexchange|enfemenino|wikihow|nytimes|bbc|cnn)\.[a-z.]+$|\.(gob|gov)(\.[a-z]+)?$/i;
+/** Medios enormes, redes, tiendas gigantes, foros y administraciones: un mensaje nuestro no consigue nada y quema la marca. */
+const NO_SE_ESCRIBE = /(^|\.)(elpais|elmundo|lavanguardia|abc|20minutos|elconfidencial|marca|as|sport|elperiodico|eldiario|huffingtonpost|vogue|elle|cosmopolitan|telva|glamour|forocoches|quora|stackexchange|enfemenino|wikihow|nytimes|bbc|cnn|google|youtube|facebook|instagram|linkedin|twitter|tiktok|pinterest|wikipedia|reddit|tripadvisor|yelp|amazon|ebay|aliexpress|temu|ikea|leroymerlin|medium|blogspot|tumblr)\.[a-z.]+$|\.(gob|gov)(\.[a-z]+)?$/i;
+/** Por dónde empezar: las medianas y de aquí contestan; las gigantes, no. */
+export const mejorPrimero = (a: { domain: string; rank: number | null }, b: { domain: string; rank: number | null }): number => nota(b) - nota(a);
+const nota = (x: { domain: string; rank: number | null }) => (/\.(es|cat|eus|gal)$/i.test(x.domain) ? 2 : 0) + ((x.rank ?? 0) <= 50 ? 1 : 0) + (x.rank ?? 0) / 1000;
 export const noSeEscribe = (dominio: string): boolean => NO_SE_ESCRIBE.test(dominio);
 
 const VENDE = /\b(comprar?|venta|vendemos|contratar?|tarifas?|precios?)( (de|del|por|para|un|una|el|los|tu|tus|nuestros|cada|publicar)){0,3} (enlaces?|backlinks?|posts? patrocinad[oa]s?|articulos? patrocinad[oa]s?|guest posts?)\b|(post|articulos?|enlaces?) patrocinad[oa]s?[^.\n]{0,40}(precio|tarifa|desde|€)|link ?building services|buy (backlinks|guest posts?)/;
