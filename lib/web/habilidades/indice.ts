@@ -10,6 +10,7 @@ import { mejorar } from '@/lib/web/habilidades/contenido/mejorar/habilidad';
 import { meta } from '@/lib/web/habilidades/contenido/meta/habilidad';
 import { pagina_servicio } from '@/lib/web/habilidades/contenido/pagina_servicio/habilidad';
 import { pagina_zona } from '@/lib/web/habilidades/contenido/pagina_zona/habilidad';
+import { restos } from '@/lib/web/habilidades/contenido/restos/habilidad';
 import { retirar } from '@/lib/web/habilidades/contenido/retirar/habilidad';
 import { unir } from '@/lib/web/habilidades/contenido/unir/habilidad';
 import { negocio } from '@/lib/web/habilidades/datos_estructurados/negocio/habilidad';
@@ -71,6 +72,7 @@ export const HABILIDADES: Receta[] = [
   pagina_zona,
   unir,
   retirar,
+  restos,
   enlaces,
   nofollow,
   anclas,

@@ -96,6 +96,7 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   corregir_soft_404: (p) => `Corregir ${p}, que está vacía y parece buena`,
   recuperar_pagina: (p) => `Recuperar ${p}, que pierde clics`,
   contenido_ampliado: (p) => `Ampliar el contenido de ${p}`,
+  restos_ia: (p) => `Quitar los restos de la IA de ${p}`,
   contenido_duplicado: (p) => `Quitar el contenido duplicado de ${p}`,
   imagenes_alt: (p) => `Poner el texto alternativo a las imágenes de ${p}`,
   enlazado_interno: (p) => `Enlazar ${p} desde otras páginas`,

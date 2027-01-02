@@ -123,6 +123,7 @@ const RECIPES: Record<string, Recipe> = {
   nap_antiguo_corregido: { technique: 'nap_antiguo_corregido', title: () => 'Corregir teléfonos antiguos publicados', how: 'Mira cada web donde aparece el teléfono antiguo (ver las URLs del hallazgo). Si es un directorio, reclama la ficha o usa su formulario de corrección; si es una web ajena, pide el cambio por correo. Apunta en la tarea qué webs quedan pendientes.', minutesPerUrl: 0, baseHours: 1, metric: 'impresiones', windowDays: 56 },
   recuperar_pagina: { technique: 'recuperar_pagina', title: (n) => (n === 1 ? 'Recuperar una página que pierde clics' : `Recuperar ${n} páginas que pierden clics`), how: 'Han perdido muchos clics de Google en 4 semanas y no es temporada. Para cada una: mira en Search Console qué búsquedas bajaron y en qué posición estaban; comprueba si la página cambió (título, contenido, noindex, redirección), quién la ha adelantado en Google y si coincide con una actualización de Google. Luego actualiza el contenido (fecha, datos, lo que ahora tienen los primeros) y refuerza sus enlaces internos.', minutesPerUrl: 60, baseHours: 0, metric: 'clics', windowDays: 56 },
   contenido_ampliado: { technique: 'contenido_ampliado', title: (n) => `Ampliar el contenido de ${n} página(s)`, how: 'Páginas con muy poco texto. Amplíalas con lo que el cliente necesita saber (servicio, proceso, precios orientativos, preguntas frecuentes) o únelas a otra.', minutesPerUrl: 45, baseHours: 0, metric: 'impresiones', windowDays: 56 },
+  restos_ia: { technique: 'restos_ia', title: (n) => `Quitar los restos de la IA en ${n} página(s)`, how: 'Quedan frases de una conversación con una IA o enlaces propios con la etiqueta de ChatGPT. Quita la frase y deja el enlace con su dirección limpia.', minutesPerUrl: 5, baseHours: 0, metric: 'impresiones', windowDays: 56 },
   contenido_duplicado: { technique: 'contenido_duplicado', title: (n) => `Quitar contenido duplicado en ${n} página(s)`, how: 'Páginas con el mismo texto (o casi). Busca qué bloque las repite (p. ej. un listado de entradas que incrusta otras completas). Une las que sobran con una 301 o diferencia su contenido.', minutesPerUrl: 15, baseHours: 1, metric: 'clics', windowDays: 56 },
   imagenes_alt: { technique: 'imagenes_alt', title: (n) => `Texto alternativo en las imágenes de ${n} página(s)`, how: 'Describe cada imagen en su atributo alt (qué se ve, sin rellenar con palabras clave).', minutesPerUrl: 5, baseHours: 0.5, metric: 'impresiones', windowDays: 56 },
   enlazado_interno: { technique: 'enlazado_interno', title: (n) => `Enlazar ${n} página(s) que están aisladas o muy profundas`, how: 'Enlaza estas páginas desde el menú, el pie o páginas relacionadas, para que estén a 3 clics o menos de la portada.', minutesPerUrl: 5, baseHours: 1, metric: 'posicion', windowDays: 42 },
@@ -178,6 +179,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.not_https': 'https',
   'seo.sitemap_missing': 'sitemap_corregido',
   'seo.noindex_in_sitemap': 'sitemap_corregido',
+  'seo.thanks_indexable': 'sitemap_corregido',
   'seo.non200_in_sitemap': 'sitemap_corregido',
   'seo.canonical_other': 'canonical_corregido',
   'seo.canonical_broken': 'canonical_corregido',
@@ -192,6 +194,8 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.duplicate_content': 'contenido_duplicado',
   'seo.near_duplicate': 'contenido_duplicado',
   'seo.sample_page': 'retirar_pagina',
+  'seo.ai_leftover': 'restos_ia',
+  'seo.ai_tagged_links': 'restos_ia',
   'seo.images_without_alt': 'imagenes_alt',
   'seo.orphan_in_sitemap': 'enlazado_interno',
   'seo.deep_page': 'enlazado_interno',
@@ -320,7 +324,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
 };
 
 /** Mejoran la web o el negocio, no los clics de Google: no se promete lo que no se va a ver. */
-export const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos', 'h1_comentarios']);
+export const SIN_CLICS: ReadonlySet<string> = new Set(['telefono_pulsable', 'llamada_accion', 'accesibilidad_web', 'legal_web', 'medicion_web', 'imagen_principal', 'pie_corregido', 'actualizar_web', 'mantenimiento_web', 'menu_web', 'migas_web', 'contactos_medidos', 'boton_contacto', 'datos_tienda', 'datos_producto_google', 'datos_marcados', 'repasar_cambio', 'robots_corregido', 'formulario_arreglado', 'avisos_contacto', 'idiomas_unidos', 'producto_agotado', 'coletilla_titulos', 'restos_ia', 'h1_comentarios']);
 
 /** Avisos con receta que no crean propuesta: pedir reseñas depende del cliente y lo cubre su programa (Estrategia → Reseñas). */
 export const NO_PROPOSAL: ReadonlySet<string> = new Set(['seo.reviews_behind', 'seo.reviews_stalled']);

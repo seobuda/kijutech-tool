@@ -5,7 +5,7 @@
 // constancia en cada hallazgo (findings.rule_version).
 import { hamming, sha1 } from '@/lib/core/crawl-extract';
 import type { FindingInput } from '@/lib/core/findings-rules';
-import { esDeTramite } from '@/lib/seo/inventario/tramite';
+import { esDeTramite } from '@/lib/core/tramite';
 
 
 export type AuditPage = {
@@ -175,6 +175,7 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       continue; // una variante: sus títulos y textos no cuentan como problemas propios
     }
     // A partir de aquí, solo páginas indexables.
+    if (p.inSitemap && esDeTramite(p.url)) add('seo.thanks_indexable', k, { url: p.url });
     if (sobra === 'ejemplo') add('seo.sample_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
     // Una plantilla del constructor con sus textos de ejemplo: se termina o se retira, no se le mejora el título.
     if (!sobra && p.facts?.sig?.includes('muestra')) {
@@ -182,6 +183,9 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       continue;
     }
     if (sobra) continue; // ni título, ni descripción, ni más texto: no es una página de la empresa
+    const resto = p.facts?.sig?.find((s) => s.startsWith('ia:'))?.slice(3);
+    if (resto) add('seo.ai_leftover', k, { url: p.url, evidence: { frase: resto } });
+    if (p.facts?.sig?.includes('ia_enlaces')) add('seo.ai_tagged_links', k, { url: p.url });
     if (!p.title?.trim()) add('seo.title_missing', k, { url: p.url });
     else if (p.title.trim().length > 65) add('seo.title_long', k, { url: p.url, metric: 'caracteres', value: p.title.trim().length, evidence: { title: p.title.slice(0, 200) } });
     if (!p.metaDescription?.trim()) add('seo.meta_description_missing', k, { url: p.url });

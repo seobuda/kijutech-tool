@@ -34,7 +34,7 @@ export class WebFalsa {
   /** Las de la última entrada creada. */
   categorias: number[] = [];
   private clase = () => ({ terminos: this.categorias, hash: h(`cat${this.categorias}`) });
-  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'contenido.mudar', 'datos_estructurados'];
+  capacidades = ['texto.enlace@gutenberg', 'texto.sustituir@gutenberg', 'texto.insertar@gutenberg', 'texto.borrar@gutenberg', 'texto.nivel@gutenberg', 'enlace.editar', 'imagen.alt', 'meta', 'redireccion.crear', 'contenido.estado', 'contenido.crear', 'contenido.mudar', 'datos_estructurados'];
   /** Otras direcciones: webs ajenas o variantes, por dirección completa. Estado 0: no contesta. */
   fuera = new Map<string, { status: number; location?: string }>();
   /** Averías que se quieran probar: se llama antes de cada petición al plugin. */
@@ -341,6 +341,12 @@ export class WebFalsa {
         const nuevos = (o.bloques as unknown as { tipo: string; html?: string; items?: string[] }[]).map((x) => ({ tipo: x.tipo, html: x.items ? x.items.map((i) => `<li>${i}</li>`).join('') : x.html! }));
         p.trozos.splice(p.trozos.indexOf(t) + (o.posicion === 'antes' ? 0 : 1), 0, ...nuevos);
         apunta(o.op, null, nuevos.map((x) => x.html).join('\n'), () => { p.trozos = p.trozos.filter((x) => !nuevos.includes(x)); return true; });
+        continue;
+      }
+      if (o.op === 'texto.borrar') {
+        const i = p.trozos.indexOf(t);
+        p.trozos.splice(i, 1);
+        apunta(o.op, t.html, null, () => { p.trozos.splice(i, 0, t); return true; });
         continue;
       }
       const antes = t.html;

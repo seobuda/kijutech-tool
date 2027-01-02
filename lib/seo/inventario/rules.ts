@@ -9,7 +9,7 @@ import type { SeoEvidence, SeoOverlapSignals } from '@/lib/db/schema';
 import { hamming } from '@/lib/core/crawl-extract';
 import { contentDecay, type DecayRow } from '@/lib/seo/contenido/rules';
 import { keywordKey, urlType } from '@/lib/seo/demanda/rules';
-import { esDeTramite } from '@/lib/seo/inventario/tramite';
+import { esDeTramite } from '@/lib/core/tramite';
 import { isBrandQuery, normText } from '@/lib/seo/expediente/rules';
 import { cannibalization, lexicalGroups, nombraServicio, tokens, topicValue, type QueryStat, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
 import { jsonldNodes } from '@/lib/seo/salud/audit-rules';

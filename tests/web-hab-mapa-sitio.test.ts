@@ -52,10 +52,20 @@ describe('mapa_sitio', () => {
     expect((await pide('/reformas/')).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('Decide si debe salir') });
     expect(b.web.escrituras).toBe(0);
   });
-  it('nunca esconde una página que hoy puede salir en Google', async () => {
-    b.web.pagina('/gracias/', [relleno]);
+  it.each(['/gracias-por-contactarnos/', '/order-confirmation/'])('%s visible en Google: la oculta, la saca del mapa y se deshace', async (path) => {
+    b.web.pagina(path, [relleno]);
+    b.web.pinta = (p, html) => (b.web.paginas.get(p)?.noindex ? CON_NOINDEX(p, html) : { status: 200, html });
+    const r = await pide(path);
+    expect(r.items[0]).toMatchObject({ status: 'preparado', payload: { vista: [{ antes: 'Puede salir' }] } });
+    expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+    expect(mapa()).not.toContain(path);
+    expect(await b.deshace(r.id)).toBe('deshecha');
+    expect(mapa()).toContain(path);
+  });
+  it('lo demás que hoy puede salir en Google no lo esconde', async () => {
+    b.web.pagina('/acceder/', [relleno]);
     b.web.pinta = (_p, html) => ({ status: 200, html: html.replace('</head>', '<meta name="robots" content="index, max-image-preview:none"></head>') });
-    expect((await pide('/gracias/')).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
+    expect((await pide('/acceder/')).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
     expect(b.web.escrituras).toBe(0);
   });
   it.each(['/formas-de-pago/', '/pruebas-de-alergia/', '/resultados/', '/condiciones-de-venta/'])('%s, aunque lleve a otra página, la decide una persona', async (path) => {

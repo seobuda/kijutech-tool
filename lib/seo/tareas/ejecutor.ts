@@ -46,6 +46,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   redirigir_pagina: brain('redirigir'),
   retirar_pagina: brain('retirar'),
   contenido_ampliado: brain('mejorar'),
+  restos_ia: brain('restos'),
   contenido_actualizado: brain('mejorar'),
   reforzar_pagina_tema: brain('mejorar'),
   optimizar_al_alcance: brain('mejorar'),

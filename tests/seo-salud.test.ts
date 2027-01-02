@@ -1,6 +1,6 @@
 // SEO · Salud técnica (Hito 1, 23 nov 2026): reglas de auditoría sobre el rastreo, generador de JSON-LD y, contra la
 // base de datos en una cuenta de pruebas propia, la cadena rastreo → auditoría → hallazgos (red simulada).
-import { esDeTramite } from '@/lib/seo/inventario/tramite';
+import { esDeTramite } from '@/lib/core/tramite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -149,6 +149,14 @@ describe('Salud: reglas de auditoría', () => {
     // A un paso de la compra o a un «gracias» no se llega por un enlace: no están aislados.
     for (const u of ['/checkout/', '/order-confirmation/', '/order-failed/', '/finalizar-compra/', '/gracias-por-contactarnos/', '/tienda/carrito']) expect(esDeTramite(`https://a.es${u}`), u).toBe(true);
     for (const u of ['/', '/order/', '/como-hacer-un-pedido/', '/pagos-a-plazos/', '/gracias/regalos-de-boda/', '/servicios/pedido-online/', '/order-online/', '/tarjetas/thank-you-cards/', '/transaction-monitoring/']) expect(esDeTramite(`https://a.es${u}`), u).toBe(false);
+  });
+
+  it('una página de gracias a la vista de Google se avisa; un resto de la IA y los enlaces de ChatGPT, también', () => {
+    const pages = [page(ROOT, { depth: 0 }), page('https://web.es/gracias/'), page('https://web.es/blog/', { facts: { sig: ['ia:¿Te lo preparo?', 'ia_enlaces'] } })];
+    const f = auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(pages.map((p) => [p.urlHash, 1])), truncated: false });
+    expect(f.filter((x) => x.kind === 'seo.thanks_indexable').map((x) => x.url)).toEqual(['https://web.es/gracias/']);
+    expect(f.find((x) => x.kind === 'seo.ai_leftover')).toMatchObject({ url: 'https://web.es/blog/', evidence: { frase: '¿Te lo preparo?' } });
+    expect(f.some((x) => x.kind === 'seo.ai_tagged_links')).toBe(true);
   });
 
   it('sitemap ausente, negocio sin marcar, FAQ y reseñas propias', () => {

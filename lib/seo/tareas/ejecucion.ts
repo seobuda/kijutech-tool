@@ -35,7 +35,7 @@ async function con404(item: SeoPlanItem, urls: string[]): Promise<string[]> {
   // Lo de Cloudflare no es una página: se coló en repasos antiguos.
   return urls.filter((u) => no.has(u) && !u.includes('/cdn-cgi/'));
 }
-const SOBRA_EN_EL_MAPA = new Set(['seo.noindex_in_sitemap', 'seo.non200_in_sitemap']);
+const SOBRA_EN_EL_MAPA = new Set(['seo.noindex_in_sitemap', 'seo.non200_in_sitemap', 'seo.thanks_indexable']);
 /** Por qué no se ofrece Brain en un trabajo que otras veces sí hace. */
 const NADA: Record<string, string> = {
   rotas: 'No queda ninguna dirección con error 404 que arreglar: el resto va a mano.',

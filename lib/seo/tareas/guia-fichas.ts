@@ -49,6 +49,7 @@ export const TIPO_TECNICA: Record<string, TipoTarea> = {
   contenido_nuevo: 'contenido',
   contenido_actualizado: 'contenido',
   contenido_ampliado: 'contenido',
+  restos_ia: 'contenido',
   contenido_duplicado: 'contenido',
   recuperar_pagina: 'contenido',
   optimizar_al_alcance: 'contenido',
@@ -1059,6 +1060,22 @@ export const FICHAS: Record<string, Ficha> = {
     ],
     bien: 'La página resuelve las dudas básicas y pasa de 200 palabras.',
     error: 'Rellenar con frases vacías para llegar al número.'
+  },
+  restos_ia: {
+    para: 'Para que nadie lea lo que una IA le decía a quien escribió el texto.',
+    que: 'En estas páginas quedan frases de una conversación con una IA, o enlaces propios con la etiqueta de ChatGPT.',
+    queUna: 'En la página quedan frases de una conversación con una IA, o enlaces propios con la etiqueta de ChatGPT.',
+    gana: 'Una página que da confianza y visitas bien contadas en Analytics. No esperes más visitas solo por esto.',
+    concepto: ['¿Qué es un resto de la IA?', 'Algo que se copió de más, como «¿Te lo preparo?». La etiqueta es lo que ChatGPT añade al final de un enlace.'],
+    pasos: [
+      'Abre la página y busca la frase que no va dirigida a tu cliente.',
+      'Bórrala en WordPress y comprueba que el párrafo se entiende.',
+      'En los enlaces a la propia web, borra desde «?utm_source» hasta el final.',
+      'Si el enlace sale en muchas páginas, cámbialo en la plantilla.',
+      'Pulsa Actualizar y vuelve a leer la página.'
+    ],
+    bien: 'No queda ninguna frase de la IA y los enlaces propios van limpios.',
+    error: 'Borrar un párrafo entero que sí decía algo útil.'
   },
   contenido_duplicado: {
     para: 'Para que Google sepa qué página tiene que mostrar.',

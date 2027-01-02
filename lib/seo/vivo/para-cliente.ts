@@ -13,6 +13,7 @@ export const PARA_CLIENTE: Record<string, string> = {
   meta_descripcion: 'Descripciones nuevas para los resultados de Google',
   encabezados: 'Titulares ordenados dentro de las páginas',
   contenido_ampliado: 'Páginas con poco texto, más completas',
+  restos_ia: 'Textos repasados: fuera frases que sobraban',
   idiomas_corregidos: 'Versiones en otros idiomas, bien enlazadas',
   adaptar_movil: 'Páginas que se ven mejor en el móvil',
   imagenes_optimizadas: 'Imágenes más ligeras',

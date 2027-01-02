@@ -111,7 +111,7 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     texto: "Tarea: escribir tres llamadas a la acción distintas para {{donde}}. Se publicará una. El botón lleva a {{destino}}.\nDile qué puede hacer ahora y qué conseguirá, con las palabras del servicio que ha leído.\n- Título: de 3 a 8 palabras, 60 caracteres como mucho. Sin punto final.\n- Frase: una sola, de 8 a 22 palabras, acabada en punto. Qué pasa cuando contacte, solo si la página lo dice.\n- Botón: de 2 a 4 palabras, empieza por un verbo y encaja con el destino. Si es una llamada, que diga que es para llamar.\n- Tres enfoques distintos: el resultado, el siguiente paso y la duda que resuelve.\nNo metas prisa ni pongas plazos, precios, regalos, ofertas ni garantías. No digas «gratis» ni «sin compromiso» si la página no lo dice.\nNo uses «·» ni «|». Trata a quien lee igual que la página (tú o usted).\nResponde {\"opciones\":[{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"},{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"},{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"}]}."
   },
   mapa_sitio: {
-    descripcion: "Saca del mapa del sitio las páginas de carrito, pago, cuenta o gracias que ya están ocultas a Google. Sin IA.",
+    descripcion: "Saca del mapa del sitio las páginas de carrito, pago, cuenta o gracias, y oculta a Google las de gracias y pedido. Sin IA.",
     huella: 'e3b0c44298fc',
     texto: ""
   },
@@ -204,6 +204,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     descripcion: "Pone arriba de una página un párrafo que responde en 40 a 60 palabras y, si aportan, preguntas reales con su respuesta.",
     huella: '532b48f9c6b4',
     texto: "Tarea: añadir arriba de esta página un párrafo que responda directamente a la búsqueda principal, y algunas preguntas al final si aportan.\n- \"respuesta\": de 40 a 60 palabras, contadas. La primera frase ya responde, con el nombre de lo que se busca; se entiende sola, sin leer lo demás. Sin saludos, sin \"en este artículo\" y sin vender.\n- Todo sale de la página o de lo que sabes del negocio. Si falta el dato que respondería, no lo rodees: ponlo en \"faltan\" y deja \"respuesta\" vacía.\n- \"preguntas\": de 0 a 4, solo si la página no las responde ya. En \"de\" copia, letra por letra, la búsqueda real de la que sale. La respuesta, de 15 a 60 palabras.\n- Si el primer párrafo ya responde bien, responde solo {\"ya\":true}.\nResponde {\"respuesta\":\"…\",\"titulo_preguntas\":\"Preguntas frecuentes\",\"preguntas\":[{\"pregunta\":\"…\",\"respuesta\":\"…\",\"de\":\"…\"}],\"faltan\":[\"…\"]}. Texto sin HTML."
+  },
+  restos: {
+    descripcion: "Quita lo que se copió sin querer de una conversación con una IA, como «¿Te lo preparo?», y la etiqueta de ChatGPT en los enlaces propios. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
   },
   retirar: {
     descripcion: "Pasa una página a borrador. Nunca borra. Una persona lo ve antes. Sin IA.",

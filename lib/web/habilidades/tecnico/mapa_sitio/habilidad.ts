@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { locsFromSitemap, parseRobots } from '@/lib/core/robots';
+import { esDeTramite } from '@/lib/core/tramite';
 import { abrir, filas, ocultaEnGoogle, ruta, txt, web } from '@/lib/web/habilidades/comun';
 import type { Ctx, Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { mismaUrl } from '@/lib/web/runs/rules';
@@ -8,6 +9,7 @@ import { mismaUrl } from '@/lib/web/runs/rules';
 const MAX_MAPAS = 20;
 /** Las únicas que Brain saca por su cuenta: nunca tienen que salir en Google. Todo lo demás lo decide una persona. */
 const DE_COMPRA = /^\/(?:[a-z]{2}\/)?(?:(?:tienda|shop|botiga)\/)?(?:carrito|cistella|cart|checkout|finalizar-compra|finalitzar-compra|pago|mi-cuenta|el-meu-compte|my-account|login|acceder|gracias|gracies|thank-you|gracias-por-[a-z0-9-]+|gracies-per-[a-z0-9-]+)\/?$/;
+const esDeServicio = (url: string) => DE_COMPRA.test(ruta(url).toLowerCase()) || esDeTramite(url);
 type Mapas = { leidos: { url: string; paginas: string[] }[]; /** Alguno no se ha podido leer: no se puede decir que una página no esté. */ incompleto: boolean };
 /** Por `sitio`, que es nuevo en cada tramo: nunca se comparte entre webs. */
 const LEIDOS = new WeakMap<object, Promise<Mapas>>();
@@ -38,13 +40,13 @@ async function leerMapas(ctx: Ctx): Promise<Mapas> {
 export const mapa_sitio: Receta = {
   key: 'mapa_sitio',
   area: 'tecnico',
-  version: 1,
+  version: 2,
   fase: 'en_prueba',
   estreno: true,
   piensa: 'codigo',
   accion: 'Limpiar el mapa del sitio',
   necesita: ['meta'],
-  antes: false,
+  antes: true,
   sigueViva: true,
   entradas: (i) => filas(i.pages).filter((p) => web(txt(p.url))).map((p) => ({ url: txt(p.url), clave: txt(p.url), etiqueta: 'Página que sobra en el mapa', datos: {} })),
   planificar: async (ctx, e) => {
@@ -63,7 +65,7 @@ export const mapa_sitio: Receta = {
     if (!portada) return manual('Brain no ha podido abrir la portada para comparar.');
     // Con la web entera oculta, marcar una página la dejaría oculta también cuando se abra la web.
     if (ocultaEnGoogle(portada, ctx.origen)) return manual('La web entera está oculta a Google: primero hay que decidir si se abre.');
-    if (!DE_COMPRA.test(ruta(e.url).toLowerCase())) {
+    if (!esDeServicio(e.url)) {
       if (lleva) return manual(`Está en el mapa y lleva a ${ruta(v.finalUrl)}. Si ya no se usa, pásala a borrador.`);
       const html = await ctx.publica(e.url);
       if (!html) return manual('Brain no ha podido abrir la página.');
@@ -71,12 +73,14 @@ export const mapa_sitio: Receta = {
       return manual('Está oculta a Google y a la vez en el mapa. Decide si debe salir: si es que sí, quítale el «noindex».');
     }
     // El pago vacío lleva al carrito. Si lleva a cualquier otro sitio, no es lo de siempre.
-    if (lleva && !DE_COMPRA.test(ruta(v.finalUrl).toLowerCase())) return manual(`Está en el mapa y lleva a ${ruta(v.finalUrl)}. Mira si es lo que debe hacer.`);
+    if (lleva && !esDeServicio(v.finalUrl)) return manual(`Está en el mapa y lleva a ${ruta(v.finalUrl)}. Mira si es lo que debe hacer.`);
+    let visible = false;
     if (!lleva) {
       const html = await ctx.publica(e.url);
       if (!html) return manual('Brain no ha podido abrir la página.');
-      // Si hoy puede salir, alguien la dejó así: aquí no se esconde nada que se vea.
-      if (!ocultaEnGoogle(html, e.url)) return { tipo: 'ya', motivo: 'Se abre y puede salir en Google: está bien en el mapa.' };
+      // Que un «gracias» o un pedido se vean en Google no lo ha decidido nadie: es como nacen. Lo demás se deja como está.
+      visible = !ocultaEnGoogle(html, e.url);
+      if (visible && !esDeTramite(e.url)) return { tipo: 'ya', motivo: 'Se abre y puede salir en Google: está bien en el mapa.' };
     }
     const a = await abrir(ctx, e.url);
     if ('plan' in a) return a.plan;
@@ -86,12 +90,12 @@ export const mapa_sitio: Receta = {
     return {
       tipo: 'cambiar',
       peticiones: [{ objeto: p.objeto, ops: [{ op: 'meta', hash: p.meta.hash, noindex: true }] }],
-      vista: [{ etiqueta: 'En el mapa del sitio', antes: 'Aparece', despues: 'Fuera', contexto: lleva ? `${p.titulo}: lleva a ${ruta(v.finalUrl)}` : `${p.titulo}: ya estaba oculta a Google` }],
-      espera: { pagina: e.url, tambien: suyos.map((m) => m.url) }
+      vista: [visible ? { etiqueta: 'En Google', antes: 'Puede salir', despues: 'Oculta, y fuera del mapa del sitio', contexto: `${p.titulo}: a esta página solo se llega después de enviar o comprar algo` } : { etiqueta: 'En el mapa del sitio', antes: 'Aparece', despues: 'Fuera', contexto: lleva ? `${p.titulo}: lleva a ${ruta(v.finalUrl)}` : `${p.titulo}: ya estaba oculta a Google` }],
+      espera: { pagina: e.url, oculta: visible, tambien: suyos.map((m) => m.url) }
     };
   },
   comprobar: (p, espera, url) => {
-    if (!(Array.isArray(espera.tambien) && espera.tambien.includes(url))) return p.html ? null : 'Brain no ha podido abrir la página para comprobarlo.';
+    if (!(Array.isArray(espera.tambien) && espera.tambien.includes(url))) return !p.html ? 'Brain no ha podido abrir la página para comprobarlo.' : espera.oculta && !ocultaEnGoogle(p.html, url) ? 'la página sigue visible para Google. Vacía la caché en WordPress.' : null;
     // Un mapa que se queda sin páginas deja de existir.
     if (p.status === 404 || p.status === 410) return null;
     if (!p.html) return 'Brain no ha podido abrir el mapa del sitio.';

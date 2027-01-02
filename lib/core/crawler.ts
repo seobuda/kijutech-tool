@@ -13,7 +13,8 @@ import { crawlLinks, crawlPages, crawlRuns, type CrawlRun } from '@/lib/db/schem
 import { publicFetch, resolvesPublic } from '@/lib/core/net';
 import { enqueueJob, registerJobKind, type JobContext } from '@/lib/core/jobs';
 import { esDeMuestra } from '@/lib/core/muestra';
-import { extractPage, normalizeUrl, sameSite, sha1 } from '@/lib/core/crawl-extract';
+import { propiosConEtiqueta, puedeLlevarRestos, restoDeIA } from '@/lib/core/restos-ia';
+import { extractMain, extractPage, normalizeUrl, sameSite, sha1 } from '@/lib/core/crawl-extract';
 import { isAllowed, locsFromSitemap, parseRobots, type RobotsRules } from '@/lib/core/robots';
 
 export const CRAWLER_UA = 'KijutechBot/1.0 (+https://brain.kijutech.com/bot)';
@@ -168,6 +169,9 @@ export async function crawlSlice(ctx: Pick<JobContext, 'heartbeat' | 'signal'>, 
     const page = isHtml ? extractPage(r.body!, u) : null;
     // Solo en las cortas: mirar el texto principal obliga a leer la página otra vez.
     const firmas = [...(page?.signatures ?? []), ...(page && page.wordCount < 600 && esDeMuestra(r.body!, u) ? ['muestra'] : [])];
+    const resto = page && puedeLlevarRestos(r.body!) ? restoDeIA(extractMain(r.body!).text) : null;
+    if (resto) firmas.push(`ia:${resto}`);
+    if (page && propiosConEtiqueta(r.body!, u).length) firmas.push('ia_enlaces');
     await db
       .insert(crawlPages)
       .values({

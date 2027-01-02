@@ -23,6 +23,7 @@ export const TECHNIQUES: Technique[] = [
   { key: 'meta_descripcion', domain: 'seo', label: 'Escribir meta descripciones', metric: 'ctr', windowDays: 28 },
   { key: 'encabezados', domain: 'seo', label: 'Ordenar encabezados (H1)', metric: 'posicion', windowDays: 42 },
   { key: 'contenido_ampliado', domain: 'seo', label: 'Ampliar contenido escaso', metric: 'impresiones', windowDays: 56 },
+  { key: 'restos_ia', domain: 'seo', label: 'Quitar los restos de la IA', metric: 'impresiones', windowDays: 56 },
   { key: 'idiomas_corregidos', domain: 'seo', label: 'Corregir idiomas mal unidos', metric: 'impresiones', windowDays: 56 },
   { key: 'adaptar_movil', domain: 'seo', label: 'Adaptar la página al móvil', metric: 'impresiones', windowDays: 56 },
   { key: 'imagenes_optimizadas', domain: 'seo', label: 'Optimizar imágenes', metric: 'clics', windowDays: 56 },
