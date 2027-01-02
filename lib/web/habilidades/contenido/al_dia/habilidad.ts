@@ -109,7 +109,7 @@ export const al_dia: Receta = {
       tipo: 'cambiar',
       peticiones: [{ objeto: p.objeto, ops }],
       vista: sale.map((x) => ({ etiqueta: x.que, antes: sinMarcas(x.viejo), despues: sinMarcas(listas.get(x.id)!) })),
-      dudoso: sinRepasar ? SIN_REPASAR : cerrado ? `Brain no puede cambiar «${cerrado.texto.trim().slice(0, 80)}», que también lleva el año.` : abiertos.length > MAX ? `Quedan ${abiertos.length - MAX} textos con el año. Encárgalo otra vez al terminar.` : /\b(precios?|cu[aá]nto cuesta|preus?)\b/i.test(titulo) ? 'Habla de precios: mira que las cifras sigan valiendo.' : null,
+      dudoso: sinRepasar ? SIN_REPASAR : cerrado ? `Brain no puede cambiar «${cerrado.texto.trim().slice(0, 80)}», que también lleva el año.` : abiertos.length > MAX ? `Quedan ${abiertos.length - MAX} textos con el año. Quítalo en WordPress.` : /\b(precios?|cu[aá]nto cuesta|preus?)\b/i.test(titulo) ? 'Habla de precios: mira que las cifras sigan valiendo.' : null,
       espera: { titulo: listas.has('titulo') ? titulo : null, google: listas.has('gt') ? listas.get('gt')!.split(MARCA).map((x) => x.trim()).filter((x) => x.length > 2) : null, textos: sale.filter((x) => x.seg).map((x) => sinMarcas(listas.get(x.id)!).slice(0, 80)) }
     };
   },

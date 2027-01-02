@@ -314,9 +314,9 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
     if (muestra.length >= 3 && nombres > 0) out.push(h('web.boton_sin_nombre', null, { plantilla: true }, nombres));
     for (const { url, v } of vistas) if (v.sinNombre > (muestra.length >= 3 ? nombres : 0)) out.push(h('web.boton_sin_nombre', url, {}, v.sinNombre - (muestra.length >= 3 ? nombres : 0)));
     if (portada.zoom) out.push(h('web.zoom_bloqueado', null));
-    if (!portada.privacidad && vistas.every((x) => !x.v.privacidad)) out.push(h('web.sin_textos_legales', null));
-    if (vistas.every((x) => !x.v.mide)) out.push(h('web.sin_medicion', null));
-    else if (vistas.every((x) => !x.v.permiso) && !salud?.cookies?.plugin && mas.permiso !== true && mas.permiso !== null) out.push(h('web.medir_sin_permiso', null));
+    if (!portada.privacidad && muestra.every((x) => !x.v.privacidad)) out.push(h('web.sin_textos_legales', null));
+    if (muestra.every((x) => !x.v.mide)) out.push(h('web.sin_medicion', null));
+    else if (muestra.every((x) => !x.v.permiso) && !salud?.cookies?.plugin && mas.permiso !== true && mas.permiso !== null) out.push(h('web.medir_sin_permiso', null));
     out.push(...delMenu(vistas[0].url, portada, mas), ...delSitio(vistas[0].url, mas));
     // Con pocas páginas nadie se pierde.
     const interiores = muestra.slice(1).filter((x) => !x.v.articulo);
