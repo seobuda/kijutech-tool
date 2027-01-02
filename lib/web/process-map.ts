@@ -163,7 +163,7 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     id: 'web-revisar',
     lane: 'Brain ejecuta',
     name: 'Revisar lo que ha hecho Brain',
-    description: 'Enlaces, «nofollow», títulos, imágenes y encabezados se revisan después. Redirigir (también las direcciones rotas), retirar y mejorar textos se aprueban antes de publicar.',
+    description: 'Enlaces, «nofollow», títulos, imágenes y encabezados se revisan después. Redirigir (también las direcciones rotas, con su enlace del pie o la cabecera), retirar y mejorar textos se aprueban antes de publicar.',
     status: 'built',
     file: 'lib/web/runs/motor.ts',
     when: 'Al terminar el trabajo. La tarea queda «Pendiente de revisar».',

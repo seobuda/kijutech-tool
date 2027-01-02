@@ -1,7 +1,7 @@
 # Tanda T: lo que sale al seguir haciendo de Jesús
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-t-sigue-jesus (encima de feature/marca-s-imagenes-rotas)  
-**Commit:** pendiente
+**Commit:** b53a5c20
 
 ## Qué se construyó
 - `lib/seo/salud/audit-rules.ts`: «contenido escaso» ya no sale en la categoría de un blog ni en páginas de trámite. En las de una tienda, sí.
@@ -11,6 +11,10 @@
 - `lib/seo/tareas/ejecucion.ts`: si la página ya existía, la tarea lo dice; antes hablaba de un borrador que no había.
 - `lib/seo/tareas/ejecucion.ts`: productos, categorías, teléfonos y demás avisos del repaso ya no vuelven a encargar lo marcado como hecho. En DecoranWo pedía 14 productos con 9 terminados.
 - `enlaces`: una frase sin repasar no se publica. `lib/seo/prepara/datos.ts`: la revisión trimestral calla los trabajos internos, como el informe.
+- `tecnico/rotas`: si el enlace roto está en la cabecera, el pie o el lateral, Brain lo cambia allí una vez, pone la redirección y mira en la web que ha cambiado. Sin destino claro, dice dónde está el enlace.
+- `lib/seo/salud/audit-rules-tecnico.ts`: `/wp-admin/` cerrado de serie ya no se cuenta como «Google no puede abrir tus estilos», ni lo que solo carga una página oculta. El aviso dice ahora qué archivo es.
+- `lib/core/crawl-extract.ts`: una página corta con su menú no es «una web pintada con JavaScript».
+- Arreglos (`plan.ts`, `plan-panel.tsx`): dice cuántas horas del mes quedan tras las de la estrategia.
 
 ## Migraciones aplicadas
 Ninguna.
@@ -25,4 +29,8 @@ Ninguna.
 - MuyNoni → Palabras → «Rehacer el mapa»: «radiofrecuencia corporal» sale como página por reforzar.
 
 ## Pendientes detectados
+- `cadenas` sigue sin llegar al menú y al pie: lo manda a una persona.
+- El mapa del sitio con páginas ocultas (carrito, cuenta) lo limpia una persona: Brain no sabe hacerlo.
+- `PLAN-HORAS-DE-BRAIN.md`: hipótesis, sin auditar.
+- Mapa Visual actualizado; `check-architecture-map` en la batería.
 - Sin desplegar: espera a `auditor-ux` junto con R y S.
