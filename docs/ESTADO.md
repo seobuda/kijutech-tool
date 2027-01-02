@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **2 ene 2027 · [Lo que falló al usarlo como Jesús](sessions/2027-01-02-03-brain-marca-detalles.md).** Rama `feature/marca-m-detalles`, sin migración; el registro de Brain indica si está desplegada. Los huecos de enlaces salían siempre a cero, se sigue en Google lo que se publica y los listados de WordPress ya no dan trabajo.
+>
 > **2 ene 2027 · [Lo aprendido con una web real](sessions/2027-01-02-02-brain-marca-web-real.md).** Rama `feature/marca-l-web-real`, sin migración propia; el registro de Brain indica si está desplegada. Los problemas de Google dicen su búsqueda, la marca se reconoce acortada y las páginas de ejemplo de WordPress se proponen retirar.
 >
 > **2 ene 2027 · [Salir en las IA y conseguir enlaces](sessions/2027-01-02-00-brain-marca-ia-y-enlaces.md).** Rama `feature/marca-i-ia`, migración aditiva 0133 (`seo_link_targets`); el registro de Brain indica si está desplegada. El panel de IA propone preguntas a tiendas y revistas, y un hueco abre trabajo. Autoridad elige webs, escribe el mensaje y comprueba el enlace. La mudanza pasa a probada.
