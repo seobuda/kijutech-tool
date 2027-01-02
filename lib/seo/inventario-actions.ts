@@ -7,6 +7,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { db } from '@/lib/db/drizzle';
 import { projects } from '@/lib/db/schema';
 import { publicError } from '@/lib/errors';
+import { avanzarYa } from '@/lib/seo/articulos/articulos';
 import { correctPage, decideOverlap, decideProposal, enqueueInventory, setLinkStatus, type PagePatch } from '@/lib/seo/inventario/inventario';
 
 type Result = { ok: true; message: string; id?: string } | { ok: false; error: string };
@@ -80,8 +81,10 @@ export async function decideProposalAction(projectId: string, id: string, decisi
     if (!(await ownProject(user.tenantId, projectId))) return { ok: false, error: 'Proyecto no encontrado' };
     const r = await decideProposal(user.tenantId, projectId, id, decision, user.name ?? user.email);
     if (!r.ok) return r;
+    // Si no entra en la cola, lo coge la pasada de cada 10 minutos.
+    if (decision === 'aprobada') await avanzarYa(user.tenantId).catch((e) => console.error('[seo] empezar el artículo:', e instanceof Error ? e.message : e));
     refresh(projectId);
-    return { ok: true, id: r.id, message: decision === 'aprobada' ? 'Aprobada.' : decision === 'descartada' ? 'Descartada.' : 'Vuelve a las propuestas.' };
+    return { ok: true, id: r.id, message: decision === 'aprobada' ? 'Aprobada. Brain empieza en unos minutos.' : decision === 'descartada' ? 'Descartada.' : 'Vuelve a las propuestas.' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo guardar la decisión') };
   }

@@ -652,6 +652,10 @@ export async function imageFile(tenantId: string, imageId: string): Promise<{ da
 
 export const ARTICLES_JOB = 'seo.articulos.avanzar';
 let registered = false;
+/** Al aprobar uno: se empieza ya, sin esperar a los 10 minutos. */
+export async function avanzarYa(tenantId: string): Promise<void> {
+  if ((await demoMode(tenantId)) !== 'bloqueada') await enqueueJob({ tenantId, kind: ARTICLES_JOB, priority: 4, dedupeKey: ARTICLES_JOB });
+}
 /** Lo llama registerSeoCapabilities(): cada 10 min, si hay artículos aprobados a medias, un trabajo en la cola. */
 export function registerArticleJobs(): void {
   if (registered) return;

@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clientAssets, clients, crawlRuns, projectAssets, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoDataSpend, seoProjectSettings, tenants, users, webSettings, webSites } from '@/lib/db/schema';
+import { clientAssets, clients, crawlRuns, jobs, projectAssets, projects, seoArticleImages, seoArticles, seoBriefs, seoContentPages, seoDataSpend, seoProjectSettings, tenants, users, webSettings, webSites } from '@/lib/db/schema';
 import { wpUserProblem, WP_MEDIA_ENABLED } from '@/lib/core/connections-rules';
 import { uploadWordPressMedia } from '@/lib/core/connections';
 import { sha1 } from '@/lib/core/crawl-extract';
@@ -17,7 +17,7 @@ import { seal } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
 import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, enlaceAContacto, language, linkTargets, paginasAfines, palabrasRepetidas, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
 import { geminiImageBytes, generateImage, ImageError, imageInfo, imageSpentThisMonth, placeholderPng, registerImageProvider, reserveImageSpend } from '@/lib/seo/articulos/imagenes';
-import { advanceArticle, advanceArticles, assignArticle, briefToArticle, coverChoices, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, setCover, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
+import { ARTICLES_JOB, advanceArticle, advanceArticles, assignArticle, avanzarYa, briefToArticle, coverChoices, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, setCover, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
 
 const page = (id: string, url: string, q: string | null, extra: Partial<InventoryPage> = {}): InventoryPage => ({ id, url, title: null, h1: null, mainQuery: q, topic: null, service: null, ...extra });
 const SITE = 'https://www.clinica.example';
@@ -688,6 +688,12 @@ describe('artículos contra la base', () => {
     await expect(createDraft(D.t, id)).rejects.toThrow(/apagada/);
   });
 
+  it('al aprobarlo entra en la cola ya, una sola vez', async () => {
+    await avanzarYa(A.t);
+    await avanzarYa(A.t);
+    expect(await db.select({ s: jobs.status }).from(jobs).where(and(eq(jobs.tenantId, A.t), eq(jobs.kind, ARTICLES_JOB)))).toHaveLength(1);
+    await db.delete(jobs).where(and(eq(jobs.tenantId, A.t), eq(jobs.kind, ARTICLES_JOB)));
+  });
   it('actualizar sin página de destino se para con un motivo; una propuesta no arranca', async () => {
     await expect(startArticle(A.t, await articulo(A, { kind: 'actualizar' }), 'x')).rejects.toThrow(/Falta la página/);
     await expect(startArticle(A.t, await articulo(A, { decision: 'propuesta' }), 'x')).rejects.toThrow(/Aprueba antes/);

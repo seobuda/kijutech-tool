@@ -170,7 +170,7 @@ function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEd
       </Caja>
     );
   }
-  return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm">Aprobado. Brain lo prepara en la próxima pasada.</p>{canEdit && <BotonAccion accion="avanzar" id={a.id} principal>Prepararlo ahora</BotonAccion>}</Caja>;
+  return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm">Aprobado. Brain empieza en unos minutos.</p>{canEdit && <BotonAccion accion="avanzar" id={a.id} principal>Prepararlo ahora</BotonAccion>}</Caja>;
 }
 
 function Texto({ a, canEdit }: { a: ArticleDetail; canEdit: boolean }) {

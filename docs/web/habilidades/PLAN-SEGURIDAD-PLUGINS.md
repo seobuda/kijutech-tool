@@ -46,7 +46,8 @@ Los demás no dieron aviso. Solo he comparado las versiones con los rangos publi
    **Prioridad:** hoy «Actualizar WordPress y sus plugins» de muynoni.com salía con prioridad baja y para marzo, con dos fallos conocidos dentro. Con fallo conocido tiene que entrar este mes.
 5. Sin versión nueva (licencia caducada, retirado), lo decide una persona: renovar, cambiar o borrar. **Brain nunca borra ni desactiva un plugin.**
 6. **El maquetador, con cuidado, también lo hace Brain.** Hoy Elementor, Divi y parecidos van siempre a mano, y el único fallo de decoranwo.com es de Elementor. Propuesta: solo si tiene un fallo conocido y es un parche (4.4.3 → 4.4.6), con copia previa, captura antes y después de cinco páginas de tipos distintos y vuelta atrás. Tienda, pagos, reservas e idiomas siguen a mano.
-7. Si la fuente no contesta, el aviso queda «sin comprobar»: ni se crea ni se da por resuelto.
+7. **`web.php_antiguo`**, con el mismo criterio: la web ya dice su PHP y hoy nadie lo mira. muynoni.com va con el 8.0, sin arreglos de seguridad desde noviembre de 2023, y en decoranwo.com PublishPress no se actualiza porque pide otro más nuevo. Las fechas van en una tabla en el código. Cambiarlo es del alojamiento: lo hace una persona.
+8. Si la fuente no contesta, el aviso queda «sin comprobar»: ni se crea ni se da por resuelto.
 
 ## La decisión, puesta a prueba
 - **¿Sirve al objetivo final?** Sí: mantenimiento con prioridad real, y Jesús solo revisa.
