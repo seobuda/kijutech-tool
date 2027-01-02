@@ -22,3 +22,5 @@ Segunda investigación del [plan](PLAN.md), hecha por Fable 5.2 en solo lectura,
 
 ## Sin verificar
 Límites gratuitos de las capturas de Cloudflare, permiso de escritura en la ficha de Google y condiciones de los listados de fallos de seguridad.
+
+- **Fotos con la descripción vacía (2 ene 2027):** 91 de 160 páginas medidas en seis webs, y la auditoría no las cuenta. Plan en [PLAN-FOTOS-SIN-DESCRIBIR.md](PLAN-FOTOS-SIN-DESCRIBIR.md).

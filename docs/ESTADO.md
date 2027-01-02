@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **2 ene 2027 · [Llamadas a mitad de artículo y respuestas que sirven](sessions/2027-01-02-15-brain-tanda-w-llamadas-y-respuestas.md).** Rama `feature/marca-w-siguiente`, sin migración, encima de la tanda V. Aviso `web.articulo_sin_llamada`, la persona puede contestar cuando Brain no da con un texto y guías de cinco pasos.
+>
 > **2 ene 2027 · [Artículos sin paradas y plugins con su motivo](sessions/2027-01-02-14-brain-tanda-v-articulos-y-plugins.md).** Rama `feature/marca-v-contacto-articulos`, sin migración; el registro de Brain indica si está desplegada. El artículo empieza al aprobarlo y enlaza con la página de contacto. «Poner portada» sirve en uno ya publicado. Si un plugin pide otro PHP o WordPress, lo dice.
 >
 > **2 ene 2027 · [Mapa del sitio y enlaces de cabecera y pie](sessions/2027-01-02-13-brain-tanda-u-mantenimiento.md).** Rama `feature/marca-u-mantenimiento`, sin migración; el registro de Brain indica si está desplegada. Habilidad `mapa_sitio`, en prueba: saca del mapa las páginas de compra, cuenta y gracias ya ocultas a Google. Los enlaces con rodeo o rotos del pie se cambian una vez para toda la web.
