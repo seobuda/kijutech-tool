@@ -98,7 +98,7 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/seo/indexacion/indexacion.ts',
     when: 'Cada día (editable: 1 o 7). Entre 30 y 200 páginas, para que todas tengan menos de 30 días.',
     ai: 'Nada.',
-    code: 'Inspección de URL de Search Console, solo lectura (2.000 al día por propiedad). Mira las páginas del inventario que se pueden guardar, sin legales, listados ni parámetros. El motivo sale de los campos con valores fijos. Espera 21 días antes de avisar, salvo en la portada y las de más clics. Calla si ya hay trabajo abierto, si se acaba de mejorar o si Google no ha vuelto. Un fallo de Google no guarda ni cierra nada. Fuente «seo.indexacion:gsc».',
+    code: 'Inspección de URL de Search Console, solo lectura (2.000 al día por propiedad). Mira las páginas del inventario que se pueden guardar, sin legales, listados ni parámetros. El motivo sale de los campos con valores fijos. Espera 21 días antes de avisar, desde que se publicó o desde la última visita de Google, salvo en la portada y las de más clics. Calla si ya hay trabajo abierto, si se acaba de mejorar o si Google no ha vuelto. Un fallo de Google no guarda ni cierra nada. Fuente «seo.indexacion:gsc».',
     tables: ['gsc_inspections', 'gsc_properties', 'seo_content_pages', 'findings', 'interventions', 'crawl_runs']
   },
   {
