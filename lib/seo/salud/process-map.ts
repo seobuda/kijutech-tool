@@ -650,8 +650,8 @@ export const SEO_SALUD_PROCESS_MAP: ProcessStep[] = [
     file: 'lib/seo/tareas/ejecucion.ts',
     when: 'Con el botón de la ficha de la tarea (responsable de SEO). La estrategia no se pone en marcha hasta conectar la web.',
     ai: 'Nada aquí: la usa el módulo Web al preparar cada página.',
-    code: 'Manda solo lo que nadie ha marcado. Al darlo por bueno marca el checklist, cierra la tarea y la comprueba como cualquier otra. Si se deshace, la reabre. Mientras Brain trabaja no se cierra ni se retira.',
-    tables: ['seo_tasks', 'seo_task_events']
+    code: 'Manda solo lo que nadie ha marcado. Al darlo por bueno marca el checklist, cierra la tarea y la comprueba como cualquier otra. Lo que Brain ve bien como está, al aceptarlo, también se marca y su aviso no vuelve. Si se deshace, la reabre. Mientras Brain trabaja no se cierra ni se retira.',
+    tables: ['seo_tasks', 'seo_task_events', 'findings']
   },
   {
     id: 'v2-piloto',

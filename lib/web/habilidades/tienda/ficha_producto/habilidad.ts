@@ -44,7 +44,7 @@ export const ficha_producto: Receta = {
       const ia = await escribirFicha(ctx.q, { nombre: p.titulo, ruta: ruta(e.url), corta, larga, caracteristicas, busqueda, conLarga }, [ctx.nota, pega && `La versión anterior no valía: ${pega}`].filter(Boolean).join('. ') || null);
       ctx.gasto(ia.usd);
       const v = (ia.valor ?? {}) as Record<string, unknown>;
-      if (v.ya === true && corta && larga) return { tipo: 'omitir', motivo: 'La ficha ya se entiende bien.' };
+      if (v.ya === true && corta && larga) return { tipo: 'omitir', motivo: 'La ficha ya se entiende bien.', bien: true };
       const faltan = filasTexto(v.faltan);
       const nueva = txt(v.corta, 1000).replace(/\s+/g, ' ');
       if (!nueva && faltan.length) return { tipo: 'manual', elige: true, motivo: `Faltan datos del producto: ${faltan.join(', ')}.` };

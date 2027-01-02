@@ -55,7 +55,7 @@ export const categoria: Receta = {
       const ia = await escribirCategoria(ctx.q, { nombre: p.titulo, ruta: ruta(e.url), actual, dentro, busqueda }, [ctx.nota, pega && `La versión anterior no valía: ${pega}`].filter(Boolean).join('. ') || null);
       ctx.gasto(ia.usd);
       const v = (ia.valor ?? {}) as Record<string, unknown>;
-      if (v.ya === true && actual) return { tipo: 'omitir', motivo: 'La descripción que tiene ya ayuda a elegir.' };
+      if (v.ya === true && actual) return { tipo: 'omitir', motivo: 'La descripción que tiene ya ayuda a elegir.', bien: true };
       const parrafos = parrafosDe(v.parrafos, 4);
       pega = falla(parrafos.join(' '));
       if (pega) continue;
