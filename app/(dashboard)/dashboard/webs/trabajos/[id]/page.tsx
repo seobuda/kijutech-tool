@@ -48,7 +48,7 @@ export default async function TrabajoPage({ params }: { params: Promise<{ id: st
     const aspecto = ve?.despues ? { mirando: ve.mirando, sinVer: ve.sinVer, sinComparar: ve.sinComparar, avisos: ve.avisos, antes: foto(ve.antes), despues: foto(ve.despues) } : null;
     return {
       id: i.id, url: i.url && /^https?:\/\//.test(i.url) ? i.url : null, pagina: suNombre(i.url) ?? (nombre(run.recipe, items.length, i.url, i.label) || run.title), etiqueta: i.label, estado: i.status, dudoso: i.doubtful || Boolean(aspecto?.avisos.length), aspecto, muestra: muestra.has(i.id) || (i.status === 'comprobado' && Boolean(ve?.mirar)), motivo: i.reason ?? (i.status === 'aplicando' ? (run.status === 'pausada' ? 'Se cortó a medias. Pulsa «Seguir» para terminarla.' : 'Se cortó a medias: mírala en la web.') : null), nota: i.note,
-      edita: site && RECETAS[run.recipe]?.borrador ? enWordPress(site.domain, i.changes as unknown as Hecho[]) : null, vista: p.vista ?? [], ya: Boolean(p.ya), elige: Boolean(p.elige), lleva: run.recipe === 'rotas' && typeof p.espera?.to === 'string' ? p.espera.to : null, tocada: i.changes.some((c) => !c.deshecho), aMedias: i.status === 'aplicando' || Boolean(p.aMedias), movida: Boolean(i.verify?.deriva)
+      edita: site && RECETAS[run.recipe]?.borrador ? enWordPress(site.domain, i.changes as unknown as Hecho[]) : null, vista: p.vista ?? [], ya: Boolean(p.ya), elige: Boolean(p.elige), bien: i.status === 'omitido' && Boolean(p.bien), lleva: run.recipe === 'rotas' && typeof p.espera?.to === 'string' ? p.espera.to : null, tocada: i.changes.some((c) => !c.deshecho), aMedias: i.status === 'aplicando' || Boolean(p.aMedias), movida: Boolean(i.verify?.deriva)
     };
   });
   const e = ESTADO[run.status];

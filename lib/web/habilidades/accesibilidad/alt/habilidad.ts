@@ -7,8 +7,9 @@ import { datosInventados, promesasNuevas } from '@/lib/web/runs/rules';
 
 /** El nombre del archivo sin tamaño ni extensión: la web puede servir otra medida u otro formato. */
 const nombre = (src: string) => decodeURIComponent(src.split(/[?#]/)[0].split('/').pop() ?? '').replace(/\.\w+$/, '').replace(/-(\d+x\d+|scaled)$/, '');
+const deFuera = (src: string, origen: string) => URL.canParse(src) && new URL(src).hostname.replace(/^www\./, '') !== new URL(origen).hostname.replace(/^www\./, '');
 /** ¿Sale esa imagen en la página que ve la gente? */
-export const seEnsena = (html: string, src: string): boolean => { const n = nombre(src); return n.length > 0 && [n, encodeURIComponent(n)].some((x) => html.includes(`/${x}.`) || html.includes(`/${x}-`)); };
+export const seEnsena = (html: string, src: string): boolean => { const n = nombre(src); return n.length > 0 && !/\.\w{2,5}$/.test(src.split(/[?#]/)[0]) ? html.includes(src) || html.includes(src.replace(/&/g, '&amp;')) : n.length > 0 && [n, encodeURIComponent(n)].some((x) => html.includes(`/${x}.`) || html.includes(`/${x}-`)); };
 
 export const alt: Receta = {
   key: 'alt',
@@ -39,6 +40,7 @@ export const alt: Receta = {
       }
     }).slice(0, 12);
     if (!sin.length) return { tipo: 'manual', motivo: 'Las imágenes sin texto no están en el contenido: las pone el tema.' };
+    if (!ver.length && sin.every((x) => deFuera(x.src, ctx.origen))) return { tipo: 'manual', motivo: 'Esas imágenes están guardadas en otra web: súbelas a WordPress y cámbialas en la página.' };
     if (!ver.length) return { tipo: 'manual', motivo: 'Brain no puede abrir esas imágenes para describirlas.' };
     const ia = await describirImagenes(ctx.q, p, ver.map((v) => v.u));
     ctx.gasto(ia.usd);

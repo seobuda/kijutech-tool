@@ -12,6 +12,9 @@ Encargo BRAIN-MARCA. Base: 6142fe75. Construye Opus 5.6. Sale de trabajar la tar
 - Lo usan `canonical` (variantes, listados y copias), `categoria` y `ficha_producto` (cuando el texto ya sirve).
 - `coletilla`: no dice «la plantilla ya está bien» si el nombre largo está tecleado en otra plantilla; «Queda 1»; una dirección mal escrita no rompe la vista.
 
+- `app/(dashboard)/dashboard/webs/trabajos/[id]/`: antes de pulsar, la pantalla dice cuántas páginas dejarán de avisar y dónde se reabren.
+- `alt`: las imágenes pegadas desde Google Docs no llevan extensión y Brain decía que no se enseñaban. Ahora las reconoce y pide subirlas a WordPress.
+
 ## Migraciones aplicadas
 Ninguna.
 
@@ -23,4 +26,6 @@ Ninguna.
 - MuyNoni → «Corregir el canonical de 40 páginas» → «Que lo haga Brain · 7 páginas» → «Entendido»: la tarea queda terminada.
 
 ## Pendientes detectados
+- Un canonical que señala a una página que falla no se acepta nunca como está (`seo.canonical_broken`).
+- En muynoni.com, `/belleza/agua-micelar-…` enseña dos huecos: las imágenes están en Google y ya no se abren. Brain no avisa de imágenes rotas ni las arregla: siguiente tanda.
 - Un aviso aceptado no se reabre si después esa página señala a otra distinta. Se puede reabrir a mano en Salud web.

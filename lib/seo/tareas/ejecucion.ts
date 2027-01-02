@@ -2,7 +2,7 @@ import 'server-only';
 
 // SEO · «Que lo haga Brain» (30 dic 2026). Pide el trabajo por el núcleo y se entera de cómo va: no conoce el módulo Web. Si
 // ese módulo falla o está apagado, la tarea se sigue pudiendo hacer a mano.
-import { and, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { clients, findings, projects, seoContentOverlaps, seoContentPages, seoPlanItems, seoTaskEvents, seoTasks, type SeoPlanItem, type SeoTask } from '@/lib/db/schema';
 import { canExecute, executionSummary, onExecution, requestExecution, type ExecBy, type ExecEvent, type ExecState, type ExecSummary } from '@/lib/core/executions';
@@ -243,7 +243,7 @@ async function alAceptar(t: SeoTask, e: ExecEvent): Promise<void> {
 /** Brain vio que la página está bien así y una persona lo aceptó: su aviso no se vuelve a pedir, ni en otra auditoría. */
 async function aceptarAvisos(t: SeoTask, asi: { url: string; motivo: string }[], by: string): Promise<void> {
   const ids = asi.length ? await avisosDeTarea(t) : [];
-  if (ids.length) for (const x of asi) await db.update(findings).set({ status: 'aceptado', dismissedBy: by, dismissReason: x.motivo.slice(0, 1000) }).where(and(eq(findings.tenantId, t.tenantId), eq(findings.projectId, t.projectId), inArray(findings.id, ids), eq(findings.url, x.url), eq(findings.status, 'abierto')));
+  if (ids.length) for (const x of asi) await db.update(findings).set({ status: 'aceptado', dismissedBy: by, dismissReason: x.motivo.slice(0, 1000) }).where(and(eq(findings.tenantId, t.tenantId), eq(findings.projectId, t.projectId), inArray(findings.id, ids), eq(findings.url, x.url), eq(findings.status, 'abierto'), ne(findings.kind, 'seo.canonical_broken')));
 }
 async function avisosDeTarea(t: SeoTask): Promise<string[]> {
   if (t.origin !== 'plan' || !t.originRef) return [];

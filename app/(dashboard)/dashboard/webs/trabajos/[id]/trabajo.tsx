@@ -15,7 +15,7 @@ import { VIVO } from '../estados';
 type Vista = { etiqueta: string; antes: string | null; despues: string; contexto?: string; otras?: string[]; /** La página donde se ve, si no es la de la tarjeta. */ url?: string; /** Va fijo al pie de la pantalla: en la foto sale al final. */ alPie?: true };
 type Foto = { /** Null: se vio, pero la imagen ya no se guarda. */ src: string | null; ancho: number | null; alto: number | null; /** Si no, solo la primera pantalla. */ entera: boolean };
 type Aspecto = { mirando: boolean; /** Se intentó y no se pudo. */ sinVer: boolean; sinComparar: boolean; avisos: string[]; antes: Foto | null; despues: Foto | null };
-export type Cambio = { id: string; url: string | null; /** El borrador recién creado, en el editor de WordPress. */ edita: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Alguien lo ha cambiado después. */ movida: boolean; /** Cómo se ve la página. Null: no se ha mirado. */ aspecto: Aspecto | null };
+export type Cambio = { id: string; url: string | null; /** El borrador recién creado, en el editor de WordPress. */ edita: string | null; pagina: string; etiqueta: string; estado: string; dudoso: boolean; muestra: boolean; motivo: string | null; nota: string | null; vista: Vista[]; ya: boolean; /** Solo falta decir a qué página lleva. */ elige: boolean; /** La página a la que lleva la redirección. */ lleva: string | null; /** Hay algo suyo puesto en la web. */ tocada: boolean; /** Se cortó al escribir: puede estar puesta. */ aMedias: boolean; /** Está bien como está: al aceptarlo, no se vuelve a avisar. */ bien: boolean; /** Alguien lo ha cambiado después. */ movida: boolean; /** Cómo se ve la página. Null: no se ha mirado. */ aspecto: Aspecto | null };
 const CAMPO = 'w-full rounded-lg border bg-background px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-brand';
 const SUAVE = 'inline-flex min-h-11 items-center px-2 text-sm font-medium underline underline-offset-2 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-brand';
 const PLIEGUE = 'flex min-h-11 cursor-pointer list-none items-center gap-2 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden';
@@ -199,6 +199,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
   const mano = cambios.filter((c) => !vueltas.includes(c) && ['falta', 'manual', 'deshecho'].includes(c.estado) || (!vivo && c.estado === 'aplicando'));
   const { sueltas, grupos } = porMotivo(mano);
   const sin = cambios.filter((c) => ['omitido', 'descartado'].includes(c.estado));
+  const asi = sin.filter((c) => c.bien).length;
   const van = cambios.filter((c) => !['pendiente', 'preparado', 'aplicando'].includes(c.estado) || (estado === 'preparando' && c.estado === 'preparado')).length;
   const sinHacer = !vivo && estado !== 'lista' ? cambios.filter((c) => ['pendiente', 'preparado'].includes(c.estado)).length : 0;
   const faltan = mirar.filter((c) => !vistos.includes(c.id)).length;
@@ -286,6 +287,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
             {estado === 'pausada' && tocadas && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => cancelarTrabajoAction(id))} className={boton()}>Dejarlo aquí y revisar</button>}
             {(mirando || faltan > 0) && <p id="faltan" role="status" className="text-sm text-muted-foreground">{mirando ? 'Brain está mirando cómo ha quedado. Espera un momento.' : faltan === 1 ? 'Queda 1 por mirar' : `Quedan ${faltan} por mirar`}</p>}
           </div>
+          {revisa && tarea && asi > 0 && <p className="text-sm text-muted-foreground">{asi === 1 ? 'Una página está bien como está' : `${asi} páginas están bien como están`}: al aceptarlo, no se vuelve a avisar. Se reabre en «Salud web».</p>}
           {deshacer && <Confirmar texto="Todas las páginas vuelven a como estaban." si="Sí, deshacer" a={a} hace={() => deshacerTrabajoAction(id)} no={() => setDeshacer(false)} />}
         </Caja>
       )}

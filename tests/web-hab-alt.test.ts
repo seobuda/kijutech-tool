@@ -10,6 +10,11 @@ describe('imágenes que se ven', () => {
     ['otro formato y carga diferida', '<img data-src="/cache/despacho.webp">'],
     ['de fondo', '<div style="background:url(/x/despacho.png)">']
   ])('%s: sí', (_, html) => expect(seEnsena(html, S)).toBe(true));
+  it('la pegada desde Google Docs no lleva extensión: se busca su dirección', () => {
+    const g = 'https://lh4.googleusercontent.com/vA0JJSex8Y';
+    expect(seEnsena(`<img src="${g}" width="494">`, g)).toBe(true);
+    expect(seEnsena(`<img src="${S}">`, g)).toBe(false);
+  });
   it('la que está en el editor pero no en la página: no', () => {
     expect(seEnsena('<img src="/x/cocina.png">', S)).toBe(false);
     expect(seEnsena('<img src="/2026/09/salon.png">', 'https://web.test/26.png')).toBe(false);
