@@ -216,10 +216,20 @@ describe('Mapa de contenidos: propuestas', () => {
     expect(nombraElTema('tratamientos faciales', p('Masaje facial en casa'))).toBe(false);
   });
   it('la página del servicio cubre su tratamiento; una ficha de producto, no', () => {
-    const p = { ...pages[0], url: 'https://x.es/acne-facial/', title: 'Acné facial', h1: null, isHome: false, utility: false, indexable: true, queries: [], pageType: 'transaccional' as const };
-    expect(coveredBy('tratamiento acné facial', [{ ...p, role: 'servicio' }])).not.toBeNull();
-    expect(coveredBy('tratamiento acné facial', [{ ...p, role: 'suelta' }])).toBeNull();
-    expect(coveredBy('tratamiento acné facial', [{ ...p, role: 'servicio' }], [], true)).toBeNull();
+    const de = (path: string, o: Partial<RawPage> = {}) => build([raw(path, 'Acné facial', o)]);
+    const cubre = (ps: Page[], estricto = false) => coveredBy('tratamiento acné facial', ps, [], estricto) !== null;
+    const servicio = de('/tratamientos/acne-facial/');
+    const fichas = [de('/producto/acne-facial/'), de('/tienda/acne-facial/'), de('/acne-facial/', { schemaTypes: ['Product'] }), de('/acne-facial/', { jsonld: { '@type': 'Product', name: 'Acné facial' } })];
+    // Las dos salen de assignRoles con el mismo papel: no es lo que las distingue.
+    for (const [p] of [servicio, ...fichas]) expect(p, p.url).toMatchObject({ pageType: 'transaccional', role: 'servicio' });
+    expect(cubre(servicio)).toBe(true);
+    expect(cubre(servicio, true)).toBe(false);
+    for (const f of fichas) expect(cubre(f), f[0].url).toBe(false);
+    // Un servicio que enseña productos sigue siendo un servicio, y manda lo que diga una persona.
+    expect(cubre(de('/acne-facial/', { schemaTypes: ['Service', 'Product'] }))).toBe(true);
+    expect(cubre(de('/tienda/acne-facial/', { fixed: { role: 'servicio' } }))).toBe(true);
+    expect(proposeArticles(input({ pages: fichas[0], ideas: [idea('tratamiento acné facial')] }))).toHaveLength(1);
+    expect(proposeArticles(input({ pages: servicio, ideas: [idea('tratamiento acné facial')] }))).toEqual([]);
   });
   it('nunca lo ya cubierto, lo que tiene brief, lo que pide una página de venta ni variantes de lo mismo', () => {
     expect(coveredBy('dolor de implante', pages)?.urlHash).toBe(h('/blog/dolor-implante'));
