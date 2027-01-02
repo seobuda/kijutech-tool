@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FOUNDATIONS } from '@/lib/seo/estrategia/caso-rules';
 import { TECHNIQUES } from '@/lib/core/techniques';
-import { hechoParaCliente, PARA_CLIENTE, vieneParaCliente } from '@/lib/seo/vivo/para-cliente';
+import { hechoParaCliente, hechoPorPagina, PARA_CLIENTE, vieneParaCliente } from '@/lib/seo/vivo/para-cliente';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
 
 const base = {
@@ -48,6 +48,14 @@ describe('informe mensual: texto determinista', () => {
     expect(vieneParaCliente([{ technique: 'encabezados', title: 'Ordenar el H1 de 6 páginas' }, { technique: 'encabezados', title: 'Ordenar el H1 de 2 páginas' }, { technique: 'web_cambio', title: 'Medir los contactos de la web' }, { technique: 'web_cambio', title: 'Quitar de la plantilla el H1 «Logo» (12 páginas)' }, { technique: 'otra', title: 'Cosa interna' }])).toEqual(['Titulares ordenados dentro de las páginas', 'Contar los contactos que llegan desde la web', 'Un fallo que se repetía en muchas páginas']);
     // Los trabajos de base tienen todos la suya.
     for (const f of Object.values(FOUNDATIONS)) expect(vieneParaCliente([f])[0], f.title).not.toBe(f.title === 'Tener la web en marcha' ? '' : f.title);
+  });
+  it('cuenta lo hecho en cada página, sin repetir y con un tope', () => {
+    const t = (technique: string, urls: string[]) => ({ technique, title: 'Cosa', urls, verdict: null });
+    const pages = hechoPorPagina([t('meta_descripcion', ['https://a.es/itv/', 'https://a.es/']), t('encabezados', ['https://a.es/itv']), t('encabezados', ['https://a.es/itv/', 'no es una dirección']), t('otra', ['https://a.es/x/'])]);
+    expect(pages).toEqual([{ pagina: '/itv', hecho: ['Descripciones nuevas para los resultados de Google', 'Titulares ordenados dentro de las páginas'] }, { pagina: 'La portada', hecho: ['Descripciones nuevas para los resultados de Google'] }]);
+    expect(monthlyReportText({ ...base, pages }).body).toContain('PÁGINA POR PÁGINA\n- /itv: descripciones nuevas para los resultados de Google; titulares ordenados dentro de las páginas.\n- La portada:');
+    expect(monthlyReportText({ ...base, pages: Array.from({ length: 11 }, (_, i) => ({ pagina: `/p${i}`, hecho: ['Algo'] })) }).body).toContain('- Y otras 3 páginas más.');
+    expect(monthlyReportText(base).body).not.toContain('PÁGINA POR');
   });
   it('sin GoHighLevel ni datos, no inventa', () => {
     const r = monthlyReportText({ ...base, leads: { connected: false, month: 0, prev: 0, organic: 0, topPages: [] }, gsc: { clicks: null, prevClicks: null, impressions: null }, positions: null, ai: null, work: [], next: [] });

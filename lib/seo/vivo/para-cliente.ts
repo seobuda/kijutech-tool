@@ -118,4 +118,22 @@ export function hechoParaCliente(work: Hecho[]): { title: string; verdict: strin
   }
   return [...grupos].map(([k, g]) => ({ title: g.paginas.size > 1 ? `${k} (${g.paginas.size} páginas)` : k, verdict: g.resultados.size === 1 ? [...g.resultados][0] : null }));
 }
+/** Lo mismo, visto desde cada página. Primero las que más trabajo han llevado. */
+export function hechoPorPagina(work: Hecho[]): { pagina: string; hecho: string[] }[] {
+  const paginas = new Map<string, Set<string>>();
+  for (const w of work) {
+    const k = fraseDe(w.technique, w.title);
+    if (!k) continue;
+    for (const u of w.urls) {
+      let pagina: string;
+      try {
+        pagina = decodeURI(new URL(u).pathname).replace(/(.)\/$/, '$1');
+      } catch {
+        continue;
+      }
+      paginas.set(pagina, (paginas.get(pagina) ?? new Set<string>()).add(k));
+    }
+  }
+  return [...paginas].map(([p, h]) => ({ pagina: p === '/' ? 'La portada' : p, hecho: [...h] })).sort((a, b) => b.hecho.length - a.hecho.length || a.pagina.localeCompare(b.pagina, 'es'));
+}
 export const vieneParaCliente = (items: { technique: string; title: string }[]): string[] => [...new Set(items.flatMap((i) => fraseDe(i.technique, i.title) ?? []))];

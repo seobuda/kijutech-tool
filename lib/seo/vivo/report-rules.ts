@@ -12,8 +12,11 @@ export type ReportInput = {
   positions: { top3: number; top10: number; tracked: number; /** Día en que se miraron. */ asOf?: string | null } | null;
   ai: { share: number | null; answers: number } | null;
   work: { title: string; verdict: string | null }[];
+  /** Lo hecho en cada página. */
+  pages?: { pagina: string; hecho: string[] }[];
   next: string[];
 };
+const MAX_PAGINAS = 8;
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
 const delta = (a: number | null, b: number | null) => {
@@ -43,6 +46,13 @@ export function monthlyReportText(r: ReportInput): { subject: string; body: stri
   L.push('', 'QUÉ HEMOS HECHO');
   if (r.work.length) for (const w of r.work.slice(0, 10)) L.push(`- ${w.title}${w.verdict ? `: ${VERDICT[w.verdict] ?? w.verdict}` : ''}.`);
   else L.push('- Este mes nos hemos centrado en vigilar la web y preparar los siguientes trabajos.');
+  const pages = r.pages ?? [];
+  if (pages.length) {
+    L.push('', 'PÁGINA POR PÁGINA');
+    for (const p of pages.slice(0, MAX_PAGINAS)) L.push(`- ${p.pagina}: ${p.hecho.map((h) => h.charAt(0).toLowerCase() + h.slice(1)).join('; ')}.`);
+    const mas = pages.length - MAX_PAGINAS;
+    if (mas > 0) L.push(mas === 1 ? '- Y otra página más.' : `- Y otras ${mas} páginas más.`);
+  }
   if (r.next.length) {
     L.push('', 'QUÉ VIENE');
     for (const n of r.next.slice(0, 5)) L.push(`- ${n}.`);

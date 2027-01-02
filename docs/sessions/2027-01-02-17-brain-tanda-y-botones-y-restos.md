@@ -22,6 +22,7 @@ Encargo BRAIN-MARCA. Va encima de la tanda X (`8de7279f`). Base de publicación:
 - `lib/core/tramite.ts` (`esDeOtraEpoca`) y aviso `seo.old_page`: solo si no le llegan visitas de Google.
 - Aviso `web.sin_aviso_legal`: hay privacidad y falta el aviso legal.
 - El aviso del formulario con su código a la vista ya no culpa solo al plugin: en CentrosDym está encendido.
+- El informe del mes cuenta lo hecho página por página (`hechoPorPagina` en `lib/seo/vivo/para-cliente.ts`): las ocho con más trabajo y cuántas más.
 - `docs/web/habilidades/PLAN-FORMULARIO-A-LA-VISTA.md`: sin construir, espera auditoría.
 
 ## Migraciones aplicadas

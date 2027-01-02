@@ -164,7 +164,7 @@ describe('Salud: reglas de auditoría', () => {
   it('una página antigua se avisa, salvo que le lleguen visitas de Google', () => {
     const vieja = 'https://web.es/cocinas-old/';
     const pages = [page(ROOT, { depth: 0 }), page(vieja)];
-    const mira = (clicks: number, enlaces = 1) => kinds(auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(pages.map((p) => [p.urlHash, enlaces])), truncated: false, gscPages: [{ url: vieja, impressions: 90, clicks }] }));
+    const mira = (clicks: number, enlaces = 1) => kinds(auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(pages.map((p) => [p.urlHash, 90])), linkers: new Map(pages.map((p) => [p.urlHash, enlaces])), truncated: false, gscPages: [{ url: vieja, impressions: 90, clicks }] }));
     expect(mira(0)).toContain('seo.old_page');
     expect(mira(4)).not.toContain('seo.old_page');
     expect(mira(0, 30)).not.toContain('seo.old_page');

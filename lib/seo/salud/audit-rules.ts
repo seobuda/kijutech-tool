@@ -40,6 +40,8 @@ export type AuditInput = {
   pages: AuditPage[];
   /** Enlaces internos que recibe cada página (por url_hash). */
   inlinks: Map<string, number>;
+  /** Páginas distintas que enlazan cada una. Falta al volver a mirar una página suelta. */
+  linkers?: Map<string, number>;
   /** ¿El rastreo se cortó por el tope de páginas? Rebaja los hallazgos que dependen de haberlo visto todo. */
   truncated: boolean;
   now?: Date;
@@ -185,7 +187,7 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
     // A partir de aquí, solo páginas indexables.
     if (p.inSitemap && sePuedeOcultar(p.url)) add('seo.thanks_indexable', k, { url: p.url });
     // Si le llegan visitas de Google o la enlaza media web, se está usando: no se propone.
-    if (!sobra && inl <= 2 && esDeOtraEpoca(p.url) && !input.gscPages?.some((g) => g.clicks > 0 && sameUrl(g.url, p.url))) add('seo.old_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
+    if (!sobra && (!input.linkers || (!input.truncated && (input.linkers.get(p.urlHash) ?? 0) <= 2)) && esDeOtraEpoca(p.url) && !input.gscPages?.some((g) => g.clicks > 0 && sameUrl(g.url, p.url))) add('seo.old_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
     if (sobra === 'ejemplo') add('seo.sample_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
     // Una plantilla del constructor con sus textos de ejemplo: se termina o se retira, no se le mejora el título.
     if (!sobra && p.facts?.sig?.includes('muestra')) {

@@ -267,6 +267,12 @@ export async function inlinkCounts(runId: string): Promise<Map<string, number>> 
   return new Map(rows.map((r) => [r.to_hash, Number(r.n)]));
 }
 
+/** Cuántas páginas distintas enlazan cada URL. Los enlaces de una página a sí misma no cuentan. */
+export async function linkerCounts(runId: string): Promise<Map<string, number>> {
+  const rows = (await db.execute(sql`SELECT to_hash, count(DISTINCT from_hash)::int AS n FROM crawl_links WHERE run_id = ${runId} AND from_hash <> to_hash GROUP BY to_hash`)) as unknown as { to_hash: string; n: number }[];
+  return new Map(rows.map((r) => [r.to_hash, Number(r.n)]));
+}
+
 /** Registra el trabajo de rastreo en la cola (lo llama wireApp). */
 export function registerCrawlJobs(): void {
   registerJobKind({

@@ -12,7 +12,7 @@ import { clientAssets, clientLocations, crawlPages, crawlRuns, projectAssets, pr
 import { randomBytes } from 'node:crypto';
 import { publicFetch, resolvesPublic } from '@/lib/core/net';
 import { enqueueJob, ensureScheduleIfMissing, registerJobKind } from '@/lib/core/jobs';
-import { inlinkCounts, startCrawl } from '@/lib/core/crawler';
+import { inlinkCounts, linkerCounts, startCrawl } from '@/lib/core/crawler';
 import { registerFindingKind, syncFindings } from '@/lib/core/findings';
 import { projectWebUrl } from '@/lib/core/project-web';
 import { gscPropertiesForProject } from '@/lib/core/gsc';
@@ -129,8 +129,8 @@ async function probeMissing(rootUrl: string): Promise<ProbeResult[]> {
 /** Aplica las reglas a un rastreo terminado y pone al día los hallazgos del proyecto. */
 export async function auditFinishedCrawl(tenantId: string, projectId: string, run: CrawlRun) {
   const pages = (await db.select().from(crawlPages).where(eq(crawlPages.runId, run.id))) as unknown as AuditPage[];
-  const [inlinks, gscPages] = await Promise.all([inlinkCounts(run.id), gscPagesForProject(tenantId, projectId)]);
-  const found = auditCrawl({ rootUrl: run.rootUrl, pages, inlinks, truncated: run.pagesDone >= run.maxPages, gscPages });
+  const [inlinks, linkers, gscPages] = await Promise.all([inlinkCounts(run.id), linkerCounts(run.id), gscPagesForProject(tenantId, projectId)]);
+  const found = auditCrawl({ rootUrl: run.rootUrl, pages, inlinks, linkers, truncated: run.pagesDone >= run.maxPages, gscPages });
   // Parte 1 (técnico completo): bucles de redirección, anchors, hreflang y lang, con lo que el rastreo ya guardaba.
   const anchorRows = (await db.execute(sql`
     SELECT to_hash, anchor, count(*)::int AS n FROM crawl_links

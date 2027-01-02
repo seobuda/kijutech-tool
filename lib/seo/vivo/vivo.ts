@@ -17,7 +17,7 @@ import { getPositionsView } from '@/lib/seo/posiciones/view';
 import { getAiPanelView } from '@/lib/seo/panel-ia/panel';
 import { REMINDER_KEY } from '@/lib/seo/resenas/programa-rules';
 import { madridToday } from '@/lib/seo/tareas/rules';
-import { hechoParaCliente, vieneParaCliente } from '@/lib/seo/vivo/para-cliente';
+import { hechoParaCliente, hechoPorPagina, vieneParaCliente } from '@/lib/seo/vivo/para-cliente';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
 import { countableProperties, cubre, monthsWithData, type Cobertura } from '@/lib/seo/vivo/month-rules';
 
@@ -156,6 +156,7 @@ export async function draftMonthlyReport(tenantId: string, projectId: string, by
     positions: v.positions,
     ai: v.ai,
     work: hechoParaCliente(work),
+    pages: hechoPorPagina(work),
     next
   });
   const r = await createClientMessage({

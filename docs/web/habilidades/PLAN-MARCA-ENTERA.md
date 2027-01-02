@@ -58,7 +58,7 @@ Cada una: rama, pruebas, dos revisiones, publicar, usarla de verdad en las dos w
 | G · Conversión | Botón fijo de llamar o WhatsApp, revisión de página clave, llamada arriba o a mitad, contactos antes y después | Cada aviso nuevo abre su trabajo y se ve en móvil |
 | H · Contenido y cambios | Artículos por el plugin, publicación detectada sola, migración de direcciones, «no funcionó» abre repaso | 10 direcciones cambiadas dejan 10 redirecciones y ninguna cadena |
 | I · IA y autoridad | Preguntas de producto en el panel de IA, el panel abre trabajos, oportunidades de enlaces con borrador de mensaje y seguimiento, reseñas con respuesta preparada | Cada hueco trae su trabajo o su borrador. Enviar es de una persona |
-| J · Cliente | Pruebas reales en la ficha de marca, informe único con lo hecho, revisión trimestral al cerrar | El informe del mes sale solo y cuenta lo hecho en cada página |
+| J · Cliente | Pruebas reales en la ficha de marca, informe único con lo hecho, revisión trimestral al cerrar | El informe del mes sale solo y cuenta lo hecho en cada página (hecho el 2 ene; faltan las pruebas reales) |
 | K · Marca entera | Las dos webs, de cero al informe, con todas las habilidades | Tabla final: cada habilidad, sus cinco niveles de prueba y lo que falta |
 
 A y B van primero porque todo lo demás depende de ellas. C, D y E tocan archivos distintos y pueden ir a la vez.

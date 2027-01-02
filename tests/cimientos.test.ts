@@ -45,7 +45,7 @@ import { anonymousClicks, backfillChunk, dailyWindow, detailRow, isRetryableGoog
 import { rollupGscMonth, syncGscDay } from '@/lib/core/gsc';
 import { isAllowed, locsFromSitemap, parseRobots } from '@/lib/core/robots';
 import { extractPage, hamming, normalizeUrl, simhash } from '@/lib/core/crawl-extract';
-import { crawlSlice, inlinkCounts, type FetchResult, type Fetcher } from '@/lib/core/crawler';
+import { crawlSlice, inlinkCounts, linkerCounts, type FetchResult, type Fetcher } from '@/lib/core/crawler';
 import { setProjectScope } from '@/lib/projects/scope';
 import { deleteCoreClient } from '@/lib/core/clients';
 
@@ -632,6 +632,10 @@ describe('rastreador (base de datos, red simulada)', () => {
     expect(byUrl['https://clinica-prueba.es/implantes'].schemaTypes).toEqual(['Dentist']);
     expect(byUrl['https://clinica-prueba.es/huerfana'].inSitemap).toBe(true);
     const inl = await inlinkCounts(run.id);
+    // Las que enlazan, sin contarse a sí mismas ni dos veces, nunca son más que los enlaces.
+    const quien = await linkerCounts(run.id);
+    expect(quien.size).toBeGreaterThan(0);
+    for (const [u, n] of quien) expect(n).toBeLessThanOrEqual(inl.get(u)!);
     expect(inl.get(byUrl['https://clinica-prueba.es/huerfana'].urlHash) ?? 0).toBe(0);
     expect(inl.get(byUrl['https://clinica-prueba.es/implantes'].urlHash)).toBe(1);
     const [done] = await db.select().from(crawlRuns).where(eq(crawlRuns.id, run.id));
