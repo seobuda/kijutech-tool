@@ -97,7 +97,7 @@ describe('explicación de las tareas de SEO', () => {
     expect(n(g.error ?? ''), g.error ?? '').toBeLessThanOrEqual(20);
     expect(n([g.para, g.que, g.gana, concepto, g.bien, g.error ?? ''].join(' '))).toBeLessThanOrEqual(150);
     expect(g.pasos.length).toBeGreaterThan(0);
-    expect(g.pasos.length).toBeLessThanOrEqual(6);
+    expect(g.pasos.length).toBeLessThanOrEqual(5);
     for (const p of g.pasos) expect(n(p), p).toBeLessThanOrEqual(20);
     for (const x of textos(g)) {
       for (const f of frases(x)) expect(n(f), f).toBeLessThan(25);
@@ -112,6 +112,7 @@ describe('explicación de las tareas de SEO', () => {
   it('las fichas escritas a mano dejan sitio a los datos del caso', () => {
     const fichas: Ficha[] = [...Object.values(FICHAS), ...Object.values(CASOS), ...Object.values(CIMIENTOS)];
     for (const f of fichas) for (const q of [f.que, f.queUna ?? '']) expect(cuentaPalabras(q), q).toBeLessThanOrEqual(24);
+    for (const f of fichas) expect(f.pasos.length, f.para).toBeLessThanOrEqual(5);
   });
 
   it('no pierde los datos del caso', () => {

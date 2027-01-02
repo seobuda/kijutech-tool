@@ -120,8 +120,7 @@ const PAGINA_ZONA: Ficha = {
   gana: 'Opciones de salir en las búsquedas de esa zona. Una página nueva suele tardar meses.',
   concepto: ['¿Qué es una página puerta?', 'Una copia de otra página con el nombre del pueblo cambiado. Google lo considera una trampa y puede dejar de mostrarla.'],
   pasos: [
-    'Pide al cliente trabajos, fotos y datos reales de esa zona.',
-    'Si no hay nada propio que contar, para y avisa: no se crea.',
+    'Pide al cliente trabajos, fotos y datos reales de esa zona. Si no hay nada propio, para y avisa.',
     'Crea la página con su título y su H1, que es el título principal.',
     'Cuenta trabajos hechos allí, barrios, desplazamiento y precios o condiciones.',
     'Publícala y enlázala desde la página del servicio.',
@@ -140,10 +139,9 @@ export const FICHAS: Record<string, Ficha> = {
     gana: 'Una visita sin cortes. Solo recuperas visitas si la página ya las tenía antes del fallo.',
     concepto: ['¿Qué son 404, 500 y 301?', 'Un 404 es que la página no existe. Un 500 es que la web falla. Un 301 lleva de una dirección antigua a otra nueva.'],
     pasos: [
-      'Abre la dirección en una ventana privada y mira si sigue dando error.',
+      'Abre la dirección en una ventana privada. Si sale un error 500, avisa a quien lleva lo técnico.',
       'Decide si esa página debe existir. Si dudas, pregunta a tu responsable.',
       'Si debe existir, búscala en WordPress: puede estar en borrador o en la papelera.',
-      'Si sale un error 500, avisa a quien lleva la parte técnica.',
       'Si ya no hace falta, redirígela con un 301 a la página más parecida.',
       'Quita o cambia los enlaces de la web que apuntan a la dirección rota.'
     ],
@@ -159,8 +157,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Abre la dirección y mira en qué página acabas: esa es la dirección final.',
       'Busca en la web los enlaces que usan la dirección antigua.',
       'Cambia cada enlace por la dirección final y pulsa Actualizar.',
-      'Abre el plugin de redirecciones y busca las que llevan a otra redirección.',
-      'Haz que cada una vaya directa a la dirección final.',
+      'En el plugin de redirecciones, haz que las que llevan a otra vayan directas a la dirección final.',
       'Prueba la dirección antigua: debe llegar en un solo salto.'
     ],
     bien: 'Los enlaces van directos y ninguna redirección necesita más de un salto.',
@@ -175,8 +172,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Abre la página, pulsa Ctrl + U y busca una frase del texto con Ctrl + F.',
       'Si la frase no sale, ese texto depende de JavaScript. Apunta qué bloque es.',
       'Mira qué lo pinta: el tema, el constructor de páginas o un plugin.',
-      'Busca en sus ajustes cómo cargar ese contenido desde el principio.',
-      'Si no hay ajuste, pásalo a quien desarrolla la web.',
+      'Busca en sus ajustes cómo cargarlo desde el principio. Si no hay, pásalo a quien desarrolla la web.',
       'Vacía la caché y repite la prueba del primer paso.'
     ],
     bien: 'La frase aparece al mirar el código con Ctrl + U.',
@@ -190,8 +186,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Mide la portada y dos páginas en PageSpeed Insights y guarda los resultados.',
       'Comprueba que la caché de página está activada en su plugin o en el hosting.',
-      'Haz una copia de seguridad antes de tocar plugins.',
-      'Desactiva los plugins que no se usan, de uno en uno.',
+      'Haz una copia de seguridad y desactiva los plugins que no se usan, de uno en uno.',
       'Si el servidor sigue lento, pide al hosting que lo revise.',
       'Mide otra vez las mismas páginas y apunta el antes y el después.'
     ],
@@ -208,8 +203,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Abre el panel del hosting e instala o renueva el certificado.',
       'Activa la redirección permanente (301) de HTTP a HTTPS en toda la web.',
       'Cambia los enlaces y las imágenes que aún empiecen por http://.',
-      'Comprueba que el sitemap, la lista de páginas para Google, solo lleva https://.',
-      'Abre varias páginas y mira que no salga ningún aviso.'
+      'Mira que el sitemap, la lista de páginas para Google, solo lleve https:// y que ninguna página dé avisos.'
     ],
     bien: 'Todas las páginas se abren con https:// y sin avisos del navegador.',
     error: 'Olvidar las imágenes: con una sola en http:// puede volver el aviso.'
@@ -223,8 +217,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Abre el sitemap: suele estar en /sitemap_index.xml o en /sitemap.xml.',
       'Si no existe, actívalo en el plugin de SEO de WordPress.',
       'Abre cada página señalada y mira si funciona y debe salir en Google.',
-      'Si no debe salir, quítala del sitemap desde el plugin de SEO.',
-      'Si debe salir, arréglala o quítale el «noindex».',
+      'Si no debe salir, quítala del sitemap en el plugin. Si debe, arréglala o quítale el «noindex».',
       'Envía el sitemap en Search Console, en el apartado Sitemaps.'
     ],
     bien: 'El sitemap se abre y solo lleva páginas que funcionan y pueden salir en Google.',
@@ -240,8 +233,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Busca las líneas «Disallow» y mira a qué robot se refieren.',
       'Quita las que cierran a Googlebot, Bingbot, OAI-SearchBot, PerplexityBot o Claude-SearchBot.',
       'Si cierran a GPTBot o Google-Extended, no las toques: lo decide el cliente.',
-      'Guarda el cambio en el plugin de SEO o en el alojamiento.',
-      'Vuelve a abrir el archivo y comprueba que ha cambiado.'
+      'Guarda el cambio en el plugin de SEO o en el alojamiento y comprueba que el archivo ha cambiado.'
     ],
     bien: 'Ninguna línea cierra la web a los buscadores.',
     error: 'Borrar el archivo entero y abrir también el carrito o la zona privada.'
@@ -317,8 +309,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Si la página es una copia hecha a propósito, no la cambies: pregunta antes.',
       `${WP_ABRIR} y baja hasta la caja del plugin de SEO.`,
-      'Entra en Avanzado y busca el campo de la URL canónica.',
-      'Déjalo vacío: así la página se señala a sí misma.',
+      'En Avanzado, deja vacío el campo de la URL canónica: así la página se señala a sí misma.',
       'Pulsa Actualizar y vacía la caché.',
       'Abre la página, pulsa Ctrl + U y busca «canonical» para comprobarlo.'
     ],
@@ -383,8 +374,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Une cada página con su traducción.',
       'Revisa los códigos: «es», «ca» o «es-ES», y «x-default» para el resto.',
       'Quita de la lista las versiones que dan error o no deben salir en Google.',
-      'Abre cada versión, pulsa Ctrl + U y busca «hreflang» y «lang=».',
-      'Comprueba que cada versión nombra a las demás y a sí misma.'
+      'Abre cada versión, pulsa Ctrl + U y mira «lang=» y que «hreflang» nombre a todas, también a ella.'
     ],
     bien: 'Los códigos son correctos y todas las versiones de la lista se abren.',
     error: 'Dejar un código mal escrito, como «cat» en vez de «ca».'
@@ -639,8 +629,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Pega una de las páginas en search.google.com/test/rich-results.',
       'Busca quién escribe ese dato: el plugin de SEO, la tienda o el tema.',
       'Completa allí lo que falta.',
-      'Vacía la caché y repite la prueba.',
-      'Comprueba otra página del mismo tipo.'
+      'Vacía la caché, repite la prueba y comprueba otra página del mismo tipo.'
     ],
     bien: 'La prueba no marca ningún error en esas páginas.',
     error: 'Inventar el dato que falta, como una valoración o un precio.'
@@ -654,8 +643,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Mira qué se cambió y en qué fecha.',
       'Abre la página y comprueba que se ve y se entiende bien.',
       'Piensa si pasó otra cosa: un competidor nuevo, otro cambio o un fallo de la web.',
-      'Si lo hizo Brain, deshazlo en Webs gestionadas, dentro de «Trabajos de Brain».',
-      'Si lo hizo una persona, pide que lo deje como estaba.',
+      'Si lo hizo Brain, deshazlo en Webs gestionadas, «Trabajos de Brain». Si fue una persona, pide que lo deshaga.',
       'Si no conviene deshacerlo, encarga la mejora y escribe por qué en la tarea.'
     ],
     bien: 'Está decidido si se deshace o se mejora, con el motivo escrito.',
@@ -671,8 +659,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Compara el precio que lee con el que ve el cliente, con IVA.',
       'Si sale también el producto de un plugin de SEO, apaga ahí los datos de producto.',
       'Si solo escribe WooCommerce, mira con quien lleva la tienda cómo se guardan los impuestos.',
-      'Vacía la caché y repite la prueba.',
-      'Comprueba otros dos productos.'
+      'Vacía la caché, repite la prueba y comprueba otros dos productos.'
     ],
     bien: 'La prueba enseña un solo producto, con el precio que ve el cliente.',
     error: 'Cambiar el precio de la tienda. El de la tienda está bien: lo que falla es lo que lee Google.'
@@ -747,8 +734,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Haz una copia de seguridad: el plugin cambia muchas imágenes a la vez.',
       'Abre el plugin de imágenes, como ShortPixel o Imagify. Si no hay, pregunta antes de instalarlo.',
-      'Comprime las imágenes y conviértelas a WebP o AVIF.',
-      'Cambia las que sean mucho más grandes de lo que se ven.',
+      'Comprime las imágenes, pásalas a WebP o AVIF y reduce las mucho más grandes de lo que se ven.',
       'Comprueba que cada imagen lleva su ancho y su alto.',
       'Activa la carga diferida, que espera a que bajes, menos en la primera imagen.'
     ],
@@ -776,8 +762,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es una fuente?', 'Una web que el asistente lee y cita al responder: directorios del sector, comparativas, prensa local o reseñas.'],
     pasos: [
       'Abre Posiciones en Brain y entra en Asistentes de IA.',
-      'Busca las preguntas donde sale la competencia y no el cliente.',
-      'Apunta qué webs cita el asistente en cada respuesta.',
+      'Busca las preguntas donde sale la competencia y no el cliente, y apunta qué webs cita el asistente.',
       'Da de alta al cliente en esas webs o corrige sus datos.',
       'Usa el mismo nombre, dirección y teléfono que en su ficha de Google.',
       'Comprueba que la web del cliente tiene una página que responde a la pregunta.'
@@ -795,8 +780,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Abre la página y pulsa el enlace para confirmar que falla.',
       'Busca en la otra web la página nueva que trata lo mismo.',
       'Si la encuentras, cambia la dirección del enlace en WordPress.',
-      'Si era una fuente y ya no existe, busca una copia en archive.org.',
-      'Si no hay nada parecido, quita el enlace y deja el texto.',
+      'Si no la hay, busca una copia en archive.org. Si tampoco, quita el enlace y deja el texto.',
       'Pulsa Actualizar y prueba el enlace.'
     ],
     bien: 'Los enlaces hacia otras webs se abren sin error.',
@@ -810,8 +794,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Abre la ficha en Google Business Profile: debe estar abierta y verificada.',
       'Compara sus categorías con las del negocio que ha entrado.',
-      'Revisa el horario, las fotos y las publicaciones.',
-      'Responde todas las reseñas y pide al cliente que consiga alguna nueva.',
+      'Revisa horario, fotos y publicaciones. Responde todas las reseñas y pide al cliente que consiga alguna nueva.',
       'Comprueba que nombre, dirección y teléfono son iguales que en la web.',
       'Apunta en la tarea qué has cambiado y qué día.'
     ],
@@ -826,8 +809,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Abre Ficha local en Brain y mira qué dato ha cambiado.',
       'Confirma con el cliente cuál es el dato bueno.',
-      'Si está mal, corrígelo en Google Business Profile.',
-      'Si sale cerrada y no lo está, márcala como abierta.',
+      'Si está mal, corrígelo en Google Business Profile. Si sale cerrada y no lo está, márcala como abierta.',
       'Revisa también las ediciones que propone Google.',
       'Si el cambio era correcto, pulsa «Aceptar el cambio» en Ficha local.'
     ],
@@ -856,8 +838,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es el programa de reseñas?', 'Un enlace y unos mensajes ya escritos. El cliente los envía a la gente que ha atendido para pedirle su opinión.'],
     pasos: [
       'Abre Estrategia en Brain, entra en Reseñas y empieza el programa.',
-      'Envía al cliente el enlace y los mensajes.',
-      'Pídele que los mande a todos sus clientes recientes.',
+      'Envía al cliente el enlace y los mensajes, y pídele que los mande a todos sus clientes recientes.',
       'Explícale la norma: sin regalos y sin elegir solo a los contentos.',
       'Apunta una lectura al mes y recuérdaselo.',
       'Anímale a responder a todas las reseñas.'
@@ -873,8 +854,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Abre Ficha local en Brain y mira en el mapa por zonas dónde sale peor.',
       'Compara sus categorías con las de quien gana allí. Añade solo las verdaderas.',
-      'Completa en la ficha los servicios y la descripción.',
-      'Sube fotos recientes y haz una publicación.',
+      'Completa los servicios y la descripción de la ficha, sube fotos recientes y haz una publicación.',
       'Pide al cliente que siga consiguiendo reseñas.',
       'Apunta qué servicios o zonas aún no tienen una página propia en la web.'
     ],
@@ -906,8 +886,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Mira en el plan la causa de cada página.',
       'Si ha bajado de puesto, pide su brief en Artículos: dice qué debe explicar.',
       'Añade a la página lo que falta y corrige los datos viejos.',
-      'Si conserva el puesto y entra menos gente, mejora el título y la descripción.',
-      'Si la gente busca menos el tema, no toques el texto: apúntalo.',
+      'Si conserva el puesto, mejora título y descripción. Si se busca menos el tema, no toques el texto: apúntalo.',
       'Pulsa Actualizar y revisa la página publicada.'
     ],
     bien: 'Cada página está al día, o está apuntado por qué no se toca.',
@@ -920,8 +899,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es la indexación?', 'Que Google tenga guardada una página en su lista. Si no está ahí, no puede salir en los resultados.'],
     pasos: [
       'Abre Salud web en Brain y busca el aviso «Caída de visitas», si está.',
-      'Mira si baja todo el sector: puede ser la temporada.',
-      'Descarta errores de la web y páginas que Google ya no tiene.',
+      'Mira si baja todo el sector por temporada. Descarta errores y páginas que Google ya no tiene.',
       'Repasa qué se cambió en la web y qué actualizaciones sacó Google entonces.',
       'Compara puestos y clics de antes y después en Search Console.',
       'Apunta en la tarea la causa, las páginas afectadas y qué has hecho.'
@@ -937,8 +915,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Lee las dos páginas y decide si dicen lo mismo. Si dudas, pregunta.',
       'Si dicen lo mismo, pasa lo útil a la que mejor sale en Google.',
-      'Redirige la otra a la buena con un 301, que es un aviso permanente.',
-      'Cambia los enlaces de la web que iban a la página quitada.',
+      'Redirige la otra a la buena con un 301 (aviso permanente) y cambia los enlaces que iban a ella.',
       'Si son distintas, separa el título, el H1 (título principal) y el texto.',
       'Si se quedan las dos, enlaza una con otra.'
     ],
@@ -953,8 +930,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Comprueba que el cliente ofrece eso de verdad.',
       'Busca las palabras en Google y mira si salen servicios o artículos.',
-      'Crea una página de ese mismo tipo, una por búsqueda principal.',
-      'Pon la búsqueda en el título y en el H1, el título principal.',
+      'Crea una página de ese tipo por búsqueda, con ella en el título y en el H1 (título principal).',
       'Escribe contenido propio, con datos reales del cliente.',
       'Publícala y enlázala desde las páginas relacionadas.'
     ],
@@ -968,8 +944,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es un soft 404?', 'Una página que no existe y responde como si existiera. Lo correcto es responder 404, el código de «no encontrada».'],
     pasos: [
       'Abre una dirección inventada de la web y mira qué pasa.',
-      'Si te lleva a la portada, busca ese ajuste en el plugin de redirecciones.',
-      'Quita la opción de redirigir todos los 404 a la portada.',
+      'Si te lleva a la portada, quita del plugin de redirecciones la opción de enviar allí los 404.',
       'Si una página señalada tiene sustituta, llévala a ella con un 301 (aviso permanente).',
       'Si no la tiene, haz que responda 404.',
       'Prueba otra vez la dirección inventada: debe salir «no encontrada».'
@@ -985,8 +960,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Haz una copia de seguridad de la base de datos.',
       'Abre el plugin Better Search Replace y busca la dirección de la copia.',
-      'Haz primero una prueba sin guardar y mira cuántos cambios salen.',
-      'Cámbiala por la dirección de la web real.',
+      'Prueba sin guardar y mira cuántos cambios salen. Después, cámbiala por la dirección de la web real.',
       'Revisa el plugin de SEO y vacía la caché.',
       'Busca en Google «site:» y la dirección de la copia: no debe salir.'
     ],
@@ -999,8 +973,7 @@ export const FICHAS: Record<string, Ficha> = {
     gana: 'Que Google vea qué páginas son importantes. El efecto suele ser pequeño y lento.',
     concepto: ['¿Qué es nofollow?', 'Una marca escondida en un enlace. Le dice a Google que no lo cuente como recomendación.'],
     pasos: [
-      'Mira en el plan dónde están esos enlaces.',
-      'Revisa el menú, el pie, los botones y los artículos.',
+      'Mira en el plan dónde están: en el menú, el pie, los botones o los artículos.',
       'Edita cada enlace y quita la opción «nofollow».',
       'Si sale en todos, busca el ajuste en el plugin de SEO o en el tema.',
       'En aviso legal, cookies, carrito o cuenta puedes dejarlo.',
@@ -1015,8 +988,7 @@ export const FICHAS: Record<string, Ficha> = {
     gana: 'Menos errores y menos lío al trabajar. No esperes más visitas solo por esto.',
     concepto: ['¿Qué hace un plugin de SEO?', 'Controla los títulos, las descripciones y el sitemap de WordPress. Yoast y Rank Math son los más conocidos.'],
     pasos: [
-      'Haz una copia de seguridad.',
-      'Elige el plugin que tenga más trabajo hecho.',
+      'Haz una copia de seguridad y elige el plugin que tenga más trabajo hecho.',
       'Usa su herramienta de importar para traer los títulos y descripciones del otro.',
       'Desactiva el otro plugin, sin borrarlo todavía.',
       'Revisa en tres páginas el título, el canonical y los datos estructurados.',
@@ -1032,8 +1004,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es un 410?', 'La respuesta que dice «esta página se ha borrado para siempre». Ayuda a que Google quite las páginas basura.'],
     pasos: [
       'Avisa ya a tu responsable: es urgente.',
-      'Haz una copia de seguridad y pasa un escáner, como Wordfence.',
-      'Quita los archivos y los usuarios desconocidos.',
+      'Haz una copia de seguridad, pasa un escáner como Wordfence y quita los archivos y usuarios desconocidos.',
       'Actualiza WordPress, el tema y los plugins. Cambia todas las contraseñas.',
       'Haz que las páginas basura respondan 410.',
       'Pide la revisión en Search Console, en Problemas de seguridad.'
@@ -1066,8 +1037,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Abre la página en Search Console y mira qué búsquedas han bajado.',
       'Comprueba si cambió el título, el texto, la dirección o si lleva «noindex» (no salir en Google).',
-      'Busca esas palabras en Google y mira quién va ahora por delante.',
-      'Mira si la caída coincide con una actualización de Google.',
+      'Busca esas palabras, mira quién va ahora delante y si la caída coincide con una actualización de Google.',
       'Pon al día los datos y añade lo que ellos explican y tú no.',
       'Publica los cambios y enlázala desde otras páginas.'
     ],
@@ -1083,8 +1053,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Lee la página como si fueras cliente y apunta qué dudas te quedan.',
       'Explica el servicio, cómo se trabaja y un precio orientativo.',
-      'Añade las preguntas que más hacen los clientes.',
-      'Confirma los datos y los precios con el cliente.',
+      'Añade las preguntas más frecuentes y confirma los datos y los precios con el cliente.',
       'Si no hay más que contar, propón unirla a otra página.',
       'Pulsa Actualizar y léela en el móvil.'
     ],
@@ -1098,8 +1067,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es un 301?', 'Un aviso permanente que lleva de una dirección a otra. Quien entra en la antigua acaba en la nueva.'],
     pasos: [
       'Abre las páginas a la vez y marca qué texto se repite.',
-      'Mira si es un bloque común, como un listado que copia artículos enteros.',
-      'Si es un bloque, haz que enseñe solo un resumen.',
+      'Si es un bloque común, como un listado que copia artículos enteros, haz que enseñe solo un resumen.',
       'Si sobra una página, pasa lo útil a la buena y redirígela con un 301.',
       'Si hacen falta las dos, escribe un texto propio para cada una.',
       'Publica los cambios y vuelve a compararlas.'
@@ -1148,8 +1116,7 @@ export const FICHAS: Record<string, Ficha> = {
       'Comprueba que los datos son los del cliente y copia el código.',
       'Pégalo en la cabecera de todas las páginas, con un plugin de códigos o en el tema.',
       'Si ya había otro código con los mismos datos, deja solo uno.',
-      'Vacía la caché y abre la web.',
-      'Pasa la dirección por la prueba de resultados enriquecidos de Google.'
+      'Vacía la caché y pasa la dirección por la prueba de resultados enriquecidos de Google.'
     ],
     bien: 'La prueba de Google lee los datos del negocio y no marca errores.',
     error: 'Dejar un teléfono o un horario distinto del de la ficha de Google.'
@@ -1222,8 +1189,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es la canibalización?', 'Dos o más páginas de la misma web que compiten por la misma búsqueda y se quitan el sitio.'],
     pasos: [
       'Mira en el plan qué búsquedas y qué páginas están afectadas.',
-      'Elige la página buena: la que mejor responde y mejor sale.',
-      'Pide el visto bueno antes de quitar ninguna página.',
+      'Elige la página buena, la que mejor responde y sale. Pide el visto bueno antes de quitar ninguna.',
       'Pasa a la buena lo útil de las demás y redirígelas con un 301 (aviso permanente).',
       'Si conservas otra, dale un tema distinto en título, H1 (título principal) y texto.',
       'Enlaza desde ella a la buena con el texto de la búsqueda.'
@@ -1269,8 +1235,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Mira en el plan qué búsquedas agrupa el tema.',
       'Crea una página y pon la búsqueda principal en título, H1 y dirección.',
-      'Explica qué se ofrece, para quién y en qué zona.',
-      'Añade un precio orientativo o el proceso, y las preguntas frecuentes.',
+      'Explica qué se ofrece, para quién, dónde y cómo. Añade un precio orientativo y las preguntas frecuentes.',
       'Termina con una llamada a la acción, como «Pide presupuesto».',
       'Publícala y enlázala desde el menú o desde las páginas relacionadas.'
     ],
@@ -1284,8 +1249,7 @@ export const FICHAS: Record<string, Ficha> = {
     concepto: ['¿Qué es el H1?', 'El título principal que se lee dentro de la página. Debe usar las palabras que busca la gente.'],
     pasos: [
       'Abre la página elegida: está señalada en el plan.',
-      'Pon la búsqueda principal en su título y en su H1.',
-      'Amplía la parte que responde a esas búsquedas.',
+      'Pon la búsqueda principal en su título y en su H1, y amplía la parte que la responde.',
       'Enlázala desde las otras páginas con el texto de la búsqueda.',
       'Si otra página dice lo mismo, únela a esta con un 301 (aviso permanente).',
       'Pulsa Actualizar y revisa la página publicada.'
@@ -1299,8 +1263,7 @@ export const FICHAS: Record<string, Ficha> = {
     gana: 'Opciones de subir y recibir más visitas. También cuenta lo que haga la competencia.',
     concepto: ['¿Por qué esta página y no otra?', 'Porque Google ya la considera útil para esa búsqueda. Mejorarla suele costar menos que empezar otra de cero.'],
     pasos: [
-      'Busca las palabras en Google y lee los tres primeros resultados.',
-      'Apunta qué explican ellos y no explica tu página.',
+      'Busca las palabras en Google y apunta qué explican los tres primeros resultados y tu página no.',
       'Pon la búsqueda en el título y en el H1 (título principal), si no está.',
       'Añade o amplía el apartado que la responde, mejor que ellos.',
       'Enlázala desde otras páginas con el texto de la búsqueda.',
@@ -1349,8 +1312,7 @@ export const FICHAS: Record<string, Ficha> = {
     pasos: [
       'Mira en el plan qué le pasa a cada página.',
       'Decide si debe salir en Google. Si dudas, pregunta.',
-      'Si debe salir, enlázala desde una página relacionada.',
-      'Quítale el «noindex» o el bloqueo de robots.txt, si lo tiene.',
+      'Si debe salir, quítale el «noindex» o el bloqueo de robots.txt y enlázala desde una página relacionada.',
       'Si sobra, redirígela con un 301 (aviso permanente) a la más parecida.',
       'Comprueba la dirección en Search Console, en la inspección de URLs.'
     ],
@@ -1378,8 +1340,7 @@ export const FICHAS: Record<string, Ficha> = {
     gana: 'Más opciones de que las visitas contacten. No trae visitas nuevas.',
     concepto: ['¿Qué es una llamada a la acción?', 'La frase o el botón que dice qué hacer ahora, como «Pide presupuesto» o «Llámanos».'],
     pasos: [
-      'Abre la página en el móvil y busca cómo contactar.',
-      'Pon el teléfono a la vista y haz que se pueda pulsar.',
+      'Abre la página en el móvil: el teléfono debe verse y poder pulsarse.',
       'Deja una sola llamada a la acción principal.',
       'Quita del formulario los campos que no hagan falta.',
       'Envía un formulario de prueba y confirma que llega.',
@@ -1486,8 +1447,7 @@ export const CASOS = {
     gana: 'Más opciones de que suba la página buena. Tarda semanas y no es seguro.',
     concepto: ['¿Qué es un 301?', 'Un aviso permanente que lleva de una dirección a otra. Quien entra en la antigua acaba en la nueva.'],
     pasos: [
-      'Haz una copia de las dos páginas.',
-      'Confirma con tu responsable cuál es la página buena.',
+      'Haz una copia de las dos páginas y confirma con tu responsable cuál es la buena.',
       'Pasa a la buena lo que solo tenga la otra.',
       'Redirige la otra con un 301 desde el plugin de redirecciones.',
       'Cambia los enlaces de la web que iban a la página quitada.',
