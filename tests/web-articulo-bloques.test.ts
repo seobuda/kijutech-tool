@@ -36,6 +36,11 @@ it('las fotos para la portada: apaisadas, antes las libres y las grandes', () =>
   expect(fotosDe([m(1, 1600, 900)])[0]).toEqual({ id: 1, url: 'https://x.test/1.jpg', miniatura: 'https://x.test/1.jpg', alt: 't1', usos: 0 });
   // Una libre que apenas es del tema no adelanta a otra ya usada que sí lo es.
   expect(fotosDe([m(1, 1600, 900, 1, { parecido: 1 }), m(2, 1600, 900, 0, { parecido: 0.4 }), m(3, 1600, 900, 0, { parecido: 0.7 })]).map((f) => f.id)).toEqual([3, 1]);
+  // Si empatan, la de lo que más repite el artículo.
+  const barandilla = m(7, 1600, 900, 1, { titulo: 'Barandilla pintada', parecido: 0.33 });
+  const cuarto = m(8, 1600, 900, 2, { titulo: 'Dormitorio cálido', parecido: 0.33 });
+  expect(fotosDe([barandilla, cuarto], undefined, ['dormitorio', 'papel', 'pintado']).map((f) => f.id)).toEqual([8, 7]);
+  expect(fotosDe([barandilla, cuarto]).map((f) => f.id)).toEqual([7, 8]);
   // Por las palabras del texto hacen falta dos en común.
   const labios = m(1, 1600, 900, 0, { titulo: 'Barra de labios', parecido: 1 });
   const pesas = m(2, 1600, 900, 0, { titulo: 'Mujer en un entrenamiento de fuerza', parecido: 0.5 });

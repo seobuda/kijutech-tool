@@ -37,17 +37,21 @@ const raiz = (w: string) => (w.length > 3 ? w.replace(/(es|os|as|s|e|a|o)$/, '')
 const nombreDe = (url: string) => (url.split('/').pop() ?? '').replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
 /** Cuánto puede quedarse por detrás de la que mejor encaja. */
 const PARECIDO = 0.6;
-/** Apaisadas y del tema; antes las que no salen en ninguna página y las que Google enseña en grande (1.200 px). El resto del orden es el de la web. */
-export function fotosDe(todas: Medio[], texto?: { tema: string[]; otras: string[] }): FotoWeb[] {
+/** Apaisadas y del tema; antes las que no salen en ninguna página y las que Google enseña en grande (1.200 px). El resto del orden es el de la web;
+ *  si empatan, la que lleva la palabra que más repite el artículo: a uno de papel pintado le salía primero una barandilla «pintada». */
+export function fotosDe(todas: Medio[], texto?: { tema: string[]; otras: string[] }, orden: string[] = []): FotoWeb[] {
   // De las que solo repite el texto hacen falta dos: por «barra» sola salía una barra de labios.
   const una = new Set(texto?.tema.map(raiz));
   const dos = new Set(texto?.otras.map(raiz));
-  const medios = texto ? todas.filter((m) => { const t = new Set(palabrasDe(`${m.titulo ?? ''} ${m.alt} ${nombreDe(m.url)}`, 60).map(raiz)); return [...una].some((r) => t.has(r)) || [...dos].filter((r) => t.has(r)).length >= 2; }) : todas;
+  const suyas = (m: Medio) => new Set(palabrasDe(`${m.titulo ?? ''} ${m.alt} ${nombreDe(m.url)}`, 60).map(raiz));
+  const repite = orden.map(raiz);
+  const puesto = (m: Medio) => { const t = suyas(m); const n = repite.findIndex((r) => t.has(r)); return n < 0 ? repite.length : n; };
+  const medios = texto ? todas.filter((m) => { const t = suyas(m); return [...una].some((r) => t.has(r)) || [...dos].filter((r) => t.has(r)).length >= 2; }) : todas;
   const tope = Math.max(...medios.map((m) => m.parecido ?? 1), 0);
   return medios
     .filter((m) => m.ancho && m.alto && m.ancho >= m.alto * 1.2 && /^https?:\/\//.test(m.url) && (m.parecido ?? 1) >= PARECIDO * tope)
-    .map((m, i) => ({ m, i, n: (m.usado_en.length ? 2 : 0) + (m.ancho! < 1200 ? 1 : 0) }))
-    .sort((a, b) => a.n - b.n || a.i - b.i)
+    .map((m, i) => ({ m, i, p: puesto(m), n: (m.usado_en.length ? 2 : 0) + (m.ancho! < 1200 ? 1 : 0) }))
+    .sort((a, b) => a.n - b.n || (b.m.parecido ?? 1) - (a.m.parecido ?? 1) || a.p - b.p || a.i - b.i)
     .slice(0, MAX_FOTOS)
     .map(({ m }) => ({ id: m.objeto.id, url: m.url, miniatura: m.miniatura || m.url, alt: m.alt || m.titulo || nombreDe(m.url), usos: m.usado_en.length }));
 }
@@ -214,7 +218,7 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         const fotos = async (buscar: string[], texto?: { tema: string[]; otras: string[] }) => {
           if (!buscar.length) return [];
           const r = await llamar<{ medios: Medio[] }>(a.http, a.sitio, '/medios', { buscar, para: 'portada', minimo_ancho: 800, por_pagina: 40 }).catch((x) => { console.error('[web] fotos para la portada:', x instanceof Error ? x.message : x); return null; });
-          return r && fotosDe(r.medios ?? [], texto);
+          return r && fotosDe(r.medios ?? [], texto, temas.orden);
         };
         let candidatas: FotoWeb[] | null = [];
         if (!suya.imagen) {

@@ -22,7 +22,7 @@ export type EntradasWeb = {
   crear: (tenantId: string, d: EntradasDonde, e: EntradaNueva, by: string) => Promise<{ id: number; editUrl: string; huella: string }>;
   estado: (tenantId: string, d: EntradasDonde, id: number) => Promise<EntradaEstado>;
   /** `temas`: la búsqueda y, si da pocas fotos, las palabras del texto: una de `tema` basta y de `otras` hacen falta dos. Null: en esa web la portada se pone en WordPress. */
-  portadas: (tenantId: string, d: EntradasDonde, id: number, temas: { busqueda: string; tema?: string[]; otras?: string[] }) => Promise<Portadas | null>;
+  portadas: (tenantId: string, d: EntradasDonde, id: number, temas: { busqueda: string; tema?: string[]; otras?: string[]; orden?: string[] }) => Promise<Portadas | null>;
   /** Null: no se pueden cambiar desde aquí o no se han podido leer. */
   categorias: (tenantId: string, d: EntradasDonde, id: number) => Promise<Categorias | null>;
   /** Solo si sigue como la vio quien lo aprueba. Devuelve su dirección y, si no se ve bien, qué le pasa. */
