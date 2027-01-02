@@ -54,7 +54,7 @@ export function Adelantar({ projectId, bets, canEdit, sinTareas }: { projectId: 
             {bloque?.lineId === b.lineId && (
               <div role="group" aria-label="Confirmar" className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/40 p-3 text-sm">
                 <p className="min-w-0 flex-1 basis-60">{b.items.filter((i) => bloque.ids.includes(i.id)).every((i) => i.article) ? (bloque.ids.length === 1 ? 'Brain escribe el artículo y te lo deja para revisar.' : `Brain escribe ${bloque.ids.length} artículos y te los deja para revisar.`) : <>Se {bloque.ids.length === 1 ? 'encarga 1 trabajo' : `encargan ${bloque.ids.length} trabajos`} a la vez en ClickUp.</>}</p>
-                <button type="button" autoFocus disabled={pendiente} onClick={() => coger(bloque.ids)} className={boton('principal')}>{pendiente ? 'Un momento…' : 'Sí, cogerlos'}</button>
+                <button type="button" autoFocus disabled={pendiente} onClick={() => coger(bloque.ids)} className={boton('principal')}>{pendiente ? 'Un momento…' : bloque.ids.length === 1 ? 'Sí, cogerlo' : 'Sí, cogerlos'}</button>
                 <button type="button" disabled={pendiente} onClick={() => setBloque(null)} className={boton('borde')}>Cancelar</button>
               </div>
             )}

@@ -11,7 +11,8 @@ export function encargoDeWeb(receta: string, hs: HalladoWeb[], vivas: string[] =
   const de = (kind: string) => hs.filter((h) => h.kind === kind).map((h) => ({ url: h.url, e: (h.evidence ?? {}) as Record<string, unknown> }));
   const lista = (v: unknown) => (Array.isArray(v) ? v : []);
   const conUrl = (xs: { url: string | null; e: Record<string, unknown> }[], mas: (e: Record<string, unknown>) => Record<string, unknown> = () => ({})) => xs.flatMap((x) => (x.url ? [{ url: x.url, ...mas(x.e) }] : [])).slice(0, MAX);
-  const sale = (pages: unknown[], otra: Record<string, unknown> | null = null) => (pages.length || otra ? { input: { ...(pages.length ? { pages } : {}), ...(otra ?? {}) }, paginas: pages.length + (otra ? 1 : 0) } : null);
+  // La cabecera y el pie no son otra página: el botón tiene que decir las mismas que el título de la tarea.
+  const sale = (pages: unknown[], otra: Record<string, unknown> | null = null) => (pages.length || otra ? { input: { ...(pages.length ? { pages } : {}), ...(otra ?? {}) }, paginas: pages.length || 1 } : null);
   if (receta === 'telefono') {
     const xs = de('web.telefono_sin_enlace');
     const comun = xs.find((x) => !x.url);

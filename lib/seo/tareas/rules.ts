@@ -176,7 +176,7 @@ export function detallesDePaginas(url: string | null, e: { nombre?: unknown; cor
   if (typeof e.corto !== 'string') return null;
   const paginas = url ? [url] : (Array.isArray(e.urls) ? e.urls : []).filter((u): u is string => typeof u === 'string');
   const nombre = typeof e.nombre === 'string' ? e.nombre : '';
-  const todo = [nombre, e.corto, paginas.length > 1 ? `Entre estas ${paginas.length} páginas` : ''].filter(Boolean).join('. ');
+  const todo = [nombre, e.corto, paginas.length > 1 ? `Pasa en estas ${paginas.length} páginas` : ''].filter(Boolean).join('. ');
   return paginas.map((u, i) => ({ url: u, detalle: i ? nombre : todo }));
 }
 function puntosDe(ds: Detalle[], tituloDe: TituloDe): SeoTaskPoint[] {

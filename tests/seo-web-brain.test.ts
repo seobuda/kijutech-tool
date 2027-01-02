@@ -5,7 +5,7 @@ const h = (kind: string, url: string | null, evidence: unknown = {}) => ({ kind,
 describe('del diagnóstico al encargo', () => {
   it('teléfono: páginas sueltas y la cabecera o el pie, por separado', () => {
     expect(encargoDeWeb('telefono', [h('web.telefono_sin_enlace', 'https://a.es/x/', { telefonos: ['977 1'] }), h('web.telefono_sin_enlace', null, { telefonos: ['977 2'] }), h('web.sin_llamada', 'https://a.es/y/')]))
-      .toEqual({ input: { pages: [{ url: 'https://a.es/x/', telefonos: ['977 1'] }], plantilla: { telefonos: ['977 2'] } }, paginas: 2 });
+      .toEqual({ input: { pages: [{ url: 'https://a.es/x/', telefonos: ['977 1'] }], plantilla: { telefonos: ['977 2'] } }, paginas: 1 });
   });
   it('menú, migas y contactos llevan lo que su habilidad pide', () => {
     expect(encargoDeWeb('menu', [h('web.menu_roto', null, { rotas: ['https://a.es/x/'] }), h('web.fuera_del_menu', null, { paginas: ['https://a.es/y/'] })])).toEqual({ input: { paginas: [{ url: 'https://a.es/y/' }] }, paginas: 1 });

@@ -25,7 +25,7 @@ const DE: Record<string, string> = { competencia: 'Enlaza a la competencia', ia:
 const ruta = (u: string) => (URL.canParse(u) ? decodeURI(new URL(u).pathname) : u);
 const dia = (s: string) => new Date(s).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
 
-function Copiar({ texto, children }: { texto: string; children: string }) {
+function Copiar({ texto, variante, children }: { texto: string; variante?: 'outline'; children: string }) {
   const [como, setComo] = useState<'nada' | 'si' | 'no'>('nada');
   useEffect(() => {
     if (como !== 'si') return;
@@ -34,7 +34,7 @@ function Copiar({ texto, children }: { texto: string; children: string }) {
   }, [como]);
   return (
     <>
-      <Button type="button" size="sm" onClick={async () => { try { await navigator.clipboard.writeText(texto); setComo('si'); } catch { setComo('no'); } }}>
+      <Button type="button" size="sm" variant={variante} onClick={async () => { try { await navigator.clipboard.writeText(texto); setComo('si'); } catch { setComo('no'); } }}>
         {como === 'si' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         {children}
       </Button>
@@ -77,7 +77,8 @@ function Web({ t, aviso, canEdit, pending, paso }: { t: EnlaceVista; aviso: Avis
           </div>
           {canEdit && (
             <div className="flex flex-wrap items-center gap-2">
-              <Copiar texto={`${t.draft.asunto}\n\n${t.draft.texto}`}>Copiar mensaje</Copiar>
+              <Copiar texto={t.draft.asunto} variante="outline">Copiar asunto</Copiar>
+              <Copiar texto={t.draft.texto}>Copiar mensaje</Copiar>
               {boton('enviada', 'Ya lo he enviado')}
               {boton('descartar', 'Descartar', 'ghost')}
               <span className="text-sm"><Fuera href={t.contactUrl ?? t.theirUrl}>{t.contactUrl ? 'Su página de contacto' : 'Abrir la página que leyó Brain'}</Fuera></span>
@@ -164,7 +165,7 @@ export function EnlacesPanel({ projectId, webs, canEdit }: { projectId: string; 
         {vivas.length ? <ul className="flex flex-col gap-3">{vivas.map(fila)}</ul> : <p className="text-sm text-muted-foreground">Aún no hay ninguna en marcha.</p>}
         {fuera.length > 0 && (
           <details>
-            <summary className="cursor-pointer text-sm">Descartadas ({fuera.length})</summary>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm">Descartadas ({fuera.length})</summary>
             <ul className="mt-3 flex flex-col gap-3">{fuera.map(fila)}</ul>
           </details>
         )}
