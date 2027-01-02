@@ -1,5 +1,7 @@
 # ESTADO — kijutech-tool
 
+> **2 ene 2027 · [Lo que está bien así deja de pedirse](sessions/2027-01-02-09-brain-marca-bien-asi.md).** Rama `feature/marca-r-bien-asi`, sin migración; el registro de Brain indica si está desplegada. Si Brain ve una página bien como está y una persona lo acepta, su punto se marca y el aviso no vuelve.
+>
 > **2 ene 2027 · [Brain remata los títulos sueltos](sessions/2027-01-02-08-brain-marca-remates.md).** Rama `feature/marca-q-remates`, sin migración; el registro de Brain indica si está desplegada.
 >
 > **2 ene 2027 · [El H1 de los comentarios](sessions/2027-01-02-07-brain-marca-comentarios.md).** Rama `feature/marca-p-comentarios`, sin migración, plugin 2.6.0; el registro de Brain indica si está desplegada. Habilidad `comentarios`, en prueba: cambia ese H1 en toda la web sin tocar el tema.
