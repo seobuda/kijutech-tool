@@ -42,6 +42,11 @@ describe('artículo: el prompt existe y es de Opus', () => {
     expect(notasRedactor(true)).toMatch(/No pidas contacto/);
     expect(notasRedactor(false)).not.toMatch(/No pidas contacto/);
   });
+  it('sabe si la web tiene página de contacto y nunca deja el dato por verificar', () => {
+    expect(notasRedactor(false, true)).toMatch(/desde nuestra página de contacto/);
+    expect(notasRedactor(false, false)).toMatch(/No nombres ninguna vía/);
+    expect(notasRedactor(true, true)).not.toMatch(/página de contacto/);
+  });
   it('migración del prompt y modelo', () => {
     const sql = readFileSync('lib/db/migrations/0076_seo_redactar_articulo.sql', 'utf8');
     expect(sql).toContain("'seo_redactar_articulo'");

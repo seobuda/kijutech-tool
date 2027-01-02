@@ -15,7 +15,7 @@ import { entradasWeb, registerEntradasWeb } from '@/lib/core/entradas';
 import { entradas } from '@/lib/web/entradas';
 import { seal } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
-import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, language, linkTargets, paginasAfines, palabrasRepetidas, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
+import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, enlaceAContacto, language, linkTargets, paginasAfines, palabrasRepetidas, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
 import { geminiImageBytes, generateImage, ImageError, imageInfo, imageSpentThisMonth, placeholderPng, registerImageProvider, reserveImageSpend } from '@/lib/seo/articulos/imagenes';
 import { advanceArticle, advanceArticles, assignArticle, briefToArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
 
@@ -108,6 +108,13 @@ describe('artículo: enlaces después de la limpieza', () => {
     expect(r.links.map((l) => [l.url, l.after])).toEqual([[pilar.url, 'Guía de implantes para empezar'], [servicio.url, 'El precio'], [hermano.url, 'Al final']]);
     // La limpieza de siempre sigue quitándolo todo.
     expect(sanitizeArticleHtml(r.html)).not.toMatch(/<a\b/);
+  });
+  it('la página de contacto se enlaza donde se nombra; si no se nombra, no sale al final', () => {
+    const url = `${SITE}/contacto/`;
+    const con = new Set([...inv, url]);
+    const r = composeArticle({ html: `${TEXT}<p>Escríbenos desde nuestra página de contacto.</p>`, targets: [enlaceAContacto(url), ...targets], inventory: con, site: SITE });
+    expect(r.html).toContain(`nuestra <a href="${url}">página de contacto</a>.`);
+    expect(composeArticle({ html: TEXT, targets: [enlaceAContacto(url), ...targets], inventory: con, site: SITE }).html).not.toContain(url);
   });
   it('como mucho uno cada 150 palabras y nunca a la propia página', () => {
     expect(composeArticle({ html: '<p>La guía de implantes es corta.</p>', targets, inventory: inv, site: SITE }).links).toEqual([]);

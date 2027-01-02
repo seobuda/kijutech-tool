@@ -16,9 +16,10 @@ import { keywordKey } from '@/lib/seo/demanda/rules';
 import { urlKey } from '@/lib/seo/inventario/rules';
 import { responsibles, teamPeople, type Person } from '@/lib/seo/equipo/equipo';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
+import { esContacto } from '@/lib/seo/salud/audit-rules';
 import type { AlPublicar } from '@/lib/core/entradas';
 import { expireImages, generateImage, imageProviderFor, imageSpentThisMonth } from '@/lib/seo/articulos/imagenes';
-import { ALT_MAX, WRITING_MS, articleChecks, articleStep, blockers, composeArticle, headingsOf, linkTargets, paginasAfines, plainText, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
+import { ALT_MAX, WRITING_MS, articleChecks, articleStep, blockers, composeArticle, enlaceAContacto, headingsOf, linkTargets, paginasAfines, plainText, planImages, renderFinalHtml, type ArticleCheck, type ArticleStep, type InventoryPage, type PlacedLink } from '@/lib/seo/articulos/rules';
 
 /** Error con texto para la persona (el mismo tipo que los briefs, para que la acción lo enseñe tal cual). */
 const fail = (msg: string) => new BriefError(msg);
@@ -177,7 +178,8 @@ async function compose(tenantId: string, r: Row): Promise<boolean> {
   const portada = new URL(inv.site ?? 'https://x.invalid').pathname;
   const candidatas = inv.pages.filter((p) => p.indexable && ['articulo', 'transaccional'].includes(p.pageType) && !exclude.includes(p.url) && URL.canParse(p.url) && new URL(p.url).pathname !== portada);
   const afines = paginasAfines({ keyword: r.a.keyword, title: art.title, texto: plainText(art.html) }, candidatas.map((p) => ({ ...asPage(p)!, clicks: p.clicks, headings: heads.get(p.url) ?? inv.apartados.get(p.url) ?? [] })));
-  const targets = linkTargets({ pillar: asPage(pillar), service: asPage(byId.get(r.a.servicePageId ?? '')), siblings: siblings.map((p) => asPage(p)!), afines, exclude });
+  const contacto = inv.pages.find((p) => p.indexable && esContacto(p.url) && !exclude.includes(p.url));
+  const targets = [...(contacto ? [enlaceAContacto(contacto.url)] : []), ...linkTargets({ pillar: asPage(pillar), service: asPage(byId.get(r.a.servicePageId ?? '')), siblings: siblings.map((p) => asPage(p)!), afines, exclude })];
   const out = composeArticle({ html: art.html, targets, inventory: inv.urls, site: inv.site });
   const done = await db.update(seoArticles).set({ finalHtml: out.html, links: out.links, checks: [], checkedAt: null, updatedAt: new Date() }).where(and(eq(seoArticles.id, r.a.id), sameText(r.b.id, art.at))).returning({ id: seoArticles.id });
   return done.length > 0;

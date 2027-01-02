@@ -100,7 +100,7 @@ export function planImages(a: { title: string; keyword: string; html: string }):
 // --- Enlaces internos ---------------------------------------------------------------------------------------------------
 
 export type InventoryPage = { id: string; url: string; title: string | null; h1: string | null; mainQuery: string | null; topic: string | null; service: string | null; headings?: string[] };
-export type LinkTarget = { url: string; anchors: string[]; label: string; reason: string };
+export type LinkTarget = { url: string; anchors: string[]; label: string; reason: string; /** Solo si el texto la nombra: nunca en la frase final. */ soloEnTexto?: boolean };
 export type PlacedLink = { url: string; anchor: string; reason: string; after?: string | null };
 export const MAX_LINKS = 6;
 export const WORDS_PER_LINK = 150;
@@ -142,6 +142,9 @@ function decodeURIComponentSafe(s: string) {
     return s;
   }
 }
+
+/** La página de contacto se enlaza donde el texto la nombra. */
+export const enlaceAContacto = (url: string): LinkTarget => ({ url, anchors: ['página de contacto', 'pàgina de contacte'], label: 'Contacto', reason: 'Página de contacto', soloEnTexto: true });
 
 /** Orden: pilar, servicio, hermanos y páginas afines. Nunca la página que se está escribiendo ni la que se une. */
 export function linkTargets(i: { pillar: InventoryPage | null; service: InventoryPage | null; siblings: InventoryPage[]; afines?: InventoryPage[]; exclude: string[] }): LinkTarget[] {
@@ -300,7 +303,7 @@ export function placeLinks(cleanHtml: string, targets: LinkTarget[], allowed: (u
       }
       if (done) break;
     }
-    if (!done) left.push(t);
+    if (!done && !t.soloEnTexto) left.push(t);
   }
   const tail = left.slice(0, Math.max(0, Math.min(3, max - links.length)));
   let html = parts.join('');

@@ -7,7 +7,7 @@ import 'server-only';
 // destino. Sin IA. Al marcarlo «usado» con la URL publicada se registra la intervención (la parte 8 la mide).
 import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, crawlPages, crawlRuns, projects, seoArticles, seoBriefs, seoCycleLines, seoCycles, seoCycleSlots, seoDemand, seoDossierFacts, seoTopicQueries, seoTopics } from '@/lib/db/schema';
+import { clients, crawlPages, crawlRuns, projects, seoArticles, seoBriefs, seoContentPages, seoCycleLines, seoCycles, seoCycleSlots, seoDemand, seoDossierFacts, seoTopicQueries, seoTopics } from '@/lib/db/schema';
 import { serpSource, workSource } from '@/lib/core/capabilities';
 import { briefToText, type BriefData } from '@/lib/seo/contenido/brief-text';
 import { extractMain, extractPage, sameSite, sha1 } from '@/lib/core/crawl-extract';
@@ -30,6 +30,7 @@ import { host } from '@/lib/seo/expediente/rules';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
+import { esContacto } from '@/lib/seo/salud/audit-rules';
 import { projectLocation } from '@/lib/seo/posiciones/posiciones';
 import { zoneTowns } from '@/lib/seo/posiciones/rules';
 import { envuelta, isNoise, keywordKey } from '@/lib/seo/demanda/rules';
@@ -472,6 +473,12 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
     falta: d.score?.missing?.length ? untrusted(d.score.missing.slice(0, 15).join(', ')) : '—'
   };
   const fill = (t: string) => t.replace(/\{(cliente|web|negocio|servicios|zona|publico|busqueda|relacionadas|intencion|tipo|volumen|palabras|destino|subtemas|preguntas|falta)\}/g, (_m, k: string) => vals[k] ?? '');
+  // Las mismas páginas que luego se pueden enlazar: si la de contacto no está ahí, no se nombra.
+  const leidas = await db
+    .select({ url: seoContentPages.url })
+    .from(seoContentPages)
+    .where(and(eq(seoContentPages.tenantId, tenantId), eq(seoContentPages.projectId, projectId), eq(seoContentPages.active, true), eq(seoContentPages.indexable, true)))
+    .limit(3000);
   const res = await callAI({
     tenantId,
     projectId,
@@ -484,7 +491,7 @@ async function writeArticle(tenantId: string, projectId: string, id: string): Pr
     timeoutMs: 300_000,
     messages: [
       { role: 'system', content: prompt.system_prompt },
-      { role: 'user', content: `${fill(prompt.user_prompt_template)}\n\n${notasRedactor(await vaPorTemas(projectId))}` }
+      { role: 'user', content: `${fill(prompt.user_prompt_template)}\n\n${notasRedactor(await vaPorTemas(projectId), leidas.some((x) => esContacto(x.url)))}` }
     ]
   });
   const article = parseArticle(res.content, b.keyword);
