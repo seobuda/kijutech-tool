@@ -44,7 +44,7 @@ const ocupada = (url: string | null, deshaciendo = false) => {
 };
 
 export type Deps = { http?: HttpFn; fetcher?: Fetcher; now?: () => Date; /** Solo pruebas. */ origen?: string; tramoMs?: number };
-export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion>; /** Lo que se esperaba en el intento anterior, si la persona pidió cambiarlo. */ previa?: Record<string, unknown>; /** Veces que se deshizo a medias: con la clave de antes el plugin contestaría sin escribir. */ vuelta?: number };
+export type Guardado = { peticiones?: Peticion[]; vista?: Vista[]; espera?: Record<string, unknown>; palabras?: number | null; forma?: Forma | null; ya?: boolean; /** Falta que una persona diga a qué página lleva. */ elige?: boolean; /** Está bien como está. */ bien?: boolean; /** Se cortó al escribir: no se sabe si llegó a la web. */ aMedias?: boolean; /** Lo que se mandó sobre una página recién creada: repetirlo tiene que ser idéntico. */ mandadas?: Record<number, Peticion>; /** Lo que se esperaba en el intento anterior, si la persona pidió cambiarlo. */ previa?: Record<string, unknown>; /** Veces que se deshizo a medias: con la clave de antes el plugin contestaría sin escribir. */ vuelta?: number };
 export type Hecho = Cambio & { deshecho?: boolean; /** Alguien lo editó después: ya no se intenta. */ divergido?: boolean; /** Por qué no se pudo deshacer. */ fallo?: string };
 const aviso = (que: string) => (e: unknown) => console.error(`[web] ${que}:`, e instanceof Error ? e.message : e);
 
@@ -75,13 +75,15 @@ export async function mover(run: WebRun, a: ExecState, patch: Partial<typeof web
 }
 async function avisar(r: WebRun, by: ExecBy | null): Promise<void> {
   const items = await leerItems(r.id);
+  const bien = items.filter((i) => i.url && i.status === 'omitido' && (i.payload as Guardado).bien);
   let movidas = mudanzasDe(items);
   if (movidas.length && r.projectId) movidas = await apuntarMudanzas(r.tenantId, r.projectId, movidas).catch((e) => (aviso('direcciones nuevas')(e), movidas));
   await emitExecution({
     tenantId: r.tenantId, id: r.id, origin: { kind: r.originKind as ExecOrigin['kind'], ref: r.originRef }, state: r.status as ExecState, counts: contar(items), by, note: r.error,
     urls: items.filter((i) => ['comprobado', 'aceptado'].includes(i.status) && i.url).map((i) => i.url!),
     // Todo lo que no está hecho y comprobado: también lo omitido y lo que no llegó a empezar.
-    pendientes: items.filter((i) => !['comprobado', 'aceptado'].includes(i.status) && i.url).map((i) => i.url!),
+    pendientes: items.filter((i) => !['comprobado', 'aceptado'].includes(i.status) && !bien.includes(i) && i.url).map((i) => i.url!),
+    bien: bien.map((i) => ({ url: i.url!, motivo: i.reason ?? '' })),
     projectId: r.projectId, movidas
   });
 }
@@ -398,7 +400,7 @@ async function preparar(t: Turno, it: WebRunItem): Promise<void> {
   t.ctx.q.alrededor = it.url ? contextoPagina(t.run.input, it.url) : '';
   const plan: Plan = await t.receta.planificar(t.ctx, { url: it.url ?? '', clave: it.targetKey, etiqueta: it.label, datos: it.input });
   if (plan.tipo === 'ya') return void (await guarda(it.id, { status: 'comprobado', reason: plan.motivo, doubtful: false, payload: { ya: true } satisfies Guardado }));
-  if (plan.tipo !== 'cambiar') return void (await guarda(it.id, { status: plan.tipo === 'omitir' ? 'omitido' : 'manual', reason: plan.motivo, payload: plan.elige ? { elige: true } : {} }));
+  if (plan.tipo !== 'cambiar') return void (await guarda(it.id, { status: plan.tipo === 'omitir' ? 'omitido' : 'manual', reason: plan.motivo, payload: plan.elige ? { elige: true } : plan.bien ? { bien: true } : {} }));
   const antes = t.receta.sigueViva && it.url ? await mirar(t.fetcher, it.url, true).catch(() => null) : null;
   const payload: Guardado = { peticiones: plan.peticiones, vista: plan.vista, espera: plan.espera, palabras: antes && antes.status === 200 ? antes.palabras : null, forma: antes && antes.status === 200 ? forma(antes.html) : null };
   await guarda(it.id, { status: 'preparado', doubtful: Boolean(plan.dudoso), reason: plan.dudoso ?? null, payload: payload as Record<string, unknown> });

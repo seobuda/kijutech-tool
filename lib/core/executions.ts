@@ -36,7 +36,7 @@ export type ExecProvider = {
   request: (tenantId: string, r: ExecRequest) => Promise<ExecRequested>;
   summary: (tenantId: string, id: string) => Promise<ExecSummary | null>;
 };
-export type ExecEvent = { tenantId: string; id: string; origin: ExecOrigin; state: ExecState; counts: ExecCounts; by: ExecBy | null; note: string | null; /** Páginas en las que quedó puesto. */ urls: string[]; /** Páginas que una persona tiene que hacer. */ pendientes: string[]; projectId?: string | null; /** Páginas que ahora viven en otra dirección, o que han vuelto a la suya. */ movidas?: { de: string; a: string; deshecha: boolean }[] };
+export type ExecEvent = { tenantId: string; id: string; origin: ExecOrigin; state: ExecState; counts: ExecCounts; by: ExecBy | null; note: string | null; /** Páginas en las que quedó puesto. */ urls: string[]; /** Páginas que una persona tiene que hacer. */ pendientes: string[]; /** Páginas que están bien como están, con su motivo. */ bien?: { url: string; motivo: string }[]; projectId?: string | null; /** Páginas que ahora viven en otra dirección, o que han vuelto a la suya. */ movidas?: { de: string; a: string; deshecha: boolean }[] };
 
 const G = globalThis as unknown as { __kijuExec?: Map<string, ExecProvider>; __kijuExecOn?: Map<string, (e: ExecEvent) => Promise<void>> };
 

@@ -226,9 +226,11 @@ async function alAceptar(t: SeoTask, e: ExecEvent): Promise<void> {
   const mal = new Set(e.pendientes.map(claveUrl));
   const receta = (await executionSummary('web', e.tenantId, e.id))?.recipe ?? '';
   const deOtras = DESDE_OTRAS.has(receta) || (receta === 'enlaces' && !(await enlacesDeTarea(t)));
-  const bien = new Set(deOtras ? [] : e.urls.map(claveUrl).filter((k) => !mal.has(k)));
+  const asi = deOtras ? [] : (e.bien ?? []);
+  const bien = new Set(deOtras ? [] : [...e.urls, ...asi.map((x) => x.url)].map(claveUrl).filter((k) => !mal.has(k)));
   const base = (k: string) => k.replace(/#\d+$/, '');
   const marca = { by: `Brain, revisado por ${e.by?.name ?? 'el equipo'}`.slice(0, 120), at: new Date().toISOString() };
+  await aceptarAvisos(t, asi, marca.by);
   // Al unir, la que se retira queda en borrador (es la copia). Los enlaces hacia ella no los toca: ese punto sigue abierto.
   if (receta === 'unir' && t.origin === 'solape' && bien.size) for (const k of ['copia', 'pasar', 'redirigir']) bien.add(k);
   const nuevas = Object.fromEntries(t.points.filter((p) => bien.has(base(p.key))).map((p) => [p.key, marca]));
@@ -238,7 +240,19 @@ async function alAceptar(t: SeoTask, e: ExecEvent): Promise<void> {
   const r = await answerTask(e.tenantId, t.id, { kind: 'hecha', completar: true }, { name: e.by.name, userId: e.by.userId });
   if (r.ok && !r.closed) await enqueueCheck(e.tenantId, t.id, t.projectId);
 }
+/** Brain vio que la página está bien así y una persona lo aceptó: su aviso no se vuelve a pedir, ni en otra auditoría. */
+async function aceptarAvisos(t: SeoTask, asi: { url: string; motivo: string }[], by: string): Promise<void> {
+  const ids = asi.length ? await avisosDeTarea(t) : [];
+  if (ids.length) for (const x of asi) await db.update(findings).set({ status: 'aceptado', dismissedBy: by, dismissReason: x.motivo.slice(0, 1000) }).where(and(eq(findings.tenantId, t.tenantId), eq(findings.projectId, t.projectId), inArray(findings.id, ids), eq(findings.url, x.url), eq(findings.status, 'abierto')));
+}
+async function avisosDeTarea(t: SeoTask): Promise<string[]> {
+  if (t.origin !== 'plan' || !t.originRef) return [];
+  const [it] = await db.select({ f: seoPlanItems.findingIds }).from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId))).limit(1);
+  return it?.f ?? [];
+}
 async function alDeshacer(t: SeoTask, e: ExecEvent): Promise<void> {
+  const ids = e.bien?.length ? await avisosDeTarea(t) : [];
+  if (ids.length) await db.update(findings).set({ status: 'abierto', dismissedBy: null, dismissReason: null }).where(and(eq(findings.tenantId, t.tenantId), inArray(findings.id, ids), eq(findings.status, 'aceptado'), sql`${findings.dismissedBy} LIKE 'Brain, revisado por%'`));
   const suyas = Object.entries(t.marks).filter(([, m]) => m.by.startsWith('Brain, revisado por')).map(([k]) => k);
   if (suyas.length) await db.update(seoTasks).set({ marks: sql`${seoTasks.marks} - ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(suyas)}::jsonb))` }).where(eq(seoTasks.id, t.id));
   if (['hecha', 'verificada'].includes(t.status)) await answerTask(e.tenantId, t.id, { kind: 'reabrir' }, { name: e.by?.name ?? 'Brain', userId: e.by?.userId ?? null });

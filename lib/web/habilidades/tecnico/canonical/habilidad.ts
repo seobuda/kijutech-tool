@@ -33,8 +33,8 @@ export const canonical: Receta = {
     if (!suya.canonical || igual(suya.canonical, e.url)) return { tipo: 'ya', motivo: 'La página ya no señala a otra.' };
     const hacia = suya.canonical;
     // «/blog/page/2/?et_blog»: la segunda página de un listado. No hay nada que corregir a mano.
-    if (/\/page\/\d+\/?$/.test(new URL(e.url).pathname)) return { tipo: 'omitir', motivo: 'Es otra página de un listado: está bien así.' };
-    if (new URL(e.url).search) return igual(hacia, e.url.replace(/\?.*$/, '')) ? { tipo: 'omitir', motivo: 'Es una variante de la página que señala: está bien así.' } : manual('Es una dirección con parámetros: hay que mirarla a mano.');
+    if (/\/page\/\d+\/?$/.test(new URL(e.url).pathname)) return { tipo: 'omitir', motivo: 'Es otra página de un listado: está bien así.', bien: true };
+    if (new URL(e.url).search) return igual(hacia, e.url.replace(/\?.*$/, '')) ? { tipo: 'omitir', motivo: 'Es una variante de la página que señala: está bien así.', bien: true } : manual('Es una dirección con parámetros: hay que mirarla a mano.');
     if (/noindex|none/i.test(suya.robotsMeta ?? '')) return { tipo: 'omitir', motivo: 'La página está oculta a Google: su canonical no cuenta.' };
     if (suya.signatures.length > 1 || etiquetas(html) > 1) return manual('Hay dos plugins poniendo el canonical: deja uno solo.');
     // Copia a propósito: ahí señalar a la otra es lo correcto.
@@ -46,7 +46,7 @@ export const canonical: Receta = {
     const ella = suHtml ? extractPage(suHtml, otra.finalUrl) : null;
     const distancia = ella ? (ella.contentHash === suya.contentHash ? 0 : hamming(ella.simhash, suya.simhash)) : 64;
     const copia = distancia <= COPIA;
-    if (copia && igual(otra.finalUrl, hacia)) return { tipo: 'omitir', motivo: `Es una copia de ${ruta(hacia)}: está bien que la señale.` };
+    if (copia && igual(otra.finalUrl, hacia)) return { tipo: 'omitir', motivo: `Es una copia de ${ruta(hacia)}: está bien que la señale.`, bien: true };
     if (copia && !mismoDominio(otra.finalUrl, e.url)) return manual('Es una copia, pero la dirección que señala lleva ahora a otra web. Decide a cuál debe señalar.');
     const a = await abrir(ctx, e.url);
     if ('plan' in a) return a.plan;

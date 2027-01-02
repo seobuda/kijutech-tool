@@ -23,7 +23,7 @@ describe('canonical', () => {
   it('una copia que señala a la buena se queda como está', async () => {
     monta();
     b.web.paginas.get('/banos/')!.trozos = b.web.paginas.get('/cocinas/')!.trozos;
-    expect((await b.prepara('canonical', PIDE)).items[0]).toMatchObject({ status: 'omitido', reason: expect.stringContaining('copia') });
+    expect((await b.prepara('canonical', PIDE)).items[0]).toMatchObject({ status: 'omitido', reason: expect.stringContaining('copia'), payload: { bien: true } });
   });
   it('si señala su dirección de antes, que vuelve a ella, se corrige', async () => {
     monta(`${O}/tratamientos/cocinas/`);

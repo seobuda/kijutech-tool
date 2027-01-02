@@ -11,7 +11,7 @@ export type Vista = { etiqueta: string; antes: string | null; despues: string; /
 export type Plan =
   | { tipo: 'cambiar'; peticiones: Peticion[]; vista: Vista[]; dudoso?: string | null; espera: Record<string, unknown> }
   | { tipo: 'ya'; motivo: string }
-  | { tipo: 'omitir' | 'manual'; motivo: string; /** Solo falta que una persona diga a qué página lleva. */ elige?: boolean };
+  | { tipo: 'omitir' | 'manual'; motivo: string; /** Solo falta que una persona diga a qué página lleva. */ elige?: boolean; /** No es que no proceda: la página está bien como está. Al aceptarlo, no se vuelve a pedir. */ bien?: true };
 export type Entrada = { url: string; clave: string; etiqueta: string; datos: Record<string, unknown> };
 export type Ctx = { /** Lo que se esperaba ver antes de que la persona pidiera cambiarlo. */ previa?: Record<string, unknown> | null; /** La página como la ve cualquiera, sin caché. Null: no se ha podido abrir. */ publica: (url: string) => Promise<string | null>; /** Cómo contesta una dirección, siguiendo redirecciones. 0: no se ha podido abrir. */ estado: (url: string) => Promise<{ status: number; finalUrl: string }>; /** Lo publicado en la web. Se pide una vez por tramo. */ publicadas: () => Promise<Contenido[]>; /** ¿El plugin de esa web deja hacer esto? */ puede: (op: string) => boolean; http: HttpFn; sitio: ConnectorSite; origen: string; q: QuienPide; gasto: (usd: number) => void; nota: string | null; conocido: string };
 /** La página como la ve cualquiera, ya leída por el motor. */

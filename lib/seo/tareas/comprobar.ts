@@ -175,8 +175,11 @@ async function look(t: SeoTask, read: Lector): Promise<Vista> {
     return partial(await twice(read, urls, (m) => comprobarCambio(urls.map((u) => ({ leida: m.get(u)!, antes: before.get(u) ?? null })), busquedaDelTexto(item.description), !MAYBE_UNSEEN.has(item.technique))), item.urls.length);
   }
   if (!item.findingIds.length) return noSeVe('Este trabajo no se ve desde la web.');
-  const fs = (await db.select({ kind: findings.kind, url: findings.url, evidence: findings.evidence }).from(findings).where(and(eq(findings.tenantId, t.tenantId), inArray(findings.id, item.findingIds)))) as Hallazgo[];
-  if (!fs.length) return noSeVe('Este trabajo no se ve desde la web.');
+  const todos = (await db.select({ kind: findings.kind, url: findings.url, evidence: findings.evidence, status: findings.status }).from(findings).where(and(eq(findings.tenantId, t.tenantId), inArray(findings.id, item.findingIds)))) as (Hallazgo & { status: string })[];
+  if (!todos.length) return noSeVe('Este trabajo no se ve desde la web.');
+  // Lo que una persona aceptó como está no se vuelve a mirar.
+  const fs = todos.filter((f) => f.status !== 'aceptado' && f.status !== 'descartado');
+  if (!fs.length) return { estado: 'bien', resumen: 'Las páginas se quedan como están: una persona lo aceptó.', faltan: [] };
   const urls = [...new Set(fs.flatMap(paginasDe))];
   return urls.length ? partial(await twice(read, urls, (m) => comprobarHallazgos(fs, m)), urls.length) : noSeVe('Esto depende de toda la web. Se comprueba en el próximo repaso.');
 }

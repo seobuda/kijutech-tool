@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, projects, seoContentOverlaps, seoContentPages, seoPlanItems, seoTaskEvents, seoTasks, tenants, users, type SeoTask } from '@/lib/db/schema';
+import { clients, findings, projects, seoContentOverlaps, seoContentPages, seoPlanItems, seoTaskEvents, seoTasks, tenants, users, type SeoTask } from '@/lib/db/schema';
 import { emitExecution, registerExecutionProvider, type ExecEvent, type ExecRequest } from '@/lib/core/executions';
 import { TECHNIQUES } from '@/lib/core/techniques';
 import { EJECUTOR, EJECUTOR_ORIGEN, ejecutorDe } from '@/lib/seo/tareas/ejecutor';
@@ -115,6 +115,21 @@ describe('«Que lo haga Brain»', () => {
     const fin = await lee(t.id);
     expect(fin.status).toBe('pendiente');
     expect(Object.keys(fin.marks)).toHaveLength(1);
+  });
+  it('lo que Brain ve bien así y una persona acepta queda marcado, y su aviso no se vuelve a pedir; al deshacer, vuelve', async () => {
+    const t = await tarea('canonical_corregido');
+    const f = await db.insert(findings).values([A, B].map((url) => ({ tenantId, projectId, kind: 'seo.canonical_other', severity: 'aviso', dedupeKey: url, url, source: 'prueba' }) as typeof findings.$inferInsert)).returning();
+    await db.update(seoPlanItems).set({ findingIds: f.map((x) => x.id) }).where(eq(seoPlanItems.id, t.originRef!));
+    const avisos = async () => (await db.select().from(findings).where(eq(findings.projectId, projectId))).sort((x, y) => x.url!.localeCompare(y.url!)).map((x) => [x.status, x.dismissReason]);
+    const bien = [{ url: B, motivo: 'Es una copia.' }];
+    await emitExecution(evento(t, 'aceptada', { urls: [A], bien }));
+    const fin = await lee(t.id);
+    expect(fin.status).toBe('hecha');
+    expect(Object.keys(fin.marks)).toHaveLength(2);
+    expect(await avisos()).toEqual([['abierto', null], ['aceptado', 'Es una copia.']]);
+    await emitExecution(evento(t, 'deshecha', { by: null, bien }));
+    expect(await avisos()).toEqual([['abierto', null], ['abierto', null]]);
+    await db.delete(findings).where(eq(findings.projectId, projectId));
   });
   it('si el trabajo se borró o se perdió un aviso, la tarea no se queda bloqueada', async () => {
     const t = await tarea();
