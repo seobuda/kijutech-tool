@@ -266,6 +266,14 @@ export function entradas(deps: Deps = {}): EntradasWeb {
         if (p.estado !== 'publish' || !sameSite(p.url, a.sitio.origin)) throw new EntradaError('WordPress no lo ha publicado. Míralo allí.');
         return { url: p.url, pega: await mira(p.url, p.titulo) };
       }),
+    ponerPortada: (tenantId, d, id, portada, by) =>
+      en(tenantId, d, async (a) => {
+        const p = await lee(a, id);
+        if (p?.estado !== 'publish') throw new EntradaError('Ese artículo ya no está publicado.');
+        if (p.extras?.portada?.hash !== portada.hash) throw new EntradaError('Alguien acaba de cambiar la portada en WordPress. Mírala allí.');
+        await operar(a.http, a.sitio, `articulo-portada-${resumen(id, portada.hash, randomUUID())}`, objetoDe(id), [{ op: 'portada.poner', medio_id: portada.poner, hash: portada.hash }]);
+        await logOperation(tenantId, a.site.id, { kind: 'articulo', status: 'ok', summary: `Portada puesta: ${p.titulo}`.slice(0, 300), detail: { id, url: p.url, medio: portada.poner }, by });
+      }),
     retirar: (tenantId, d, id, by) =>
       en(tenantId, d, async (a) => {
         const p = await lee(a, id);

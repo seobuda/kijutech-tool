@@ -7,7 +7,7 @@ import { boton } from '@/components/ui/piezas';
 import type { Categorias, Portadas } from '@/lib/core/entradas';
 import type { ArticleImageView } from '@/lib/seo/articulos/articulos';
 import { ALT_MAX } from '@/lib/seo/articulos/rules';
-import { advanceArticleAction, assignArticleAction, createArticleDraftAction, markArticlePublishedAction, planArticleAction, prepareImagesAction, publishArticleAction, recheckArticleAction, regenerateImageAction, reviewArticlePublishAction, rewriteArticleAction, unpublishArticleAction, saveArticleHtmlAction, withdrawArticleAction, setImageAltAction } from '@/lib/seo/articulos-actions';
+import { advanceArticleAction, articleCoversAction, assignArticleAction, createArticleDraftAction, markArticlePublishedAction, planArticleAction, prepareImagesAction, publishArticleAction, recheckArticleAction, regenerateImageAction, reviewArticlePublishAction, rewriteArticleAction, unpublishArticleAction, saveArticleHtmlAction, setArticleCoverAction, withdrawArticleAction, setImageAltAction } from '@/lib/seo/articulos-actions';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
 const campo = 'min-h-11 rounded-lg border border-input bg-background px-3 text-base focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60';
@@ -149,6 +149,34 @@ export function PublicarEnWeb({ id, publicado }: { id: string; publicado: boolea
           </div>
         </div>
       ) : <button ref={abre} type="button" aria-disabled={pendiente} aria-busy={pendiente} onClick={() => !pendiente && mira()} className={`${boton('principal')} aria-disabled:opacity-60`}>{pendiente ? 'Un momento…' : publicado ? 'Comprobar otra vez' : 'Publicar en la web'}</button>}
+      {aviso?.text && <Mensaje aviso={aviso} />}
+    </div>
+  );
+}
+/** Un artículo publicado sin portada deja un hueco en los listados de la web: se pone sin retirarlo. */
+export function PonerPortada({ id }: { id: string }) {
+  const { pendiente, lanzar, aviso } = useAccion();
+  const [p, setP] = useState<Portadas | null>(null);
+  const [foto, setFoto] = useState<number | null>(null);
+  const abre = useVuelta(Boolean(p));
+  const mira = () => lanzar(async () => {
+    const r = await articleCoversAction(id);
+    if (!r.ok) return r;
+    setFoto(null);
+    setP(r.portadas);
+    return { ok: true, message: '' };
+  });
+  return (
+    <div className="space-y-2">
+      {p ? (
+        <div role="group" aria-label="Portada" className="space-y-2">
+          <ElegirPortada id={id} p={p} elegida={foto} elige={setFoto} apagado={pendiente} />
+          <div className="flex flex-wrap gap-2">
+            {!p.actual && Boolean(p.candidatas?.length) && <button type="button" disabled={pendiente || !foto} onClick={() => foto && lanzar(() => setArticleCoverAction(id, { hash: p.hash, poner: foto }), () => setP(null))} className={boton('secundario')}>{pendiente ? 'Un momento…' : 'Ponerla'}</button>}
+            <button type="button" autoFocus disabled={pendiente} onClick={() => setP(null)} className={boton('borde')}>Cerrar</button>
+          </div>
+        </div>
+      ) : <button ref={abre} type="button" disabled={pendiente} onClick={mira} className={boton('borde')}>{pendiente ? 'Un momento…' : 'Poner portada'}</button>}
       {aviso?.text && <Mensaje aviso={aviso} />}
     </div>
   );

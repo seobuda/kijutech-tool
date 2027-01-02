@@ -10,7 +10,7 @@ import { registerScheduled } from '@/lib/core/capabilities';
 import { demoMode } from '@/lib/core/demo';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { countWords, sanitizeArticleHtml, type Article } from '@/lib/seo/contenido/article-rules';
-import { antesDePublicar, BriefError, briefToWordPress, conPlugin, despublicar, publicarBorrador, dropBrief, expireBriefs, markBriefUsed, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
+import { antesDePublicar, BriefError, briefToWordPress, conPlugin, despublicar, publicarBorrador, dropBrief, expireBriefs, markBriefUsed, ponerPortada, portadasDelPublicado, requestArticle, requestBrief, retryBrief, setBriefStatus } from '@/lib/seo/contenido/briefs';
 import { vaPorTemas } from '@/lib/seo/expediente/semillas';
 import { keywordKey } from '@/lib/seo/demanda/rules';
 import { urlKey } from '@/lib/seo/inventario/rules';
@@ -444,6 +444,15 @@ export async function reviewPublish(tenantId: string, articleId: string) {
 export async function publishArticle(tenantId: string, articleId: string, huella: string, by: string, con: AlPublicar = {}) {
   const { projectId, briefId } = await publicable(tenantId, articleId);
   return { ...(await publicarBorrador(tenantId, projectId, briefId, huella, by, con)), projectId };
+}
+/** Publicado sin portada: las fotos que hablan de su tema, y poner la que elija la persona. */
+export async function coverChoices(tenantId: string, articleId: string) {
+  const { projectId, briefId, enlazadas } = await publicable(tenantId, articleId);
+  return portadasDelPublicado(tenantId, projectId, briefId, enlazadas);
+}
+export async function setCover(tenantId: string, articleId: string, portada: { hash: string; poner: number }, by: string): Promise<void> {
+  const { projectId, briefId } = await publicable(tenantId, articleId);
+  await ponerPortada(tenantId, projectId, briefId, portada, by);
 }
 export async function unpublishArticle(tenantId: string, articleId: string, by: string): Promise<string> {
   const r = await load(tenantId, articleId);

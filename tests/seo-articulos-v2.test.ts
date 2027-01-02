@@ -17,7 +17,7 @@ import { seal } from '@/lib/web/store';
 import { WebFalsa } from './web-runs-sim';
 import { allowedUrl, ALT_MAX, articleChecks, articleStep, composeArticle, draftBlock, enlaceAContacto, language, linkTargets, paginasAfines, palabrasRepetidas, placeImages, planImages, renderFinalHtml, unconfirmed, type CheckInput, type InventoryPage } from '@/lib/seo/articulos/rules';
 import { geminiImageBytes, generateImage, ImageError, imageInfo, imageSpentThisMonth, placeholderPng, registerImageProvider, reserveImageSpend } from '@/lib/seo/articulos/imagenes';
-import { advanceArticle, advanceArticles, assignArticle, briefToArticle, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
+import { advanceArticle, advanceArticles, assignArticle, briefToArticle, coverChoices, createDraft, getArticle, imageFile, listArticles, markPublished, planArticle, publishArticle, recheck, regenerateImage, reviewPublish, saveArticleHtml, setAlt, setCover, startArticle, unpublishArticle } from '@/lib/seo/articulos/articulos';
 
 const page = (id: string, url: string, q: string | null, extra: Partial<InventoryPage> = {}): InventoryPage => ({ id, url, title: null, h1: null, mainQuery: q, topic: null, service: null, ...extra });
 const SITE = 'https://www.clinica.example';
@@ -515,6 +515,20 @@ describe('artículos contra la base', () => {
         await publishArticle(A.t, art.id, v.huella, 'Jesus', { portada: { hash: v.portadas!.hash, poner: 51 } });
         expect(web.escrituras).toBe(antes + 1);
         expect([entrada().estado, web.portadas.get(entrada().id)]).toEqual(['publish', 51]);
+      });
+      it('ya publicado sin portada: se le pone sin retirarlo; si otro la cambia, no', async () => {
+        const v = await reviewPublish(A.t, art.id);
+        await publishArticle(A.t, art.id, v.huella, 'Jesus');
+        const p = await coverChoices(A.t, art.id);
+        expect(p).toMatchObject({ actual: null, candidatas: [{ id: 50 }, { id: 51 }] });
+        await setCover(A.t, art.id, { hash: p!.hash, poner: 51 }, 'Jesus');
+        expect([entrada().estado, web.portadas.get(entrada().id)]).toEqual(['publish', 51]);
+        await expect(setCover(A.t, art.id, { hash: p!.hash, poner: 50 }, 'Jesus')).rejects.toThrow(/cambiar la portada/);
+        expect(await coverChoices(A.t, art.id)).toMatchObject({ actual: { url: `${O}/51.jpg` } });
+      });
+      it('sin publicar no se pone suelta', async () => {
+        const v = await reviewPublish(A.t, art.id);
+        await expect(setCover(A.t, art.id, { hash: v.portadas!.hash, poner: 51 }, 'Jesus')).rejects.toThrow(/no está publicado/);
       });
       it('el plugin se acaba de actualizar: se le pregunta y ya enseña la portada', async () => {
         await caps([]);

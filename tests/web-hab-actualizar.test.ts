@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { delicado, salto } from '@/lib/web/habilidades/mantenimiento/actualizar/habilidad';
+import { delicado, salto, sePasa } from '@/lib/web/habilidades/mantenimiento/actualizar/habilidad';
 import { banco, O, relleno } from './web-hab-banco';
 import { receta } from './web-hab-plan';
 import { otraWebC, type WebFalsaC } from './web-runs-sim-c';
@@ -37,6 +37,13 @@ describe('actualizar', () => {
     w.plugins = [];
     expect((await b.prepara('actualizar', pide)).items[0]).toMatchObject({ status: 'omitido' });
     expect(w.escrituras).toBe(0);
+  });
+  it('si pide un PHP o un WordPress más nuevos, lo dice', async () => {
+    Object.assign(w.plugins[2], { php_requerido: '99.1' });
+    const i = (await b.prepara('actualizar', uno(2))).items[0];
+    expect(i).toMatchObject({ status: 'manual' });
+    expect(JSON.stringify(i)).toContain('pide PHP 99.1');
+    expect([sePasa('8.3', '8.2.30'), sePasa('7.4', '8.0'), sePasa('8.0', '8.0.30'), sePasa('7.2', '7.2'), sePasa(null, '8'), sePasa('8', undefined)]).toEqual([true, false, false, false, false, false]);
   });
   it('si alguien lo actualiza antes, no se toca', async () => {
     const r = await b.prepara('actualizar', uno(1));

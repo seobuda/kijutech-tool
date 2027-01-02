@@ -9,7 +9,7 @@ import { getArticle, type ArticleDetail } from '@/lib/seo/articulos/articulos';
 import { ARTICLE_STEPS, blockers, KIND_LABEL, STEP_LABEL, type ArticleStep } from '@/lib/seo/articulos/rules';
 import { cn } from '@/lib/utils';
 import { ProjectSeoNav } from '../../seo-nav';
-import { BotonAccion, Editor, FormPublicar, Imagen, PublicarEnWeb, QuitarDeLaWeb, Reparto, Retirar } from './piezas-articulo';
+import { BotonAccion, Editor, FormPublicar, Imagen, PonerPortada, PublicarEnWeb, QuitarDeLaWeb, Reparto, Retirar } from './piezas-articulo';
 
 export const metadata = { title: 'Artículo' };
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -129,7 +129,7 @@ function Siguiente({ a, canEdit, canPublish, faltan }: { a: ArticleDetail; canEd
   if (a.step === 'propuesta') return <Caja tono="duda" className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm">Es una propuesta: falta aprobarla.</p><Link href={`/dashboard/projects/${a.projectId}/contenidos?vista=propuestas`} className={boton('principal')}>Decidir en el mapa</Link></Caja>;
   if (a.step === 'medicion') {
     const url = segura(a.publishedUrl);
-    return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm"><strong>Publicado.</strong> Brain compara clics y posición con los de antes.</p><div className="flex flex-wrap items-start gap-2">{url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir la página</a>}{canPublish && a.wpPlugin && <QuitarDeLaWeb id={a.id} />}</div></Caja>;
+    return <Caja className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm"><strong>Publicado.</strong> Brain compara clics y posición con los de antes.</p><div className="flex flex-wrap items-start gap-2">{url && <a href={url} target="_blank" rel="noopener noreferrer" className={boton()}>Abrir la página</a>}{canPublish && a.wpPlugin && <PonerPortada id={a.id} />}{canPublish && a.wpPlugin && <QuitarDeLaWeb id={a.id} />}</div></Caja>;
   }
   if (a.step === 'borrador') {
     const url = segura(a.wpEditUrl);

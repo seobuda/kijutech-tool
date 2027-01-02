@@ -5,13 +5,21 @@ import { portadaDe, simular } from '@/lib/web/habilidades/comun/plantillas';
 import type { Receta } from '@/lib/web/habilidades/tipos';
 import { llamar } from '@/lib/web/runs/protocolo';
 
-type Instalado = { archivo: string; nombre: string; version: string; disponible: string | null };
+type Instalado = { archivo: string; nombre: string; version: string; disponible: string | null; wp_requerido?: string | null; php_requerido?: string | null };
 const PESO = { parche: 0, menor: 1, mayor: 2 };
 /** Cuánto cambia de una versión a otra. Lo que no se entiende se trata como un salto grande. */
 export function salto(tiene: string, hay: string): keyof typeof PESO {
   const [a, b] = [tiene, hay].map((v) => /^v?(\d+)(?:\.(\d+))?/i.exec(v.trim()));
   if (!a || !b || a[1] !== b[1]) return 'mayor';
   return (a[2] ?? '0') === (b[2] ?? '0') ? 'parche' : 'menor';
+}
+const numeros = (v: string) => (v.match(/\d+/g) ?? []).slice(0, 3).map(Number);
+/** `pide` es más nueva que `tiene`. Sin las dos no se afirma nada. */
+export function sePasa(pide: string | null | undefined, tiene: string | null | undefined): boolean {
+  const [a, b] = [pide, tiene].map((v) => numeros(v ?? ''));
+  if (!a.length || !b.length) return false;
+  const i = [0, 1, 2].find((n) => (a[n] ?? 0) !== (b[n] ?? 0));
+  return i !== undefined && (a[i] ?? 0) > (b[i] ?? 0);
 }
 /** Si fallan, la web deja de vender o se ve rota, y eso no siempre se nota al abrir la portada. */
 const DELICADOS: [RegExp, string][] = [
@@ -43,12 +51,14 @@ export const actualizar: Receta = {
       : [];
   },
   planificar: async (ctx, e) => {
-    const { plugins } = await llamar<{ plugins: Instalado[] }>(ctx.http, ctx.sitio, '/salud', {});
+    const { plugins, php, wp } = await llamar<{ plugins: Instalado[]; php?: string; wp?: { version?: string } }>(ctx.http, ctx.sitio, '/salud', {});
     const suyos = plugins.filter((x) => (e.datos.archivo ? x.archivo === e.datos.archivo : norm(x.nombre) === norm(String(e.datos.nombre))));
     if (suyos.length !== 1) return suyos.length ? { tipo: 'manual', motivo: 'Hay dos plugins con ese nombre: actualízalo en WordPress.' } : { tipo: 'omitir', motivo: 'Ese plugin ya no está instalado.' };
     const p = suyos[0];
     if (!p.disponible) return { tipo: 'ya', motivo: `Ya está al día (${p.version}).` };
     const que = `De la ${p.version} a la ${p.disponible}`;
+    if (sePasa(p.php_requerido, php)) return { tipo: 'manual', motivo: `${p.nombre}. ${que}: pide PHP ${p.php_requerido} y esta web tiene el ${php}. Se sube en el alojamiento; antes, prueba la web con él.` };
+    if (sePasa(p.wp_requerido, wp?.version)) return { tipo: 'manual', motivo: `${p.nombre}. ${que}: pide WordPress ${p.wp_requerido} y esta web tiene el ${wp!.version}. Actualiza antes WordPress.` };
     const no = delicado(p);
     if (no) return { tipo: 'manual', motivo: `${p.nombre}. ${que}: ${no}. Actualízalo a mano, con copia y probándolo después.` };
     if (salto(p.version, p.disponible) === 'mayor') return { tipo: 'manual', motivo: `${p.nombre}. ${que}: es un salto grande y puede cambiar cómo funciona. Mira sus novedades y hazlo a mano.` };

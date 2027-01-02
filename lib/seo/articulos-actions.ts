@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { requirePermission } from '@/lib/auth/permissions';
 import { publicError } from '@/lib/errors';
 import type { AlPublicar, Categorias, Elegido, Portadas } from '@/lib/core/entradas';
-import { advanceArticle, assignArticle, createDraft, markPublished, planArticle, prepareImages, publishArticle, recheck, regenerateImage, reviewPublish, rewriteArticle, saveArticleHtml, setAlt, startArticle, tareasAlDia, unpublishArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
+import { advanceArticle, assignArticle, coverChoices, createDraft, markPublished, planArticle, prepareImages, publishArticle, recheck, regenerateImage, reviewPublish, rewriteArticle, saveArticleHtml, setAlt, setCover, startArticle, tareasAlDia, unpublishArticle, withdrawArticle } from '@/lib/seo/articulos/articulos';
 import { blockers } from '@/lib/seo/articulos/rules';
 
 type Res = { ok: true; message: string } | { ok: false; error: string };
@@ -184,6 +184,28 @@ export async function publishArticleAction(articleId: string, huella: string, co
     return r.pega ? { ok: false, error: 'Está publicado, pero no se ve bien: mira arriba qué le pasa.' } : { ok: true, message: r.measured ? 'Publicado y comprobado. Brain empieza a medirlo.' : 'Publicado y comprobado.' };
   } catch (e) {
     return { ok: false, error: publicError(e, 'No se pudo publicar. Prueba otra vez.') };
+  }
+}
+export async function articleCoversAction(articleId: string): Promise<{ ok: true; portadas: Portadas } | { ok: false; error: string }> {
+  try {
+    const user = await requirePermission('seo');
+    if (!valid(articleId)) return MISSING;
+    const portadas = await coverChoices(user.tenantId, articleId);
+    return portadas ? { ok: true, portadas } : { ok: false, error: 'En esta web la portada se pone en WordPress.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudieron ver las fotos') };
+  }
+}
+export async function setArticleCoverAction(articleId: string, portada: Elegido): Promise<Res> {
+  try {
+    const user = await requirePermission('seo');
+    const p = elegido(portada);
+    if (!valid(articleId) || !p?.poner) return MISSING;
+    await setCover(user.tenantId, articleId, { hash: p.hash, poner: p.poner }, user.name || user.email);
+    refresh();
+    return { ok: true, message: 'Portada puesta. Ábrela para ver cómo queda.' };
+  } catch (e) {
+    return { ok: false, error: publicError(e, 'No se pudo poner la portada. Prueba otra vez.') };
   }
 }
 export async function unpublishArticleAction(articleId: string): Promise<Res> {

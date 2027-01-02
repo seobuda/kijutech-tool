@@ -58,7 +58,7 @@ export class WebFalsaC extends WebFalsa {
   }
   private mia(ruta: string, b: Record<string, unknown>): { status: number; body: unknown } | null {
     if (ruta === '/estructura') return { status: 200, body: { menus: [], plantillas: this.plantillas.map((p) => ({ objeto: { tipo: 'plantilla', id: p.id }, nombre: p.id, zona: p.zona, editable: p.editable !== false, motivo: null })) } };
-    if (ruta === '/salud') return { status: 200, body: { plugins: this.plugins } };
+    if (ruta === '/salud') return { status: 200, body: { php: '8.2.30', plugins: this.plugins } };
     if (ruta === '/medios') { const m = this.medios.filter((x) => x.kb >= Number(b.minimo_kb ?? 0)); const n = Number(b.por_pagina); return { status: 200, body: { total: m.length, medios: m.slice((Number(b.pagina) - 1) * n, Number(b.pagina) * n).map((x) => ({ objeto: { tipo: 'medio', id: x.id }, url: x.url, kb: x.kb, hash: h(`${x.id}|${x.kb}`), usado_en: x.usado.map((p) => ({ url: this.origen + p })) })) } }; }
     if (ruta === '/leer' && (b.objeto as { tipo: string }).tipo === 'plantilla') {
       const p = this.plantillas.find((x) => x.id === (b.objeto as { id: string }).id)!;

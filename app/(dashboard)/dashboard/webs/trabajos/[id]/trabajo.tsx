@@ -215,12 +215,12 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
       {vivo && estado !== 'programada' && (
         <Caja className="space-y-2">
           <Avance hechos={van} total={cambios.length} />
-          <p role="status" className="text-sm tabular-nums">{van} de {cambios.length} {cambios.length === 1 ? 'página' : 'páginas'}</p>
+          <p role="status" className="text-sm tabular-nums">{van} de {cambios.length}</p>
           {antes && estado === 'preparando' && <p className="text-sm text-muted-foreground">No se publica nada hasta que lo apruebes.</p>}
         </Caja>
       )}
 
-      {sinHacer > 0 && <p className="text-sm font-medium tabular-nums">{sinHacer === 1 ? 'Queda 1 página sin hacer' : `Quedan ${sinHacer} páginas sin hacer`}, de {cambios.length}.</p>}
+      {sinHacer > 0 && <p className="text-sm font-medium tabular-nums">{sinHacer === 1 ? 'Queda 1 sin hacer' : `Quedan ${sinHacer} sin hacer`}, de {cambios.length}.</p>}
 
       {estado === 'lista' && (
         <section className="space-y-3">
@@ -288,7 +288,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
             {(mirando || faltan > 0) && <p id="faltan" role="status" className="text-sm text-muted-foreground">{mirando ? 'Brain está mirando cómo ha quedado. Espera un momento.' : faltan === 1 ? 'Queda 1 por mirar' : `Quedan ${faltan} por mirar`}</p>}
           </div>
           {revisa && tarea && asi > 0 && <p className="text-sm text-muted-foreground">{asi === 1 ? 'Una página está bien como está' : `${asi} páginas están bien como están`}: al aceptarlo, no se vuelve a avisar. Se reabre en «Salud web».</p>}
-          {deshacer && <Confirmar texto="Todas las páginas vuelven a como estaban." si="Sí, deshacer" a={a} hace={() => deshacerTrabajoAction(id)} no={() => setDeshacer(false)} />}
+          {deshacer && <Confirmar texto="Todo vuelve a como estaba." si="Sí, deshacer" a={a} hace={() => deshacerTrabajoAction(id)} no={() => setDeshacer(false)} />}
         </Caja>
       )}
       {puede && ['preparando', 'aplicando'].includes(estado) && <button type="button" disabled={a.pendiente} onClick={() => a.enviar(() => pausarTrabajoAction(id))} className={boton('borde')}>Parar</button>}
@@ -312,7 +312,7 @@ export function Trabajo({ id, estado, error, huella, antes, cambios, puede, tare
         {tarea && <Link href={tarea} className={boton(ACABADO.includes(estado) ? 'principal' : 'secundario')}>Volver a la tarea</Link>}
         {puede && estado === 'aceptada' && tocadas && !deshacer && <button type="button" onClick={() => setDeshacer(true)} className={boton('borde')}>Deshacer todo</button>}
       </div>
-      {estado === 'aceptada' && deshacer && <Confirmar texto="Todas las páginas vuelven a como estaban y la tarea se reabre." si="Sí, deshacer" a={a} hace={() => deshacerTrabajoAction(id)} no={() => setDeshacer(false)} />}
+      {estado === 'aceptada' && deshacer && <Confirmar texto="Todo vuelve a como estaba y la tarea se reabre." si="Sí, deshacer" a={a} hace={() => deshacerTrabajoAction(id)} no={() => setDeshacer(false)} />}
     </div>
   );
 }

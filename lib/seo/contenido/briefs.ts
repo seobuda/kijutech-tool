@@ -310,6 +310,16 @@ function sinConfirmar(texto: string): void {
   const faltan = unconfirmed(texto).filter((x) => !/^\[(\/|[a-z][\w-]*\s+[\w-]+=)/i.test(x));
   if (faltan.length) throw new BriefError(`Faltan datos por confirmar en el borrador: ${faltan.slice(0, 3).join(', ').slice(0, 200)}. Corrígelo en WordPress y vuelve a publicar.`);
 }
+const temasDeFoto = (b: { keyword: string; data: unknown }, enlazadas: string[]) => ({ busqueda: b.keyword, ...palabrasRepetidas((b.data as { article?: Article }).article?.html ?? '', enlazadas) });
+/** Las fotos para un artículo que se publicó sin portada. Null: en esa web se pone en WordPress. */
+export async function portadasDelPublicado(tenantId: string, projectId: string, id: string, enlazadas: string[] = []): Promise<Portadas | null> {
+  const { b, postId, web, donde } = await suBorrador(tenantId, projectId, id);
+  return dicho(() => web.portadas(tenantId, donde, postId, temasDeFoto(b, enlazadas)));
+}
+export async function ponerPortada(tenantId: string, projectId: string, id: string, portada: { hash: string; poner: number }, by: string): Promise<void> {
+  const { postId, web, donde } = await suBorrador(tenantId, projectId, id);
+  await dicho(() => web.ponerPortada(tenantId, donde, postId, portada, by));
+}
 export async function antesDePublicar(tenantId: string, projectId: string, id: string, enlazadas: string[] = []): Promise<{ huella: string; cambiado: boolean; yaPublicado: boolean; portadas: Portadas | null; categorias: Categorias | null }> {
   const { b, postId, plugin, web, donde } = await suBorrador(tenantId, projectId, id);
   const e = await dicho(() => web.estado(tenantId, donde, postId));
@@ -319,7 +329,7 @@ export async function antesDePublicar(tenantId: string, projectId: string, id: s
   }
   if (e.estado === 'otro') throw new BriefError('En WordPress está programada o es privada: decídelo allí.');
   if (e.estado === 'borrador') sinConfirmar(e.texto);
-  const [portadas, categorias] = e.estado === 'borrador' ? await dicho(() => Promise.all([web.portadas(tenantId, donde, postId, { busqueda: b.keyword, ...palabrasRepetidas((b.data as { article?: Article }).article?.html ?? '', enlazadas) }), web.categorias(tenantId, donde, postId)])) : [null, null];
+  const [portadas, categorias] = e.estado === 'borrador' ? await dicho(() => Promise.all([web.portadas(tenantId, donde, postId, temasDeFoto(b, enlazadas)), web.categorias(tenantId, donde, postId)])) : [null, null];
   return { portadas, categorias, huella: e.huella, cambiado: e.estado === 'borrador' && e.huella !== plugin.huella, yaPublicado: e.estado === 'publicada' };
 }
 /** Lo aprueba una persona. Si no se ve bien, queda dicho y no se mide. */

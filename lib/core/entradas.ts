@@ -27,6 +27,8 @@ export type EntradasWeb = {
   categorias: (tenantId: string, d: EntradasDonde, id: number) => Promise<Categorias | null>;
   /** Solo si sigue como la vio quien lo aprueba. Devuelve su dirección y, si no se ve bien, qué le pasa. */
   publicar: (tenantId: string, d: EntradasDonde, id: number, huella: string, by: string, con?: AlPublicar) => Promise<{ url: string; pega: string | null }>;
+  /** En un artículo que ya está publicado. Solo si la portada sigue como la vio quien la elige. */
+  ponerPortada: (tenantId: string, d: EntradasDonde, id: number, portada: { hash: string; poner: number }, by: string) => Promise<void>;
   retirar: (tenantId: string, d: EntradasDonde, id: number, by: string) => Promise<void>;
   /** Como la ve cualquiera. Null: bien. */
   mirar: (url: string, titulo: string | null) => Promise<string | null>;
