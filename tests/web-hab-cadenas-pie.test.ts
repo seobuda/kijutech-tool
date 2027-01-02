@@ -25,8 +25,16 @@ describe('enlaces con rodeo en la cabecera y el pie', () => {
     expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
     expect(w.html('/')).toContain(`href="${O}/banos/"`);
     expect(w.html('/')).toContain(`href="${O}/contacto/"`);
+    expect(w.copias).toHaveLength(1);
     await b.deshace(r.id);
     expect(w.html('/')).toBe(antes);
+  });
+  it('si el pie ya va directo y el rodeo es del tema, no culpa al pie', async () => {
+    w.redir.clear();
+    pie('/banos/');
+    w.tema = `<a href="${O}/banos">Baños</a>`;
+    expect((await b.prepara('cadenas', { pages: [{ url: `${O}/`, from: [`${O}/banos`], fijo: true }] })).items[0].reason ?? '').not.toContain('plantilla');
+    expect(w.escrituras).toBe(0);
   });
   it('si lo pone el menú o el tema, lo dice y no toca nada', async () => {
     w.tema = `<a href="${O}/antigua/">Baños</a>`;

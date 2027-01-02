@@ -420,7 +420,9 @@ const COPIA_DESDE = 5;
 async function copiaPrevia(t: Turno, items: WebRunItem[]): Promise<string | null> {
   const { run, receta } = t;
   const obligada = receta.alcance === 'web';
-  if (run.input.copia || (!obligada && items.length < COPIA_DESDE)) return null;
+  // La cabecera y el pie salen en todas las páginas: si la web puede hacer la copia, se hace.
+  const plantilla = items.some((it) => ((it.payload as Guardado | null)?.peticiones ?? []).some((p) => p.objeto?.tipo === 'plantilla'));
+  if (run.input.copia || (!obligada && !plantilla && items.length < COPIA_DESDE)) return null;
   if (!sabe(t.capacidades, ['copia.crear'])) return obligada ? 'Este cambio se ve en toda la web y su plugin no puede hacer una copia antes. En WordPress, actualiza el plugin y enciende «Copias» en Ajustes → Kijutech.' : null;
   let copia: Record<string, unknown>;
   try {

@@ -11,7 +11,7 @@ Encargo BRAIN-MARCA. Base de la publicación: `6142fe75`. Se publica junto con l
 - `lib/web/habilidades/tecnico/cadenas/habilidad.ts` (versión 2): cambia también los enlaces con rodeo de la cabecera y el pie, una vez para toda la web.
 - `lib/web/habilidades/comun/plantillas.ts`: `enlacesFijos`, compartido por `cadenas` y `rotas`.
 - `lib/seo/tareas/origenes.ts`: de un enlace que sale en toda la web se pasa una página de ejemplo.
-- `lib/web/habilidades/comun.ts`: la lista de páginas de servicio, compartida con `indexacion`.
+- `lib/web/habilidades/comun.ts`: `ocultaEnGoogle`, que lee las directivas de una en una.
 - `docs/web/habilidades/PLAN-RENDIMIENTO.md`: plan con medidas, sin construir.
 
 ## Migraciones aplicadas
@@ -20,6 +20,8 @@ Ninguna.
 ## Decisiones técnicas tomadas en auto mode
 - **Mapa del sitio sin tocar el plugin.** Alternativas: filtrar el mapa desde el conector (una pieza distinta por plugin de SEO) o dejarlo a mano. Marcar la página en el plugin de SEO usa una operación que ya existe y se deshace igual. Solo se aplica a páginas ya ocultas, así que nada visible desaparece de Google.
 - **Hueco en la tanda T.** Un enlace roto que está en casi todas las páginas no le llegaba a Brain con ningún ejemplo y no se miraba el pie. Era justo el caso de decoranwo.com. Corregido antes de publicar.
+- **Revisión de código** (Sonnet 5.6, ad03a091): aprobar, con dos avisos medios y tres bajos, todos corregidos. La habilidad del mapa podía ocultar `/formas-de-pago/` o `/pruebas-de-alergia/` si llevaban a otra página. Ahora solo toca carrito, pago, cuenta, acceso y gracias, y nada si la web entera está oculta.
+- **Copia previa** también cuando un trabajo cambia la cabecera o el pie, si la web puede hacerla. Era un aviso abierto de la tanda T.
 
 ## Qué verificar manualmente
 - En decoranwo.com, las páginas `/cart/`, `/my-account/` y `/checkout/` salen del mapa; `/shop/` queda a mano.

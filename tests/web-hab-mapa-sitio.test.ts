@@ -4,11 +4,12 @@ import { banco, O, relleno } from './web-hab-banco';
 const b = banco('webhab-mapa-test');
 beforeAll(b.montar);
 afterAll(b.limpiar);
-const CON_NOINDEX = (_p: string, html: string) => ({ status: 200, html: html.replace('</head>', '<meta name="robots" content="noindex, follow"></head>') });
+const CON_NOINDEX = (p: string, html: string) => ({ status: 200, html: p === '/' ? html : html.replace('</head>', '<meta name="robots" content="noindex, follow"></head>') });
 /** Como Yoast: lista todo lo publicado menos lo que tiene su propio «noindex». */
 const mapa = () => `<urlset>${[...b.web.paginas].filter(([, p]) => p.estado === 'publish' && p.noindex !== true).map(([path]) => `<url><loc>${O}${path}</loc></url>`).join('')}</urlset>`;
 beforeEach(async () => {
   await b.otraWeb();
+  b.web.pagina('/', [relleno]);
   b.web.archivos.set('/robots.txt', () => `User-agent: *\nSitemap: ${O}/sitemap_index.xml`);
   b.web.archivos.set('/sitemap_index.xml', () => `<sitemapindex><sitemap><loc>${O}/page-sitemap.xml</loc></sitemap></sitemapindex>`);
   b.web.archivos.set('/page-sitemap.xml', mapa);
@@ -52,16 +53,39 @@ describe('mapa_sitio', () => {
     expect(b.web.escrituras).toBe(0);
   });
   it('nunca esconde una página que hoy puede salir en Google', async () => {
-    b.web.pagina('/aviso-legal/', [relleno]);
-    expect((await pide('/aviso-legal/')).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
+    b.web.pagina('/gracias/', [relleno]);
+    b.web.pinta = (_p, html) => ({ status: 200, html: html.replace('</head>', '<meta name="robots" content="index, max-image-preview:none"></head>') });
+    expect((await pide('/gracias/')).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
     expect(b.web.escrituras).toBe(0);
+  });
+  it.each(['/formas-de-pago/', '/pruebas-de-alergia/', '/resultados/', '/condiciones-de-venta/'])('%s, aunque lleve a otra página, la decide una persona', async (path) => {
+    b.web.pagina(path, [relleno]);
+    b.web.pagina('/cart/', [relleno]);
+    b.web.redir.set(path, `${O}/cart/`);
+    b.web.pinta = CON_NOINDEX;
+    expect((await pide(path)).items[0]).toMatchObject({ status: 'manual' });
+    expect(b.web.escrituras).toBe(0);
+  });
+  it('si el pago lleva a una página cualquiera, o la web entera está oculta, no toca nada', async () => {
+    b.web.pagina('/checkout/', [relleno]);
+    b.web.pagina('/reformas/', [relleno]);
+    b.web.redir.set('/checkout/', `${O}/reformas/`);
+    expect((await pide('/checkout/')).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('lleva a /reformas/') });
+    b.web.redir.clear();
+    b.web.pinta = (_p, html) => ({ status: 200, html: html.replace('</head>', '<meta name="robots" content="noindex"></head>') });
+    expect((await pide('/checkout/')).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('web entera') });
+    expect(b.web.escrituras).toBe(0);
+  });
+  it('con el mapa leído a medias no dice que ya no está', async () => {
+    b.web.pagina('/cart/', [relleno], { noindex: true });
+    b.web.archivos.set('/sitemap_index.xml', () => `<sitemapindex><sitemap><loc>${O}/page-sitemap.xml</loc></sitemap><sitemap><loc>${O}/perdido.xml</loc></sitemap></sitemapindex>`);
+    expect((await pide('/cart/')).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('entero') });
   });
   it('sin mapa, o si ya no está en él, no toca nada', async () => {
     b.web.pagina('/reformas/', [relleno]);
     b.web.pagina('/cart/', [relleno], { noindex: true });
     expect((await pide('/cart/')).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
-    await b.otraWeb();
-    b.web.pagina('/cart/', [relleno]);
+    b.web.archivos.clear();
     expect((await pide('/cart/')).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('mapa del sitio') });
   });
 });

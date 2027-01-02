@@ -28,7 +28,8 @@ async function enLaWeb(ctx: Ctx, e: Entrada): Promise<Plan> {
   const vistos = cuantos(html, e.url, from);
   if (!vistos) return { tipo: 'ya', motivo: 'Esos enlaces ya no están en la página.' };
   const nombres = from.slice(0, 2).map(ruta).join(' y a ');
-  const fijos = await enlacesFijos(ctx, from);
+  // La dirección exacta: el enlace que ya va a «/contacto/» no da el rodeo de «/contacto».
+  const fijos = (await enlacesFijos(ctx, from)).map((f) => ({ ...f, suyos: f.suyos.filter(({ l, vieja }) => direccion(l.url, ctx.origen) === vieja) })).filter((f) => f.suyos.length);
   if (!fijos.length) return { tipo: 'manual', motivo: `El enlace a ${nombres} sale en casi toda la web: lo pone el menú o el tema. Cámbialo allí, en WordPress.` };
   const destinos = new Map<string, Awaited<ReturnType<typeof final>>>();
   for (const vieja of new Set(fijos.flatMap((f) => f.suyos.map((x) => x.vieja)))) destinos.set(vieja, await final(ctx, vieja));

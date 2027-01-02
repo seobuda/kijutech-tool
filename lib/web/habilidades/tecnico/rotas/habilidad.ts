@@ -9,7 +9,7 @@ import { resolver } from '@/lib/web/runs/protocolo';
 import { elegirDestino, mismaUrl, parecidas } from '@/lib/web/runs/rules';
 
 /** Más páginas que estas no se tocan de una vez: mejor que una persona diga adónde llevarla. */
-const MAX_DESDE = 25;
+const MAX_DESDE = 26; // 25 y la de ejemplo, que va delante si el enlace sale en toda la web.
 /** Adónde llevarla: la página publicada más parecida o, si no hay, la sección de la que colgaba. */
 async function destinoDe(ctx: Ctx, url: string, titulo: string | null): Promise<{ url: string; titulo: string; exacta: boolean; seccion?: true } | 'ninguna' | 'varias'> {
   const d = elegirDestino(url, titulo, await ctx.publicadas());

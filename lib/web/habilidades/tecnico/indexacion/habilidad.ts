@@ -1,14 +1,14 @@
 import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
-import { abrir, filas, norm, PRIVADA, ruta, textoDe, txt, web } from '@/lib/web/habilidades/comun';
+import { abrir, filas, norm, ocultaEnGoogle, PRIVADA, ruta, textoDe, txt, web } from '@/lib/web/habilidades/comun';
 import type { Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { mismaUrl } from '@/lib/web/runs/rules';
 
 const TITULO_PRIVADO = /\b(gracias|gracies|thank you|carrito|finalizar compra|mi cuenta|aviso legal|politica de|terminos y|condiciones (de|generales)|resultados de|pagina de (prueba|ejemplo)|prueba|test|lorem)\b/;
 const SERVICIO = 'Parece una página de compra, de cuenta, legal o de pruebas: Brain no la abre a Google.';
 const MIN_PALABRAS = 80;
-const oculta = (html: string, url: string) => /noindex|none/i.test(extractPage(html, url).robotsMeta ?? '');
+const oculta = ocultaEnGoogle;
 
 export const indexacion: Receta = {
   key: 'indexacion',

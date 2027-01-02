@@ -2,7 +2,7 @@ import 'server-only';
 
 // Módulo Web · lo que comparten las habilidades: abrir una página, leer sus textos y entender lo que llega en el encargo.
 import { isGenericAnchor } from '@/lib/core/anclas';
-import { normalizeUrl, sameSite } from '@/lib/core/crawl-extract';
+import { extractPage, normalizeUrl, sameSite } from '@/lib/core/crawl-extract';
 import { leer, resolver, type Leido } from '@/lib/web/runs/protocolo';
 import { decodificar, plano, sinAdornos, soloVisibles } from '@/lib/web/runs/rules';
 import type { Repaso } from '@/lib/web/habilidades/ia';
@@ -52,6 +52,8 @@ export async function abrirTextos(ctx: Ctx, url: string, yaEsta?: (p: Leido) => 
   return { pagina: { ...a.pagina, segmentos: soloVisibles(a.pagina.segmentos, html) }, html };
 }
 export const textoDe = (p: Leido) => [p.titulo, p.h1, p.meta.titulo, p.meta.descripcion, ...p.segmentos.map((s) => s.texto)].filter(Boolean).join(' ');
+/** ¿La página pide no salir en Google? Directiva a directiva: «max-image-preview:none» no la oculta. */
+export const ocultaEnGoogle = (html: string, url: string) => (extractPage(html, url).robotsMeta ?? '').toLowerCase().split(',').some((d) => ['noindex', 'none'].includes(d.trim()));
 /** Direcciones de servicio (carrito, cuenta, gracias, legales, pruebas), por palabras sueltas. No tienen que salir en Google. */
 export const PRIVADA = /(^|[/_-])(gracias|gracies|thanks?|thankyou|carrito|cistella|cart|checkout|pago|pagament|pedidos?|order|orders|cuenta|compte|account|login|acceder|register|intranet|privacidad|privacitat|privacy|cookies?|galetes|condiciones|condicions|terminos|terms|resultados|resultats|buscar|buscador|search|busqueda|pruebas?|proves|tests?|testing|demo|staging|borrador|draft|ejemplo|sample|hola-mundo|hello-world|lorem)([/_.-]|$)|(^|\/)([a-z]+-)?legal\/?$|\/(wp-|page\/|author\/|tag\/|feed)/;
 /** Mismo dominio y https: el plugin no admite otra cosa. */
