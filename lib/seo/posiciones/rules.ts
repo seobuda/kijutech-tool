@@ -8,6 +8,7 @@ export type SeedKeyword = { keyword: string; origin: SeedOrigin; impressions?: n
 export const MAX_KEYWORDS = 50;
 const MAX_SERVICE_ZONE = 15;
 const MAX_GSC = 25;
+const MAX_ARTICULOS = 15;
 
 /** Forma canónica para comparar búsquedas (minúsculas, sin tildes ni signos, espacios simples). */
 export const kwKey = (k: string) => normText(k);
@@ -29,7 +30,7 @@ export function zoneTowns(zona: string | null): string[] {
  * La semilla: búsquedas de GSC sin marca (las de más impresiones), servicio × población (como mucho 15, primero la
  * población principal), la marca y las que añada una persona. Sin duplicados y como mucho 50. Las manuales mandan.
  */
-export function buildSeed(input: { gscQueries: { query: string; impressions: number }[]; services: string[]; zona: string | null; brand: string | null; manual: string[] }): SeedKeyword[] {
+export function buildSeed(input: { gscQueries: { query: string; impressions: number }[]; services: string[]; zona: string | null; brand: string | null; manual: string[]; articulos?: string[] }): SeedKeyword[] {
   const out: SeedKeyword[] = [];
   const seen = new Set<string>();
   const push = (keyword: string, origin: SeedOrigin, impressions?: number) => {
@@ -54,6 +55,8 @@ export function buildSeed(input: { gscQueries: { query: string; impressions: num
       if (out.length > before) sz++;
     }
   }
+  // Lo que se ha publicado para posicionar: sin seguirlo no se sabría si ha servido. Lo aprobó una persona.
+  for (const a of (input.articulos ?? []).slice(0, MAX_ARTICULOS)) push(a, 'manual');
   let g = 0;
   for (const q of [...input.gscQueries].sort((a, b) => b.impressions - a.impressions)) {
     if (g >= MAX_GSC) break;

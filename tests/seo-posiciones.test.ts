@@ -29,6 +29,8 @@ describe('posiciones: semilla', () => {
   it('poblaciones de la zona y sin zona no hay servicio × zona', () => {
     expect(zoneTowns('Barcelona, Sabadell y el Vallès Occidental')).toEqual(['Barcelona', 'Sabadell', 'Vallès Occidental']);
     expect(buildSeed({ gscQueries: [], services: ['Fontanería'], zona: null, brand: null, manual: [] })).toEqual([]);
+    // Lo que se publica para posicionar se sigue, sin repetir lo que ya estaba.
+    expect(buildSeed({ gscQueries: [{ query: 'agua micelar', impressions: 90 }], services: [], zona: null, brand: 'MuyNoni', manual: [], articulos: ['Agua micelar', 'Body pump'] }).map((s) => s.keyword)).toEqual(['muynoni', 'agua micelar', 'body pump']);
   });
 
   it('idioma por búsqueda', () => {

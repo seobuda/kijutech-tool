@@ -31,6 +31,13 @@ const build = (list: RawPage[]): Page[] => assignRoles(list.map((p) => classifyP
 const h = (path: string) => sha1(SITE + path);
 const of = (pages: Page[], path: string) => pages.find((p) => p.urlHash === h(path))!;
 
+it('la categoría de una revista no es un artículo; la de una tienda o de un servicio, sí cuenta', () => {
+  const lista = { schemaTypes: ['CollectionPage', 'BreadcrumbList'], words: 300 };
+  const type = (p: RawPage) => classifyPage(p, { value, brand: [] });
+  expect(type(raw('/nutricion/', 'Consejos de nutrición y guía de productos', lista))).toMatchObject({ pageType: 'otra', utility: true });
+  for (const p of [raw('/product-category/guias-de-cepillos-electricos/', 'Cepillos eléctricos', lista), raw('/implantes-dentales/', 'Implantes dentales', lista)]) expect(type(p).utility, p.url).toBe(false);
+});
+
 describe('Mapa de contenidos: tipo, intención y fecha', () => {
   const type = (p: RawPage) => classifyPage(p, { value, brand: [] });
   it('servicio, artículo, apoyo y portada, siempre con motivo', () => {

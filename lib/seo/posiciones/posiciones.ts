@@ -9,9 +9,9 @@ import 'server-only';
 // - Recogida («seo.posiciones.recoger»): task_get por el id guardado (gratis 30 días), solo mientras queden enviadas;
 //   lo que no llega en 48 h caduca. Al terminar, hallazgos con margen (caída del top 10 y salida del mapa).
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, crawlPages, crawlRuns, findings, projects, seoDossierFacts, seoRankChecks, seoRankKeywords } from '@/lib/db/schema';
+import { clients, crawlPages, crawlRuns, findings, projects, seoBriefs, seoDossierFacts, seoRankChecks, seoRankKeywords } from '@/lib/db/schema';
 import { serpSource } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { syncFindings } from '@/lib/core/findings';
@@ -85,7 +85,13 @@ export async function syncSeed(tenantId: string, projectId: string): Promise<{ a
     const tokens = brandTokens(basics.names);
     gsc = [...rows].filter((r) => !isBrandQuery(r.query, tokens)).map((r) => ({ query: r.query, impressions: Number(r.impressions) }));
   }
-  const seed = buildSeed({ gscQueries: gsc, services: facts.services, zona: facts.zona, brand: basics.brand, manual: [] });
+  const articulos = await db
+    .select({ keyword: seoBriefs.keyword })
+    .from(seoBriefs)
+    .where(and(eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.status, 'usado'), isNotNull(seoBriefs.publishedUrl)))
+    .orderBy(desc(seoBriefs.updatedAt))
+    .limit(15);
+  const seed = buildSeed({ articulos: articulos.map((a) => a.keyword), gscQueries: gsc, services: facts.services, zona: facts.zona, brand: basics.brand, manual: [] });
   const known = new Set(existing.map((e) => e.key));
   const fresh = seed.filter((s) => !known.has(kwKey(s.keyword))).slice(0, MAX_KEYWORDS - active);
   if (fresh.length) {

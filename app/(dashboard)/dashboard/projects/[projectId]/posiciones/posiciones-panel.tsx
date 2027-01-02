@@ -11,7 +11,7 @@ import { Badge, EmptyState, Section } from '@/components/ui/page';
 import type { PositionRow, PositionsView } from '@/lib/seo/posiciones/view';
 import { addRankKeywordAction, checkPositionsNowAction, setRankKeywordStatusAction } from '@/lib/seo/posiciones-actions';
 
-const ORIGIN: Record<string, string> = { gsc: 'Search Console', servicio_zona: 'Servicio + zona', marca: 'Marca', manual: 'Añadida a mano' };
+const ORIGIN: Record<string, string> = { gsc: 'Search Console', servicio_zona: 'Servicio + zona', marca: 'Marca', manual: 'Artículo o añadida a mano' };
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 const path = (u: string | null) => {
   if (!u) return '';

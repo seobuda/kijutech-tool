@@ -104,6 +104,7 @@ export const esDeApoyo = (url: string): boolean => {
   return UTILITY.test(path) || LISTING.test(path);
 };
 const COMMERCIAL_PATH = /\/(servicios?|serveis|productos?|producto|tienda|shop|tratamientos?|soluciones)\//i;
+const TIENDA = /\/(product-category|categoria-producto|product-cat|productos?|tienda|shop|store|botiga|coleccion(es)?|collections?)\//i;
 const ARTICLE_SCHEMA = /^(Article|BlogPosting|NewsArticle|TechArticle|HowTo)$/;
 const SALE_SCHEMA = /^(Service|Product|Offer|ProductGroup|MedicalProcedure|Course)$/;
 
@@ -169,6 +170,8 @@ export function classifyPage(p: RawPage, ctx: ClassifyContext): Omit<Page, 'role
   if (LISTING.test(path)) return done('otra', ['Es un listado de páginas'], true);
 
   const types = typesOf(p.jsonld, p.schemaTypes);
+  // La categoría de una revista («/nutricion/») no es un artículo: no tiene texto donde poner un enlace. Las de una tienda sí son páginas de venta.
+  if (types.includes('CollectionPage') && !service && !types.some((t) => ARTICLE_SCHEMA.test(t) || SALE_SCHEMA.test(t)) && !TIENDA.test(path) && queries !== 'transaccional' && queries !== 'local') return done('otra', ['Es un listado de artículos'], true);
   const art: [number, string][] = [];
   const sale: [number, string][] = [];
   if (types.some((t) => ARTICLE_SCHEMA.test(t))) art.push([3, 'Sus datos estructurados dicen que es un artículo']);

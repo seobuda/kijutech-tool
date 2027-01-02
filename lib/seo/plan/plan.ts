@@ -136,7 +136,10 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
       const [row] = await db
         .insert(seoPlanItems)
         .values({ tenantId, projectId, planKey: `${d.technique}#${n}`, technique: d.technique, origin: 'reglas', ...values })
+        // Otra pasada a la vez (la tarea de fondo y el botón) puede haber creado la misma: vale la suya.
+        .onConflictDoNothing()
         .returning({ id: seoPlanItems.id });
+      if (!row) continue;
       keep.add(row.id);
       created++;
     }
