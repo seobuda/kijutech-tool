@@ -1,7 +1,7 @@
 # Mantenimiento: limpiar el mapa del sitio y enlaces de cabecera y pie
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-u-mantenimiento  
-**Commit:** d2a5b3b7
+**Commit:** e6db32d6
 
 Encargo BRAIN-MARCA. Base de la publicación: `6142fe75`. Se publica junto con las tandas R, S y T.
 
