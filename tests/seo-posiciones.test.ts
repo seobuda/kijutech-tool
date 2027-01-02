@@ -1,7 +1,7 @@
 // SEO parte 4 · posiciones (26 nov 2026; docs/DISENO-SEO-POSICIONES.md): semilla, idioma, ubicación, lectura de la SERP,
 // caídas con margen, cuota de visibilidad y resumen de una respuesta de DataForSEO.
 import { describe, expect, it } from 'vitest';
-import { buildSeed, keywordLanguage, lostLocalPackState, pickLocation, rankDropState, readSerp, visibilityShare, zoneTowns, type HistoryPoint } from '@/lib/seo/posiciones/rules';
+import { buildSeed, keywordLanguage, lostLocalPackState, pickLocation, rankDropState, readSerp, resumenPosiciones, visibilityShare, zoneTowns, type HistoryPoint } from '@/lib/seo/posiciones/rules';
 import { summarizeSerpItems } from '@/lib/agentes/integrations';
 import { POSICIONES_KINDS, SALUD_KINDS } from '@/lib/seo/salud/kinds';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
@@ -121,5 +121,16 @@ describe('posiciones: caídas con margen y cuota', () => {
       expect(salud.has(k.kind)).toBe(false);
       expect(KIND_TECHNIQUE[k.kind], k.kind).toBeTruthy();
     }
+  });
+});
+
+describe('resumen de posiciones', () => {
+  const f = (o: object) => ({ status: 'activa', checkedAt: '2027-01-02', position: null, localPack: null, localRank: null, aio: null, aioCites: null, ...o });
+  it('solo cuenta las que se siguen y ya tienen respuesta', () => {
+    const r = resumenPosiciones([f({ position: 2, aio: true, aioCites: true }), f({ position: 9, localPack: true, localRank: 3 }), f({}), f({ checkedAt: null }), f({ status: 'pausada', position: 1 })]);
+    expect(r).toEqual({ tracked: 3, top3: 1, top10: 2, inPack: 1, packs: 1, aio: 1, aioCites: 1 });
+  });
+  it('sin respuestas todavía, cero seguidas: la pantalla enseña una raya y no «0 de 27»', () => {
+    expect(resumenPosiciones([f({ checkedAt: null })]).tracked).toBe(0);
   });
 });

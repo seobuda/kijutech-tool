@@ -6,7 +6,7 @@ import { db } from '@/lib/db/drizzle';
 import { clientCompetitors, projects, seoRankChecks, seoRankKeywords } from '@/lib/db/schema';
 import { projectWebUrl } from '@/lib/seo/salud/audit';
 import { host } from '@/lib/seo/expediente/rules';
-import { visibilityShare } from '@/lib/seo/posiciones/rules';
+import { resumenPosiciones, visibilityShare, type ResumenPosiciones } from '@/lib/seo/posiciones/rules';
 
 export type PositionRow = {
   id: string;
@@ -33,7 +33,7 @@ export type PositionsView = {
   lastCheck: string | null;
   inProgress: number;
   failedLast: number;
-  summary: { tracked: number; top3: number; top10: number; inPack: number; packs: number; aio: number; aioCites: number };
+  summary: ResumenPosiciones;
   share: { domain: string; share: number; isClient: boolean }[];
 };
 
@@ -78,7 +78,6 @@ export async function getPositionsView(tenantId: string, projectId: string): Pro
     });
   const lastRun = checks.find((c) => c.status === 'hecha');
   const latestRunRows = lastRun ? checks.filter((c) => c.runId === lastRun.runId) : [];
-  const done = rows.filter((r) => r.checkedAt);
   // Cuota de visibilidad de la última consulta: el cliente frente a los competidores confirmados.
   const clientDomain = host(await projectWebUrl(tenantId, projectId));
   const comps = p.clientId ? await db.select({ value: clientCompetitors.domain }).from(clientCompetitors).where(and(eq(clientCompetitors.clientId, p.clientId), eq(clientCompetitors.status, 'confirmado'))) : [];
@@ -91,15 +90,7 @@ export async function getPositionsView(tenantId: string, projectId: string): Pro
     lastCheck: lastRun?.checkedAt?.toISOString() ?? null,
     inProgress: checks.filter((c) => c.status === 'pendiente' || c.status === 'enviada').length,
     failedLast: latestRunRows.filter((c) => c.status === 'fallida' || c.status === 'caducada').length,
-    summary: {
-      tracked: rows.filter((r) => r.status === 'activa').length,
-      top3: done.filter((r) => r.position !== null && r.position <= 3).length,
-      top10: done.filter((r) => r.position !== null && r.position <= 10).length,
-      inPack: done.filter((r) => r.localRank !== null).length,
-      packs: done.filter((r) => r.localPack).length,
-      aio: done.filter((r) => r.aio).length,
-      aioCites: done.filter((r) => r.aioCites).length
-    },
+    summary: resumenPosiciones(rows),
     share: [...shareMap].map(([domain, share]) => ({ domain, share, isClient: domain === clientDomain })).sort((a, b) => b.share - a.share)
   };
 }

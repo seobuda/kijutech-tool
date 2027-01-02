@@ -14,7 +14,7 @@ description: Escribe el título y la descripción con que una página sale en Go
 
 Tarea: escribir {{pedido}} con que esta página sale en Google.
 - Título: de 35 a 58 caracteres contando espacios. Primero lo que ofrece la página y, si es local, la zona. Marca al final solo si cabe.
-- Descripción: de 120 a 150 caracteres. Qué encuentra quien entra y por qué le conviene. Una o dos frases completas.
+- Descripción: de 120 a 150 caracteres. Qué encuentra quien entra y por qué le conviene. Una o dos frases completas. No empieces por «Descubre», «Conoce», «Aprende» ni otra orden parecida: empieza por lo concreto de esa página.
 - Si te piden el título, da también en "otros" dos alternativas con un enfoque distinto y las mismas normas.
 Piensa en quien busca: las búsquedas reales de la página dicen con qué palabras lo hace. Si ya llega gente por una, no la quites del título.
 Responde { {{respuesta}} } solo con lo pedido.

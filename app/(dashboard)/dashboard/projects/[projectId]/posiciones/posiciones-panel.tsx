@@ -103,14 +103,14 @@ export function PosicionesPanel({ projectId, view, canEdit }: { projectId: strin
         <>
           <Section
             title="Resumen de la última consulta"
-            description={`${fmt(view.lastCheck)} · desde ${view.location ?? '—'} · móvil${view.failedLast ? ` · ${view.failedLast} búsqueda${view.failedLast === 1 ? '' : 's'} sin respuesta` : ''}`}
+            description={`${fmt(view.lastCheck)} · desde ${view.location ?? '—'} · móvil${active.length > s.tracked ? ` · ${active.length - s.tracked} por consultar` : ''}${view.failedLast ? ` · ${view.failedLast} búsqueda${view.failedLast === 1 ? '' : 's'} sin respuesta` : ''}`}
             actions={consult || undefined}
           >
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat label="En el top 3" value={`${s.top3} de ${s.tracked}`} />
-              <Stat label="En la 1.ª página" value={`${s.top10} de ${s.tracked}`} />
-              <Stat label="En el mapa" value={`${s.inPack} de ${s.packs}`} hint="Búsquedas en las que sale en el mapa, de las que tienen mapa" />
-              <Stat label="Le cita la IA" value={`${s.aioCites} de ${s.aio}`} hint="AI Overview que citan su web, de los que hay" />
+              <Stat label="En el top 3" value={s.tracked ? `${s.top3} de ${s.tracked}` : '—'} />
+              <Stat label="En la 1.ª página" value={s.tracked ? `${s.top10} de ${s.tracked}` : '—'} />
+              <Stat label="En el mapa" value={s.tracked ? `${s.inPack} de ${s.packs}` : '—'} hint="Búsquedas en las que sale en el mapa, de las que tienen mapa" />
+              <Stat label="Le cita la IA" value={s.tracked ? `${s.aioCites} de ${s.aio}` : '—'} hint="AI Overview que citan su web, de los que hay" />
             </div>
             {view.share.length > 1 && (
               <div className="mt-4">

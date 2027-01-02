@@ -217,3 +217,20 @@ export function lostLocalPackState(history: HistoryPoint[], wasOpen: boolean): b
 
 /** Búsqueda «importante» para avisar de caídas: de servicio × zona, marca o manual, o de GSC con 100+ impresiones. */
 export const isImportant = (k: { origin: string; impressions: number | null }) => k.origin !== 'gsc' || (k.impressions ?? 0) >= 100;
+
+export type ResumenPosiciones = { tracked: number; top3: number; top10: number; inPack: number; packs: number; aio: number; aioCites: number };
+
+/** Solo cuentan las búsquedas que se siguen y ya tienen respuesta: «0 de 27» con 27 por consultar parecería un mal resultado. */
+export function resumenPosiciones(rows: { status: string; checkedAt: string | null; position: number | null; localPack: boolean | null; localRank: number | null; aio: boolean | null; aioCites: boolean | null }[]): ResumenPosiciones {
+  const con = rows.filter((r) => r.status === 'activa' && r.checkedAt);
+  const n = (f: (r: (typeof con)[number]) => boolean) => con.filter(f).length;
+  return {
+    tracked: con.length,
+    top3: n((r) => r.position !== null && r.position <= 3),
+    top10: n((r) => r.position !== null && r.position <= 10),
+    inPack: n((r) => r.localRank !== null),
+    packs: n((r) => r.localPack === true),
+    aio: n((r) => r.aio === true),
+    aioCites: n((r) => r.aioCites === true)
+  };
+}

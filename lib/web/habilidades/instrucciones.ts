@@ -127,8 +127,8 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
   },
   meta: {
     descripcion: "Escribe el título y la descripción con que una página sale en Google.",
-    huella: '31501f2d93e1',
-    texto: "Tarea: escribir {{pedido}} con que esta página sale en Google.\n- Título: de 35 a 58 caracteres contando espacios. Primero lo que ofrece la página y, si es local, la zona. Marca al final solo si cabe.\n- Descripción: de 120 a 150 caracteres. Qué encuentra quien entra y por qué le conviene. Una o dos frases completas.\n- Si te piden el título, da también en \"otros\" dos alternativas con un enfoque distinto y las mismas normas.\nPiensa en quien busca: las búsquedas reales de la página dicen con qué palabras lo hace. Si ya llega gente por una, no la quites del título.\nResponde { {{respuesta}} } solo con lo pedido."
+    huella: '37cf1e5717d5',
+    texto: "Tarea: escribir {{pedido}} con que esta página sale en Google.\n- Título: de 35 a 58 caracteres contando espacios. Primero lo que ofrece la página y, si es local, la zona. Marca al final solo si cabe.\n- Descripción: de 120 a 150 caracteres. Qué encuentra quien entra y por qué le conviene. Una o dos frases completas. No empieces por «Descubre», «Conoce», «Aprende» ni otra orden parecida: empieza por lo concreto de esa página.\n- Si te piden el título, da también en \"otros\" dos alternativas con un enfoque distinto y las mismas normas.\nPiensa en quien busca: las búsquedas reales de la página dicen con qué palabras lo hace. Si ya llega gente por una, no la quites del título.\nResponde { {{respuesta}} } solo con lo pedido."
   },
   migas: {
     descripcion: "Pone las migas de pan en las páginas interiores cuando nadie las pone.",
