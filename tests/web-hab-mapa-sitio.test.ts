@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { sePuedeOcultar } from '@/lib/core/tramite';
 import { banco, O, relleno } from './web-hab-banco';
 
 const b = banco('webhab-mapa-test');
@@ -16,6 +17,10 @@ beforeEach(async () => {
 });
 const pide = (path: string) => b.prepara('mapa_sitio', { pages: [{ url: O + path }] });
 
+it('solo se ocultan páginas que nadie quiere en Google', () => {
+  for (const x of ['/gracias/', '/gracias-por-contactarnos/', '/order-confirmation/', '/cart/', '/gracias-por-tu-compra/']) expect(sePuedeOcultar(`https://a.es${x}`), x).toBe(true);
+  for (const x of ['/actividades/basket/', '/gracias-por-estos-10-anos/', '/pago/', '/confirmacion/']) expect(sePuedeOcultar(`https://a.es${x}`), x).toBe(false);
+});
 describe('mapa_sitio', () => {
   it('saca el carrito del mapa, lo comprueba y se deshace entero', async () => {
     b.web.pagina('/reformas/', [relleno]);

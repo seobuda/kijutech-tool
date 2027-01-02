@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { locsFromSitemap, parseRobots } from '@/lib/core/robots';
-import { esDeTramite } from '@/lib/core/tramite';
+import { esDeTramite, sePuedeOcultar } from '@/lib/core/tramite';
 import { abrir, filas, ocultaEnGoogle, ruta, txt, web } from '@/lib/web/habilidades/comun';
 import type { Ctx, Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { mismaUrl } from '@/lib/web/runs/rules';
@@ -80,7 +80,7 @@ export const mapa_sitio: Receta = {
       if (!html) return manual('Brain no ha podido abrir la página.');
       // Que un «gracias» o un pedido se vean en Google no lo ha decidido nadie: es como nacen. Lo demás se deja como está.
       visible = !ocultaEnGoogle(html, e.url);
-      if (visible && !esDeTramite(e.url)) return { tipo: 'ya', motivo: 'Se abre y puede salir en Google: está bien en el mapa.' };
+      if (visible && !sePuedeOcultar(e.url)) return { tipo: 'ya', motivo: 'Se abre y puede salir en Google: está bien en el mapa.' };
     }
     const a = await abrir(ctx, e.url);
     if ('plan' in a) return a.plan;

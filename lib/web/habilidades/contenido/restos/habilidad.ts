@@ -58,6 +58,7 @@ export const restos: Receta = {
     const p = a.pagina;
     if (a.html === null) return { tipo: 'manual', motivo: NO_ABRE };
     const [seVen, frase] = [propiosConEtiqueta(a.html, e.url).length, restoDeIA(extractMain(a.html).text)];
+    const entera = p.segmentos.map((s) => s.texto).join(' ');
     const limpios = limpiarTrozos(p.segmentos.map((s) => s.texto));
     const ops: Op[] = [];
     const vista: Vista[] = [];
@@ -73,7 +74,7 @@ export const restos: Receta = {
         vista.push({ etiqueta: 'Se quita el párrafo', antes: s.texto, despues: 'Nada: sobra entero' });
       } else {
         // Con formato dentro, cada frase se busca tal cual: si no aparece de una pieza, la quita una persona.
-        const html = limpiarHtml(s.html, s.texto, x.fuera);
+        const html = limpiarHtml(s.html, s.texto, x.fuera, entera);
         if (html === null) { aMano ??= x.fuera[0] ?? s.texto; return; }
         ops.push({ op: 'texto.sustituir', ref: s.ref, hash: s.hash, html });
         vista.push({ etiqueta: 'Se quita lo que sobra', antes: s.texto, despues: x.texto });
@@ -103,7 +104,7 @@ export const restos: Receta = {
 };
 
 /** El mismo trozo con sus etiquetas, sin esas frases. Null: alguna está partida por el formato. */
-export function limpiarHtml(html: string, texto: string, fuera: string[]): string | null {
+export function limpiarHtml(html: string, texto: string, fuera: string[], entera = texto): string | null {
   const llana = !/[<&]/.test(html);
   let out = llana ? texto : html;
   for (const f of fuera) {
@@ -111,9 +112,9 @@ export function limpiarHtml(html: string, texto: string, fuera: string[]): strin
     if (i < 0) return null;
     out = `${out.slice(0, i).trimEnd()} ${out.slice(i + f.length).trimStart()}`.trim();
   }
-  const limpio = limpiarTrozos([decodificar(out.replace(/<[^>]*>/g, ''))])[0];
+  const limpio = limpiarTrozos([decodificar(out.replace(/<[^>]*>/g, ''))], entera)[0];
   if (!limpio) return out;
   // Quedan citas o jerga: se cambian sin tocar las etiquetas.
-  out = out.split(/(<[^>]*>)/).map((x) => { if (!x || x[0] === '<') return x; const y = limpiarTrozos([x.trim()])[0]; return y && !y.fuera.length ? x.replace(x.trim(), () => y.texto) : x; }).join('');
-  return limpiarTrozos([decodificar(out.replace(/<[^>]*>/g, ''))])[0] ? null : out;
+  out = out.split(/(<[^>]*>)/).map((x) => { if (!x || x[0] === '<') return x; const y = limpiarTrozos([x.trim()], entera)[0]; return y && !y.fuera.length ? x.replace(x.trim(), () => y.texto) : x; }).join('');
+  return limpiarTrozos([decodificar(out.replace(/<[^>]*>/g, ''))], entera)[0] ? null : out;
 }

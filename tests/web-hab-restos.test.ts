@@ -7,11 +7,11 @@ import { otraWebC } from './web-runs-sim-c';
 const OFERTA = 'Si quieres que te prepare un plan simple de 4–6 semanas, puedo hacerlo para ti.';
 describe('restos de la IA: las frases', () => {
   it.each([
-    ['¿Te lo preparo?'], ['¿Quieres que adapte el texto a otro tono?'], ['Como modelo de lenguaje, no puedo dar precios.'],
+    [`${OFERTA} ¿Te lo preparo?`], ['¿Te lo redacto?'], ['¿Quieres que adapte el texto a otro tono?'], ['Como modelo de lenguaje, no puedo dar precios.'],
     ['¡Claro! Aquí tienes el artículo optimizado.'], ['Aquí tienes el artículo del clúster sobre templado.'], ['Es un vidrio seguro. :contentReference[oaicite:3]{index=3}']
   ])('sobra: %s', (t) => expect(restoDeIA(`Un texto normal. ${t}`)).toBeTruthy());
   it.each([
-    [OFERTA], ['¿Te preparo un presupuesto?'], ['¿Quieres que te preparemos un presupuesto sin compromiso?'], ['Aquí tienes la propuesta de artes marciales para niños que tenemos en el centro.'],
+    [OFERTA], ['¿Te lo preparo?'], ['¿Quieres que optimice el SEO de tu web?'], ['¿Quieres que redacte el texto de tu web?'], ['Cada artículo del clúster enlaza a la página pilar.'], ['¿Te preparo un presupuesto?'], ['¿Quieres que te preparemos un presupuesto sin compromiso?'], ['Aquí tienes la propuesta de artes marciales para niños que tenemos en el centro.'],
     ['¿Quieres que adapte la ducha a tu espacio?'], ['Nuestro modelo de trabajo no puede ser más claro.'], ['Aquí tienes el artículo sobre cocinas pequeñas.'], ['Un clúster de empresas del mueble.']
   ])('lo puede decir una empresa: %s', (t) => expect(restoDeIA(t)).toBeNull());
   it('la oferta solo sobra si la sigue la pregunta, aunque esté en otro párrafo', () => {
@@ -58,9 +58,9 @@ describe('restos', () => {
     expect(b.web.escrituras).toBe(0);
   });
   it('si lo editan mientras tanto, no lo pisa', async () => {
-    b.web.pagina('/blog/', [relleno, '¿Te lo preparo?']);
+    b.web.pagina('/blog/', [relleno, '¿Te lo redacto?']);
     const r = await b.prepara('restos', pide('/blog/'));
-    b.web.pagina('/blog/', [relleno, '¿Te lo preparo? Llámanos hoy.']);
+    b.web.pagina('/blog/', [relleno, '¿Te lo redacto? Llámanos hoy.']);
     await b.aprueba(r.id);
     expect(b.web.html('/blog/')).toContain('Llámanos hoy.');
   });

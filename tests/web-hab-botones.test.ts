@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { botonesMuertos, puedeTenerMuertos } from '@/lib/core/botones';
+import { botones } from '@/lib/web/habilidades/conversion/botones/habilidad';
+import type { Ctx } from '@/lib/web/habilidades/tipos';
+import { contenidos } from '@/lib/web/runs/protocolo';
 import { banco, O, relleno } from './web-hab-banco';
 
 const mira = (x: string) => botonesMuertos(`<html><body>${x}</body></html>`).map((b) => b.href);
@@ -19,6 +22,7 @@ const b = banco('webhab-botones-test');
 beforeAll(b.montar);
 afterAll(b.limpiar);
 beforeEach(b.otraWeb);
+const SITIO = { origin: O, keyId: 'k', secret: 's' } as unknown as Ctx['sitio'];
 const PIDE = { pages: [{ url: `${O}/curso/` }] };
 const monta = (boton: string) => b.web.pagina('/curso/', [relleno, boton]);
 describe('habilidad botones', () => {
@@ -39,6 +43,15 @@ describe('habilidad botones', () => {
     monta(boton);
     expect((await b.prepara('botones', PIDE)).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining(que), payload: { elige: true } });
     expect(b.web.escrituras).toBe(0);
+  });
+  it('la respuesta vale para el botón que preguntaba, no para los de contactar', async () => {
+    b.web.pagina('/contacto/', [relleno]);
+    b.web.pagina('/tarifas/', [relleno]);
+    b.web.pagina('/curso/', [relleno, '<a href="#CONTACTO">Más información</a>', '<a href="#tarifas">Ver precios</a>']);
+    const r = await b.prepara('botones', PIDE);
+    expect(r.items[0]).toMatchObject({ status: 'preparado', payload: { vista: [{ despues: `${O}/contacto/` }] } });
+    const plan = await botones.planificar({ http: b.web.http, sitio: SITIO, origen: O, publica: async (u: string) => b.web.html(new URL(u).pathname), estado: async (u: string) => ({ status: 200, finalUrl: u }), publicadas: async () => (await contenidos(b.web.http, SITIO)).filter((x) => x.estado === 'publish'), puede: () => true, gasto: () => {}, nota: `${O}/tarifas/`, conocido: '', q: {} } as unknown as Ctx, botones.entradas(PIDE)[0]);
+    expect(plan).toMatchObject({ tipo: 'cambiar', vista: [{ despues: `${O}/contacto/` }, { despues: `${O}/tarifas/` }] });
   });
   it('sin página de contacto ni teléfono, pregunta; con todo bien, no toca nada', async () => {
     monta('<a href="#CONTACTO">Más información</a>');

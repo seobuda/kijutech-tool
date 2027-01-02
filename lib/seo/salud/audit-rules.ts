@@ -5,7 +5,7 @@
 // constancia en cada hallazgo (findings.rule_version).
 import { hamming, sha1 } from '@/lib/core/crawl-extract';
 import type { FindingInput } from '@/lib/core/findings-rules';
-import { esDeTramite } from '@/lib/core/tramite';
+import { esDeTramite, sePuedeOcultar } from '@/lib/core/tramite';
 
 
 export type AuditPage = {
@@ -181,7 +181,7 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       continue; // una variante: sus títulos y textos no cuentan como problemas propios
     }
     // A partir de aquí, solo páginas indexables.
-    if (p.inSitemap && esDeTramite(p.url)) add('seo.thanks_indexable', k, { url: p.url });
+    if (p.inSitemap && sePuedeOcultar(p.url)) add('seo.thanks_indexable', k, { url: p.url });
     if (sobra === 'ejemplo') add('seo.sample_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
     // Una plantilla del constructor con sus textos de ejemplo: se termina o se retira, no se le mejora el título.
     if (!sobra && p.facts?.sig?.includes('muestra')) {
