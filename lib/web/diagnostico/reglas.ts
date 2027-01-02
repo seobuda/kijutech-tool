@@ -70,6 +70,7 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.agotado_en_google', area: 'tienda', severity: 'info', title: 'Producto agotado que sigue en Google', explain: 'La gente llega desde Google a un producto que no se puede comprar, y la página no propone otro.' },
   { kind: 'web.producto_sin_datos', area: 'datos_estructurados', severity: 'aviso', title: 'Producto sin datos para Google', explain: 'La ficha enseña un precio y no lleva el código que se lo dice a Google.' },
   { kind: 'web.wordpress_antiguo', area: 'mantenimiento', severity: 'aviso', title: 'WordPress sin actualizar', explain: 'Hay una versión nueva de WordPress. Las antiguas tienen fallos de seguridad conocidos.' },
+  { kind: 'web.php_antiguo', area: 'mantenimiento', severity: 'aviso', title: 'PHP sin arreglos de seguridad', explain: 'La web funciona con una versión de PHP que ya no recibe arreglos. Algunos plugins dejan de actualizarse. Se cambia en el alojamiento, con una copia hecha.' },
   { kind: 'web.plugins_antiguos', area: 'mantenimiento', severity: 'aviso', title: 'Plugins sin actualizar', explain: 'Hay plugins con versión nueva. Es por donde entran casi todos los ataques a WordPress.' },
   { kind: 'web.sin_copias', area: 'mantenimiento', severity: 'info', title: 'Sin copias a la vista', explain: 'WordPress no tiene un plugin de copias. Puede que las haga el alojamiento: hay que confirmarlo.' },
   { kind: 'web.errores_a_la_vista', area: 'mantenimiento', severity: 'importante', title: 'Enseña errores a las visitas', explain: 'WordPress tiene encendidos los avisos de error y puede enseñarlos a cualquiera.' },
@@ -84,7 +85,7 @@ export const TIPOS: TipoWeb[] = [
 export type PaginaWeb = { url: string; html: string; /** Página que vende: servicio, producto o portada. */ vende: boolean };
 /** «destino» solo lo dicen los plugins 2.3 o posteriores. */
 export type FormularioWeb = { plugin?: string; id?: string; nombre?: string; destino_oculto?: string | null; destino?: 'fijo' | 'dinamico' | 'vacio' | 'no_avisa'; paginas?: unknown[] };
-export type Salud = { wp?: { version?: string; disponible?: string | null }; plugins?: { archivo?: string; nombre: string; version: string; disponible?: string | null; activo?: boolean }[]; copias?: { plugin?: string | null }; correo?: { plugin_smtp?: string | null; /** Otro plugin ha cambiado el envío entero: no se puede observar. */ sustituido?: boolean; /** Solo correos de formularios. Null: no se cuentan. */ envios?: { bien_30: number; mal_30: number; ultimo_bien: string | null; ultimo_mal: string | null; clase: string | null } | null }; cookies?: { plugin?: string | null }; formularios?: FormularioWeb[]; depuracion_visible?: boolean; tareas_atrasadas?: number | boolean };
+export type Salud = { php?: string; wp?: { version?: string; disponible?: string | null }; plugins?: { archivo?: string; nombre: string; version: string; disponible?: string | null; activo?: boolean }[]; copias?: { plugin?: string | null }; correo?: { plugin_smtp?: string | null; /** Otro plugin ha cambiado el envío entero: no se puede observar. */ sustituido?: boolean; /** Solo correos de formularios. Null: no se cuentan. */ envios?: { bien_30: number; mal_30: number; ultimo_bien: string | null; ultimo_mal: string | null; clase: string | null } | null }; cookies?: { plugin?: string | null }; formularios?: FormularioWeb[]; depuracion_visible?: boolean; tareas_atrasadas?: number | boolean };
 
 const TEL = /(?<![\d./-])(?:\+34[\s.-]?|0034[\s.-]?)?[679]\d{2}[\s.-]?(?:\d{3}[\s.-]?\d{3}|\d{2}[\s.-]?\d{2}[\s.-]?\d{2})(?![\d/-])/g;
 const cifras = (s: string) => s.replace(/\D/g, '').replace(/^(0034|34)(?=\d{9}$)/, '');
@@ -330,6 +331,8 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
   }
   if (salud) {
     if (salud.wp?.disponible) out.push(h('web.wordpress_antiguo', null, { tiene: salud.wp.version, hay: salud.wp.disponible }));
+    const php = phpSinArreglos(salud.php, hoy);
+    if (php) out.push(h('web.php_antiguo', null, { ...php, detalle: `Lleva PHP ${php.tiene}, sin arreglos desde el ${php.desde.split('-').reverse().join('/')}` }));
     const viejos = (salud.plugins ?? []).filter((p) => p.activo !== false && p.disponible);
     if (viejos.length) out.push(h('web.plugins_antiguos', null, { plugins: viejos.slice(0, 30).map((p) => ({ archivo: p.archivo, nombre: p.nombre, tiene: p.version, hay: p.disponible })) }, viejos.length));
     if (salud.copias && !salud.copias.plugin) out.push(h('web.sin_copias', null));
@@ -339,9 +342,17 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
   }
   return out;
 }
+/** Último día con arreglos de seguridad de cada PHP (php.net, leído el 2 ene 2027). La 8.2 ya no sale entre las que tienen soporte. */
+const FIN_PHP: Record<string, string> = { '7.0': '2019-01-10', '7.1': '2019-12-01', '7.2': '2020-11-30', '7.3': '2021-12-06', '7.4': '2022-11-28', '8.0': '2023-11-26', '8.1': '2025-12-31', '8.2': '2026-12-31', '8.3': '2027-12-31', '8.4': '2028-12-31', '8.5': '2029-12-31' };
+/** Con 90 días de margen: cambiar de PHP hay que prepararlo. Una versión que no está en la lista no se juzga. */
+export function phpSinArreglos(version: string | undefined, hoy: Date): { tiene: string; desde: string } | null {
+  const rama = /^(\d+\.\d+)/.exec(version ?? '')?.[1] ?? '';
+  const fin = rama.startsWith('5.') ? '2018-12-31' : FIN_PHP[rama];
+  return fin && hoy.getTime() - Date.parse(fin) > 90 * 86_400_000 ? { tiene: rama, desde: fin } : null;
+}
 /** Los tipos que esta pasada ha podido mirar: solo esos se dan por resueltos si ya no salen. */
 const DE_SALUD: Record<string, (s: Salud) => boolean> = {
-  'web.wordpress_antiguo': (s) => Boolean(s.wp), 'web.plugins_antiguos': (s) => Array.isArray(s.plugins), 'web.sin_copias': (s) => Boolean(s.copias),
+  'web.php_antiguo': (s) => Boolean(s.php), 'web.wordpress_antiguo': (s) => Boolean(s.wp), 'web.plugins_antiguos': (s) => Array.isArray(s.plugins), 'web.sin_copias': (s) => Boolean(s.copias),
   'web.errores_a_la_vista': (s) => s.depuracion_visible !== undefined, 'web.tareas_atrasadas': (s) => s.tareas_atrasadas !== undefined, 'web.correo_sin_configurar': (s) => Boolean(s.formularios && s.correo),
   'web.avisos_fallan': (s) => avisosResueltos(s.correo?.envios), 'web.formulario_sin_destino': (s) => Boolean(s.formularios?.every((f) => f.destino)), 'web.destino_no_recibe': (s) => Boolean(s.formularios)
 };

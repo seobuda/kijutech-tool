@@ -91,6 +91,10 @@ describe('Diagnóstico de la web', () => {
     expect(diagnosticar([abierta, tienda], null, HOY).map((f) => [f.kind, f.url])).toEqual([['web.tienda_cerrada', tienda.url]]);
     expect(diagnosticar([{ ...abierta, html: cartel }, { ...tienda, html: pag(BIEN) }], null, HOY).map((f) => f.kind)).toEqual(['web.tienda_cerrada']);
   });
+  it.each([['8.0.30', '8.0'], ['7.4.33', '7.4'], ['5.6.40', '5.6'], ['8.2.30', null], ['8.4.1', null], ['9.9.0', null], [undefined, null]])('PHP %s: sin arreglos → %s', (php, tiene) => {
+    const k = diagnosticar([], { php }, HOY);
+    expect(k.map((f) => [f.kind, (f.evidence as { tiene: string }).tiene])).toEqual(tiene ? [['web.php_antiguo', tiene]] : []);
+  });
   it('lo que cuenta el plugin', () => {
     const k = diagnosticar([], { wp: { version: '6.8', disponible: '6.9' }, plugins: [{ nombre: 'A', version: '1', disponible: '2', activo: true }, { nombre: 'B', version: '1', disponible: '2', activo: false }], copias: { plugin: null }, correo: { plugin_smtp: null }, formularios: [{}], depuracion_visible: true, tareas_atrasadas: 9 }, HOY);
     expect(k.map((f) => f.kind)).toEqual(['web.wordpress_antiguo', 'web.plugins_antiguos', 'web.sin_copias', 'web.errores_a_la_vista', 'web.tareas_atrasadas', 'web.correo_sin_configurar']);
@@ -230,7 +234,7 @@ describe('Diagnóstico de la web', () => {
   });
   it('las explicaciones van en frases cortas', () => { for (const t of TIPOS) for (const f of t.explain.split(/(?<=[.:])\s+/)) expect(f.split(' ').length, f).toBeLessThan(25); });
   it('sin poder mirar algo no se da por arreglado', () => {
-    const SANA = { wp: {}, plugins: [], copias: {}, correo: { envios: { bien_30: 0, mal_30: 0, ultimo_bien: null, ultimo_mal: null, clase: null } }, formularios: [], depuracion_visible: false, tareas_atrasadas: 0 };
+    const SANA = { php: '8.4.1', wp: {}, plugins: [], copias: {}, correo: { envios: { bien_30: 0, mal_30: 0, ultimo_bien: null, ultimo_mal: null, clase: null } }, formularios: [], depuracion_visible: false, tareas_atrasadas: 0 };
     expect(mirados(false, { wp: {} })).toEqual(['web.wordpress_antiguo']);
     expect(mirados(false, SANA)).not.toContain('web.sin_llamada');
     expect(mirados(true, null)).not.toContain('web.sin_copias');
