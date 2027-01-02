@@ -12,6 +12,8 @@ const h = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 1
 export class WebFalsa {
   paginas = new Map<string, Pagina>();
   redir = new Map<string, string>();
+  /** Archivos sueltos: robots.txt y los mapas del sitio. */
+  archivos = new Map<string, () => string>();
   /** Direcciones cuyo error 404 guarda la caché: solo se ve lo nuevo con un parámetro delante. */
   guardadas = new Set<string>();
   /** Lo que alguien ha editado después: ya no se puede devolver. */
@@ -85,6 +87,8 @@ export class WebFalsa {
       return r(otra.status, null, otra.location ?? null);
     }
     if (this.guardadas.has(u.pathname) && !url.includes('?')) return r(404, 'No existe');
+    const archivo = this.archivos.get(u.pathname);
+    if (archivo) return r(200, archivo());
     const a = this.redir.get(u.pathname);
     if (a) return r(301, null, a);
     const p = this.paginas.get(u.pathname);

@@ -1,12 +1,10 @@
 import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
-import { abrir, filas, norm, ruta, textoDe, txt, web } from '@/lib/web/habilidades/comun';
+import { abrir, filas, norm, PRIVADA, ruta, textoDe, txt, web } from '@/lib/web/habilidades/comun';
 import type { Plan, Receta } from '@/lib/web/habilidades/tipos';
 import { mismaUrl } from '@/lib/web/runs/rules';
 
-/** Palabras sueltas de la dirección. Ante la duda, decide una persona: abrir a Google lo que no toca no se arregla en un día. */
-const PRIVADA = /(^|[/_-])(gracias|gracies|thanks?|thankyou|carrito|cistella|cart|checkout|pago|pagament|pedidos?|order|orders|cuenta|compte|account|login|acceder|register|intranet|privacidad|privacitat|privacy|cookies?|galetes|condiciones|condicions|terminos|terms|resultados|resultats|buscar|buscador|search|busqueda|pruebas?|proves|tests?|testing|demo|staging|borrador|draft|ejemplo|sample|hola-mundo|hello-world|lorem)([/_.-]|$)|(^|\/)([a-z]+-)?legal\/?$|\/(wp-|page\/|author\/|tag\/|feed)/;
 const TITULO_PRIVADO = /\b(gracias|gracies|thank you|carrito|finalizar compra|mi cuenta|aviso legal|politica de|terminos y|condiciones (de|generales)|resultados de|pagina de (prueba|ejemplo)|prueba|test|lorem)\b/;
 const SERVICIO = 'Parece una página de compra, de cuenta, legal o de pruebas: Brain no la abre a Google.';
 const MIN_PALABRAS = 80;

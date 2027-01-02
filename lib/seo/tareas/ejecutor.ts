@@ -28,6 +28,7 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   redireccion_corregida: brain('cadenas'),
   canonical_corregido: brain('canonical'),
   indexacion_corregida: brain('indexacion'),
+  sitemap_corregido: brain('mapa_sitio'),
   corregir_soft_404: brain('soft404'),
   enlaces_externos_corregidos: brain('salientes'),
   schema_negocio: brain('negocio'),
@@ -89,7 +90,6 @@ export const EJECUTOR: Record<string, Ejecutor> = {
   // Las hace una persona
   https: persona(SERVIDOR),
   limpiar_hackeo: persona('Una web atacada la limpia una persona con una copia de seguridad delante.'),
-  sitemap_corregido: persona(TEMA),
   velocidad: persona(TEMA),
   renderizado: persona(TEMA),
   adaptar_movil: persona(TEMA),

@@ -110,6 +110,11 @@ export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string
     huella: 'bf4aa0a32ef4',
     texto: "Tarea: escribir tres llamadas a la acción distintas para el final de esta página. Se publicará una. El botón lleva a {{destino}}.\nQuien llega hasta aquí ya ha leído la página: dile qué puede hacer ahora y qué conseguirá, con las palabras del servicio que ha leído.\n- Título: de 3 a 8 palabras, 60 caracteres como mucho. Sin punto final.\n- Frase: una sola, de 8 a 22 palabras, acabada en punto. Qué pasa cuando contacte, solo si la página lo dice.\n- Botón: de 2 a 4 palabras, empieza por un verbo y encaja con el destino. Si es una llamada, que diga que es para llamar.\n- Tres enfoques distintos: el resultado, el siguiente paso y la duda que resuelve.\nNo metas prisa ni pongas plazos, precios, regalos, ofertas ni garantías. No digas «gratis» ni «sin compromiso» si la página no lo dice.\nNo uses «·» ni «|». Trata a quien lee igual que la página (tú o usted).\nResponde {\"opciones\":[{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"},{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"},{\"titulo\":\"…\",\"frase\":\"…\",\"boton\":\"…\"}]}."
   },
+  mapa_sitio: {
+    descripcion: "Saca del mapa del sitio las páginas de carrito, pago, cuenta o gracias que ya están ocultas a Google. Sin IA.",
+    huella: 'e3b0c44298fc',
+    texto: ""
+  },
   medir_contactos: {
     descripcion: "Apunta en la medición de la web cada llamada, WhatsApp, correo y formulario enviado.",
     huella: 'e3b0c44298fc',

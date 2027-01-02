@@ -36,11 +36,13 @@ async function con404(item: SeoPlanItem, urls: string[]): Promise<string[]> {
   return urls.filter((u) => no.has(u) && !u.includes('/cdn-cgi/'));
 }
 /** Por qué no se ofrece Brain en un trabajo que otras veces sí hace. */
+const SOBRA_EN_EL_MAPA = new Set(['seo.noindex_in_sitemap', 'seo.non200_in_sitemap']);
 const NADA: Record<string, string> = {
   rotas: 'No queda ninguna dirección con error 404 que arreglar: el resto va a mano.',
   nofollow: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
   cadenas: 'Brain no puede arreglar esos enlaces: míralos a mano en el menú, el pie y las redirecciones.',
   salientes: 'Brain no ve esos enlaces dentro de los textos: suelen estar en el menú, el pie o el tema.',
+  mapa_sitio: 'El mapa falta, no se abre o lo cierra el robots.txt: se arregla en el plugin de SEO.',
   indexacion: 'No queda ninguna página que Brain pueda preparar: míralo a mano.',
   soft404: 'Es la respuesta de toda la web a direcciones que no existen: se arregla en el servidor.',
   negocio: 'Falta la web o el cliente del proyecto: ponlos en «Editar proyecto».',
@@ -123,8 +125,10 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   }
   if (e.receta === 'nofollow') return conPaginas('nofollow', await paginasConNofollow(item, await hallazgosDe(item)));
   if (e.receta === 'recuperar') return conPaginas('recuperar', await loQueTenian(item, urls));
-  if (['cadenas', 'salientes', 'soft404', 'indexacion', 'enlaces'].includes(e.receta)) {
+  if (['cadenas', 'salientes', 'soft404', 'indexacion', 'mapa_sitio', 'enlaces'].includes(e.receta)) {
     const hs = await hallazgosDe(item);
+    // Que el mapa falte o no se abra es otra avería: no tiene páginas que quitar.
+    if (e.receta === 'mapa_sitio') return conPaginas('mapa_sitio', urls.filter((u) => hs.some((h) => h.url === u && SOBRA_EN_EL_MAPA.has(h.kind))).map((url) => ({ url })));
     if (e.receta === 'cadenas') return conPaginas('cadenas', await paginasConRodeo(item, hs));
     if (e.receta === 'salientes') return conPaginas('salientes', await paginasConSalientes(item, hs));
     if (e.receta === 'soft404') {

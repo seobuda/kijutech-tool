@@ -138,6 +138,11 @@ describe('de cada hallazgo, las páginas donde hay que trabajar', () => {
     await pide('indexacion_corregida', [{ kind: 'seo.not_indexed', url: u('reformas') }, { kind: 'seo.not_indexed', url: u('gracias') }]);
     expect(pedido).toMatchObject({ recipe: 'indexacion', input: { pages: [{ url: u('reformas') }] } });
   });
+  it('mapa del sitio: las páginas que sobran; si el mapa falta, a mano', async () => {
+    await pide('sitemap_corregido', [{ kind: 'seo.noindex_in_sitemap', url: u('cart') }, { kind: 'seo.non200_in_sitemap', url: u('checkout') }, { kind: 'seo.sitemap_blocked', url: u('otra') }]);
+    expect(pedido).toMatchObject({ recipe: 'mapa_sitio', input: { pages: [{ url: u('cart') }, { url: u('checkout') }] } });
+    expect((await pide('sitemap_corregido', [{ kind: 'seo.sitemap_missing', url: O }])).e).toMatchObject({ tipo: 'no', motivo: expect.stringContaining('plugin de SEO') });
+  });
   it('enlaces que dicen «aquí»: su página, no la enlazada ni las imágenes', async () => {
     await rastreada([{ url: u('blog') }, { url: u('foto') }], [{ from: u('blog'), to: u('banos'), anchor: 'aquí' }, { from: u('foto'), to: u('banos'), anchor: '' }, { from: u('foto'), to: u('banos'), anchor: 'reformas de baños' }]);
     await pide('enlazado_interno', [{ kind: 'seo.anchor_generic', url: u('banos') }]);

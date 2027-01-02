@@ -52,6 +52,8 @@ export async function abrirTextos(ctx: Ctx, url: string, yaEsta?: (p: Leido) => 
   return { pagina: { ...a.pagina, segmentos: soloVisibles(a.pagina.segmentos, html) }, html };
 }
 export const textoDe = (p: Leido) => [p.titulo, p.h1, p.meta.titulo, p.meta.descripcion, ...p.segmentos.map((s) => s.texto)].filter(Boolean).join(' ');
+/** Direcciones de servicio (carrito, cuenta, gracias, legales, pruebas), por palabras sueltas. No tienen que salir en Google. */
+export const PRIVADA = /(^|[/_-])(gracias|gracies|thanks?|thankyou|carrito|cistella|cart|checkout|pago|pagament|pedidos?|order|orders|cuenta|compte|account|login|acceder|register|intranet|privacidad|privacitat|privacy|cookies?|galetes|condiciones|condicions|terminos|terms|resultados|resultats|buscar|buscador|search|busqueda|pruebas?|proves|tests?|testing|demo|staging|borrador|draft|ejemplo|sample|hola-mundo|hello-world|lorem)([/_.-]|$)|(^|\/)([a-z]+-)?legal\/?$|\/(wp-|page\/|author\/|tag\/|feed)/;
 /** Mismo dominio y https: el plugin no admite otra cosa. */
 export const comoEnlace = (ctx: Ctx, url: string) => {
   const u = new URL(url);
