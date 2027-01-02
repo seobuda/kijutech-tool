@@ -54,6 +54,13 @@ describe('Salud: reglas de auditoría', () => {
     expect(out).toEqual([]);
   });
 
+  it('lo que WordPress trae de ejemplo se retira, no se mejora; y un listado vacío no pide texto', () => {
+    const malo = { metaDescription: null, h1: [], wordCount: 20 };
+    const pages = [page(ROOT, { depth: 0 }), page('https://web.es/hello-world/', malo), page('https://web.es/category/uncategorized/', malo), page('https://web.es/author/juan/', malo)];
+    const out = auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(pages.map((p) => [p.urlHash, 1])), truncated: false }).filter((f) => f.url && f.url !== ROOT);
+    expect(out.map((f) => [f.kind, f.url])).toEqual([['seo.sample_page', 'https://web.es/hello-world/']]);
+  });
+
   it('errores, redirecciones, sitemap y canonical', () => {
     const pages = [
       page(ROOT, { depth: 0 }),

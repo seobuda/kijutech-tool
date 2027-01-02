@@ -17,7 +17,8 @@ import { enqueueJob, hasPendingJobWithPrefix, registerJobKind } from '@/lib/core
 import { getEmbeddingConfig } from '@/lib/ai/gateway';
 import { embedTexts, GeminiRateLimitError } from '@/lib/ai/clustering/layers/1-embeddings';
 import { assertBudget } from '@/lib/ai/budget';
-import { brandTokens } from '@/lib/seo/expediente/rules';
+import { brandTokens, isBrandQuery } from '@/lib/seo/expediente/rules';
+import { ownBrand } from '@/lib/seo/inventario/rules';
 import { leerGuardado } from '@/lib/seo/paginas/datos';
 import { nombraAlguna } from '@/lib/seo/paginas/rules';
 import { serviciosDe, variantesDe } from '@/lib/seo/expediente/servicios-rules';
@@ -198,11 +199,11 @@ export async function buildKeywordMap(tenantId: string, projectId: string, round
   const pool = stats.filter((s) => !s.dominant).map((s) => s.query);
   const sem = await semanticGroups(tenantId, pool, round);
   const semGroups = sem?.groups ?? null;
-  const brand = brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]);
+  const ctx = await valueContext(tenantId, projectId, p.clientId, p.offerings);
+  const brand = ownBrand(brandTokens([p.clientName ?? '', ...((p.aliases as string[] | null) ?? [])]), ctx.services);
   const topics = buildTopics(stats, { brandTokens: brand, similar: semGroups ? () => semGroups : undefined });
 
   // Valor de negocio, oportunidad y temporada de cada tema.
-  const ctx = await valueContext(tenantId, projectId, p.clientId, p.offerings);
   for (const t of topics) {
     const v = topicValue(t, ctx);
     t.metrics.valor = v.valor;
@@ -269,7 +270,8 @@ export async function buildKeywordMap(tenantId: string, projectId: string, round
   // Canibalización: consultas con ≥ 2 páginas, por semana.
   const pagesPerQuery = new Map<string, number>();
   for (const r of qp) if (r.impressions > 0) pagesPerQuery.set(r.query, (pagesPerQuery.get(r.query) ?? 0) + 1);
-  const multi = new Set([...pagesPerQuery].filter(([, n]) => n >= 2).map(([q]) => q));
+  // Con el nombre de la marca es normal que salgan varias páginas suyas (la portada, cada centro): no compiten.
+  const multi = new Set([...pagesPerQuery].filter(([q, n]) => n >= 2 && !(brand.length && isBrandQuery(q, brand))).map(([q]) => q));
   let cannibal: ReturnType<typeof cannibalization> = [];
   if (multi.size) {
     const list = [...multi].slice(0, 2000);

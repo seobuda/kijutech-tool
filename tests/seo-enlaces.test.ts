@@ -67,7 +67,7 @@ describe('qué no puede salir', () => {
   it('lee el texto sin código ni menús, y una página rota a propósito no lo bloquea', () => {
     expect(E.textoDe('<nav>Menú</nav><!-- no --><h1>Hola</h1><p>3 < 4 &amp; <b>sí</b></p><script>x("<p>")</script>fin')).toBe('Hola\n3 4 & sí\nfin');
     const t0 = Date.now();
-    for (const x of ['<', '<!--', '<script>', '<a ', '\r', '</nav']) E.textoDe(x.repeat(200_000));
+    for (const x of ['<', '<!--', '<script>', '<a ', '\r', '</nav']) { E.textoDe(x.repeat(200_000)); E.textoDe(`<nav>${x.repeat(150_000)}`); }
     expect(Date.now() - t0).toBeLessThan(2000);
   });
   it('quién firma y a dónde lleva lo pone el programa', () => {
@@ -78,7 +78,7 @@ describe('qué no puede salir', () => {
   });
   it('reconoce a quien vende enlaces y a los medios grandes, sin confundir una tienda', () => {
     expect(E.vendeEnlaces('Publica tu artículo patrocinado desde 50 €')).toBe(true);
-    expect(E.vendeEnlaces('Precio por enlace: 40')).toBe(true);
+    for (const x of ['Precio por enlace: 40', 'Vendemos artículos patrocinados']) expect(E.vendeEnlaces(x), x).toBe(true);
     for (const x of ['Precio de pintar un piso. Enlaces de interés del gremio.', 'Compra tus entradas en este enlace', 'Consulta las tarifas en el siguiente enlace']) expect(E.vendeEnlaces(x), x).toBe(false);
     expect(E.noSeEscribe('elpais.com')).toBe(true);
     expect(E.noSeEscribe('sede.gob.es')).toBe(true);

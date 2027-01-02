@@ -19,7 +19,7 @@ const palabras = (s: string) => s.split(/\s+/).filter(Boolean).length;
 const NO_SE_ESCRIBE = /(^|\.)(elpais|elmundo|lavanguardia|abc|20minutos|elconfidencial|marca|as|sport|elperiodico|eldiario|huffingtonpost|vogue|elle|cosmopolitan|telva|glamour|forocoches|quora|stackexchange|enfemenino|wikihow|nytimes|bbc|cnn)\.[a-z.]+$|\.(gob|gov)(\.[a-z]+)?$/i;
 export const noSeEscribe = (dominio: string): boolean => NO_SE_ESCRIBE.test(dominio);
 
-const VENDE = /\b(comprar?|venta|vendemos|contratar?|tarifas?|precios?)( (de|del|por|para|un|una|el|los|tu|tus|nuestros|cada|publicar)){0,3} (enlaces?|backlinks?|posts? patrocinad|articulos? patrocinad|guest posts?)\b|(post|articulos?|enlaces?) patrocinad[oa]s?[^.\n]{0,40}(precio|tarifa|desde|€)|link ?building services|buy (backlinks|guest posts?)/;
+const VENDE = /\b(comprar?|venta|vendemos|contratar?|tarifas?|precios?)( (de|del|por|para|un|una|el|los|tu|tus|nuestros|cada|publicar)){0,3} (enlaces?|backlinks?|posts? patrocinad[oa]s?|articulos? patrocinad[oa]s?|guest posts?)\b|(post|articulos?|enlaces?) patrocinad[oa]s?[^.\n]{0,40}(precio|tarifa|desde|€)|link ?building services|buy (backlinks|guest posts?)/;
 /** La web ofrece enlaces de pago a la vista. Google lo penaliza: se descarta. */
 export const vendeEnlaces = (texto: string): boolean => VENDE.test(llano(texto));
 
@@ -42,7 +42,7 @@ export function textoDe(html: string): string {
     i = fin + (nota ? 3 : 1);
     const t = m?.[2].toLowerCase() ?? '';
     if (m && !m[1] && SIN_LEER.test(t)) {
-      const cierre = new RegExp(`</${t}[^>]*>`, 'gi');
+      const cierre = new RegExp(`</${t}[^<>]*>`, 'gi');
       cierre.lastIndex = i;
       if (!cierre.exec(html)) break;
       i = cierre.lastIndex;

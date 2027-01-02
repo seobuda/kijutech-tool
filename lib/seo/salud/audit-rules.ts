@@ -48,6 +48,13 @@ const ok = (p: AuditPage) => p.statusCode != null && p.statusCode >= 200 && p.st
 const noindex = (p: AuditPage) => /noindex|none/i.test(`${p.robotsMeta ?? ''} ${p.xRobots ?? ''}`);
 const short = (u: string) => sha1(u).slice(0, 16);
 
+/** Lo que WordPress crea al instalarse y nadie ha borrado, y los listados que pone solo. */
+export function deWordPress(url: string): 'ejemplo' | 'listado' | null {
+  const p = URL.canParse(url) ? new URL(url).pathname.toLowerCase() : '';
+  if (/\/(hello-world|hola-mundo|hola-mon|sample-page|pagina-ejemplo|pagina-de-ejemplo)\/?$/.test(p)) return 'ejemplo';
+  return /\/(category|categoria)\/(uncategorized|sin-categoria|sense-categoria)\/?$|\/author\/[^/]+\/?$/.test(p) ? 'listado' : null;
+}
+
 /** Misma URL a efectos de canonical: sin «/» final, sin fragmento, host sin mayúsculas. */
 export function sameUrl(a: string, b: string): boolean {
   const norm = (u: string) => {
@@ -159,6 +166,9 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       continue; // una variante: sus títulos y textos no cuentan como problemas propios
     }
     // A partir de aquí, solo páginas indexables.
+    const sobra = deWordPress(p.url);
+    if (sobra === 'ejemplo') add('seo.sample_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
+    if (sobra) continue; // ni título, ni descripción, ni más texto: no es una página de la empresa
     if (!p.title?.trim()) add('seo.title_missing', k, { url: p.url });
     else if (p.title.trim().length > 65) add('seo.title_long', k, { url: p.url, metric: 'caracteres', value: p.title.trim().length, evidence: { title: p.title.slice(0, 200) } });
     if (!p.metaDescription?.trim()) add('seo.meta_description_missing', k, { url: p.url });

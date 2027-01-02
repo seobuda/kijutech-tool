@@ -22,6 +22,8 @@ export type SaludFinding = {
   severity: Severity;
   status: string;
   url: string | null;
+  /** La búsqueda de Google de la que habla, si la hay. */
+  query: string | null;
   metric: string | null;
   value: number | null;
   evidence: Record<string, unknown>;
@@ -72,6 +74,7 @@ const toFinding = (f: Awaited<ReturnType<typeof listFindings>>[number], planOf: 
   severity: f.severity as Severity,
   status: f.status,
   url: f.url,
+  query: f.query,
   metric: f.metric,
   value: f.value,
   evidence: (f.evidence ?? {}) as Record<string, unknown>,

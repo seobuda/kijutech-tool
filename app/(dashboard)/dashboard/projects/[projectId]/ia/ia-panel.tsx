@@ -158,7 +158,7 @@ export function IaPanel({ projectId, view, canEdit }: { projectId: string; view:
                             <td colSpan={AI_ASSISTANTS.length + 1} className="p-3">
                               {view.huecos[x.id] && <QueHacer h={view.huecos[x.id]} projectId={projectId} canEdit={canEdit} pending={pending} encargar={() => act(async () => {
                                 const r = await requestBriefAction(projectId, x.question.replace(/[¿?]/g, ''), null, null);
-                                return r.ok ? { ok: true, message: 'Brain prepara el guion. En unos minutos está en Artículos → Briefs.' } : r;
+                                return r.ok ? { ok: true, message: 'Brain prepara el brief. En unos minutos está en Artículos → Briefs.' } : r;
                               })} />}
                               <div className="grid gap-3 md:grid-cols-2">
                                 {AI_ASSISTANTS.map((a) => {

@@ -187,6 +187,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'seo.thin_content': 'contenido_ampliado',
   'seo.duplicate_content': 'contenido_duplicado',
   'seo.near_duplicate': 'contenido_duplicado',
+  'seo.sample_page': 'retirar_pagina',
   'seo.images_without_alt': 'imagenes_alt',
   'seo.orphan_in_sitemap': 'enlazado_interno',
   'seo.deep_page': 'enlazado_interno',

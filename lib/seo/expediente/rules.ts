@@ -262,6 +262,9 @@ function decodeEntities(s: string): string {
   return s.replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&#8211;/g, '–');
 }
 
+// «Kidlandpark»: la gente busca «kidland» a secas. No vale si lo que queda es una palabra del oficio («reformasonline»).
+const COLA = /^(.{5,})(park|parks|shop|store|online|group|studio|center|club)$/;
+const DEL_OFICIO = /^(reformas?|centros?|clinicas?|hotel(es)?|muebles?|viajes?|coches?|pisos?|casas?|deportes?|sports?|beauty|fashion|water|adventure|theme|parques?|juegos?|moda|belleza|regalos?|flores|zapatos?|libros?|piscinas?)$/;
 /** Palabras de la marca para reconocer búsquedas de marca (nombre y alias, sin palabras genéricas). */
 export function brandTokens(names: string[]): string[] {
   const STOP = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'en', 'sl', 'sa', 'slu', 'grupo', 'new', 'the']);
@@ -270,6 +273,10 @@ export function brandTokens(names: string[]): string[] {
     const t = normText(n);
     if (t.replace(/ /g, '').length >= 4) out.add(t.replace(/ /g, ''));
     for (const w of t.split(' ')) if (w.length >= 4 && !STOP.has(w)) out.add(w);
+  }
+  for (const t of [...out]) {
+    const corta = COLA.exec(t)?.[1];
+    if (corta && !DEL_OFICIO.test(corta)) out.add(corta);
   }
   return [...out];
 }

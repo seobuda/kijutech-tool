@@ -144,7 +144,7 @@ export function EnlacesPanel({ projectId, webs, canEdit }: { projectId: string; 
     <Section
       title="Webs que pueden enlazar"
       description="Brain elige pocas, escribe el mensaje y comprueba si el enlace aparece. Lo envías tú, desde tu correo."
-      actions={canEdit ? <Button size="sm" disabled={pending} onClick={() => { setBuscando(true); act('', () => buscarWebsAction(projectId)); }}>{pending && buscando ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}Buscar webs</Button> : undefined}
+      actions={canEdit ? <Button size="sm" className="max-sm:h-11" disabled={pending} onClick={() => { setBuscando(true); act('', () => buscarWebsAction(projectId)); }}>{pending && buscando ? <Loader2 className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}Buscar webs</Button> : undefined}
     >
       <div className="flex flex-col gap-4 max-sm:[&_button]:min-h-11">
         <p role="status" className={`text-sm empty:hidden ${msg?.ok ? 'text-success' : 'text-destructive'}`}>{msg?.id === '' ? msg.text : ''}</p>

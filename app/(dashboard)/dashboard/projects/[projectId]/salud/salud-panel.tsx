@@ -290,10 +290,12 @@ function EnGoogle({ r }: { r: NonNullable<SaludView['indexacion']> }) {
   );
 }
 
+const METRICA: Record<string, string> = { clics_mes: 'clics al mes que puede ganar', cambios_de_lider: 'veces que Google ha cambiado de página' };
 function detail(f: SaludFinding): string {
   const e = f.evidence;
   const parts: string[] = [];
-  if (f.metric && f.value != null) parts.push(`${f.metric.replace(/_/g, ' ')}: ${f.value}`);
+  if (f.metric && f.value != null) parts.push(`${METRICA[f.metric] ?? f.metric.replace(/_/g, ' ')}: ${f.value}`);
+  if (f.kind === 'seo.cannibalization' && Array.isArray(e.paginas) && e.paginas.length > 1) parts.push(`se turnan ${(e.paginas as unknown[]).slice(0, 4).map((u) => path(String(u))).join(' y ')}`);
   if (typeof e.status === 'number') parts.push(`respuesta ${e.status}`);
   if (typeof e.to === 'string') parts.push(`→ ${path(e.to)}`);
   if (typeof e.canonical === 'string') parts.push(`canonical: ${e.canonical}`);
@@ -324,6 +326,7 @@ function FindingItem({ f, projectId, canEdit }: { f: SaludFinding; projectId: st
   return (
     <li className="flex flex-col gap-1 px-3 py-2 text-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
+        {f.query && <p className="text-sm font-medium">«{f.query}»</p>}
         {f.url ? (
           <a href={f.url} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1 truncate font-mono text-xs hover:underline">
             {path(f.url)}

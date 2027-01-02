@@ -113,6 +113,11 @@ describe('Expediente: reglas', () => {
     expect(isBrandQuery('cm iberica valencia', t)).toBe(true);
     expect(isBrandQuery('cmiberica', t)).toBe(true);
     expect(isBrandQuery('reformas baños valencia', t)).toBe(false);
+    // Web real (2 ene 2027): la gente parte y acorta el nombre.
+    const k = brandTokens(['Kidlandpark.com']);
+    for (const q of ['kidland sant boi', 'kid land santa coloma', 'kidlandpark']) expect(isBrandQuery(q, k), q).toBe(true);
+    for (const q of ['parque infantil sant boi', 'chiquipark barcelona']) expect(isBrandQuery(q, k), q).toBe(false);
+    expect(isBrandQuery('reformas', brandTokens(['Reformasonline.com']))).toBe(false);
   });
 });
 
