@@ -60,7 +60,7 @@ Los demás no dieron aviso. Solo he comparado las versiones con los rangos publi
 - Con la fuente caída no aparece ni desaparece nada.
 
 ## Sin verificar
-- Si un parche del maquetador obliga a actualizar la base de datos: volver a la versión anterior no lo desharía. Hay que probarlo en el WordPress de pruebas antes de aceptarlo.
+- Mirado en Elementor 4.4.6: su último cambio de datos en `core/upgrade/upgrades.php` es de la 3.26. Un parche dentro de la 4.4 solo apunta la versión nueva. Falta hacer la ida y la vuelta de verdad, y mirar Elementor Pro y Divi.
 - El significado oficial de `unfixed` y `closed`: su documentación no se pudo leer.
 - Cuánto tarda la fuente en recoger un fallo nuevo y si limita las peticiones.
 - Un plugin de pago con el mismo nombre que otro gratuito: puede recibir avisos ajenos.

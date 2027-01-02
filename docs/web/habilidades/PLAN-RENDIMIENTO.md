@@ -48,5 +48,6 @@ Va también en el plugin 2.7.0, aunque no es rendimiento: al cambiar si una pág
 - Sin Imagick, hace lo de ahora.
 
 ## Sin verificar
+- **Riesgo visto en local:** con la reducción normal de Imagick, un PNG semitransparente perdió la transparencia (PSNR 16). Uno opaco con degradados se quedó en 32,6, por debajo del límite. Comparar también el canal de transparencia, no solo el color, y descartar si cambia.
 - Si los hostings de los clientes tienen Imagick.
 - Si hay clave de PageSpeed puesta en producción.
