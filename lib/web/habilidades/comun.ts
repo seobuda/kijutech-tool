@@ -27,10 +27,15 @@ export const mismoDominio = sameSite;
 export const anclaVacia = isGenericAnchor;
 export const norm = (s: string | null | undefined) => plano(sinAdornos(decodificar(s ?? ''))).replace(/\s+/g, ' ').trim();
 
+/** Por qué WordPress no da la página: sus códigos no se enseñan. */
+const SIN_PAGINA: Record<string, string> = {
+  otra_web: 'Esa dirección es de otra web: Brain solo cambia páginas de esta.',
+  tipo_no_publico: 'WordPress la guarda como un contenido que Brain no puede editar: cámbiala allí.'
+};
 /** Encuentra la página en WordPress. */
 export async function abrir(ctx: Ctx, url: string): Promise<{ pagina: Leido } | { plan: Plan }> {
   const [r] = await resolver(ctx.http, ctx.sitio, [url]);
-  if (!r?.objeto) return { plan: { tipo: 'manual', motivo: r?.motivo && r.motivo !== 'no_encontrada' ? `WordPress no la reconoce como página editable (${r.motivo}).` : 'No la encuentro en WordPress: puede ser un listado o una página del tema.' } };
+  if (!r?.objeto) return { plan: { tipo: 'manual', motivo: SIN_PAGINA[r?.motivo ?? ''] ?? 'No la encuentro en WordPress: puede ser un listado o una página del tema.' } };
   if (r.estado && r.estado !== 'publish') return { plan: { tipo: 'omitir', motivo: 'La página ya no está publicada.' } };
   return { pagina: await leer(ctx.http, ctx.sitio, r.objeto) };
 }
