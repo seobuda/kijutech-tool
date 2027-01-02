@@ -27,6 +27,6 @@ Ninguna.
 
 ## Pendientes detectados
 - Revisión de código y de diseño del rango completo, y prueba real de `mapa_sitio` y de `cadenas` en el pie.
-- Con Yoast, Brain da por hecho que una página oculta sale del mapa: falta verlo en real. Rank Math, SEOPress y AIOSEO, sin verificar.
+- Comprobado en el WordPress de pruebas (`prueba.py mapa`, 16 bien): con Yoast, SEOPress y All in One SEO la página sale del mapa y vuelve al deshacer. Rank Math guarda el mapa hecho y no se entera: hasta que el plugin 2.7.0 lo vacíe, Brain avisa de que sigue ahí. Falta verlo en una web real.
 - Los enlaces con rodeo del menú clásico de WordPress siguen a mano.
 - `tests/web-runs.test.ts`, «lo aprobado no espera…», falló una vez (2 trabajos en cola en vez de 1) y pasó en las dos repeticiones. Causa sin demostrar.

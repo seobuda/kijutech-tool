@@ -35,6 +35,8 @@ Es una sola visita a cada una, desde fuera. No es una nota de velocidad.
 2. **D, sin plugin nuevo:** el rastreo ya guarda qué archivos carga cada página. Se agrupan por plugin y se suma lo que pesan. Aviso único: «Este plugin carga N KB en todas las páginas». Dónde se usa de verdad solo se afirma si se puede demostrar.
 3. Velocidad medida antes y después de cada trabajo de rendimiento, cuando haya clave de PageSpeed.
 
+Va también en el plugin 2.7.0, aunque no es rendimiento: al cambiar si una página sale en Google, vaciar el mapa guardado de Rank Math (`RankMath\Sitemap\Cache::invalidate_storage()`). Probado a mano: sin eso, la página sigue en el mapa.
+
 ## La decisión, puesta a prueba
 - **¿Sirve al objetivo final?** C sí. D deja un paso a la persona, con el motivo y el dato delante.
 - **¿Qué coste oculto tiene?** Tiempo de servidor: 2,3 s por foto grande y hasta diez copias. Hay que respetar el límite de tiempo del plugin.

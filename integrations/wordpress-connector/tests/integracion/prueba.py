@@ -795,6 +795,52 @@ def g_seo():
     con_plugin(['wordpress-seo', 'wp-seopress'], dos)
 
 
+def g_mapa():
+    """Una página que se marca como oculta sale del mapa del sitio, y vuelve al deshacer. Es lo que da por hecho la habilidad `mapa_sitio`."""
+    id = D['ids']['gutenberg']
+
+    def urls():
+        cola, vistos, out = [f'{ORIGEN}/sitemap_index.xml', f'{ORIGEN}/sitemap.xml', f'{ORIGEN}/sitemaps.xml'], set(), set()
+        while cola and len(vistos) < 20:
+            u = cola.pop(0)
+            if u in vistos:
+                continue
+            vistos.add(u)
+            try:
+                x = urllib.request.urlopen(f'{u}?kiju={uuid.uuid4().hex}', timeout=20).read().decode('utf8', 'replace')
+            except Exception:
+                continue
+            locs = re.findall(r'<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)', x)
+            (cola.extend if '<sitemapindex' in x else out.update)(locs)
+        return out
+    for p in ('wordpress-seo', 'seo-by-rank-math', 'wp-seopress', 'all-in-one-seo-pack'):
+        aux('opcion', 0, {'rank_math_registration_skip': '1'})
+
+        def mira():
+            if p == 'seo-by-rank-math':
+                php("update_option('rank_math_modules', array('sitemap'));")
+            if p == 'wp-seopress':
+                php("$t=(array)get_option('seopress_toggle',array()); $t['toggle-xml-sitemap']='1'; update_option('seopress_toggle',$t); $o=(array)get_option('seopress_xml_sitemap_option_name',array()); $o['seopress_xml_sitemap_general_enable']='1'; $o['seopress_xml_sitemap_post_types_list']=array('post'=>array('include'=>'1'),'page'=>array('include'=>'1')); update_option('seopress_xml_sitemap_option_name',$o);")
+            wp('rewrite', 'flush')
+            r = leer(id)
+            antes = urls()
+            ok(r['url'] in antes, f'{p}: la página está en el mapa', (r['url'], sorted(antes)[:6]))
+            e, y = operar(id, [{'op': 'meta', 'hash': r['meta']['hash'], 'noindex': True}])
+            ok(e == 200, f'{p}: se marca como oculta', y)
+            if p == 'seo-by-rank-math':
+                # Guarda el mapa hecho y no se entera del cambio. El plugin de Brain 2.7.0 lo vaciará; hasta entonces la habilidad avisa.
+                php("RankMath\\Sitemap\\Cache::invalidate_storage();")
+            luego = urls()
+            ok(r['url'] not in luego and luego == antes - {r['url']}, f'{p}: sale del mapa y las demás siguen', sorted(antes ^ luego)[:6])
+            for c in reversed(y.get('cambios', [])):
+                deshacer(c['id'])
+            if p == 'seo-by-rank-math':
+                php("RankMath\\Sitemap\\Cache::invalidate_storage();")
+            ok(urls() == antes, f'{p}: al deshacer, vuelve')
+        con_plugin([p], mira)
+    wp('rewrite', 'flush')
+
+
 def g_redirecciones_plugins():
     def red():
         wp('redirection', 'database', 'install')
