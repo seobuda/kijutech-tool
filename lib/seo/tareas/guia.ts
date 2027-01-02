@@ -121,7 +121,7 @@ const TITULO_UNA: Record<string, (p: string) => string> = {
   imagen_principal: (p) => `Cargar antes la imagen principal de ${p}`
 };
 /** El título general de una receta cuando es de una sola página (o no dice cuántas). */
-const GENERICO = /(^|\s)1 página(\s|$)|(^|\s)una página(\s|$)|(^|\s)dos páginas(\s|$)|la página de un tema|\(1 URL\)|^Corregir las páginas vacías que parecen buenas$/i;
+const GENERICO = /(^|\s)1 (página|redirección)(\s|$)|(^|\s)una página(\s|$)|(^|\s)dos páginas(\s|$)|la página de un tema|\(1 URL\)|^Corregir las páginas vacías que parecen buenas$/i;
 
 export function tituloPlan(technique: string, title: string, urls: string[], tituloDe: (url: string) => string | null): string {
   if (urls.length !== 1) return title;

@@ -137,6 +137,9 @@ describe('Plan: aprobar con vista previa, este mes y descartar con motivo (base 
     const [i] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: PROJECT, planKey: 'encabezados#99', technique: 'encabezados', origin: 'reglas', title: 'Ordenar el H1 de 3 páginas', description: 'x', urls: ['https://w.es/a', 'https://w.es/b', 'https://w.es/c'], findingIds: [], estHours: '1.0' }).returning();
     await approvePlanItem(T, PROJECT, i.id, 'Prueba', { title: 'Ordenar el H1 de 3 páginas', urls: ['https://w.es/a'], listId: 'L1' });
     expect(calls.at(-1)!.title).toBe('Ordenar el H1 de 1 página');
+    const [r] = await db.insert(seoPlanItems).values({ tenantId: T, projectId: PROJECT, planKey: 'redireccion_corregida#99', technique: 'redireccion_corregida', origin: 'reglas', title: 'Corregir 3 redirecciones', description: 'x', urls: ['https://w.es/a', 'https://w.es/b', 'https://w.es/c'], findingIds: [], estHours: '1.0' }).returning();
+    await approvePlanItem(T, PROJECT, r.id, 'Prueba', { urls: ['https://w.es/a', 'https://w.es/b'], listId: 'L1' });
+    expect(calls.at(-1)!.title).toBe('Corregir 2 redirecciones');
   });
 
   it('el encargo solo calla cómo se medirá si el trabajo no da clics', async () => {

@@ -218,6 +218,7 @@ describe('títulos', () => {
     const de = () => 'Escaleras a medida | Marca';
     expect(tituloPlan('titulo_reescrito', 'Reescribir el título de 1 página', una, de)).toBe('Reescribir el título de «Escaleras a medida»');
     expect(tituloPlan('error_servidor_corregido', 'Arreglar 1 página que dan error', una, () => null)).toBe('Arreglar «Escaleras», que da error');
+    expect(tituloPlan('redireccion_corregida', 'Corregir 1 redirección', una, () => null)).toBe('Corregir las redirecciones de «Escaleras»');
     expect(tituloPlan('optimizar_al_alcance', 'Reforzar /escaleras/ para «escaleras»', una, de)).toBe('Reforzar «Escaleras a medida» para «escaleras»');
     expect(tituloPlan('web_cambio', 'Revisar el contacto en /', [`${W}/`], de)).toBe('Revisar el contacto en la portada');
     expect(tituloPlan('recuperar_pagina', 'Poner al día /tama%C3%B1os/', [`${W}/tama%C3%B1os/`], () => null)).toBe('Poner al día «Tamaños»');

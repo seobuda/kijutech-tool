@@ -8,7 +8,7 @@ import { RECETAS } from '@/lib/web/runs/recetas';
 import { leerItems, leerRun, muestraDe, veAntes, type Guardado, type Hecho } from '@/lib/web/runs/motor';
 import { capturasDe, vistaDe, type Captura } from '@/lib/web/runs/ver';
 import { enWordPress } from '@/lib/web/runs/borrador';
-import { huellaPlan } from '@/lib/web/runs/rules';
+import { cuentaEnlaces, huellaPlan } from '@/lib/web/runs/rules';
 import { cuando, ESTADO } from '../estados';
 import { Trabajo, type Cambio } from './trabajo';
 
@@ -52,12 +52,13 @@ export default async function TrabajoPage({ params }: { params: Promise<{ id: st
     };
   });
   const e = ESTADO[run.status];
+  const enlaces = run.recipe === 'cadenas' ? cuentaEnlaces(items) : null;
   const tarea = run.originKind === 'seo_task' && run.originRef && run.projectId ? `/dashboard/projects/${run.projectId}/tareas?tarea=${run.originRef}` : null;
   return (
     <Pantalla>
       <Titulo
         contexto={<><Link href="/dashboard/webs/trabajos" className="underline underline-offset-2">Trabajos de Brain</Link> · {site?.name}</>}
-        bajada={<span className="flex flex-wrap items-center gap-2"><span role="status"><Chip tono={e?.t}>{e?.l ?? run.status}</Chip></span><span className="text-sm text-muted-foreground">Lo pidió {run.requestedBy}, {cuando(run.createdAt)}{run.reviewedBy && ` · Lo revisó ${run.reviewedBy}`}</span></span>}
+        bajada={<span className="flex flex-wrap items-center gap-2"><span role="status"><Chip tono={e?.t}>{e?.l ?? run.status}</Chip></span><span className="text-sm text-muted-foreground">Lo pidió {run.requestedBy}, {cuando(run.createdAt)}{run.reviewedBy && ` · Lo revisó ${run.reviewedBy}`}{enlaces && ` · ${enlaces}`}</span></span>}
       >
         {run.title}
       </Titulo>

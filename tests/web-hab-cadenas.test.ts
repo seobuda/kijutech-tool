@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { executionSummary } from '@/lib/core/executions';
+import { registerWebRuns } from '@/lib/web/runs/register';
+import { cuentaEnlaces } from '@/lib/web/runs/rules';
 import { banco, O, relleno } from './web-hab-banco';
 
 const b = banco('webhab-cadenas-test');
@@ -48,6 +51,21 @@ describe('cadenas', () => {
     b.web.paginas.get('/blog/')!.trozos[0].html = 'Sin enlaces.';
     b.web.pinta = (_p, html) => ({ status: 200, html: html.replace('</main>', `</main><footer><a href="${O}/vieja/">Baños</a></footer>`) });
     expect((await b.prepara('cadenas', PIDE)).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('pie') });
+  });
+  it('dice cuántas páginas y cuántos enlaces, antes y después de publicar', async () => {
+    monta();
+    b.web.paginas.get('/blog/')!.trozos[0].html = `Mira <a href="${O}/vieja/">los baños</a> y <a href="${O}/vieja/#precios">sus precios</a>.`;
+    registerWebRuns();
+    const r = await b.prepara('cadenas', PIDE);
+    expect(cuentaEnlaces(r.items)).toBe('1 página, 2 enlaces');
+    await b.aprueba(r.id);
+    expect(await executionSummary('web', b.tenantId, r.id)).toMatchObject({ cambiado: '1 página, 2 enlaces', counts: { total: 1, hechos: 1 } });
+    await b.deshace(r.id);
+    expect((await executionSummary('web', b.tenantId, r.id))!.cambiado).toBeNull();
+  });
+  it('lo de toda la web no cuenta como página', () => {
+    const i = (n: number, fijo = false) => ({ status: 'comprobado', input: { fijo }, payload: {}, changes: Array.from({ length: n }, () => ({})) });
+    expect([cuentaEnlaces([i(3, true), i(1), i(2), i(0)]), cuentaEnlaces([i(1, true)]), cuentaEnlaces([i(0)])]).toEqual(['2 páginas y la plantilla, 6 enlaces', 'la plantilla, 1 enlace', null]);
   });
   it('si alguien edita la página mientras tanto, no la pisa', async () => {
     monta();

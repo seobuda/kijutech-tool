@@ -14,7 +14,7 @@ import { esWordPress } from '@/lib/web/runs/detectar';
 import { refrescar, refrescarViejas } from '@/lib/web/runs/entorno';
 import { sabe } from '@/lib/web/runs/protocolo';
 import { RECETAS } from '@/lib/web/runs/recetas';
-import { contar } from '@/lib/web/runs/rules';
+import { contar, cuentaEnlaces } from '@/lib/web/runs/rules';
 import { ver, VER_JOB } from '@/lib/web/runs/ver';
 
 const sinW = (d: string | null) => (d ?? '').replace(/^www\./, '');
@@ -117,7 +117,9 @@ export function registerWebRuns(): void {
     },
     summary: async (tenantId, id) => {
       const r = await leerRun(tenantId, id);
-      return r && { id: r.id, state: r.status as ExecState, recipe: r.recipe, title: r.title, counts: contar(await leerItems(r.id)), error: r.error, updatedAt: r.updatedAt.toISOString() };
+      if (!r) return null;
+      const items = await leerItems(r.id);
+      return { id: r.id, state: r.status as ExecState, recipe: r.recipe, title: r.title, counts: contar(items), cambiado: r.recipe === 'cadenas' ? cuentaEnlaces(items) : null, error: r.error, updatedAt: r.updatedAt.toISOString() };
     }
   });
 }
