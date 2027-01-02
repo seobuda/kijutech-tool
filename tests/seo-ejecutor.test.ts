@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, findings, projects, seoContentOverlaps, seoContentPages, seoPlanItems, seoTaskEvents, seoTasks, tenants, users, type SeoTask } from '@/lib/db/schema';
+import { clientAssets, projectAssets, clients, findings, projects, seoContentOverlaps, seoContentPages, seoPlanItems, seoTaskEvents, seoTasks, tenants, users, type SeoTask } from '@/lib/db/schema';
 import { emitExecution, registerExecutionProvider, type ExecEvent, type ExecRequest } from '@/lib/core/executions';
 import { TECHNIQUES } from '@/lib/core/techniques';
 import { EJECUTOR, EJECUTOR_ORIGEN, ejecutorDe } from '@/lib/seo/tareas/ejecutor';
@@ -71,6 +71,21 @@ describe('«Que lo haga Brain»', () => {
     expect(await ejecucionDe(tenantId, t.id, 'titulo_reescrito')).toMatchObject({ tipo: 'brain', paginas: 1, antes: false });
     expect(await pedirABrain(tenantId, t.id, by)).toMatchObject({ ok: true, id: RUN });
     expect(pedido).toMatchObject({ recipe: 'meta', projectId, input: { pages: [{ url: B, titulo: true, descripcion: false }] } });
+  });
+  it('lo que sale del repaso de la web tampoco vuelve a pedir lo ya marcado', async () => {
+    const [{ clientId }] = await db.select({ clientId: projects.clientId }).from(projects).where(eq(projects.id, projectId));
+    const [web] = await db.insert(clientAssets).values({ tenantId, clientId: clientId!, kind: 'web', label: 'Web', value: 'https://ejemplo.test/' } as typeof clientAssets.$inferInsert).returning();
+    await db.insert(projectAssets).values({ projectId, clientAssetId: web.id } as typeof projectAssets.$inferInsert);
+    const t = await tarea('producto_descrito');
+    const f = await db.insert(findings).values([A, B].map((url) => ({ tenantId, projectId, kind: 'web.producto_sin_texto', severity: 'aviso', dedupeKey: `p:${url}`, url, source: 'prueba' }) as typeof findings.$inferInsert)).returning();
+    await db.update(seoPlanItems).set({ findingIds: f.map((x) => x.id) }).where(eq(seoPlanItems.id, t.originRef!));
+    await db.update(seoTasks).set({ marks: { [t.points[0].key]: { by: 'Jesús', at: '2027-01-02' } } }).where(eq(seoTasks.id, t.id));
+    expect(await pedirABrain(tenantId, t.id, by)).toMatchObject({ ok: true });
+    expect(pedido).toMatchObject({ recipe: 'ficha_producto', input: { pages: [{ url: B }] } });
+    expect((pedido!.input.pages as unknown[]).length).toBe(1);
+    await db.delete(findings).where(eq(findings.projectId, projectId));
+    await db.delete(projectAssets).where(eq(projectAssets.projectId, projectId));
+    await db.delete(clientAssets).where(eq(clientAssets.id, web.id));
   });
   it('dos páginas que alguien decidió unir las prepara Brain; separarlas, no', async () => {
     const ps = await db.insert(seoContentPages).values([A, B].map((url) => ({ tenantId, projectId, url, urlHash: url }))).returning();

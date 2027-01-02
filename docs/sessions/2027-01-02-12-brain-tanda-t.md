@@ -9,6 +9,7 @@
 - `lib/seo/plan/rules.ts`: «Crear una página sobre «X»» en vez de un título sin tema.
 - `lib/seo/tareas/rules.ts`: «Toca un servicio» solo si de verdad lo es (valor 2 o más).
 - `lib/seo/tareas/ejecucion.ts`: si la página ya existía, la tarea lo dice; antes hablaba de un borrador que no había.
+- `lib/seo/tareas/ejecucion.ts`: productos, categorías, teléfonos y demás avisos del repaso ya no vuelven a encargar lo marcado como hecho. En DecoranWo pedía 14 productos con 9 terminados.
 - `enlaces`: una frase sin repasar no se publica. `lib/seo/prepara/datos.ts`: la revisión trimestral calla los trabajos internos, como el informe.
 
 ## Migraciones aplicadas

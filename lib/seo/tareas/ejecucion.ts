@@ -106,7 +106,8 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   if (DE_WEB.has(e.receta)) {
     const todos = await hallazgosDe(item);
     // El ejemplo sale de una página que siga mal: las que ya se arreglaron no cuentan.
-    const hs = e.receta === 'comentarios' ? todos.filter((h) => h.status === 'abierto') : todos;
+    // Ni lo que ya está marcado en la tarea: volver a escribirlo cuesta y confunde. La coletilla necesita verlos todos para saber la marca.
+    const hs = e.receta === 'coletilla' ? todos : todos.filter((h) => (e.receta !== 'comentarios' || h.status === 'abierto') && (!h.url || falta(h.url)));
     const x = encargoDeWeb(e.receta, hs, e.receta === 'contacto' ? await paginasVivas(item) : []);
     const url = x && (await projectWebUrl(t.tenantId, item.projectId));
     // Lo que se ve en toda la web se comprueba en la portada: sin su dirección no se empieza.
