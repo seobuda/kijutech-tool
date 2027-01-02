@@ -1,7 +1,7 @@
 # Artículos sin paradas y plugins con su motivo
 **Fecha:** 2027-01-02  
 **Rama:** feature/marca-v-contacto-articulos  
-**Commit:** defc639f
+**Commit:** c5b568c4
 
 Encargo BRAIN-MARCA. Sale de hacer de Jesús en decoranwo.com y muynoni.com: un artículo de principio a fin y una ronda de mantenimiento. Base de la publicación: `6142fe75`, junto con R, S, T y U.
 
