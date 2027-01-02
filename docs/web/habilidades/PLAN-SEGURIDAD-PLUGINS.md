@@ -43,6 +43,7 @@ Los demás no dieron aviso. Solo he comparado las versiones con los rangos publi
    - **`web.plugin_con_fallo`**: «importante» si se puede atacar sin cuenta o la gravedad es alta; si no, «aviso». Cuenta también los desactivados.
    - **`web.plugin_retirado`**: cerrado en WordPress.org. Si el autor lo cerró por decisión propia se dice así, sin alarmar.
 4. Con versión nueva disponible, lo hace Brain con «Actualizar plugins», que ya existe, y va antes que el resto. Un plugin no sale en dos tareas.
+   **Prioridad:** hoy «Actualizar WordPress y sus plugins» de muynoni.com salía con prioridad baja y para marzo, con dos fallos conocidos dentro. Con fallo conocido tiene que entrar este mes.
 5. Sin versión nueva (licencia caducada, retirado), lo decide una persona: renovar, cambiar o borrar. **Brain nunca borra ni desactiva un plugin.**
 6. **El maquetador, con cuidado, también lo hace Brain.** Hoy Elementor, Divi y parecidos van siempre a mano, y el único fallo de decoranwo.com es de Elementor. Propuesta: solo si tiene un fallo conocido y es un parche (4.4.3 → 4.4.6), con copia previa, captura antes y después de cinco páginas de tipos distintos y vuelta atrás. Tienda, pagos, reservas e idiomas siguen a mano.
 7. Si la fuente no contesta, el aviso queda «sin comprobar»: ni se crea ni se da por resuelto.
