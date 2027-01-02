@@ -250,7 +250,8 @@ export function extractPage(html: string, pageUrl: string): ExtractedPage {
     jsonldErrors,
     schemaTypes,
     imagesWithoutAlt,
-    maybeJsRendered: words < 50 && scripts >= 5,
+    // Con su menú y sus enlaces en el HTML es una página corta, no una web vacía que se pinta después.
+    maybeJsRendered: words < 50 && scripts >= 5 && links.length < 5,
     resources: [...new Set(resources)],
     generator,
     signatures: [...signatures]

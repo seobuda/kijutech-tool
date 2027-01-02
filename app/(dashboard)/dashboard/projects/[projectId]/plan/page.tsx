@@ -91,6 +91,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
   });
   const ctx: PlanContext = {
     monthlyHours: sched.monthlyHours,
+    reactiveHours: sched.reactiveHours,
     usedThisMonth: sched.usedThisMonth,
     monthNames: Array.from({ length: maxMonth + 1 }, (_, k) => monthName(k)),
     lists: sched.options?.lists ?? [],

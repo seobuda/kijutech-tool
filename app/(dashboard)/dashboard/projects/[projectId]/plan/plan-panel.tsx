@@ -46,6 +46,7 @@ export type PlanItemView = {
 };
 export type PlanContext = {
   monthlyHours: number | null;
+  reactiveHours: number | null;
   usedThisMonth: number;
   monthNames: string[];
   lists: { id: string; name: string }[];
@@ -161,14 +162,17 @@ export function PlanPanel({ projectId, items, canEdit, ctx }: { projectId: strin
               {cap(ctx.monthNames[0])}:{' '}
               {ctx.monthlyHours ? (
                 <>
-                  {fmtH(ctx.usedThisMonth)} ya aprobadas y {fmtH(thisMonthHours)} por aprobar que caben, de {fmtH(ctx.monthlyHours)} al mes
+                  {fmtH(ctx.usedThisMonth)} ya aprobadas y {fmtH(thisMonthHours)} por aprobar que caben, de {fmtH(ctx.reactiveHours ?? ctx.monthlyHours)} para arreglos
                 </>
               ) : (
                 <>{fmtH(thisMonthHours)} por aprobar</>
               )}
             </p>
             {ctx.monthlyHours ? (
-              <p className="text-muted-foreground">Lo que no cabe pasa a los meses siguientes, en orden de prioridad. Lo grave va siempre este mes.</p>
+              <p className="text-muted-foreground">
+                {ctx.reactiveHours !== null && ctx.reactiveHours < ctx.monthlyHours && <>Las otras {fmtH(ctx.monthlyHours - ctx.reactiveHours)} del mes son para la estrategia. </>}
+                Lo que no cabe pasa a los meses siguientes. Lo grave va siempre este mes.
+              </p>
             ) : (
               <p className="text-muted-foreground">
                 El proyecto no tiene horas al mes: todo sale como «este mes».{' '}

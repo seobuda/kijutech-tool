@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractPage } from '@/lib/core/crawl-extract';
 import { esDeMuestra } from '@/lib/core/muestra';
 
 const web = (o: { lang?: string; title?: string; h1?: string; main: string }) =>
@@ -14,6 +15,12 @@ describe('páginas de muestra sin terminar', () => {
   it('bloques enteros de latín de relleno', () => {
     const lorem = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut elit tellus, luctus nec ullamcorper mattis, pulvinar dapibus leo. ';
     expect(esDeMuestra(web({ h1: 'Centros de estética', main: lorem.repeat(4) }), URL_)).toBe(true);
+  });
+  it('una página corta con su menú no es una web pintada con JavaScript', () => {
+    const scripts = '<script src="/a.js"></script>'.repeat(6);
+    const menu = ['inicio', 'servicios', 'blog', 'equipo', 'contacto'].map((x) => `<a href="/${x}/">${x}</a>`).join('');
+    expect(extractPage(`<html><body><nav>${menu}</nav><main><h1>Gracias</h1></main>${scripts}</body></html>`, 'https://w.es/gracias/').maybeJsRendered).toBe(false);
+    expect(extractPage(`<html><body><div id="root"></div>${scripts}</body></html>`, 'https://w.es/').maybeJsRendered).toBe(true);
   });
   it('una dirección mal escrita no rompe el rastreo', () => {
     expect(esDeMuestra(web({ main: DEMO }), 'https://web.es/categor%EDa/')).toBe(true);

@@ -373,6 +373,8 @@ function monthStartMadrid(now = new Date()): Date {
 
 export type PlanSchedule = {
   monthlyHours: number | null;
+  /** Las que quedan para arreglos: las del mes menos las de la estrategia. */
+  reactiveHours: number | null;
   usedThisMonth: number;
   items: { id: string; month: number }[];
   /** Opciones para crear el encargo (listas, personas y lo que se pondría por defecto). */
@@ -421,6 +423,7 @@ export async function planSchedule(tenantId: string, projectId: string): Promise
   const due = new Date(Date.now() + Math.max(1, days) * 86_400_000);
   return {
     monthlyHours: project.monthlyHours != null ? Number(project.monthlyHours) : null,
+    reactiveHours: reactiveHours != null ? Math.round(reactiveHours * 10) / 10 : null,
     usedThisMonth: Math.round(usedThisMonth * 10) / 10,
     items: pending.map((i) => ({ id: i.id, month: sched.get(i.id) ?? 0 })),
     options,
