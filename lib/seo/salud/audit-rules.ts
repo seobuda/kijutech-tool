@@ -49,10 +49,12 @@ const noindex = (p: AuditPage) => /noindex|none/i.test(`${p.robotsMeta ?? ''} ${
 const short = (u: string) => sha1(u).slice(0, 16);
 
 /** Lo que WordPress crea al instalarse y nadie ha borrado, y los listados que pone solo. */
-export function deWordPress(url: string): 'ejemplo' | 'listado' | null {
+export function deWordPress(url: string, titulo?: string | null): 'ejemplo' | 'listado' | null {
   const p = URL.canParse(url) ? new URL(url).pathname.toLowerCase() : '';
-  if (/\/(hello-world|hola-mundo|hola-mon|sample-page|pagina-ejemplo|pagina-de-ejemplo)\/?$/.test(p)) return 'ejemplo';
-  return /\/(category|categoria)\/(uncategorized|sin-categoria|sense-categoria)\/?$|\/author\/[^/]+\/?$/.test(p) ? 'listado' : null;
+  // Quien ha escrito de verdad en esa página le ha cambiado el título: entonces es suya.
+  const deFabrica = !titulo || /hello,? world|hola,? m[uó]n(do)?\b|sample page|p[aá]gina de ejemplo/i.test(titulo);
+  if (deFabrica && /\/(hello-world|hola-mundo|hola-mon|sample-page|pagina-ejemplo|pagina-de-ejemplo)\/?$/.test(p)) return 'ejemplo';
+  return /\/(category|categoria)\/(uncategorized|sin-categoria|sense-categoria)\/?$|\/author\/[^/]+\/?$|\/page\/\d+\/?$/.test(p) ? 'listado' : null;
 }
 
 /** Misma URL a efectos de canonical: sin «/» final, sin fragmento, host sin mayúsculas. */
@@ -147,7 +149,8 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
         const next = findPage(p.redirectTo);
         if (next && next.statusCode != null && next.statusCode >= 300 && next.statusCode < 400) add('seo.redirect_chain', k, { url: p.url, evidence: { to: p.redirectTo, then: next.redirectTo } });
       }
-      if (inl > 0) add('seo.link_to_redirect', k, { url: p.url, metric: 'enlaces_internos', value: inl, evidence: { to: p.redirectTo } });
+      // El enlace al autor lo pone el tema y el plugin de SEO lo manda a la portada: no está en ningún texto.
+      if (inl > 0 && deWordPress(p.url) !== 'listado') add('seo.link_to_redirect', k, { url: p.url, metric: 'enlaces_internos', value: inl, evidence: { to: p.redirectTo } });
     }
     if (p.inSitemap && !ok(p)) add('seo.non200_in_sitemap', k, { url: p.url, evidence: { status: p.statusCode, to: p.redirectTo } });
     if (!isHtml(p) || !ok(p)) continue;
@@ -158,6 +161,9 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       if (p.inSitemap) add('seo.noindex_in_sitemap', k, { url: p.url, evidence: { robots: p.robotsMeta ?? p.xRobots } });
       continue;
     }
+    // La segunda página de un listado con la canonical en la primera es lo que hace el plugin de SEO: no hay nada que arreglar a mano.
+    const sobra = deWordPress(p.url, p.title);
+    if (sobra === 'listado') continue;
     if (p.canonical && !sameUrl(p.canonical, p.url)) {
       const target = findPage(p.canonical);
       if (target && !ok(target)) add('seo.canonical_broken', k, { url: p.url, evidence: { canonical: p.canonical, status: target.statusCode } });
@@ -166,7 +172,6 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
       continue; // una variante: sus títulos y textos no cuentan como problemas propios
     }
     // A partir de aquí, solo páginas indexables.
-    const sobra = deWordPress(p.url);
     if (sobra === 'ejemplo') add('seo.sample_page', k, { url: p.url, evidence: { title: p.title?.slice(0, 200) ?? '' } });
     if (sobra) continue; // ni título, ni descripción, ni más texto: no es una página de la empresa
     if (!p.title?.trim()) add('seo.title_missing', k, { url: p.url });
@@ -187,7 +192,8 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
     if (selfReviews.length) add('seo.schema_self_reviews', k, { url: p.url });
   }
 
-  const indexable = input.pages.filter(isIndexable);
+  // La página 2 de un listado lleva el título de la 1: no es una repetición que arreglar.
+  const indexable = input.pages.filter((p) => isIndexable(p) && deWordPress(p.url) !== 'listado');
 
   // Repetidos entre páginas indexables: un hallazgo por grupo, con la clave del texto repetido.
   const groupBy = (key: (p: AuditPage) => string | null) => {

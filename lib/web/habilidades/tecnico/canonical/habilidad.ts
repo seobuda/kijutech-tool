@@ -32,6 +32,8 @@ export const canonical: Receta = {
     const suya = extractPage(html, e.url);
     if (!suya.canonical || igual(suya.canonical, e.url)) return { tipo: 'ya', motivo: 'La página ya no señala a otra.' };
     const hacia = suya.canonical;
+    // «/blog/page/2/?et_blog»: la segunda página de un listado. No hay nada que corregir a mano.
+    if (/\/page\/\d+\/?$/.test(new URL(e.url).pathname)) return { tipo: 'omitir', motivo: 'Es otra página de un listado: está bien así.' };
     if (new URL(e.url).search) return igual(hacia, e.url.replace(/\?.*$/, '')) ? { tipo: 'omitir', motivo: 'Es una variante de la página que señala: está bien así.' } : manual('Es una dirección con parámetros: hay que mirarla a mano.');
     if (/noindex|none/i.test(suya.robotsMeta ?? '')) return { tipo: 'omitir', motivo: 'La página está oculta a Google: su canonical no cuenta.' };
     if (suya.signatures.length > 1 || etiquetas(html) > 1) return manual('Hay dos plugins poniendo el canonical: deja uno solo.');

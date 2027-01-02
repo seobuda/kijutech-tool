@@ -264,7 +264,7 @@ function decodeEntities(s: string): string {
 
 // «Kidlandpark»: la gente busca «kidland» a secas. No vale si lo que queda es una palabra del oficio («reformasonline»).
 const COLA = /^(.{5,})(park|parks|shop|store|online|group|studio|center|club)$/;
-const DEL_OFICIO = /^(reformas?|centros?|clinicas?|hotel(es)?|muebles?|viajes?|coches?|pisos?|casas?|deportes?|sports?|beauty|fashion|water|adventure|theme|parques?|juegos?|moda|belleza|regalos?|flores|zapatos?|libros?|piscinas?)$/;
+const DEL_OFICIO = /^(reformas?|centros?|clinicas?|hotel(es)?|muebles?|viajes?|coches?|pisos?|casas?|deportes?|sports?|beauty|fashion|water|adventure|theme|parques?|juegos?|moda|belleza|regalos?|flores|zapatos?|libros?|piscinas?|cocinas?|banos?|jardin(es)?|comidas?|mascotas?|ninos?|bebes?|motos?|fiestas?|eventos?|dental|sabadell|barcelona|terrassa|madrid|valencia|sevilla|girona|tarragona|malaga|zaragoza|bilbao|rubi)$/;
 /** Palabras de la marca para reconocer búsquedas de marca (nombre y alias, sin palabras genéricas). */
 export function brandTokens(names: string[]): string[] {
   const STOP = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'en', 'sl', 'sa', 'slu', 'grupo', 'new', 'the']);

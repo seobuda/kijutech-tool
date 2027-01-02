@@ -295,7 +295,7 @@ function detail(f: SaludFinding): string {
   const e = f.evidence;
   const parts: string[] = [];
   if (f.metric && f.value != null) parts.push(`${METRICA[f.metric] ?? f.metric.replace(/_/g, ' ')}: ${f.value}`);
-  if (f.kind === 'seo.cannibalization' && Array.isArray(e.paginas) && e.paginas.length > 1) parts.push(`se turnan ${(e.paginas as unknown[]).slice(0, 4).map((u) => path(String(u))).join(' y ')}`);
+  if (f.kind === 'seo.cannibalization' && Array.isArray(e.paginas) && e.paginas.length > 1) parts.push(`se turnan ${new Intl.ListFormat('es').format((e.paginas as unknown[]).slice(0, 4).map((u) => path(String(u))))}`);
   if (typeof e.status === 'number') parts.push(`respuesta ${e.status}`);
   if (typeof e.to === 'string') parts.push(`→ ${path(e.to)}`);
   if (typeof e.canonical === 'string') parts.push(`canonical: ${e.canonical}`);
@@ -336,7 +336,7 @@ function FindingItem({ f, projectId, canEdit }: { f: SaludFinding; projectId: st
           <span className="text-xs text-muted-foreground">{Array.isArray(f.evidence.urls) && f.evidence.urls.length ? (f.evidence.urls.length > 1 ? 'Varias páginas' : 'Una página') : 'Toda la web'}</span>
         )}
         {typeof f.evidence.nombre === 'string' && <p className="text-sm font-medium">{f.evidence.nombre}</p>}
-        {detail(f) && <p className={cn('text-xs text-muted-foreground', !f.tipo && typeof f.evidence.detalle !== 'string' && 'truncate')}>{detail(f)}</p>}
+        {detail(f) && <p className={cn('text-xs text-muted-foreground', !f.tipo && typeof f.evidence.detalle !== 'string' && f.kind !== 'seo.cannibalization' && 'truncate')}>{detail(f)}</p>}
         {f.plan && (
           <p className="text-xs">
             <Badge tone={PLAN_STATUS[f.plan.status]?.tone ?? 'neutral'}>{PLAN_STATUS[f.plan.status]?.label ?? f.plan.status}</Badge>{' '}

@@ -1,7 +1,7 @@
 // SEO · comprobar una tarea al momento (28 dic 2026; docs/seo/ADELANTAR-Y-COMPROBAR.md). PURO: recibe páginas ya leídas y dice si está
 // bien, qué falta exactamente o por qué no se puede saber. Nunca da por malo lo que no se puede ver.
 import { extractPage, hamming, sameSite } from '@/lib/core/crawl-extract';
-import { auditCrawl, isIndexable, isOrgNode, jsonldNodes, sameUrl, type AuditPage } from '@/lib/seo/salud/audit-rules';
+import { auditCrawl, deWordPress, isIndexable, isOrgNode, jsonldNodes, sameUrl, type AuditPage } from '@/lib/seo/salud/audit-rules';
 import { claveUrl, enlacesDelTexto, path } from '@/lib/seo/tareas/rules';
 
 /** Una página recién leída. `error`: no respondió o no se pudo leer. */
@@ -152,7 +152,7 @@ export function comprobarHallazgos(hallazgos: Hallazgo[], leidas: Map<string, Le
     if (CANONICAL.has(h.kind)) {
       const p = as[0];
       if (p.redirectTo) luego.add(path(p.url));
-      else if (!p.canonical || sameUrl(p.canonical, p.url)) bien++;
+      else if (!p.canonical || sameUrl(p.canonical, p.url) || deWordPress(p.url) === 'listado') bien++;
       else {
         faltan.add(`${path(p.url)}: su canonical apunta a ${path(p.canonical)}. Debe apuntar a sí misma.`);
         malo(p.url, `Su canonical apunta a ${path(p.canonical)}.`);

@@ -56,9 +56,15 @@ describe('Salud: reglas de auditoría', () => {
 
   it('lo que WordPress trae de ejemplo se retira, no se mejora; y un listado vacío no pide texto', () => {
     const malo = { metaDescription: null, h1: [], wordCount: 20 };
-    const pages = [page(ROOT, { depth: 0 }), page('https://web.es/hello-world/', malo), page('https://web.es/category/uncategorized/', malo), page('https://web.es/author/juan/', malo)];
+    const pages = [page(ROOT, { depth: 0 }), page('https://web.es/hello-world/', { ...malo, title: 'Hello world! – Web' }), page('https://web.es/category/uncategorized/', malo), page('https://web.es/author/juan/', malo), page('https://web.es/blog/page/2/', { ...malo, canonical: 'https://web.es/blog/' })];
     const out = auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(pages.map((p) => [p.urlHash, 1])), truncated: false }).filter((f) => f.url && f.url !== ROOT);
     expect(out.map((f) => [f.kind, f.url])).toEqual([['seo.sample_page', 'https://web.es/hello-world/']]);
+    // La página 2 con el título de la 1, y el autor que el plugin de SEO manda a la portada, tampoco son trabajo para nadie.
+    const mas = [page(ROOT, { depth: 0 }), page('https://web.es/blog/', { title: 'Blog' }), page('https://web.es/blog/page/2/', { title: 'Blog' }), page('https://web.es/author/juan/', { statusCode: 301, redirectTo: ROOT, inSitemap: false })];
+    expect(kinds(auditCrawl({ rootUrl: ROOT, pages: mas, inlinks: new Map(mas.map((p) => [p.urlHash, 1])), truncated: false }).filter((f) => f.url && f.url !== ROOT))).toEqual([]);
+    // Con la misma dirección, pero ya escrita de verdad, es una página como las demás.
+    const suya = [page(ROOT, { depth: 0 }), page('https://web.es/pagina-ejemplo/', { title: 'Nuestras tarifas' })];
+    expect(auditCrawl({ rootUrl: ROOT, pages: suya, inlinks: new Map(suya.map((p) => [p.urlHash, 1])), truncated: false }).some((f) => f.kind === 'seo.sample_page')).toBe(false);
   });
 
   it('errores, redirecciones, sitemap y canonical', () => {
