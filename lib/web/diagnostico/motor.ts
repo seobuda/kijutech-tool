@@ -22,6 +22,7 @@ import { mismaUrl } from '@/lib/web/runs/rules';
 import type { FindingInput } from '@/lib/core/findings-rules';
 import { aCiegas, CMP_EN_GTM, cuentaContactos, DEL_PLUGIN, diagnosticar, esCartel, dominiosDe, mirados, mirarPagina, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { DE_MAS, EN_GOOGLE, mirarAgotados } from './agotados';
+import { consultarFuente, mirarPlugins, type Consulta } from './seguridad';
 import { deEstaSemana, elegirPaginas, fijas } from './paginas';
 import { auditarDatos } from './google';
 import { leerCatalogo, leerJson, type LeerJson } from './catalogo';
@@ -167,7 +168,7 @@ async function mirarTienda(casa: string, leer: LeerJson, pausa: number, bajarla:
   return { fallos: [...fallos.filter((f) => !porPaginas.has(f.kind)), ...google.fallos], entero: c.entero, escaparate: esEscaparate(c), porPaginas, datos: google.mirados };
 }
 
-export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { recibe?: (dominio: string) => Promise<boolean | null>; contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; json?: LeerJson; http?: HttpFn; hoy?: Date; pausa?: number; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
+export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { seguridad?: Consulta; recibe?: (dominio: string) => Promise<boolean | null>; contenedor?: (id: string) => Promise<string | null>; fetcher?: Fetcher; json?: LeerJson; http?: HttpFn; hoy?: Date; pausa?: number; signal?: AbortSignal } = {}): Promise<{ paginas: number; salud: boolean; fallos: number } | null> {
   if (!site.projectId) return null;
   const run = await lastCrawl(site.projectId);
   const filas = run ? await db.select({ url: crawlPages.url, statusCode: crawlPages.statusCode, title: crawlPages.title, wordCount: crawlPages.wordCount, depth: crawlPages.depth, robotsMeta: crawlPages.robotsMeta, xRobots: crawlPages.xRobots, canonical: crawlPages.canonical, lang: crawlPages.lang, hreflang: crawlPages.hreflang }).from(crawlPages).where(eq(crawlPages.runId, run.id)) : [];
@@ -234,11 +235,14 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   const agotados = fiables ? await mirarAgotados({ tenantId, projectId: site.projectId, siteId: site.id, casa, runId: run?.id ?? null, hoy: dep.hoy ?? new Date(), bajar: (urls) => bajar(urls, fetcher, pausa, dep.signal) }) : null;
   if (dep.signal?.aborted) return null;
   fallos.push(...(agotados?.fallos ?? []));
+  const seguro = salud?.plugins ? await mirarPlugins(salud, dep.seguridad ?? consultarFuente, dep.seguridad ? 0 : 300, dep.signal) : null;
+  if (dep.signal?.aborted) return null;
+  fallos.push(...(seguro?.fallos ?? []));
   const ciegos = new Set(aCiegas(mas));
   // Detrás del cartel de «Próximamente» no se ve la página: lo que le faltaba le sigue faltando.
   const cerradas = new Set(paginas.filter((p) => esCartel(p.html)).map((p) => p.url));
   const tapada = (f: { kind: string; url: string | null }) => f.kind !== 'web.tienda_cerrada' && (f.url ? cerradas.has(f.url) : cerradas.has(casa) && !DEL_PLUGIN.has(f.kind));
-  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => (tapada(f) ? false : loDice(f.kind) ? cierraCatalogo(f) : deTienda === null && DE_LOS_DOS.includes(f.kind) ? false : [DE_MAS, EN_GOOGLE].includes(f.kind) ? Boolean(agotados?.resuelto(f.kind, f.url)) : !ciegos.has(f.kind) && !(f.kind === 'web.sin_traducir' && sinTraducirAun(f.url)) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url))));
+  await syncFindings(tenantId, site.projectId, DIAGNOSTICO, fallos, mirados(fiables, salud), (f) => (tapada(f) || seguro?.dudosos.has(f.dedupeKey) ? false : loDice(f.kind) ? cierraCatalogo(f) : deTienda === null && DE_LOS_DOS.includes(f.kind) ? false : [DE_MAS, EN_GOOGLE].includes(f.kind) ? Boolean(agotados?.resuelto(f.kind, f.url)) : !ciegos.has(f.kind) && !(f.kind === 'web.sin_traducir' && sinTraducirAun(f.url)) && (!f.url || SIN_ABRIR.includes(f.kind) || vistas.has(f.url))));
   if (deTienda === null) await logOperation(tenantId, site.id, { kind: 'catálogo', status: 'aviso', summary: 'El catálogo de la tienda no ha contestado. Brain solo ha mirado unas cuantas páginas.', by: 'Brain' });
   await emitReview({ tenantId, projectId: site.projectId });
   return { paginas: paginas.length, salud: Boolean(salud), fallos: fallos.length };

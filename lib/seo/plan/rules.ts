@@ -319,6 +319,7 @@ export const KIND_TECHNIQUE: Record<string, string> = {
   'web.agotado_en_google': 'producto_agotado',
   'web.wordpress_antiguo': 'actualizar_web',
   'web.plugins_antiguos': 'actualizar_web',
+  'web.plugin_con_fallo': 'actualizar_web',
   'web.sin_copias': 'mantenimiento_web',
   'web.errores_a_la_vista': 'mantenimiento_web',
   'web.tienda_cerrada': 'mantenimiento_web',

@@ -52,6 +52,11 @@ export function encargoDeWeb(receta: string, hs: HalladoWeb[], vivas: string[] =
   if (receta === 'comentarios') return sale(conUrl(de('seo.h1_multiple').filter((x) => lista(x.e.h1).some((t) => typeof t === 'string' && esRotuloComentarios(t)))));
   if (receta === 'hreflang') { const grupos = lista(de('web.idiomas_sin_unir')[0]?.e.grupos).slice(0, MAX); return grupos.length ? { input: { grupos }, paginas: grupos.reduce<number>((n, g) => n + lista((g as { idiomas?: unknown }).idiomas).length, 0) } : null; }
   if (receta === 'pie') return de('web.anio_antiguo').length ? { input: { pie: true }, paginas: 1 } : null;
-  if (receta === 'actualizar') { const plugins = lista(de('web.plugins_antiguos')[0]?.e.plugins); return plugins.length ? { input: { plugins }, paginas: plugins.length } : null; }
+  if (receta === 'actualizar') {
+    // Los que tienen un fallo de seguridad, primero. Cada plugin, una sola vez.
+    const graves = de('web.plugin_con_fallo').map(({ e }) => ({ archivo: e.archivo, nombre: e.nombre, tiene: e.tiene, hay: e.hay, fallo: true, arregla: e.arregla }));
+    const plugins = [...graves, ...lista(de('web.plugins_antiguos')[0]?.e.plugins).filter((p) => !graves.some((g) => g.archivo === (p as { archivo?: unknown }).archivo))];
+    return plugins.length ? { input: { plugins }, paginas: plugins.length } : null;
+  }
   return null;
 }

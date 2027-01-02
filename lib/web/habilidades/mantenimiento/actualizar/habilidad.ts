@@ -35,7 +35,7 @@ export const delicado = (p: { nombre: string; archivo?: string }) => DELICADOS.f
 export const actualizar: Receta = {
   key: 'actualizar',
   area: 'mantenimiento',
-  version: 1,
+  version: 2,
   fase: 'probada',
   estreno: true,
   piensa: 'codigo',
@@ -47,7 +47,7 @@ export const actualizar: Receta = {
   entradas: (i) => {
     const url = portadaDe(i);
     return url
-      ? filas(i.plugins).map((p) => ({ archivo: txt(p.archivo, 200), nombre: txt(p.nombre, 200), tiene: txt(p.tiene, 40), hay: txt(p.hay, 40) })).filter((p) => p.archivo || p.nombre).sort((a, b) => PESO[salto(a.tiene, a.hay)] - PESO[salto(b.tiene, b.hay)]).map((p) => ({ url, clave: p.archivo || p.nombre, etiqueta: p.nombre || p.archivo, datos: { archivo: p.archivo, nombre: p.nombre } }))
+      ? filas(i.plugins).map((p) => ({ archivo: txt(p.archivo, 200), nombre: txt(p.nombre, 200), tiene: txt(p.tiene, 40), hay: txt(p.hay, 40), fallo: p.fallo === true, arregla: txt(p.arregla, 40) })).filter((p) => p.archivo || p.nombre).sort((a, b) => Number(b.fallo) - Number(a.fallo) || PESO[salto(a.tiene, a.hay)] - PESO[salto(b.tiene, b.hay)]).map((p) => ({ url, clave: p.archivo || p.nombre, etiqueta: p.nombre || p.archivo, datos: { archivo: p.archivo, nombre: p.nombre, ...(p.fallo ? { fallo: true, arregla: p.arregla } : {}) } }))
       : [];
   },
   planificar: async (ctx, e) => {
@@ -55,8 +55,13 @@ export const actualizar: Receta = {
     const suyos = plugins.filter((x) => (e.datos.archivo ? x.archivo === e.datos.archivo : norm(x.nombre) === norm(String(e.datos.nombre))));
     if (suyos.length !== 1) return suyos.length ? { tipo: 'manual', motivo: 'Hay dos plugins con ese nombre: actualízalo en WordPress.' } : { tipo: 'omitir', motivo: 'Ese plugin ya no está instalado.' };
     const p = suyos[0];
+    const grave = e.datos.fallo === true;
+    const arregla = String(e.datos.arregla ?? '');
+    // Sin saber qué versión lo arregla, no se da por resuelto.
+    const sigue = grave && (!arregla || sePasa(arregla, p.version));
+    if (!p.disponible && sigue) return { tipo: 'manual', motivo: `${p.nombre} ${p.version} tiene un fallo de seguridad conocido y WordPress no ofrece otra versión. Renueva su licencia, cámbialo por otro o, si no se usa, bórralo.` };
     if (!p.disponible) return { tipo: 'ya', motivo: `Ya está al día (${p.version}).` };
-    const que = `De la ${p.version} a la ${p.disponible}`;
+    const que = `${sigue ? 'Tiene un fallo de seguridad conocido: hazlo cuanto antes. ' : ''}De la ${p.version} a la ${p.disponible}`;
     if (sePasa(p.php_requerido, php)) return { tipo: 'manual', motivo: `${p.nombre}. ${que}: pide PHP ${p.php_requerido} y esta web tiene el ${php}. Se sube en el alojamiento; antes, prueba la web con él.` };
     if (sePasa(p.wp_requerido, wp?.version)) return { tipo: 'manual', motivo: `${p.nombre}. ${que}: pide WordPress ${p.wp_requerido} y esta web tiene el ${wp!.version}. Actualiza antes WordPress.` };
     const no = delicado(p);

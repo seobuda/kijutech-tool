@@ -199,7 +199,7 @@ export const WEB_PROCESS_MAP: ProcessStep[] = [
     id: 'web-diagnostico',
     lane: 'Brain ejecuta',
     name: 'Qué le falta a cada web',
-    description: 'Mira cada semana la portada y las páginas que venden de las webs conectadas: teléfonos sin enlace, páginas sin contacto, botones sin nombre, textos legales, medición, imagen principal, formularios que no salen, mapa del sitio, idiomas, preguntas sin responder, datos para Google, productos agotados, catálogo de la tienda (textos, referencias, medidas), versiones, copias, y avisos de formularios que fallan o van a una dirección que no recibe.',
+    description: 'Mira cada semana la portada y las páginas que venden de las webs conectadas: teléfonos sin enlace, páginas sin contacto, botones sin nombre, textos legales, medición, imagen principal, formularios que no salen, mapa del sitio, idiomas, preguntas sin responder, datos para Google, productos agotados, catálogo de la tienda (textos, referencias, medidas), versiones, plugins con fallos de seguridad conocidos, copias, y avisos de formularios que fallan o van a una dirección que no recibe.',
     status: 'built',
     file: 'lib/web/diagnostico/motor.ts',
     when: 'Cada día, solo las webs que llevan una semana sin mirarse.',

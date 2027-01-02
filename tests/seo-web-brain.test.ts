@@ -30,6 +30,10 @@ describe('del diagnóstico al encargo', () => {
     expect(encargoDeWeb('pie', [])).toBeNull();
     expect(encargoDeWeb('otra', [])).toBeNull();
   });
+  it('actualizar: los que tienen un fallo van primero y ninguno sale dos veces', () => {
+    const r = encargoDeWeb('actualizar', [h('web.plugins_antiguos', null, { plugins: [{ archivo: 'a/a.php' }, { archivo: 'b/b.php' }] }), h('web.plugin_con_fallo', null, { archivo: 'b/b.php', nombre: 'B', tiene: '1', hay: '2' }), h('web.plugin_con_fallo', null, { archivo: 'c/c.php', nombre: 'C', tiene: '1', hay: null })]);
+    expect((r?.input as { plugins: { archivo: string }[] }).plugins.map((p) => p.archivo)).toEqual(['b/b.php', 'c/c.php', 'a/a.php']);
+  });
   it('actualizar lleva cada plugin con su archivo', () => expect(encargoDeWeb('actualizar', [h('web.plugins_antiguos', null, { plugins: [{ archivo: 'a/a.php', nombre: 'A', tiene: '1', hay: '2' }] })])).toMatchObject({ paginas: 1, input: { plugins: [{ archivo: 'a/a.php' }] } }));
 });
 describe('teléfono distinto del de la ficha', () => {

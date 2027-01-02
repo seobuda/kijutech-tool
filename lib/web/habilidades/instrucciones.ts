@@ -1,7 +1,7 @@
 // Generado por scripts/habilidades.js a partir de cada SKILL.md. No se edita a mano.
 export const INSTRUCCIONES: Record<string, { descripcion: string; huella: string; texto: string }> = {
   actualizar: {
-    descripcion: "Actualiza los plugins de uno en uno, primero los cambios pequeños, con copia de la web. Una persona lo aprueba antes. Sin IA.",
+    descripcion: "Actualiza los plugins de uno en uno, primero los que tienen un fallo de seguridad conocido, con copia de la web. Una persona lo aprueba antes. Sin IA.",
     huella: 'e3b0c44298fc',
     texto: ""
   },

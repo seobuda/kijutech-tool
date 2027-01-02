@@ -30,6 +30,18 @@ describe('actualizar', () => {
     expect(await b.deshace(r.id)).toBe('deshecha');
     expect(w.plugins.map((x) => x.version)).toEqual(['1.9', '3.1', '5.0.1', '9.1.0']);
   });
+  it('con un fallo de seguridad va el primero; sin versión nueva, lo decide una persona', async () => {
+    const pide = PIDE();
+    Object.assign(pide.plugins[1], { fallo: true, arregla: '3.2' });
+    expect((await b.prepara('actualizar', pide)).items.map((i) => i.label)[0]).toBe('Menor');
+    w.plugins[1].disponible = null;
+    const sin = { url: pide.url, plugins: [pide.plugins[1]] };
+    const i = (await b.prepara('actualizar', sin)).items[0];
+    expect(i).toMatchObject({ status: 'manual' });
+    expect(JSON.stringify(i)).toContain('no ofrece otra versión');
+    w.plugins[1].version = '3.2';
+    expect((await b.prepara('actualizar', sin)).items[0]).toMatchObject({ status: 'comprobado' });
+  });
   it('si WordPress no deja, a mano; si ya no está, nada', async () => {
     Object.assign(w.plugins[2], { bloqueado: true });
     expect((await b.prepara('actualizar', uno(2))).items[0]).toMatchObject({ status: 'manual' });

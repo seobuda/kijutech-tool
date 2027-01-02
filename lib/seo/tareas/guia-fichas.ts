@@ -565,12 +565,12 @@ export const FICHAS: Record<string, Ficha> = {
   },
   actualizar_web: {
     para: 'Para cerrar la puerta a los ataques más comunes.',
-    que: 'WordPress o alguno de sus plugins tiene una versión nueva sin instalar.',
+    que: 'WordPress o alguno de sus plugins tiene una versión nueva sin instalar, o un fallo de seguridad conocido.',
     gana: 'Menos riesgo de que ataquen la web o de que falle. No trae más visitas.',
     concepto: ['¿Por qué se actualiza un plugin?', 'Cada versión corrige fallos. Cuando un fallo se hace público, se buscan webs que aún lo tengan.'],
     pasos: [
       'Haz una copia de seguridad completa y comprueba que ha terminado.',
-      'Actualiza un solo plugin y abre la portada, un servicio y el formulario.',
+      'Actualiza un solo plugin, primero los que tienen un fallo, y abre la portada, un servicio y el formulario.',
       'Si algo se rompe, vuelve a la versión anterior y apúntalo.',
       'Sigue con el resto, de uno en uno.',
       'Deja WordPress para el final. Brain solo actualiza plugins: esto lo haces tú.'

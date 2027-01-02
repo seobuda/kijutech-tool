@@ -74,6 +74,7 @@ export const TIPOS: TipoWeb[] = [
   { kind: 'web.wordpress_antiguo', area: 'mantenimiento', severity: 'aviso', title: 'WordPress sin actualizar', explain: 'Hay una versión nueva de WordPress. Las antiguas tienen fallos de seguridad conocidos.' },
   { kind: 'web.php_antiguo', area: 'mantenimiento', severity: 'aviso', title: 'PHP sin arreglos de seguridad', explain: 'La web funciona con una versión de PHP que ya no recibe arreglos. Algunos plugins dejan de actualizarse. Se cambia en el alojamiento, con una copia hecha.' },
   { kind: 'web.plugins_antiguos', area: 'mantenimiento', severity: 'aviso', title: 'Plugins sin actualizar', explain: 'Hay plugins con versión nueva. Es por donde entran casi todos los ataques a WordPress.' },
+  { kind: 'web.plugin_con_fallo', area: 'mantenimiento', severity: 'importante', title: 'Plugin con un fallo de seguridad conocido', explain: 'La versión instalada tiene un fallo publicado. Quien ataca busca webs que aún la lleven, también con el plugin desactivado.' },
   { kind: 'web.sin_copias', area: 'mantenimiento', severity: 'info', title: 'Sin copias a la vista', explain: 'WordPress no tiene un plugin de copias. Puede que las haga el alojamiento: hay que confirmarlo.' },
   { kind: 'web.errores_a_la_vista', area: 'mantenimiento', severity: 'importante', title: 'Enseña errores a las visitas', explain: 'WordPress tiene encendidos los avisos de error y puede enseñarlos a cualquiera.' },
   { kind: 'web.tareas_atrasadas', area: 'mantenimiento', severity: 'info', title: 'Trabajos programados de WordPress atrasados', explain: 'WordPress no hace a tiempo sus trabajos programados. Fallan copias, correos y publicaciones programadas.' },
@@ -355,7 +356,7 @@ export function phpSinArreglos(version: string | undefined, hoy: Date): { tiene:
 }
 /** Los tipos que esta pasada ha podido mirar: solo esos se dan por resueltos si ya no salen. */
 const DE_SALUD: Record<string, (s: Salud) => boolean> = {
-  'web.php_antiguo': (s) => Boolean(s.php), 'web.wordpress_antiguo': (s) => Boolean(s.wp), 'web.plugins_antiguos': (s) => Array.isArray(s.plugins), 'web.sin_copias': (s) => Boolean(s.copias),
+  'web.php_antiguo': (s) => Boolean(s.php), 'web.wordpress_antiguo': (s) => Boolean(s.wp), 'web.plugins_antiguos': (s) => Array.isArray(s.plugins), 'web.plugin_con_fallo': (s) => Array.isArray(s.plugins), 'web.sin_copias': (s) => Boolean(s.copias),
   'web.errores_a_la_vista': (s) => s.depuracion_visible !== undefined, 'web.tareas_atrasadas': (s) => s.tareas_atrasadas !== undefined, 'web.correo_sin_configurar': (s) => Boolean(s.formularios && s.correo),
   'web.avisos_fallan': (s) => avisosResueltos(s.correo?.envios), 'web.formulario_sin_destino': (s) => Boolean(s.formularios?.every((f) => f.destino)), 'web.destino_no_recibe': (s) => Boolean(s.formularios)
 };
