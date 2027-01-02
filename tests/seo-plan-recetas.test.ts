@@ -72,6 +72,12 @@ describe('el mismo H1 sobrante en muchas páginas', () => {
     expect(plan.find((d) => d.technique === 'h1_comentarios')!.findingIds).toHaveLength(MIN_PLANTILLA + 1);
     expect(plan.find((d) => d.technique === 'web_cambio')!.title).toBe(`Quitar de la plantilla el H1 «Mi empresa» (${MIN_PLANTILLA} páginas)`);
   });
+  it('una página con solo rótulos no rompe el plan ni se pierde', () => {
+    const plan = buildPlan([...muchas(MIN_PLANTILLA), f(90, ['Comentarios', '0 comentarios'])], new Map(), null);
+    expect(plan.find((d) => d.technique === 'h1_comentarios')!.findingIds).toHaveLength(MIN_PLANTILLA);
+    expect(plan.find((d) => d.technique === 'encabezados')!.findingIds).toEqual(['h90']);
+    expect(plan).toHaveLength(2);
+  });
   it('en pocas páginas no se da por hecho que sea la plantilla', () => {
     expect(buildPlan(muchas(MIN_PLANTILLA - 1), new Map(), null).map((d) => d.technique)).toEqual(['encabezados']);
   });

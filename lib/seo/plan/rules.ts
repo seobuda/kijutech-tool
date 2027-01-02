@@ -423,7 +423,10 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
     if (!t || NO_PROPOSAL.has(f.kind) || soloEntrenan(f) || sobra(t, f.url)) continue;
     byTech.set(t, [...(byTech.get(t) ?? []), f]);
   }
-  const { textos, suyos } = h1DePlantilla((byTech.get('encabezados') ?? []).filter((f) => f.kind === 'seo.h1_multiple' && f.url));
+  const deH1 = h1DePlantilla((byTech.get('encabezados') ?? []).filter((f) => f.kind === 'seo.h1_multiple' && f.url));
+  const { textos } = deH1;
+  // Una página cuyos H1 parecen todos el rótulo (una titulada «Comentarios») no es de plantilla: se mira a mano.
+  const suyos = deH1.suyos.filter((f) => !f.h1!.every(esRotuloComentarios));
   if (suyos.length) {
     const aMano = byTech.get('encabezados')!.filter((f) => !suyos.includes(f));
     if (aMano.length) byTech.set('encabezados', aMano);

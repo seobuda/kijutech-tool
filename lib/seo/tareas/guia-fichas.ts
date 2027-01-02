@@ -395,11 +395,11 @@ export const FICHAS: Record<string, Ficha> = {
     gana: 'Entradas más fáciles de entender. Es una mejora pequeña: sola no suele cambiar el puesto.',
     concepto: ['¿Qué es un H1?', 'El título principal que se lee dentro de la página. Los apartados van en H2, y lo que cuelga de ellos, en H3.'],
     pasos: [
-      'Mira qué tema usa la web y si tiene un tema hijo.',
+      'Mira en Apariencia → Temas si hay un tema hijo: la copia del tema que guarda los cambios propios.',
+      'Si no hay tema hijo o no sabes tocar sus archivos, pásaselo a quien lleva la web.',
       'Copia al tema hijo el archivo de comentarios, que suele llamarse comments.php.',
-      'Cambia en esa copia el H1 de los comentarios por un H2, con la misma clase.',
-      'Vacía la caché de la web.',
-      'Abre dos o tres entradas con comentarios y mira que se ven igual.'
+      'Cambia en esa copia el H1 de los comentarios por un H2, sin tocar nada más.',
+      'Vacía la caché y mira que dos o tres entradas con comentarios se ven igual.'
     ],
     bien: 'Las entradas tienen un solo H1: el que dice de qué tratan.',
     error: 'Cambiar el archivo del tema original: se pierde al actualizarlo.'

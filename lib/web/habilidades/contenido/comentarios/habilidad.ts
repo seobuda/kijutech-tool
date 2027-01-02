@@ -20,6 +20,7 @@ export const comentarios: Receta = {
   antes: true, aspecto: true,
   alcance: 'web',
   sigueViva: true,
+  siNoSeVe: 'quitar',
   // Con una página basta para verlo: el cambio es el mismo en todas.
   entradas: (i) => filas(i.pages).map((p) => txt(p.url)).filter(web).slice(0, 1).map((url) => ({ url, clave: 'comentarios', etiqueta: 'Rótulo de los comentarios', datos: {} })),
   planificar: async (ctx, e) => {
@@ -31,7 +32,7 @@ export const comentarios: Receta = {
     const suyo = h1.find(esRotuloComentarios);
     if (!suyo) return { tipo: 'ya', motivo: 'Los comentarios ya no llevan un H1.' };
     if (hay.activo) return { tipo: 'manual', motivo: 'Esta web pinta los comentarios de otra forma: cambia ese H1 en la plantilla del tema.' };
-    if (h1.every(esRotuloComentarios)) return { tipo: 'manual', motivo: 'La página se quedaría sin ningún H1: pon antes el de su tema.' };
+    if (h1.every(esRotuloComentarios)) return { tipo: 'manual', motivo: 'La página se quedaría sin ningún H1: pon antes uno que diga de qué trata.' };
     return {
       tipo: 'cambiar',
       peticiones: [{ objeto: null, ops: [{ op: 'comentarios.titulo', hash: hay.hash, activo: true }] }],

@@ -9,6 +9,9 @@ export const MAX_KEYWORDS = 50;
 const MAX_SERVICE_ZONE = 15;
 const MAX_GSC = 25;
 const MAX_ARTICULOS = 15;
+/** Con menos búsquedas de Search Console que estas, se completa con el mapa de palabras. */
+const POCAS_GSC = 10;
+export const MAX_MAPA = 15;
 
 /** Forma canónica para comparar búsquedas (minúsculas, sin tildes ni signos, espacios simples). */
 export const kwKey = (k: string) => normText(k);
@@ -30,7 +33,7 @@ export function zoneTowns(zona: string | null): string[] {
  * La semilla: búsquedas de GSC sin marca (las de más impresiones), servicio × población (como mucho 15, primero la
  * población principal), la marca y las que añada una persona. Sin duplicados y como mucho 50. Las manuales mandan.
  */
-export function buildSeed(input: { gscQueries: { query: string; impressions: number }[]; services: string[]; zona: string | null; brand: string | null; manual: string[]; articulos?: string[] }): SeedKeyword[] {
+export function buildSeed(input: { gscQueries: { query: string; impressions: number }[]; services: string[]; zona: string | null; brand: string | null; manual: string[]; articulos?: string[]; mapa?: string[] }): SeedKeyword[] {
   const out: SeedKeyword[] = [];
   const seen = new Set<string>();
   const push = (keyword: string, origin: SeedOrigin, impressions?: number) => {
@@ -64,6 +67,8 @@ export function buildSeed(input: { gscQueries: { query: string; impressions: num
     push(q.query, 'gsc', q.impressions);
     if (out.length > before) g++;
   }
+  // Una web nueva o sin Search Console solo seguiría su nombre: se sigue de qué tratan sus páginas.
+  if (g < POCAS_GSC) for (const t of (input.mapa ?? []).slice(0, MAX_MAPA)) push(t, 'manual');
   return out;
 }
 

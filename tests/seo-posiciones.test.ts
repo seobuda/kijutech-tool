@@ -33,6 +33,12 @@ describe('posiciones: semilla', () => {
     expect(buildSeed({ gscQueries: [{ query: 'agua micelar', impressions: 90 }], services: [], zona: null, brand: 'MuyNoni', manual: [], articulos: ['Agua micelar', 'Body pump'] }).map((s) => s.keyword)).toEqual(['muynoni', 'agua micelar', 'body pump']);
   });
 
+  it('sin casi datos de Search Console se sigue lo que dice el mapa; con ellos, no', () => {
+    const base = { services: [], zona: null, brand: 'DecoranWo', manual: [], mapa: ['cocinas modernas', 'DecoranWo'] };
+    expect(buildSeed({ ...base, gscQueries: [] }).map((s) => s.keyword)).toEqual(['decoranwo', 'cocinas modernas']);
+    expect(buildSeed({ ...base, gscQueries: Array.from({ length: 12 }, (_, i) => ({ query: `consulta ${i}`, impressions: 9 })) }).some((s) => s.keyword === 'cocinas modernas')).toBe(false);
+  });
+
   it('idioma por búsqueda', () => {
     expect(keywordLanguage('reformes de cuines sabadell', ['es', 'ca'])).toBe('ca');
     expect(keywordLanguage('reformas de cocinas sabadell', ['es', 'ca'])).toBe('es');

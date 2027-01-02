@@ -13,6 +13,7 @@ Encargo BRAIN-MARCA. Base: 83a1fa1c. Construye Opus 5.6. Sale de pedir a Brain �
 - `lib/seo/autoridad/autoridad.ts`: el hallazgo de huecos cuenta la misma lista que se ve.
 
 - `lib/web/runs/register.ts`: si al plugin le falta algo, Brain se lo vuelve a preguntar por detrás. Antes, tras actualizarlo, la tarea seguía sin botón hasta seis horas.
+- `lib/seo/posiciones/`: con pocas búsquedas de Search Console se siguen hasta 15 del mapa de palabras con página en la web. Si el cliente cambia de nombre, el anterior deja de seguirse. DecoranWo solo seguía «kijutech».
 - `lib/seo/posiciones/posiciones.ts`: la búsqueda de marca ya no lleva la nota entre paréntesis del nombre del cliente.
 
 ## Migraciones aplicadas

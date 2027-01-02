@@ -38,8 +38,8 @@ describe('comentarios', () => {
     expect((await pide()).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('sin ningún H1') });
   });
   it('reconoce el rótulo y no confunde un titular', () => {
-    for (const t of ['0 comentarios', '1 Comentario', ' 12  Comentarios ', 'Un comentario', 'Sin comentarios', 'No Comments', '2 respuestas a «Uno»']) expect(esRotuloComentarios(t), t).toBe(true);
-    for (const t of ['Cómo responder comentarios en Instagram', 'Comentarios de texto: guía', '10 respuestas que buscas', 'Uno']) expect(esRotuloComentarios(t), t).toBe(false);
+    for (const t of ['0 comentarios', '1 Comentario', ' 12  Comentarios ', 'Un comentario', 'Una respuesta a «Uno»', 'Sin comentarios', 'No Comments', '2 respuestas a «Uno»']) expect(esRotuloComentarios(t), t).toBe(true);
+    for (const t of ['Cómo responder comentarios en Instagram', 'Comentarios de texto: guía', '10 respuestas que buscas', 'Respuestas a tus dudas sobre tintes', 'Uno']) expect(esRotuloComentarios(t), t).toBe(false);
   });
   it('la tarea la hace Brain', () => {
     expect(ejecutorDe('plan', 'h1_comentarios')).toMatchObject({ quien: 'brain', receta: 'comentarios' });

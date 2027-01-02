@@ -62,7 +62,7 @@ export async function disponible(tenantId: string, q: { projectId: string; clien
   if (alEncargar && !sabe(capacidadesDe(site), receta.necesita)) site = await refrescar(tenantId, site, alEncargar.http);
   if (!sabe(capacidadesDe(site), receta.necesita)) {
     if (!alEncargar) preguntarLuego(tenantId, site);
-    return { ok: false, reason: 'no_sabe', message: 'El plugin no puede hacer esto en esta web. Mira en WordPress, en Ajustes → Kijutech, si está al día y con ese permiso. Si acabas de actualizarlo, vuelve a abrir esto en un minuto. Si sigue igual, hazlo a mano.' };
+    return { ok: false, reason: 'no_sabe', message: 'El plugin no puede hacer esto en esta web. Mira en WordPress, en Ajustes → Kijutech, si está al día y con los permisos marcados. Si acabas de actualizarlo, vuelve a abrir esto en un minuto. Si sigue igual, hazlo a mano.' };
   }
   return { ok: true, siteId: site.id, antes: receta.antes || (await deEstreno(tenantId, site.id, receta)), pruebas: site.testSite, site };
 }

@@ -1,7 +1,7 @@
 {
     "version": "2.6.0",
-    "sha256": "55107d45ab4ce0c3d2978ddd28528415502cfef4e18089d1a02ae1feee065591",
-    "firma": "tl98nKQCGHB5Q3Uh6RNEQJNkQSugsZwgrwf7s3h368rm4JKVwl2RFjdbCHa5KxA99kHjV+NPbnzCD5QEDwtBBw==",
+    "sha256": "c340b9c7d0a1003cb54cbb20136fa9e1419a8d0c80947a363fea8bfbafb66d1a",
+    "firma": "AgfSROwwlIMAITxQvU14FdA1tYFnK352xKVupheSWZTDHLlfdtxo5qBtGp8Olx2byw9IKWcQobxnRe45pLhBBg==",
     "requiere_wp": "6.4",
     "requiere_php": "7.4",
     "fecha": "2027-01-02"

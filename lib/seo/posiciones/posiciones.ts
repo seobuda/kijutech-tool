@@ -9,9 +9,9 @@ import 'server-only';
 // - Recogida («seo.posiciones.recoger»): task_get por el id guardado (gratis 30 días), solo mientras queden enviadas;
 //   lo que no llega en 48 h caduca. Al terminar, hallazgos con margen (caída del top 10 y salida del mapa).
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
-import { clients, crawlPages, crawlRuns, findings, projects, seoBriefs, seoDossierFacts, seoRankChecks, seoRankKeywords } from '@/lib/db/schema';
+import { clients, crawlPages, crawlRuns, findings, projects, seoBriefs, seoDemand, seoDossierFacts, seoRankChecks, seoRankKeywords, seoTopics } from '@/lib/db/schema';
 import { serpSource } from '@/lib/core/capabilities';
 import { enqueueJob, registerJobKind } from '@/lib/core/jobs';
 import { syncFindings } from '@/lib/core/findings';
@@ -21,7 +21,7 @@ import { brandTokens, host, isBrandQuery, normText } from '@/lib/seo/expediente/
 import { serviciosDe } from '@/lib/seo/expediente/servicios-rules';
 import { missingZonePages } from '@/lib/seo/local/citas-zonas-rules';
 import { canSpend, recordDataSpend } from '@/lib/seo/gasto';
-import { buildSeed, isImportant, keywordLanguage, kwKey, lostLocalPackState, MAX_KEYWORDS, keywordLocation, pickLocation, rankDropState, readSerp, zoneTowns, type HistoryPoint } from '@/lib/seo/posiciones/rules';
+import { buildSeed, isImportant, keywordLanguage, kwKey, lostLocalPackState, MAX_KEYWORDS, MAX_MAPA, keywordLocation, pickLocation, rankDropState, readSerp, zoneTowns, type HistoryPoint } from '@/lib/seo/posiciones/rules';
 import { isProviderUnavailable } from '@/lib/core/provider-errors';
 
 export const POSICIONES_SOURCE = 'seo.posiciones:serp';
@@ -72,6 +72,13 @@ export async function syncSeed(tenantId: string, projectId: string): Promise<{ a
   const basics = await projectBasics(tenantId, projectId);
   if (!basics) return { added: 0, hasLocal: false };
   const facts = await confirmedFacts(projectId);
+  // Si el cliente cambió de nombre, el anterior deja de seguirse (su historial se queda).
+  if (basics.brand) {
+    await db
+      .update(seoRankKeywords)
+      .set({ status: 'quitada', updatedAt: new Date() })
+      .where(and(eq(seoRankKeywords.projectId, projectId), eq(seoRankKeywords.origin, 'marca'), eq(seoRankKeywords.status, 'activa'), ne(seoRankKeywords.keywordKey, kwKey(basics.brand).slice(0, 150))));
+  }
   const existing = await db.select({ key: seoRankKeywords.keywordKey, status: seoRankKeywords.status }).from(seoRankKeywords).where(eq(seoRankKeywords.projectId, projectId));
   const active = existing.filter((e) => e.status === 'activa').length;
   if (active >= MAX_KEYWORDS) return { added: 0, hasLocal: Boolean(facts.zona && facts.services.length) };
@@ -92,7 +99,15 @@ export async function syncSeed(tenantId: string, projectId: string): Promise<{ a
     .where(and(eq(seoBriefs.projectId, projectId), eq(seoBriefs.tenantId, tenantId), eq(seoBriefs.status, 'usado'), isNotNull(seoBriefs.publishedUrl)))
     .orderBy(desc(seoBriefs.updatedAt))
     .limit(15);
-  const seed = buildSeed({ articulos: articulos.map((a) => a.keyword), gscQueries: gsc, services: facts.services, zona: facts.zona, brand: basics.brand, manual: [] });
+  // Del mapa de palabras, solo lo que se busca y ya tiene página en la web.
+  const mapa = await db
+    .select({ keyword: seoDemand.keyword })
+    .from(seoDemand)
+    .innerJoin(seoTopics, and(eq(seoTopics.projectId, seoDemand.projectId), eq(seoTopics.topicKey, seoDemand.topicKey)))
+    .where(and(eq(seoDemand.projectId, projectId), eq(seoDemand.tenantId, tenantId), eq(seoDemand.origin, 'mapa'), ne(seoDemand.status, 'descartada'), gt(seoDemand.volume, 0), eq(seoTopics.status, 'activo'), isNotNull(seoTopics.url)))
+    .orderBy(desc(seoDemand.volume))
+    .limit(MAX_MAPA);
+  const seed = buildSeed({ mapa: mapa.map((m) => m.keyword), articulos: articulos.map((a) => a.keyword), gscQueries: gsc, services: facts.services, zona: facts.zona, brand: basics.brand, manual: [] });
   const known = new Set(existing.map((e) => e.key));
   const fresh = seed.filter((s) => !known.has(kwKey(s.keyword))).slice(0, MAX_KEYWORDS - active);
   if (fresh.length) {
