@@ -22,12 +22,14 @@ const SUELTAS = 10;
 async function rematar(ctx: Ctx, pages: string[], nombre: string, marca: string, conNombre: Set<string>): Promise<Plan | null> {
   const largas: { url: string; antes: string }[] = [];
   for (const url of pages) {
+    if (new URL(url).pathname === '/') continue; // El de la portada es el que más pesa: lo decide una persona.
     const antes = tituloDe((await ctx.publica(url)) ?? '', url);
     if (antes.endsWith(nombre) && antes !== nombre) largas.push({ url, antes });
   }
   if (!largas.length) return null;
   const objetos = new Map((await resolver(ctx.http, ctx.sitio, largas.map((l) => l.url))).flatMap((r) => (r.objeto ? [[r.url, r.objeto] as const] : [])));
-  const suyas = largas.filter((l) => { const o = objetos.get(l.url); return o && !conNombre.has(tipoDe(o)); }).slice(0, SUELTAS);
+  const todas = largas.filter((l) => { const o = objetos.get(l.url); return o && !conNombre.has(tipoDe(o)); });
+  const suyas = todas.slice(0, SUELTAS);
   if (!suyas.length) return { tipo: 'manual', motivo: 'Esta página ya está, pero otras siguen largas: vuelve a auditar la web y pídelo otra vez.' };
   const peticiones: Peticion[] = [];
   const vista: Vista[] = [];
@@ -36,10 +38,10 @@ async function rematar(ctx: Ctx, pages: string[], nombre: string, marca: string,
     const p = await leer(ctx.http, ctx.sitio, objetos.get(l.url)!);
     const despues = `${l.antes.slice(0, -nombre.length)}${marca}`;
     peticiones.push({ objeto: p.objeto, ops: [{ op: 'meta', hash: p.meta.hash, titulo: despues }] });
-    vista.push({ etiqueta: new URL(l.url).pathname, antes: l.antes, despues });
+    vista.push({ etiqueta: decodeURI(new URL(l.url).pathname), antes: l.antes, despues });
     titulos[l.url] = despues;
   }
-  vista[0] = { ...vista[0], contexto: 'La plantilla ya está bien. Estas páginas tienen su propio título y hay que cambiarlo aparte.' };
+  vista[0] = { ...vista[0], contexto: `La plantilla ya está bien. ${suyas.length === 1 ? 'Esta página tiene su propio título, y Brain cambia ese.' : 'Estas páginas tienen su propio título, y Brain cambia cada uno.'}${todas.length > suyas.length ? ` Quedan ${todas.length - suyas.length} para otra vez: vuelve a pedirlo después.` : ''}` };
   return { tipo: 'cambiar', peticiones, vista, espera: { titulos, tambien: suyas.map((s) => s.url) } };
 }
 
@@ -79,7 +81,8 @@ export const coletilla: Receta = {
     const conPortada = !portada || (portada !== nombre && portada.endsWith(nombre));
     if (conPortada && suyo.get(e.url) === 'page') return { tipo: 'manual', motivo: 'La portada usa la misma plantilla y también se acortaría: dale antes su propio título en el plugin de SEO.' };
     const tipos = t.tipos.filter((x) => x.con_nombre && [...suyo.values()].includes(x.tipo) && !(conPortada && x.tipo === 'page'));
-    if (!tipos.length) {
+    // Con el nombre tecleado en la plantilla, sigue mal para todas: no se va página a página.
+    if (!tipos.length && !t.tipos.some((x) => [...suyo.values()].includes(x.tipo) && seguido(x.valor).includes(nombre))) {
       const r = await remate();
       if (r) return r;
     }

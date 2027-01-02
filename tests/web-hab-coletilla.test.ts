@@ -69,6 +69,14 @@ describe('coletilla', () => {
       expect(b.web.html('/suya/')).toContain(NOMBRE);
     }
   });
+  it('al rematar no toca la portada, ni va página a página si la plantilla lleva el nombre tecleado', async () => {
+    b.web.titulos!.tipos = { post: '[t] - Muy', page: '[t] - Muy' };
+    b.web.titulos!.de['/'] = '';
+    b.web.paginas.get('/')!.titulo = `Servicios - ${NOMBRE}`;
+    expect((await pide(['/uno/', '/'])).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
+    b.web.titulos!.tipos.post = `[t] - ${NOMBRE}`;
+    expect((await pide(['/uno/'])).items[0]).toMatchObject({ status: 'manual', reason: expect.stringContaining('a mano') });
+  });
   it('la tarea lleva la marca y las páginas que se arreglan con ella', () => {
     expect(ejecutorDe('plan', 'coletilla_titulos')).toMatchObject({ quien: 'brain', receta: 'coletilla' });
     const hs = Array.from({ length: 6 }, (_, i) => ({ kind: 'seo.title_long', url: `${O}/${i}/`, evidence: { title: `Un tema cualquiera ${i} - Revista de Belleza y Cuidado Personal | Muy` } }));
