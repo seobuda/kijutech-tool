@@ -16,6 +16,7 @@ Encargo BRAIN-MARCA. Base: 87639670 (tanda R). Construye Opus 5.6. Sale de traba
 - `lib/seo/inventario/tramite.ts`: checkout, carrito, pedido recibido y «gracias» no salen como páginas aisladas.
 - `app/(dashboard)/dashboard/seo/_ui/tarea.tsx`: si la tarea es de varias páginas aisladas, la explicación ya no habla de una sola.
 - `lib/seo/vivo/para-cliente.ts`: el informe del mes y la revisión trimestral cuentan cada trabajo con palabras de cliente, juntan los iguales y suman sus páginas. «Qué viene» ya no anuncia lo que está hecho. Las posiciones dicen de qué día son.
+- `enlaces`: si las palabras o la frase elegidas no valen, lo intenta una segunda vez sabiendo qué falló. Salió haciendo de Jesús: dos de tres enlaces acababan «a mano».
 - Planes sin construir: `PLAN-IMAGENES-ROTAS.md` y `PLAN-CABECERA-CATEGORIAS.md`.
 
 ## Migraciones aplicadas

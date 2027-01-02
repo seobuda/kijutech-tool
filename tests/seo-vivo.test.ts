@@ -1,6 +1,7 @@
 // SEO parte 12 · panel en vivo e informe mensual (27 nov 2026; docs/DISENO-SEO-CIERRE.md §D con la auditoría Opus).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { FOUNDATIONS } from '@/lib/seo/estrategia/caso-rules';
 import { TECHNIQUES } from '@/lib/core/techniques';
 import { hechoParaCliente, PARA_CLIENTE, vieneParaCliente } from '@/lib/seo/vivo/para-cliente';
 import { monthlyReportText } from '@/lib/seo/vivo/report-rules';
@@ -39,12 +40,14 @@ describe('informe mensual: texto determinista', () => {
   });
   it('junta los trabajos iguales, suma sus páginas y no mezcla resultados', () => {
     const t = (technique: string, urls: string[], verdict: string | null = 'pendiente') => ({ technique, title: 'Cambio a medida', urls, verdict });
-    expect(hechoParaCliente([t('meta_descripcion', ['a', 'b']), t('meta_descripcion', ['b', 'c'], 'funciono'), t('encabezados', ['a']), t('otra', [])])).toEqual([
+    expect(hechoParaCliente([t('meta_descripcion', ['a', 'b']), t('meta_descripcion', ['b', 'c'], 'funciono'), t('encabezados', ['a']), t('web_cambio', []), t('otra', [])])).toEqual([
       { title: 'Descripciones nuevas para los resultados de Google (3 páginas)', verdict: null },
       { title: 'Titulares ordenados dentro de las páginas', verdict: 'pendiente' },
       { title: 'Cambio a medida', verdict: 'pendiente' }
     ]);
-    expect(vieneParaCliente([{ technique: 'encabezados', title: 'Ordenar el H1 de 6 páginas' }, { technique: 'encabezados', title: 'Ordenar el H1 de 2 páginas' }, { technique: 'web_cambio', title: 'Medir los contactos de la web' }])).toEqual(['Titulares ordenados dentro de las páginas', 'Medir los contactos de la web']);
+    expect(vieneParaCliente([{ technique: 'encabezados', title: 'Ordenar el H1 de 6 páginas' }, { technique: 'encabezados', title: 'Ordenar el H1 de 2 páginas' }, { technique: 'web_cambio', title: 'Medir los contactos de la web' }, { technique: 'web_cambio', title: 'Quitar de la plantilla el H1 «Logo» (12 páginas)' }, { technique: 'otra', title: 'Cosa interna' }])).toEqual(['Titulares ordenados dentro de las páginas', 'Contar los contactos que llegan desde la web', 'Un fallo que se repetía en muchas páginas']);
+    // Los trabajos de base tienen todos la suya.
+    for (const f of Object.values(FOUNDATIONS)) expect(vieneParaCliente([f])[0], f.title).not.toBe(f.title === 'Tener la web en marcha' ? '' : f.title);
   });
   it('sin GoHighLevel ni datos, no inventa', () => {
     const r = monthlyReportText({ ...base, leads: { connected: false, month: 0, prev: 0, organic: 0, topPages: [] }, gsc: { clicks: null, prevClicks: null, impressions: null }, positions: null, ai: null, work: [], next: [] });

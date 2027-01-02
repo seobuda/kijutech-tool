@@ -11,6 +11,10 @@ describe('páginas de muestra sin terminar', () => {
     expect(esDeMuestra(web({ main: DEMO }), URL_)).toBe(true);
     expect(esDeMuestra(web({ h1: 'Centros de estética', main: 'Your content goes here. Edit or remove this text inline or in the module Content settings.' }), URL_)).toBe(true);
   });
+  it('bloques enteros de latín de relleno', () => {
+    const lorem = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Ut elit tellus, luctus nec ullamcorper mattis, pulvinar dapibus leo. ';
+    expect(esDeMuestra(web({ h1: 'Centros de estética', main: lorem.repeat(4) }), URL_)).toBe(true);
+  });
   it('una dirección mal escrita no rompe el rastreo', () => {
     expect(esDeMuestra(web({ main: DEMO }), 'https://web.es/categor%EDa/')).toBe(true);
   });

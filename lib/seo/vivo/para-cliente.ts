@@ -87,12 +87,26 @@ export const PARA_CLIENTE: Record<string, string> = {
   paginas_traducidas: 'Páginas traducidas'
 };
 
+/** Trabajos de base y a medida: su técnica no dice nada, así que se reconocen por el título. */
+const POR_TITULO: [RegExp, string][] = [
+  [/^Conectar Search Console/, 'Conectar la web con los datos de Google'],
+  [/^Tener la web en marcha/, 'Tener la web en marcha'],
+  [/^Confirmar servicios y zona/, 'Confirmar con usted los servicios y la zona'],
+  [/^Medir los contactos/, 'Contar los contactos que llegan desde la web'],
+  [/^Revisar la web con un rastreo/, 'Una revisión completa de la web'],
+  [/^Preparar la estrategia/, 'Preparar el plan de los próximos meses'],
+  [/plantilla/i, 'Un fallo que se repetía en muchas páginas']
+];
+/** Nulo: un trabajo interno sin una frase para el cliente. No se enseña. */
+const fraseDe = (technique: string, title: string): string | null => PARA_CLIENTE[technique] ?? POR_TITULO.find(([r]) => r.test(title))?.[1] ?? (technique === 'web_cambio' ? title : null);
+
 export type Hecho = { technique: string; title: string; verdict: string | null; urls: string[] };
 /** Un renglón por tipo de trabajo, con sus páginas sumadas. El resultado solo se dice si es el mismo en todos. */
 export function hechoParaCliente(work: Hecho[]): { title: string; verdict: string | null }[] {
   const grupos = new Map<string, { paginas: Set<string>; resultados: Set<string | null> }>();
   for (const w of work) {
-    const k = PARA_CLIENTE[w.technique] ?? w.title;
+    const k = fraseDe(w.technique, w.title);
+    if (!k) continue;
     const g = grupos.get(k) ?? { paginas: new Set<string>(), resultados: new Set<string | null>() };
     for (const u of w.urls) g.paginas.add(u);
     g.resultados.add(w.verdict);
@@ -100,4 +114,4 @@ export function hechoParaCliente(work: Hecho[]): { title: string; verdict: strin
   }
   return [...grupos].map(([k, g]) => ({ title: g.paginas.size > 1 ? `${k} (${g.paginas.size} páginas)` : k, verdict: g.resultados.size === 1 ? [...g.resultados][0] : null }));
 }
-export const vieneParaCliente = (items: { technique: string; title: string }[]): string[] => [...new Set(items.map((i) => PARA_CLIENTE[i.technique] ?? i.title))];
+export const vieneParaCliente = (items: { technique: string; title: string }[]): string[] => [...new Set(items.flatMap((i) => fraseDe(i.technique, i.title) ?? []))];

@@ -52,32 +52,40 @@ export const enlaces: Receta = {
     if (directo && !ctx.nota) return poner(directo, null);
     const [d] = await resolver(ctx.http, ctx.sitio, [to]);
     const destino = { titulo: d?.titulo || ruta(to), url: to };
-    const ia = await elegirSitio(ctx.q, p, destino, anchor, ctx.nota);
-    ctx.gasto(ia.usd);
-    const seg = ia.valor && p.segmentos.find((s) => s.ref === ia.valor!.ref);
-    if (!ia.valor || !seg || !seg.editable) return { tipo: 'manual', motivo: 'Ese texto no está en la página y no hay ningún párrafo donde el enlace encaje.' };
-    if (!ia.valor.frase) {
-      const l = buscarAncla([seg], ia.valor.ancla);
-      const afin = new Set([...palabrasClave(anchor), ...palabrasClave(destino.titulo)].map(raiz));
-      if (l && palabrasClave(l.ancla).some((w) => afin.has(raiz(w))) && l.ancla.split(/\s+/).length <= 9) return poner(l, 'El texto propuesto no estaba: se han usado otras palabras de la página.');
-      return { tipo: 'manual', motivo: 'Ese texto no está en la página y no hay unas palabras parecidas.' };
-    }
-    const f = montarFrase(seg, { ref: seg.ref, frase: ia.valor.frase, ancla: ia.valor.ancla }, url, `${textoDe(p)} ${destino.titulo}`);
+    const SIN_PALABRAS: Plan = { tipo: 'manual', motivo: 'Ese texto no está en la página y no hay unas palabras parecidas.' };
     const NO_ENCAJA: Plan = { tipo: 'manual', motivo: 'Brain no ha encontrado una frase que encaje bien.' };
-    if (!f || !seg.enlazable) return NO_ENCAJA;
-    // Corregirla movería el enlace de sitio: la frase vale entera o no se pone.
-    const piezas = [{ id: 'frase', que: `Frase nueva, con un enlace a «${destino.titulo}», detrás de: ${seg.texto.replace(/\s+/g, ' ').slice(-300)}`, texto: f.frase }];
-    const rep = await repasar(ctx.q, 'enlaces', `Enlazar hacia la página de destino con una frase que encaje.\n${deLaWeb(`Destino: ${destino.titulo}`)}\n${ctx.nota ?? ''}`.trim(), p, piezas);
-    ctx.gasto(rep.usd);
-    const t = trasRepaso(rep.valor, piezas, () => false);
-    if (!t.quedan.length) return NO_ENCAJA;
-    return {
-      tipo: 'cambiar',
-      peticiones: [{ objeto: p.objeto, ops: [{ op: 'texto.sustituir', ref: seg.ref, hash: seg.hash, html: f.html }] }],
-      vista: [{ etiqueta: 'Frase nueva', antes: null, despues: f.frase, contexto: `${cola(seg.texto.replace(/\s+/g, ' ').trim(), 160)} ${f.frase}` }],
-      dudoso: t.sinRepasar ? SIN_REPASAR : 'Brain ha escrito una frase nueva para el enlace.',
-      espera: { to, ancla: ia.valor.ancla }
+    const intento = async (aviso: string | null): Promise<Plan> => {
+      const ia = await elegirSitio(ctx.q, p, destino, anchor, [ctx.nota, aviso].filter(Boolean).join('\n') || null);
+      ctx.gasto(ia.usd);
+      const seg = ia.valor && p.segmentos.find((s) => s.ref === ia.valor!.ref);
+      if (!ia.valor || !seg || !seg.editable) return { tipo: 'manual', motivo: 'Ese texto no está en la página y no hay ningún párrafo donde el enlace encaje.' };
+      if (!ia.valor.frase) {
+        const l = buscarAncla([seg], ia.valor.ancla);
+        const afin = new Set([...palabrasClave(anchor), ...palabrasClave(destino.titulo)].map(raiz));
+        if (l && palabrasClave(l.ancla).some((w) => afin.has(raiz(w))) && l.ancla.split(/\s+/).length <= 9) return poner(l, 'El texto propuesto no estaba: se han usado otras palabras de la página.');
+        return SIN_PALABRAS;
+      }
+      const f = montarFrase(seg, { ref: seg.ref, frase: ia.valor.frase, ancla: ia.valor.ancla }, url, `${textoDe(p)} ${destino.titulo}`);
+      if (!f || !seg.enlazable) return NO_ENCAJA;
+      // Corregirla movería el enlace de sitio: la frase vale entera o no se pone.
+      const piezas = [{ id: 'frase', que: `Frase nueva, con un enlace a «${destino.titulo}», detrás de: ${seg.texto.replace(/\s+/g, ' ').slice(-300)}`, texto: f.frase }];
+      const rep = await repasar(ctx.q, 'enlaces', `Enlazar hacia la página de destino con una frase que encaje.\n${deLaWeb(`Destino: ${destino.titulo}`)}\n${ctx.nota ?? ''}`.trim(), p, piezas);
+      ctx.gasto(rep.usd);
+      const t = trasRepaso(rep.valor, piezas, () => false);
+      if (!t.quedan.length) return NO_ENCAJA;
+      return {
+        tipo: 'cambiar',
+        peticiones: [{ objeto: p.objeto, ops: [{ op: 'texto.sustituir', ref: seg.ref, hash: seg.hash, html: f.html }] }],
+        vista: [{ etiqueta: 'Frase nueva', antes: null, despues: f.frase, contexto: `${cola(seg.texto.replace(/\s+/g, ' ').trim(), 160)} ${f.frase}` }],
+        dudoso: t.sinRepasar ? SIN_REPASAR : 'Brain ha escrito una frase nueva para el enlace.',
+        espera: { to, ancla: ia.valor.ancla }
+      };
     };
+    const primero = await intento(null);
+    // Una segunda vez, sabiendo qué falló. Si tampoco, lo hace una persona.
+    if (primero === SIN_PALABRAS) return intento('Las palabras elegidas antes no describen la página de destino. Escribe una frase nueva.');
+    if (primero === NO_ENCAJA) return intento('La frase anterior no encajaba. Elige otro párrafo más relacionado y escribe una frase más sencilla, sin datos que no estén en la página.');
+    return primero;
   },
   comprobar: (p, espera, url) => {
     const page = extractPage(p.html ?? '', p.finalUrl);

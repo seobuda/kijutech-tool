@@ -38,15 +38,17 @@ export function esDeMuestra(html: string, url: string): boolean {
   // La portada nunca: su aviso acaba proponiendo retirarla.
   if (ruta === null || ruta === '/') return false;
   const sin = main.text.replace(DE_SERIE, ' ');
-  if (sin !== main.text) return (sin.match(/\p{L}+/gu) ?? []).length < RESTO;
+  const deSerie = sin !== main.text;
+  if (deSerie && (sin.match(/\p{L}+/gu) ?? []).length < RESTO) return true;
   const p = extractPage(html, url);
   const comunes = IDIOMAS[(p.lang ?? '').slice(0, 2).toLowerCase()];
-  const titulares = raices(p.h1.join(' '));
-  // Un H1 como «Spa» no da para comparar.
-  if (!comunes || !titulares.size) return false;
   const palabras = main.text.toLowerCase().match(/\p{L}+/gu) ?? [];
   // Una suelta no cuenta: la pone un nombre propio («Los Angeles»).
-  if (palabras.length < 10 || palabras.filter((w) => comunes.has(w)).length > Math.max(1, palabras.length * 0.03)) return false;
+  const ajena = Boolean(comunes) && palabras.length >= 10 && palabras.filter((w) => comunes.has(w)).length <= Math.max(1, palabras.length * 0.03);
+  if (deSerie || !ajena) return deSerie && ajena;
+  const titulares = raices(p.h1.join(' '));
+  // Un H1 como «Spa» no da para comparar.
+  if (!titulares.size) return false;
   const suyas = raices(`${p.title ?? ''} ${ruta.replace(/[/_-]+/g, ' ')}`);
   return suyas.size > 0 && ![...titulares].some((r) => suyas.has(r));
 }

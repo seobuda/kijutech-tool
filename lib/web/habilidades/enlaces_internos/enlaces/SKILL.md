@@ -6,7 +6,7 @@ description: Pone enlaces desde una página de la web hacia otra que interesa re
 # Poner enlaces hacia una página
 
 **Cuándo no:** la página se enlazaría a sí misma, el enlace ya está, el editor no se puede tocar o no hay ningún párrafo donde encaje.
-**Cómo:** busca el texto pedido en los párrafos (sin tildes ni mayúsculas). Solo si no está, la IA elige otras palabras o escribe una frase.
+**Cómo:** busca el texto pedido en los párrafos (sin tildes ni mayúsculas). Solo si no está, la IA elige otras palabras o escribe una frase. Si no vale, lo intenta una vez más sabiendo qué falló.
 **Se da por bueno si** el enlace se ve en la página pública y no lleva «nofollow».
 **Deshacer:** vuelve el párrafo exacto.
 
