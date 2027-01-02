@@ -368,7 +368,7 @@ describe('arreglos de las revisiones de código y de diseño', () => {
   });
   it('por dónde va: nunca «semana 0 de 13» ni «15 de 13»', async () => {
     Object.assign(h, { perms: EDITOR, activa: { ...activa(), startsOn: dias(hoy(), 5), endsOn: dias(hoy(), 95), week: 0 } });
-    expect(await ver()).toContain('aún no ha empezado');
+    expect(await ver()).toMatch(/empieza el \d+ de [a-z]+/);
     h.activa = { ...activa(), startsOn: dias(hoy(), -105), endsOn: dias(hoy(), -15), week: 15 };
     const html = await ver();
     expect(html).toContain('prorrogada');

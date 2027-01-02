@@ -36,9 +36,10 @@ export function weekOf(startsOn: string, endsOn: string, today: string): { week:
   return { week: Math.min(weeks, Math.max(1, week)), weeks };
 }
 
-/** Por dónde va una estrategia, con las mismas palabras en todas las pantallas. */
+const diaMes = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+/** Por dónde va una estrategia, con las mismas palabras en todas las pantallas. Con la fecha: puede haber trabajo adelantado. */
 export function cuandoVa(startsOn: string, endsOn: string, today: string): string {
-  if (startsOn > today) return 'Aún no ha empezado';
+  if (startsOn > today) return `Empieza el ${diaMes.format(day0(startsOn))}`;
   if (endsOn < today) return 'Prorrogada';
   const w = weekOf(startsOn, endsOn, today);
   return `Semana ${w.week} de ${w.weeks}`;
