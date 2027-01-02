@@ -4,8 +4,8 @@ import { extractPage } from '@/lib/core/crawl-extract';
 import { redirigir } from '@/lib/web/habilidades/tecnico/redirigir/habilidad';
 import { abrirTextos, anclaVacia, comoEnlace, corto, direccion, filas, norm, pedidaEn, ruta, txt, web } from '@/lib/web/habilidades/comun';
 import type { Ctx, Peticion, Plan, Receta, Vista } from '@/lib/web/habilidades/tipos';
-import { admitidos, plantillas, type Zona } from '@/lib/web/habilidades/comun/plantillas';
-import { ConectorError, resolver } from '@/lib/web/runs/protocolo';
+import { admitidos, enlacesFijos } from '@/lib/web/habilidades/comun/plantillas';
+import { resolver } from '@/lib/web/runs/protocolo';
 import { elegirDestino, mismaUrl, parecidas } from '@/lib/web/runs/rules';
 
 /** Más páginas que estas no se tocan de una vez: mejor que una persona diga adónde llevarla. */
@@ -56,23 +56,6 @@ async function quitarEnlaces(ctx: Ctx, rota: string, desde: string[]): Promise<P
   };
 }
 
-const ZONA: Record<Zona, string> = { cabecera: 'la cabecera', cuerpo: 'una plantilla', pie: 'el pie', lateral: 'el lateral', otra: 'una plantilla' };
-/** Por `sitio`, que se crea nuevo en cada tramo. Nunca por `http`: es la misma función para todas las webs. */
-const LEIDAS = new WeakMap<object, ReturnType<typeof plantillas>>();
-/** Los enlaces a la dirección rota que están en la cabecera, el pie o el lateral: salen en todas las páginas y se arreglan una vez. */
-async function enPlantillas(ctx: Ctx, rota: string) {
-  if (!ctx.puede('enlace.editar')) return [];
-  // Una lectura por tramo: con veinte direcciones rotas serían cientos de peticiones iguales.
-  const suyas = LEIDAS.get(ctx.sitio) ?? plantillas(ctx, ['cabecera', 'pie', 'lateral', 'otra']);
-  LEIDAS.set(ctx.sitio, suyas);
-  // Si no se pueden leer, la redirección sigue valiendo por sí sola.
-  const ps = (await suyas.catch((err: unknown) => { if (err instanceof ConectorError && !err.red && err.status !== 401) return null; LEIDAS.delete(ctx.sitio); throw err; })) ?? [];
-  return ps.flatMap((p) => {
-    const suyos = p.enlaces.filter((l) => { const x = direccion(l.url, rota); return x && mismaUrl(x, rota); }).slice(0, 50);
-    return suyos.length ? [{ objeto: p.objeto, zona: ZONA[p.zona], suyos }] : [];
-  });
-}
-
 /** Direcciones que dan 404. Se redirigen si hay adónde; si no, se quitan los enlaces que llevan a ellas. Sin IA. */
 export const rotas: Receta = {
   key: 'rotas',
@@ -110,8 +93,8 @@ export const rotas: Receta = {
     }
     if (d === 'ninguna') {
       if (de?.objeto) return falta('WordPress la guarda sin publicar: vuelve a publicarla o elige a cuál llevarla.');
-      const fijos = desde.length ? await enPlantillas(ctx, e.url) : [];
-      if (fijos.length) return falta(`El enlace «${corto(fijos[0].suyos[0].texto.trim() || 'sin texto')}» está en ${fijos[0].zona} y sale en muchas páginas: elige tú a cuál llevarlo.`);
+      const fijos = desde.length ? await enlacesFijos(ctx, [e.url]) : [];
+      if (fijos.length) return falta(`El enlace «${corto(fijos[0].suyos[0].l.texto.trim() || 'sin texto')}» está en ${fijos[0].zona} y sale en muchas páginas: elige tú a cuál llevarlo.`);
       if (desde.length > MAX_DESDE) return falta(`La enlazan ${desde.length} páginas y ninguna se le parece: elige tú a cuál llevarla.`);
       if (desde.length && !ctx.puede('enlace.editar')) return falta('Ninguna página se le parece, y Brain no tiene permiso para quitar enlaces en esta web: elige tú a cuál llevarla.');
       if (desde.length) return falta('Ninguna página se le parece, y Brain no puede quitar los enlaces que llevan a ella: elige tú a cuál llevarla.');
@@ -122,11 +105,11 @@ export const rotas: Receta = {
     if (a.status !== 200 || !mismaUrl(a.finalUrl, d.url)) return falta(pedida ? 'La página que has escrito no se abre bien.' : 'La página más parecida no se abre bien: elige tú a cuál llevarla.');
     const peticiones: Peticion[] = [{ objeto: null, ops: [{ op: 'redireccion.crear', desde: u.pathname, hasta: comoEnlace(ctx, d.url), codigo: 301 }] }];
     const vista: Vista[] = [{ etiqueta: 'Redirección', antes: ruta(e.url), despues: ruta(d.url), ...(d.titulo ? { contexto: d.titulo } : {}) }];
-    for (const f of desde.length ? await enPlantillas(ctx, e.url) : []) {
-      const ops = await admitidos(ctx, f.objeto, f.suyos.map((l) => ({ op: 'enlace.editar', ref: l.ref, hash: l.hash, url: comoEnlace(ctx, d.url) })));
+    for (const f of desde.length ? await enlacesFijos(ctx, [e.url]) : []) {
+      const ops = await admitidos(ctx, f.objeto, f.suyos.map(({ l }) => ({ op: 'enlace.editar', ref: l.ref, hash: l.hash, url: comoEnlace(ctx, d.url) })));
       if (!ops.length) continue;
       peticiones.push({ objeto: f.objeto, ops });
-      vista.push({ etiqueta: `Enlace en ${f.zona}`, antes: ruta(e.url), despues: ruta(d.url), contexto: `Texto del enlace: «${f.suyos.filter((l) => ops.some((o) => o.ref === l.ref)).map((l) => l.texto.trim() || 'sin texto').join(' · ')}»` });
+      vista.push({ etiqueta: `Enlace en ${f.zona}`, antes: ruta(e.url), despues: ruta(d.url), contexto: `Texto del enlace: «${f.suyos.filter(({ l }) => ops.some((o) => o.ref === l.ref)).map(({ l }) => l.texto.trim() || 'sin texto').join(' · ')}»` });
     }
     // El cambio del pie se mira en una de las páginas que lo enseñan.
     const muestra = peticiones.length > 1 ? desde[0] : null;

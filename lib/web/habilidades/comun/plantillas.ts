@@ -1,9 +1,10 @@
 import 'server-only';
 
 // Módulo Web · lo que se ve en toda la web (cabecera, pie y laterales) y el ensayo de un cambio antes de proponerlo.
-import { filas, txt, web } from '@/lib/web/habilidades/comun';
+import { direccion, filas, txt, web } from '@/lib/web/habilidades/comun';
 import type { Ctx } from '@/lib/web/habilidades/tipos';
 import { ConectorError, leer, llamar, operar, type Leido, type Objeto, type Op, type Resultado } from '@/lib/web/runs/protocolo';
+import { mismaUrl } from '@/lib/web/runs/rules';
 
 /** La portada, para lo que se ve en toda la web. Sin una dirección en el encargo no se puede comprobar, así que no se empieza. */
 export function portadaDe(input: Record<string, unknown>): string | null {
@@ -30,6 +31,23 @@ export async function plantillas(ctx: Ctx, zonas: Zona[]): Promise<Plantilla[] |
   return out;
 }
 export const PLUGIN_ANTIGUO = 'El plugin de Brain de esta web es antiguo y no llega a la cabecera ni al pie: actualízalo.';
+
+export const ZONA: Record<Zona, string> = { cabecera: 'la cabecera', cuerpo: 'una plantilla', pie: 'el pie', lateral: 'el lateral', otra: 'una plantilla' };
+/** Por `sitio`, que se crea nuevo en cada tramo. Nunca por `http`: es la misma función para todas las webs. */
+const LEIDAS = new WeakMap<object, ReturnType<typeof plantillas>>();
+/** Los enlaces a esas direcciones que están en la cabecera, el pie o el lateral: salen en todas las páginas y se arreglan una vez. */
+export async function enlacesFijos(ctx: Ctx, hacia: string[]) {
+  if (!ctx.puede('enlace.editar')) return [];
+  // Una lectura por tramo: con veinte direcciones serían cientos de peticiones iguales.
+  const suyas = LEIDAS.get(ctx.sitio) ?? plantillas(ctx, ['cabecera', 'pie', 'lateral', 'otra']);
+  LEIDAS.set(ctx.sitio, suyas);
+  // Si no se pueden leer, se sigue sin ellas.
+  const ps = (await suyas.catch((err: unknown) => { if (err instanceof ConectorError && !err.red && err.status !== 401) return null; LEIDAS.delete(ctx.sitio); throw err; })) ?? [];
+  return ps.flatMap((p) => {
+    const suyos = p.enlaces.flatMap((l) => { const x = direccion(l.url, ctx.origen); const vieja = x && hacia.find((u) => mismaUrl(x, u)); return vieja ? [{ l, vieja }] : []; }).slice(0, 50);
+    return suyos.length ? [{ objeto: p.objeto, zona: ZONA[p.zona], suyos }] : [];
+  });
+}
 
 const RECHAZOS = new Set(['kiju_valor', 'kiju_no_editable', 'kiju_sin_capacidad', 'kiju_no_encontrado']);
 /** Pide el cambio sin escribir nada. Si WordPress no lo admite, devuelve su código. */

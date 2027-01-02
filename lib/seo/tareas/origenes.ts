@@ -19,10 +19,10 @@ export const MAX_ORIGENES = 200;
 const e = (h: Hallado) => (h.evidence ?? {}) as Record<string, unknown>;
 const texto = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
-type Enlazada = { url: string; to: string; anchor: string | null };
+type Enlazada = { url: string; to: string; anchor: string | null; /** Está en la cabecera, el menú o el pie: sale en casi toda la web. */ fijo: boolean };
 /** Un enlace repetido en más de media web es del menú o del pie: no está en el contenido de ninguna página. */
 const delMenu = (veces: number, paginas: number) => veces > Math.max(5, paginas / 2);
-async function enlacesHacia(run: CrawlRun, hacia: string[], soloNofollow = false): Promise<Enlazada[]> {
+async function todosHacia(run: CrawlRun, hacia: string[], soloNofollow = false): Promise<Enlazada[]> {
   const de = new Map(hacia.map((u) => [sha1(u), u]));
   if (!de.size) return [];
   const rows = await db
@@ -34,8 +34,9 @@ async function enlacesHacia(run: CrawlRun, hacia: string[], soloNofollow = false
   const clave = (r: { to: string; anchor: string | null }) => `${r.to}|${r.anchor ?? ''}`;
   const veces = new Map<string, number>();
   for (const r of rows) veces.set(clave(r), (veces.get(clave(r)) ?? 0) + 1);
-  return rows.filter((r) => !delMenu(veces.get(clave(r))!, run.pagesDone)).map((r) => ({ url: r.url, to: de.get(r.to)!, anchor: r.anchor }));
+  return rows.map((r) => ({ url: r.url, to: de.get(r.to)!, anchor: r.anchor, fijo: delMenu(veces.get(clave(r))!, run.pagesDone) }));
 }
+const enlacesHacia = async (...a: Parameters<typeof todosHacia>) => (await todosHacia(...a)).filter((r) => !r.fijo);
 function porPagina(rows: { url: string; to: string }[]): { url: string; to: string[] }[] {
   const out = new Map<string, Set<string>>();
   for (const r of rows) out.set(r.url, (out.get(r.url) ?? new Set()).add(r.to));
@@ -55,24 +56,30 @@ export async function paginasConNofollow(item: SeoPlanItem, hs: Hallado[]): Prom
   return run ? porPagina(await enlacesHacia(run, hacia, true)) : [];
 }
 
-/** Desde dónde se enlaza, dentro de los textos, a direcciones que no existen. */
+/** Desde dónde se enlaza a direcciones que no existen. De un enlace fijo de toda la web basta una página de ejemplo, y va la primera. */
 export async function desdeDonde(item: Pick<SeoPlanItem, 'projectId'>, rotas: string[]): Promise<Map<string, string[]>> {
   const run = rotas.length ? await rastreo(item) : null;
   const out = new Map<string, Set<string>>();
-  for (const r of run ? await enlacesHacia(run, rotas) : []) out.set(r.to, (out.get(r.to) ?? new Set()).add(r.url));
+  const todos = run ? await todosHacia(run, rotas) : [];
+  for (const r of todos.filter((x) => x.fijo)) if (!out.has(r.to)) out.set(r.to, new Set([r.url]));
+  for (const r of todos.filter((x) => !x.fijo)) out.set(r.to, (out.get(r.to) ?? new Set()).add(r.url));
   return new Map([...out].map(([rota, urls]) => [rota, [...urls]]));
 }
 
 const TEMPORAL = new Set([302, 303, 307]);
 /** Enlaces que dan un rodeo. Una redirección temporal no se toca: la dirección antigua volverá a valer. */
-export async function paginasConRodeo(item: SeoPlanItem, hs: Hallado[]): Promise<{ url: string; from: string[] }[]> {
+export async function paginasConRodeo(item: SeoPlanItem, hs: Hallado[]): Promise<{ url: string; from: string[]; fijo?: true }[]> {
   const suyos = hs.filter((h) => h.kind === 'seo.redirect_chain' || h.kind === 'seo.link_to_redirect').flatMap((h) => (h.url ? [{ vieja: h.url, saltos: [h.url, texto(e(h).to), texto(e(h).then)].flatMap((x) => x ?? []) }] : []));
   const run = suyos.length ? await rastreo(item) : null;
   if (!run) return [];
   const estados = await db.select({ hash: crawlPages.urlHash, status: crawlPages.statusCode }).from(crawlPages).where(and(eq(crawlPages.runId, run.id), inArray(crawlPages.urlHash, [...new Set(suyos.flatMap((x) => x.saltos.map(sha1)))])));
   const temporal = new Set(estados.filter((x) => TEMPORAL.has(x.status ?? 0)).map((x) => x.hash));
   const viejas = [...new Set(suyos.filter((x) => !x.saltos.some((s) => temporal.has(sha1(s)))).map((x) => x.vieja))];
-  return porPagina(await enlacesHacia(run, viejas)).map((p) => ({ url: p.url, from: p.to }));
+  const todos = await todosHacia(run, viejas);
+  const sueltos = porPagina(todos.filter((r) => !r.fijo)).map((p) => ({ url: p.url, from: p.to }));
+  // Lo de la cabecera y el pie se cambia una vez: se mira en la página que más enseña.
+  const fijos = porPagina(todos.filter((r) => r.fijo)).sort((a, b) => b.to.length - a.to.length)[0];
+  return [...(fijos ? [{ url: fijos.url, from: fijos.to, fijo: true as const }] : []), ...sueltos].slice(0, MAX_ORIGENES);
 }
 
 /** Enlaces rotos a otras webs. `dns`: el dominio no existía en dos repasos seguidos. */

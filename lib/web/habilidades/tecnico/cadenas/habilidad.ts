@@ -2,7 +2,8 @@ import 'server-only';
 
 import { extractPage } from '@/lib/core/crawl-extract';
 import { abrirTextos, comoEnlace, direccion, filas, listaWeb, mismoDominio, ruta, txt, web } from '@/lib/web/habilidades/comun';
-import type { Ctx, Receta } from '@/lib/web/habilidades/tipos';
+import { admitidos, enlacesFijos } from '@/lib/web/habilidades/comun/plantillas';
+import type { Ctx, Entrada, Peticion, Plan, Receta, Vista } from '@/lib/web/habilidades/tipos';
 
 const ACCESO = /\/(wp-login\.php|wp-admin|login|acceso|acceder|mi-cuenta|my-account)(\/|$)/i;
 /** Dónde acaba una dirección antigua. `no`: por qué no se puede usar. */
@@ -19,10 +20,36 @@ async function final(ctx: Ctx, vieja: string): Promise<{ url: string } | { no: s
 }
 const cuantos = (html: string, url: string, desde: string[]) => extractPage(html, url).links.filter((l) => desde.includes(l.url)).length;
 
+/** Los de la cabecera y el pie: un cambio en la plantilla vale para todas las páginas. Se mira en una que los enseña. */
+async function enLaWeb(ctx: Ctx, e: Entrada): Promise<Plan> {
+  const from = e.datos.from as string[];
+  const html = await ctx.publica(e.url);
+  if (!html) return { tipo: 'manual', motivo: 'Brain no ha podido abrir la página para ver sus enlaces.' };
+  const vistos = cuantos(html, e.url, from);
+  if (!vistos) return { tipo: 'ya', motivo: 'Esos enlaces ya no están en la página.' };
+  const nombres = from.slice(0, 2).map(ruta).join(' y a ');
+  const fijos = await enlacesFijos(ctx, from);
+  if (!fijos.length) return { tipo: 'manual', motivo: `El enlace a ${nombres} sale en casi toda la web: lo pone el menú o el tema. Cámbialo allí, en WordPress.` };
+  const destinos = new Map<string, Awaited<ReturnType<typeof final>>>();
+  for (const vieja of new Set(fijos.flatMap((f) => f.suyos.map((x) => x.vieja)))) destinos.set(vieja, await final(ctx, vieja));
+  const peticiones: Peticion[] = [];
+  const vista: Vista[] = [];
+  for (const f of fijos) {
+    const ops = await admitidos(ctx, f.objeto, f.suyos.flatMap(({ l, vieja }) => { const d = destinos.get(vieja)!; return 'url' in d ? [{ op: 'enlace.editar', ref: l.ref, hash: l.hash, url: `${d.url}${new URL(l.url, ctx.origen).hash}` }] : []; }));
+    if (!ops.length) continue;
+    peticiones.push({ objeto: f.objeto, ops });
+    for (const { l, vieja } of f.suyos) { const op = ops.find((o) => o.ref === l.ref); if (op) vista.push({ etiqueta: `Enlace directo en ${f.zona}`, antes: vieja, despues: String(op.url), contexto: `Texto del enlace: «${l.texto.trim() || 'sin texto'}»` }); }
+  }
+  const no = [...destinos].flatMap(([vieja, d]) => ('no' in d ? [`${ruta(vieja)}: ${d.no}`] : []));
+  if (!peticiones.length) return { tipo: 'manual', motivo: no[0] ?? `WordPress no deja cambiar el enlace a ${nombres}: hazlo en su plantilla.` };
+  // Una plantilla puede no salir en la página de ejemplo: basta con que allí haya menos que antes.
+  return { tipo: 'cambiar', peticiones, vista, dudoso: no[0] ?? null, espera: { from, quedan: vistos - 1 } };
+}
+
 export const cadenas: Receta = {
   key: 'cadenas',
   area: 'tecnico',
-  version: 1,
+  version: 2,
   fase: 'probada',
   estreno: true,
   piensa: 'codigo',
@@ -30,8 +57,9 @@ export const cadenas: Receta = {
   necesita: ['enlace.editar'],
   antes: false,
   sigueViva: true,
-  entradas: (i) => filas(i.pages).map((p) => ({ url: txt(p.url), from: listaWeb(p.from) })).filter((p) => web(p.url) && p.from.length).map((p) => ({ url: p.url, clave: p.url, etiqueta: 'Enlaces que dan un rodeo', datos: { from: p.from } })),
+  entradas: (i) => filas(i.pages).map((p) => ({ url: txt(p.url), from: listaWeb(p.from), fijo: p.fijo === true })).filter((p) => web(p.url) && p.from.length).map((p) => ({ url: p.url, clave: p.fijo ? `${p.url}#toda-la-web` : p.url, etiqueta: p.fijo ? 'Enlaces de toda la web que dan un rodeo' : 'Enlaces que dan un rodeo', datos: { from: p.from, fijo: p.fijo } })),
   planificar: async (ctx, e) => {
+    if (e.datos.fijo) return enLaWeb(ctx, e);
     const a = await abrirTextos(ctx, e.url);
     if ('plan' in a) return a.plan;
     const p = a.pagina;

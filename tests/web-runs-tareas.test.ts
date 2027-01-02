@@ -115,11 +115,16 @@ const inventario = (ps: { url: string; title: string; mainQuery?: string; indexa
 const pide = async (technique: string, hs: H[]) => { const id = await tarea(technique, hs); const e = await ejecucionDe(tenantId, id, technique); await pedirABrain(tenantId, id, by); return { id, e }; };
 
 describe('de cada hallazgo, las páginas donde hay que trabajar', () => {
-  it('rodeos: desde dónde se enlaza, sin el menú ni las redirecciones temporales', async () => {
+  it('rodeos: lo de toda la web, una sola vez; desde dónde se enlaza, sin las redirecciones temporales', async () => {
     await rastreada([{ url: u('blog') }, ...varias.map((url) => ({ url })), { url: u('vieja'), status: 301 }, { url: u('oferta'), status: 302 }], [{ from: u('blog'), to: u('vieja'), anchor: 'baños' }, { from: u('blog'), to: u('oferta'), anchor: 'oferta' }, ...varias.map((from) => ({ from, to: u('vieja'), anchor: 'Menú' }))]);
     const { e } = await pide('redireccion_corregida', [{ kind: 'seo.link_to_redirect', url: u('vieja'), evidence: { to: u('nueva') } }, { kind: 'seo.link_to_redirect', url: u('oferta'), evidence: { to: u('hoy') } }]);
-    expect(e).toMatchObject({ tipo: 'brain', paginas: 1 });
-    expect(pedido).toMatchObject({ recipe: 'cadenas', input: { pages: [{ url: u('blog'), from: [u('vieja')] }] } });
+    expect(e).toMatchObject({ tipo: 'brain', paginas: 2 });
+    expect(pedido).toMatchObject({ recipe: 'cadenas', input: { pages: [{ url: u('p0'), from: [u('vieja')], fijo: true }, { url: u('blog'), from: [u('vieja')] }] } });
+  });
+  it('un enlace roto del pie, en toda la web: va una página de ejemplo para que Brain mire el pie', async () => {
+    await rastreada([{ url: u('blog') }, ...varias.map((url) => ({ url })), { url: u('rota'), status: 404 }], [{ from: u('blog'), to: u('rota'), anchor: 'baños' }, ...varias.map((from) => ({ from, to: u('rota'), anchor: 'SERVICIOS' }))]);
+    await pide('error_servidor_corregido', [{ kind: 'seo.http_4xx', url: u('rota'), value: 404, evidence: { status: 404 } }]);
+    expect(pedido).toMatchObject({ recipe: 'rotas', input: { pages: [{ url: u('rota'), desde: [u('p0'), u('blog')] }] } });
   });
   it('enlaces a otras webs: el dominio perdido solo cuenta a la segunda', async () => {
     await rastreada([{ url: u('blog'), ext: ['https://a.test/x', 'https://b.test/'] }, { url: u('otra'), ext: ['https://a.test/x'] }, { url: u('sin'), ext: ['https://a.test/y'] }]);

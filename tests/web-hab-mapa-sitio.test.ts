@@ -57,6 +57,7 @@ describe('mapa_sitio', () => {
     expect(b.web.escrituras).toBe(0);
   });
   it('sin mapa, o si ya no está en él, no toca nada', async () => {
+    b.web.pagina('/reformas/', [relleno]);
     b.web.pagina('/cart/', [relleno], { noindex: true });
     expect((await pide('/cart/')).items[0]).toMatchObject({ status: 'comprobado', payload: { ya: true } });
     await b.otraWeb();
