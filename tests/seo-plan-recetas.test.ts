@@ -70,3 +70,20 @@ describe('el mismo H1 sobrante en muchas páginas', () => {
     expect(buildPlan(muchas(MIN_PLANTILLA - 1), new Map(), null).map((d) => d.technique)).toEqual(['encabezados']);
   });
 });
+
+describe('títulos largos por la misma coletilla', () => {
+  const COLA = ' - Revista de Belleza y Cuidado Personal | MuyNoni';
+  const f = (i: number, titulo: string | null) => ({ id: `t${i}`, kind: 'seo.title_long', severity: 'info' as const, url: `https://w.es/p${i}`, titulo });
+  const muchas = (n: number, cola = COLA) => Array.from({ length: n }, (_, i) => f(i, `Tema ${i}${i % 2 ? ' - una guía' : ''}${cola}`));
+  it('es un solo arreglo del plugin de SEO; los que ni así caben se escriben de nuevo', () => {
+    const plan = buildPlan([...muchas(MIN_PLANTILLA), f(90, `${'Un título larguísimo de verdad '.repeat(2)}que no cabe${COLA}`), f(91, null)], new Map(), null);
+    const uno = plan.find((d) => d.technique === 'coletilla_titulos')!;
+    expect(uno).toMatchObject({ title: `Acortar la coletilla de los títulos (${MIN_PLANTILLA} páginas)`, urls: [], estHours: 0.5 });
+    expect(uno.description).toContain('«- Revista de Belleza y Cuidado Personal | MuyNoni»');
+    expect(uno.description).toContain('por «MuyNoni»');
+    expect(plan.find((d) => d.technique === 'titulo_reescrito')!.findingIds.sort()).toEqual(['t90', 't91']);
+  });
+  it('con pocas páginas, o sin una marca corta clara, no se propone', () => {
+    for (const fs of [muchas(MIN_PLANTILLA - 1), muchas(8, ' - Reformas integrales y construcciones García y Asociados'), muchas(8, ' | Muebles | Envío gratis en 24 horas en toda España')]) expect(buildPlan(fs, new Map(), null).map((d) => d.technique)).toEqual(['titulo_reescrito']);
+  });
+});

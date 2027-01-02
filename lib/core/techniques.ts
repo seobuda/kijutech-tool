@@ -77,6 +77,7 @@ export const TECHNIQUES: Technique[] = [
   { key: 'digital_pr', domain: 'seo', label: 'Apariciones en medios', metric: 'impresiones', windowDays: 90 },
   // Otros
   // Diagnóstico de las webs conectadas (31 dic 2026)
+  { key: 'coletilla_titulos', domain: 'seo', label: 'Acortar la coletilla de los títulos', metric: 'ctr', windowDays: 28 },
   { key: 'telefono_pulsable', domain: 'seo', label: 'Hacer que el teléfono se pueda pulsar', metric: 'clics', windowDays: 56 },
   { key: 'llamada_accion', domain: 'seo', label: 'Añadir una llamada a la acción', metric: 'clics', windowDays: 56 },
   { key: 'accesibilidad_web', domain: 'seo', label: 'Quitar barreras de accesibilidad', metric: 'clics', windowDays: 56 },

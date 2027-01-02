@@ -346,3 +346,15 @@ it('con Search Console ya conectado, la tarea de conectarlo se cierra sola', asy
   await syncTasks(T, P);
   expect(await estado()).toBe('pendiente');
 });
+
+it('quien descarta acortar la coletilla sigue teniendo los títulos largos para escribirlos uno a uno', async () => {
+  await db.insert(findings).values(Array.from({ length: 6 }, (_, i) => ({ tenantId: T, projectId: P, kind: 'seo.title_long', severity: 'info', source: 'seo.salud:rastreo', dedupeKey: `largo-${i}`, url: `${HOST}/largo-${i}`, evidence: { title: `Un tema cualquiera ${i} - Revista de escaleras y puertas de madera | Zyrtal` } })));
+  const pendientes = async (tecnica: string) => (await db.select({ id: seoPlanItems.id, f: seoPlanItems.findingIds }).from(seoPlanItems).where(and(eq(seoPlanItems.projectId, P), eq(seoPlanItems.technique, tecnica), eq(seoPlanItems.status, 'pendiente'))))[0];
+  await regeneratePlan(T, P);
+  const una = await pendientes('coletilla_titulos');
+  expect(una.f).toHaveLength(6);
+  await db.update(seoPlanItems).set({ status: 'descartada' }).where(eq(seoPlanItems.id, una.id));
+  await regeneratePlan(T, P);
+  expect(await pendientes('coletilla_titulos')).toBeUndefined();
+  expect((await pendientes('titulo_reescrito')).f).toEqual(expect.arrayContaining(una.f));
+});

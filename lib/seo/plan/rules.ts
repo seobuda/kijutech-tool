@@ -26,6 +26,8 @@ export type PlanFinding = {
   gain?: number | null;
   /** Textos de los H1 de la página (solo en «varios H1»). */
   h1?: string[] | null;
+  /** Título de la página (solo en «título demasiado largo»). */
+  titulo?: string | null;
 };
 export type PlanHypothesis = { metric?: string; direction?: 'sube' | 'baja'; magnitudePct?: number; windowDays?: number };
 export type PlanDraft = {
@@ -349,6 +351,42 @@ function h1DePlantilla(list: PlanFinding[]): { textos: string[]; suyos: PlanFind
   const vistos = new Set(suyos.flatMap((f) => (f.h1 ?? []).map(claveH1)));
   return { textos: [...repetidos].filter(([k]) => vistos.has(k)).sort((a, b) => b[1].n - a[1].n).map(([, v]) => v.texto), suyos };
 }
+export const COLETILLA = 'coletilla_titulos';
+const LARGO_TITULO = 65;
+/** «Tema - Nombre largo de la web | Marca» → tema, lo que se repite y la marca corta. Sin dos tramos detrás no hay marca corta que proponer. */
+function partirTitulo(t: string): { tema: string; cola: string; marca: string } | null {
+  // Trozos y separadores alternos: el tema puede llevar los suyos, así que se cuentan los dos últimos tramos.
+  const x = t.trim().replace(/\s+/g, ' ').split(/( [-–—|·»] )/);
+  const marca = x.at(-1)!;
+  return x.length >= 5 && marca.length >= 2 && marca.length <= 25 ? { tema: x.slice(0, -4).join(''), cola: x.slice(-4).join('').trim(), marca } : null;
+}
+/**
+ * Títulos largos por la misma coletilla: la pone el plugin de SEO y se arregla una vez. Solo entran los que caben con la marca
+ * corta; el resto hay que escribirlos de nuevo. Los avisos no se tocan: si esta propuesta se descarta, vuelven a pedirse uno a uno (plan.ts).
+ */
+function titulosConColetilla(list: PlanFinding[]): { cola: string; marca: string; suyos: PlanFinding[] } | null {
+  const grupos = new Map<string, { marca: string; suyos: PlanFinding[] }>();
+  for (const f of list) {
+    const p = f.url && f.titulo ? partirTitulo(f.titulo) : null;
+    if (!p || `${p.tema} | ${p.marca}`.length > LARGO_TITULO) continue;
+    const g = grupos.get(p.cola) ?? { marca: p.marca, suyos: [] };
+    g.suyos.push(f);
+    grupos.set(p.cola, g);
+  }
+  const [mayor] = [...grupos].sort((a, b) => b[1].suyos.length - a[1].suyos.length);
+  return mayor && mayor[1].suyos.length >= MIN_PLANTILLA ? { cola: mayor[0], ...mayor[1] } : null;
+}
+function recetaColetilla(cola: string, marca: string): Recipe {
+  return {
+    technique: COLETILLA,
+    title: (n) => `Acortar la coletilla de los títulos (${n} páginas)`,
+    how: `Todos estos títulos terminan en «${cola}». Lo añade el plugin de SEO y por eso no caben en Google.\nEn WordPress, abre los ajustes del plugin de SEO y busca la plantilla de título de las entradas.\nCambia la variable del nombre de la web por «${marca}» y guarda.\nMira también la plantilla de las páginas: si lleva lo mismo, cámbiala igual.\nAbre dos o tres páginas: el título debe terminar en «| ${marca}».`,
+    minutesPerUrl: 0,
+    baseHours: 0.5,
+    metric: 'ctr',
+    windowDays: 28
+  };
+}
 function recetaPlantilla(textos: string[]): Recipe {
   const corto = (t: string) => `«${t.length > 60 ? `${t.slice(0, 60)}…` : t}»`;
   return {
@@ -387,10 +425,17 @@ export function buildPlan(findings: PlanFinding[], impressions: Map<string, numb
     else byTech.delete('encabezados');
     byTech.set(PLANTILLA, suyos);
   }
+  const coletilla = titulosConColetilla((byTech.get('titulo_reescrito') ?? []).filter((f) => f.kind === 'seo.title_long'));
+  if (coletilla) {
+    const resto = byTech.get('titulo_reescrito')!.filter((f) => !coletilla.suyos.includes(f));
+    if (resto.length) byTech.set('titulo_reescrito', resto);
+    else byTech.delete('titulo_reescrito');
+    byTech.set(COLETILLA, coletilla.suyos);
+  }
   const drafts: PlanDraft[] = [];
   for (const [technique, list] of byTech) {
-    const plantilla = technique === PLANTILLA;
-    const r = plantilla ? recetaPlantilla(textos) : RECIPES[technique];
+    const plantilla = technique === PLANTILLA || technique === COLETILLA;
+    const r = technique === PLANTILLA ? recetaPlantilla(textos) : technique === COLETILLA ? recetaColetilla(coletilla!.cola, coletilla!.marca) : RECIPES[technique];
     // URLs únicas, las que más se ven primero; los hallazgos sin URL (de todo el sitio) siempre entran.
     const urlImpr = new Map<string, number>();
     for (const f of list) if (f.url) urlImpr.set(f.url, impressions.get(f.url) ?? 0);

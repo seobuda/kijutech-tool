@@ -23,7 +23,7 @@ import { startProjectAudit } from '@/lib/seo/salud/audit';
 import { ORIGENES } from '@/lib/seo/salud/origenes';
 import { enqueueKeywordMap } from '@/lib/seo/mapa/mapa';
 import { SEO_KINDS } from '@/lib/seo/salud/kinds';
-import { techniqueWorkType, buildPlan, scheduleMonths, type PlanFinding, type PlanSeverity } from '@/lib/seo/plan/rules';
+import { COLETILLA, techniqueWorkType, buildPlan, scheduleMonths, type PlanFinding, type PlanSeverity } from '@/lib/seo/plan/rules';
 import { urlKey } from '@/lib/seo/inventario/rules';
 import { leerGuardado, paginasQueSobran } from '@/lib/seo/paginas/datos';
 import { accountTechniqueTrends } from '@/lib/core/technique-trends';
@@ -89,7 +89,9 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
   const lentos = new Set(open.filter((f) => f.kind === 'seo.link_gap' || f.kind === 'seo.ai_competitor_only').map((f) => f.id));
   const LENTO_MS = 75 * 86_400_000;
   const unverified = (i: (typeof items)[number]) => i.status === 'hecha' && (manual(i) || Date.now() - i.updatedAt.getTime() > VERIFY_MS) && Boolean(lastAudit?.at && lastAudit.at > i.updatedAt);
-  const covered = new Set(items.filter((i) => i.status !== 'pendiente' && i.status !== 'caducada' && !unverified(i)).flatMap((i) => i.findingIds));
+  // Quien no quiere cambiar la plantilla sigue teniendo títulos que no caben: se proponen página a página.
+  const sinColetilla = items.some((i) => i.technique === COLETILLA && i.status === 'descartada');
+  const covered = new Set(items.filter((i) => !(i.technique === COLETILLA && i.status === 'descartada') && i.status !== 'pendiente' && i.status !== 'caducada' && !unverified(i)).flatMap((i) => i.findingIds));
   for (const i of items) if (i.status === 'hecha' && Date.now() - i.updatedAt.getTime() < LENTO_MS) for (const id of i.findingIds) if (lentos.has(id)) covered.add(id);
   // Las búsquedas y temas del mapa traen sus impresiones y su valor de negocio en la evidencia.
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -102,7 +104,7 @@ export async function regeneratePlan(tenantId: string, projectId: string): Promi
     .filter((f) => !((f.kind === 'seo.near_duplicate' || f.kind === 'seo.duplicate_content') && f.url && doorwayUrls.has(f.url)))
     .map((f) => {
       const e = (f.evidence ?? {}) as Record<string, unknown>;
-      return { id: f.id, kind: f.kind, url: f.url, query: f.query, severity: f.severity as PlanSeverity, impressions: num(e.impresiones), valor: num(e.valor), gain: num(e.clicsMes), peso: num(e.peso), h1: f.kind === 'seo.h1_multiple' && Array.isArray(e.h1) ? e.h1.filter((x): x is string => typeof x === 'string') : null };
+      return { id: f.id, kind: f.kind, url: f.url, query: f.query, severity: f.severity as PlanSeverity, impressions: num(e.impresiones), valor: num(e.valor), gain: num(e.clicsMes), peso: num(e.peso), h1: f.kind === 'seo.h1_multiple' && Array.isArray(e.h1) ? e.h1.filter((x): x is string => typeof x === 'string') : null, titulo: !sinColetilla && f.kind === 'seo.title_long' && typeof e.title === 'string' ? e.title : null };
     });
   const factors = planFactors(await accountTechniqueTrends(tenantId).catch(() => []));
   const drafts = buildPlan(free, impressions, project.monthlyHours != null ? Number(project.monthlyHours) : null, LABELS, factors);

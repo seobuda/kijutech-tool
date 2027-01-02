@@ -1,6 +1,19 @@
 # Coletilla de los títulos: arreglar la plantilla y no página a página
 
-**Estado:** decisión en auditoría (2 ene 2027). Sin construir.
+**Estado:** auditada el 2 ene 2027 por Fable 5.2: «construir con cambios». Construida la parte 1.
+
+## Lo que se decidió tras la auditoría (manda sobre lo de abajo)
+
+1. **Ahora:** el plan de arreglos agrupa los títulos largos por la misma coletilla en una sola tarea guiada, «Acortar la coletilla de los
+   títulos» (`coletilla_titulos`, `lib/seo/plan/rules.ts`). La auditoría no cambia: sus avisos siguen siendo por página, para no dar
+   por arreglado lo que no lo está.
+2. Solo se propone con al menos 5 páginas con la misma coletilla y una marca corta clara al final (hasta 25 caracteres). Entran las que
+   caben con ella; las demás siguen en «Reescribir el título». Si alguien la descarta, todas vuelven a pedirse una a una.
+3. **Después:** la operación `seo.plantilla` irá en la próxima versión del conector. Sería la primera que escribe en los ajustes de otro
+   plugin. Antes hay que probar en muynoni.com que Yoast recalcula. Debe parar con varios idiomas, comparar solo su clave al
+   deshacer, no admitir `%` y comprobar también la portada, una categoría y una página con título propio.
+4. Regla general pendiente: si el mismo fallo sale en la mayoría de las páginas, es de la plantilla. Mirar con datos las
+   descripciones repetidas, el H1 del logotipo y las imágenes de cabecera y pie.
 
 ## Qué pasa
 
