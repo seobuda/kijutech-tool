@@ -150,6 +150,17 @@ add_action(
 	99
 );
 
+// LiteSpeed de mentira: apunta las direcciones que le mandan vaciar.
+if ( get_option( 'kiju_prueba_litespeed' ) && ! defined( 'LSCWP_V' ) ) {
+	define( 'LSCWP_V', 'prueba' );
+	add_action(
+		'litespeed_purge_url',
+		function ( $u ) {
+			update_option( 'kiju_prueba_vaciadas', array_merge( (array) get_option( 'kiju_prueba_vaciadas', array() ), array( $u ) ) );
+		}
+	);
+}
+
 // «Otro plugin» que falla justo DESPUÉS de que se haya guardado: la prueba pone el nombre del gancho en esta opción.
 $kiju_falla = get_option( 'kiju_prueba_falla' );
 if ( $kiju_falla ) {

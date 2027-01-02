@@ -32,7 +32,6 @@ class Kiju_Connector_Cache {
 
 	/** Algo que se ve en toda la web (menú, plantilla, estilo): se vacían las cachés enteras. Nunca lanza: el cambio ya está guardado. */
 	public static function purge_all( $obj = null ) {
-		$done  = array();
 		$pasos = array(
 			'elementor'      => array( class_exists( '\Elementor\Plugin' ), function () {
 				\Elementor\Plugin::$instance->files_manager->clear_cache();
@@ -56,6 +55,44 @@ class Kiju_Connector_Cache {
 				}
 			} ),
 		);
+		return self::pasar( $pasos );
+	}
+
+	/**
+	 * Direcciones sueltas, con y sin barra final. Una redirección nueva no es de ningún contenido: la caché puede seguir sirviendo el
+	 * error 404 que guardó antes (visto con LiteSpeed en muynoni.com, 2 ene 2027). Nunca lanza.
+	 */
+	public static function purge_urls( $caminos ) {
+		$urls = array();
+		foreach ( $caminos as $c ) {
+			$u = Kiju2_Objeto::absoluta( $c );
+			array_push( $urls, $u );
+			if ( false === strpos( $u, '?' ) ) {
+				array_push( $urls, untrailingslashit( $u ), trailingslashit( $u ) );
+			}
+		}
+		$urls  = array_values( array_unique( $urls ) );
+		$cada  = function ( $f ) use ( $urls ) {
+			return function () use ( $f, $urls ) {
+				array_map( $f, $urls );
+			};
+		};
+		$pasos = array(
+			'wp-rocket'      => array( function_exists( 'rocket_clean_files' ), function () use ( $urls ) {
+				rocket_clean_files( $urls );
+			} ),
+			'litespeed'      => array( defined( 'LSCWP_V' ), $cada( function ( $u ) {
+				do_action( 'litespeed_purge_url', $u );
+			} ) ),
+			'w3-total-cache' => array( function_exists( 'w3tc_flush_url' ), $cada( 'w3tc_flush_url' ) ),
+			'wp-super-cache' => array( function_exists( 'wpsc_delete_url_cache' ), $cada( 'wpsc_delete_url_cache' ) ),
+			'siteground'     => array( function_exists( 'sg_cachepress_purge_cache' ), $cada( 'sg_cachepress_purge_cache' ) ),
+		);
+		return self::pasar( $pasos );
+	}
+
+	private static function pasar( $pasos ) {
+		$done = array();
 		foreach ( $pasos as $n => $p ) {
 			if ( ! $p[0] ) {
 				continue;

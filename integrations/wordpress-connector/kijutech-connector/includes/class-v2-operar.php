@@ -37,9 +37,10 @@ class Kiju2_Operar {
 		'medicion.contactos' => 'Kiju2_Medicion',
 		'portada.poner'      => 'Kiju2_Portada',
 		'contenido.mudar'    => 'Kiju2_Mudanza',
+		'seo.plantilla'      => 'Kiju2_Plantillas',
 	);
 	/** De esas, las que valen sin «objeto»: son de toda la web. */
-	const DE_LA_WEB = array( 'estilo', 'migas.poner', 'boton_fijo', 'medicion.contactos' );
+	const DE_LA_WEB = array( 'estilo', 'migas.poner', 'boton_fijo', 'medicion.contactos', 'seo.plantilla' );
 	/** Segundos sin latido tras los que se considera que nadie tiene la página abierta en el editor. */
 	const ABIERTA = 150;
 
@@ -720,6 +721,7 @@ class Kiju2_Operar {
 				throw new Kiju2_Error( $errores[0]['codigo'], $errores[0]['mensaje'], $errores );
 			}
 			$cambios = array();
+			$purgado = array();
 			foreach ( $planes as $i => $p ) {
 				$ver = array( null, array( 'desde' => $p['desde'], 'hasta' => $p['hasta'], 'codigo' => $p['codigo'], 'almacen' => $p['almacen'] ) );
 				$id  = null;
@@ -752,9 +754,10 @@ class Kiju2_Operar {
 				foreach ( $cambios as $c ) {
 					Kiju2_Almacen::actualizar( $c['id'], array( 'estado' => 'vigente' ) );
 				}
+				$purgado = Kiju_Connector_Cache::purge_urls( array_column( $planes, 'desde' ) );
 				self::apuntar( 'redirigir', null, 'ok', array( 'clave' => $clave, 'cambios' => array_column( $cambios, 'id' ) ) );
 			}
-			return array( 'ok' => true, 'simulado' => ! $clave, 'repetido' => false, 'cambios' => $cambios, 'errores' => array(), 'url' => Kiju2_Objeto::absoluta( $planes[0]['desde'] ), 'purgado' => array() );
+			return array( 'ok' => true, 'simulado' => ! $clave, 'repetido' => false, 'cambios' => $cambios, 'errores' => array(), 'url' => Kiju2_Objeto::absoluta( $planes[0]['desde'] ), 'purgado' => $purgado );
 		} catch ( \Throwable $e ) {
 			foreach ( $hechas as $p ) {
 				try {
@@ -1066,6 +1069,7 @@ class Kiju2_Operar {
 			if ( 'vigente' === $e && ! self::quitar_redireccion( $d['redireccion'] ) ) {
 				throw new Kiju2_Error( 'kiju_a_medias', 'Otro plugin no ha dejado quitar la redirección: sigue puesta.' );
 			}
+			Kiju_Connector_Cache::purge_urls( array( $d['redireccion']['desde'] ) );
 			return self::hecho( $f, 'vigente' === $e ? 'deshecho' : 'ya_deshecho' );
 		}
 		try {

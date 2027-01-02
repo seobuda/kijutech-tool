@@ -509,6 +509,11 @@ async function comprobar(t: Turno, it: WebRunItem, p: Guardado): Promise<void> {
     if (mal) { falla = `En ${new URL(otra).pathname}: ${mal}`; break; }
   }
   const verify = { ok: !falla, status: pagina.status, at: new Date().toISOString() };
+  // Una dirección nueva puede verse bien saltándose la caché y seguir fallando para quien entra.
+  if (!falla && !t.receta.sigueViva) {
+    const normal = await mirar(t.fetcher, url, false).catch(() => null);
+    if (normal?.status && t.receta.comprobar(normal, p.espera ?? {}, url)) return void (await guarda(it.id, { status: 'comprobado', doubtful: true, reason: 'Está hecho, pero la caché de la web aún enseña lo de antes. Vacíala en WordPress y vuelve a abrir la página.', verify: { ...verify, cache: true } }));
+  }
   // Sin respuesta desde fuera no se sabe: queda hecho y arriba en la revisión.
   if (falla && !pagina.status) return void (await guarda(it.id, { status: 'comprobado', doubtful: true, reason: 'WordPress lo ha guardado, pero Brain no ha podido abrir la página.', verify }));
   if (falla && t.receta.siNoSeVe) {

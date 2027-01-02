@@ -158,6 +158,9 @@ class Kiju2_Estructura {
 		if ( 0 === strpos( $op, 'menu.' ) ) {
 			return (bool) wp_get_nav_menus( array( 'number' => 1 ) ) || (bool) self::navegaciones( 1 );
 		}
+		if ( 'seo.plantilla' === $op ) {
+			return Kiju2_Plantillas::cabe();
+		}
 		return 'migas.poner' !== $op || null === Kiju2_Estilos::otras_migas();
 	}
 

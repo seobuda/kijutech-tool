@@ -22,7 +22,7 @@ class Kiju2_Alta {
 		'contenidos'     => array( 'Crear borradores, publicar y despublicar', array( 'contenido.crear', 'contenido.estado', 'contenido.campos', 'contenido.mudar' ) ),
 		'fichas'         => array( 'Categorías y productos: cambiar sus textos y clasificar los contenidos', array( 'contenido.terminos', 'termino.campos', 'producto.campos' ) ),
 		'idiomas'        => array( 'Idiomas: decir a Google qué página es la traducción de otra', array( 'hreflang' ) ),
-		'estructura'     => array( 'Menús y plantillas', array( 'menu.anadir', 'menu.editar', 'menu.quitar', 'menu.mover' ) ),
+		'estructura'     => array( 'Menús y plantillas, también la de los títulos en Google', array( 'menu.anadir', 'menu.editar', 'menu.quitar', 'menu.mover', 'seo.plantilla' ) ),
 		'secciones'      => array( 'Secciones y estilos', array( 'seccion.insertar', 'seccion.borrar', 'estilo', 'migas.poner', 'boton_fijo' ) ),
 		'archivos'       => array( 'Imágenes: recomprimir, subir, poner la portada y ajustar su carga', array( 'imagen.optimizar', 'imagen.subir', 'imagen.carga', 'precarga', 'portada.poner' ) ),
 		'medicion'       => array( 'Medición: apuntar los contactos (teléfono, correo, WhatsApp y formularios), sin datos personales', array( 'medicion.contactos' ) ),

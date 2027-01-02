@@ -474,6 +474,20 @@ describe('lo que se aprueba antes', () => {
     expect(web.redir.size).toBe(0);
     expect(web.paginas.get('/vieja/')!.estado).toBe('publish');
   });
+  it('si la caché sigue enseñando el error de antes, lo dice y no lo da por visto', async () => {
+    web.pagina('/nueva/', [relleno]);
+    web.guardadas.add('/vieja/');
+    const run = await nuevo('redirigir', { pairs: [{ from: `${O}/vieja/`, to: `${O}/nueva/` }, { from: `${O}/otra/`, to: `${O}/nueva/` }] });
+    await hasta(run.id);
+    await aprobar(tenantId, run.id, huellaPlan(await leerItems(run.id)), [], by);
+    await hasta(run.id);
+    web.guardadas.clear();
+    const [vieja, otra] = await leerItems(run.id);
+    expect(vieja).toMatchObject({ status: 'comprobado', doubtful: true, reason: expect.stringContaining('caché') });
+    expect(otra).toMatchObject({ status: 'comprobado', doubtful: false });
+    await deshacerTodo(tenantId, run.id, by);
+    await hasta(run.id);
+  });
   it('si alguien edita la página tras el visto bueno, no la pisa', async () => {
     web.pagina('/p1/', ['Hacemos piscinas.', relleno]);
     ia.mejoras.mockResolvedValue({ valor: { cambios: [{ ref: 'c:0', accion: 'sustituir', texto: 'Construimos piscinas de obra.', motivo: 'Más claro' }] }, usd: 0 });

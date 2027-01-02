@@ -548,6 +548,41 @@ def g_boton():
         rechaza(f'botón malo: {n}', None, {**b, 'hash': h(), **m}, 'kiju_valor')
 
 
+def g_titulos():
+    """La plantilla de título de Yoast y Rank Math: solo cambia el nombre de la web, se ve al momento y vuelve igual."""
+    titulo = lambda u: html_titulo(publico(u)[1])
+    html_titulo = lambda p: __import__('html').unescape(re.search(r'<title>(.*?)</title>', p, re.S).group(1)).strip()
+    u, portada = D['urls']['clasico'], ORIGEN + '/'
+    ok(ajustes()['titulos'] == {'pone': None, 'nombre': ajustes()['titulos']['nombre'], 'tipos': []} and 'seo.plantilla' not in v2('sitio')[1]['capacidades'], 'títulos: sin plugin de SEO no se ofrece', ajustes()['titulos'])
+
+    def con(fuente, opcion):
+        t = ajustes()['titulos']
+        mia = lambda: next(x for x in ajustes()['titulos']['tipos'] if x['tipo'] == 'post')
+        n = f'títulos {fuente}'
+        ok(t['pone'] == fuente and {'post', 'page', 'tax:category'} <= {x['tipo'] for x in t['tipos'] if x['con_nombre']} and 'seo.plantilla' in v2('sitio')[1]['capacidades'], f'{n}: se leen', t)
+        nombre, era, casa, cat = t['nombre'], titulo(u), titulo(portada), titulo(D['urls']['termino'])
+        ok(era.endswith(nombre), f'{n}: antes acaba en el nombre de la web', era)
+        mirar = lambda: json.dumps(php_r(f"$r = get_option('{opcion}');"), ensure_ascii=False, indent=0)
+        def vivo(x):
+            ok(titulo(u) == era[:-len(nombre)] + "Marca & Co" and titulo(portada) == casa and titulo(D['urls']['termino']) == cat, f'{n}: en la web, solo ese tipo', (era, titulo(u), titulo(portada)))
+        op = lambda: {'op': 'seo.plantilla', 'tipo': 'post', 'hash': mia()['hash'], 'marca': 'Marca & Co'}
+        ciclo(n, None, op, vivo, None, mirar)
+        ok(titulo(u) == era, f'{n}: deshecho, el título vuelve', titulo(u))
+        for m, v in (('variable', {'marca': '%%title%%'}), ('vacía', {'marca': ''}), ('larga', {'marca': 'x' * 31}), ('tipo', {'tipo': 'no_existe'})):
+            rechaza(f'{n}: {m}', None, {**op(), **v}, 'kiju_valor')
+        # Otro cambio después en otro tipo no impide deshacer el primero, ni lo pisa.
+        t0 = mirar()
+        otro = lambda k: next(x['hash'] for x in ajustes()['titulos']['tipos'] if x['tipo'] == k)
+        e, x = pide(None, [{'op': 'seo.plantilla', 'tipo': k, 'hash': otro(k), 'marca': 'Marca'} for k in ('post', 'page')])
+        ok(e == 200 and len(x['cambios']) == 2, f'{n}: dos tipos a la vez', x)
+        rechaza(f'{n}: ya no lleva el nombre', None, {'op': 'seo.plantilla', 'tipo': 'post', 'hash': otro('post'), 'marca': 'Otra'}, 'kiju_no_editable')
+        ok(deshacer(x['cambios'][0]['id'])[1].get('estado') == 'deshecho' and estado(x['cambios'][1]['id']) == ['vigente'], f'{n}: se deshace uno solo')
+        ok(deshacer(x['cambios'][1]['id'])[1].get('estado') == 'deshecho' and mirar() == t0, f'{n}: los dos deshechos')
+    for p, f, o in (('wordpress-seo', 'yoast', 'wpseo_titles'), ('seo-by-rank-math', 'rankmath', 'rank-math-options-titles')):
+        aux('opcion', 0, {'rank_math_registration_skip': '1'})
+        P.con_plugin([p], lambda: con(f, o))
+
+
 def g_crear():
     s = [SECCIONES['llamada'], SECCIONES['tarjetas'], SECCIONES['preguntas']]
     n = {'op': 'contenido.crear', 'subtipo': 'page', 'titulo': 'Página con secciones', 'bloques': [{'tipo': 'p', 'html': 'Entrada de la página.'}, {'tipo': 'boton', 'texto': 'Llama', 'url': 'tel:900'}], 'secciones': s}

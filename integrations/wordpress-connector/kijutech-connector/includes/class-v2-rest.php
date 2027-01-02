@@ -202,7 +202,7 @@ class Kiju2_Rest {
 
 	/** Los de toda la web. */
 	private static function ajustes( $c ) {
-		return Kiju2_Estilos::ajustes() + array( 'medicion' => Kiju2_Medicion::leer() );
+		return Kiju2_Estilos::ajustes() + array( 'medicion' => Kiju2_Medicion::leer(), 'titulos' => Kiju2_Plantillas::leer() );
 	}
 
 	private static function medios( $c ) {

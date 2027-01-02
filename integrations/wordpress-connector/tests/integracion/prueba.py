@@ -507,6 +507,15 @@ def g_redirecciones(almacen='conector'):
         e, y = deshacer(ids[0])
         wp('plugin', 'activate', 'redirection')
         ok(e == 501 and y['code'] == 'kiju_sin_capacidad', nc('deshacer sin el plugin: dice por qué'), (e, y))
+    # La caché puede tener guardado el 404 de la dirección vieja: se vacía con y sin barra, al crear y al deshacer.
+    aux('opcion', 0, {'kiju_prueba_litespeed': 1, 'kiju_prueba_vaciadas': None})
+    e, y = operar(0, [r(f'/guardada-{s}', '/reformas-de-cocinas/')])
+    vaciadas = lambda: sorted({u.replace(ORIGEN, '') for u in dentro("$r = get_option('kiju_prueba_vaciadas', array());")})
+    dos = [f'/guardada-{s}', f'/guardada-{s}/']
+    ok(e == 200 and y['purgado'] == ['litespeed'] and vaciadas() == dos, nc('vacía la caché de la dirección vieja'), (y, vaciadas()))
+    aux('opcion', 0, {'kiju_prueba_vaciadas': None})
+    ok(e == 200 and deshacer(y['cambios'][0]['id'])[1]['estado'] == 'deshecho' and vaciadas() == dos, nc('al deshacer, también'), vaciadas())
+    aux('opcion', 0, {'kiju_prueba_litespeed': None, 'kiju_prueba_vaciadas': None})
     # Página publicada: redirigir y luego retirar (orden de Brain).
     e, y = operar(0, [r('/reformas-clasicas-mas/', '/reformas-de-cocinas/')])
     ok(e == 200, nc('desde una página publicada'), y)
