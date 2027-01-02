@@ -50,8 +50,15 @@ export function claveImagen(src: string, base: string): string | null {
 export const imagenesVistas = (html: string, base: string) => todos(arbol(html)).filter((n) => n.tagName === 'img').map((n) => ({ clave: claveImagen(at(n, 'src') ?? '', base), tarde: at(n, 'loading') === 'lazy', prioritaria: at(n, 'fetchpriority') === 'high' }));
 
 const letras = (s: string) => plano(sinAdornos(decodificar(s))).replace(/[^\p{L}\p{N}]+/gu, '');
+const leido = (html: string) => letras(todos(arbol(html), (x) => FUERA.has(x.nodeName)).map((x) => (x.nodeName === '#text' ? x.value : '')).join(''));
 /** ¿Se lee ese texto en la página? Sin fijarse en espacios, signos ni etiquetas por medio. */
-export const seLee = (html: string, t: string): boolean => letras(todos(arbol(html), (x) => FUERA.has(x.nodeName)).map((x) => (x.nodeName === '#text' ? x.value : '')).join('')).includes(letras(t));
+export const seLee = (html: string, t: string): boolean => leido(html).includes(letras(t));
+/** ¿Sale ese texto antes que el otro? El índice de un artículo nombra arriba sus apartados: del otro cuenta la última vez. */
+export function vaAntes(html: string, t: string, otro: string): boolean {
+  const todo = leido(html);
+  const fin = todo.lastIndexOf(letras(otro));
+  return fin < 0 || (todo.includes(letras(t)) && todo.indexOf(letras(t)) < fin);
+}
 
 /** La página sin su cabecera ni su pie: lo que queda es suyo y no de toda la web. */
 export function soloCuerpo(html: string): string {

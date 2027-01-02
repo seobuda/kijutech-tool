@@ -36,8 +36,7 @@ export const meta: Receta = {
     const pide = { titulo: e.datos.titulo === true, descripcion: e.datos.descripcion === true, busqueda: e.datos.busqueda as string | null, nota: [e.datos.motivo, ctx.nota].filter(Boolean).join('. ') || null };
     // Quien revisa ha elegido otra de las propuestas: se pone tal cual, sin volver a escribir.
     const [, elegido, suDescripcion, resto] = /^Título exacto: (.+?)(?: \|\| Descripción exacta: (.+?))?(?: \|\| Otros: (.+))?$/.exec(ctx.nota ?? '') ?? [];
-    // Lo que escribe quien revisa es un dato bueno. Un título elegido no: se daría la razón a sí mismo.
-    const conocido = `${textoDe(p)} ${ctx.conocido} ${pide.busqueda ?? ''} ${elegido ? '' : (ctx.nota ?? '')}`;
+    const conocido = `${textoDe(p)} ${ctx.conocido} ${pide.busqueda ?? ''} ${ctx.contesta ?? ''}`;
     if (elegido && pide.titulo) {
       const v = validarMeta({ titulo: elegido, descripcion: pide.descripcion ? suDescripcion : null }, conocido);
       if (!v.titulo) return { tipo: 'manual', motivo: `Ese título no vale (${v.pegas[0] ?? 'revisa el largo'}).` };

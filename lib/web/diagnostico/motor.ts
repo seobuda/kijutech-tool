@@ -22,7 +22,7 @@ import { mismaUrl } from '@/lib/web/runs/rules';
 import type { FindingInput } from '@/lib/core/findings-rules';
 import { aCiegas, CMP_EN_GTM, cuentaContactos, diagnosticar, dominiosDe, mirados, mirarPagina, SIN_ABRIR, TIPOS, type Ademas, type PaginaWeb, type Salud } from './reglas';
 import { DE_MAS, EN_GOOGLE, mirarAgotados } from './agotados';
-import { elegirPaginas } from './paginas';
+import { deEstaSemana, elegirPaginas } from './paginas';
 import { auditarDatos } from './google';
 import { leerCatalogo, leerJson, type LeerJson } from './catalogo';
 import { auditarCatalogo, DE_CATALOGO, DE_GOOGLE, DE_LOS_DOS, enganya, esEscaparate, MIN_CATEGORIA, MIN_PRODUCTO, SIN_COMPRA } from './tienda';
@@ -176,6 +176,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   // Una tienda puede tener cientos sin texto: van los últimos, para que no dejen fuera a los demás.
   const suyos = await db.selectDistinct({ url: findings.url, kind: findings.kind }).from(findings).where(and(eq(findings.projectId, site.projectId), eq(findings.source, DIAGNOSTICO), eq(findings.status, 'abierto'), isNotNull(findings.url), notInArray(findings.kind, [...SIN_ABRIR, ...DE_CATALOGO, DE_MAS, EN_GOOGLE]))).limit(2000);
   const con = [...new Set(suyos.sort((a, b) => Number(DE_LOS_DOS.includes(a.kind)) - Number(DE_LOS_DOS.includes(b.kind))).map((f) => f.url))].slice(0, 12);
+  const muestra = new Set(elegidas.map((p) => p.url));
   const todas = elegirPaginas(`https://${site.domain}/`, filas, 500);
   const vende = new Map(todas.map((p) => [p.url, p.vende]));
   const suyas = await buscadas(tenantId, site.projectId);
@@ -183,7 +184,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   for (const url of [...(preguntas ?? []).slice(0, 4).map((p) => p.url), ...con]) if (url && !elegidas.some((p) => p.url === url)) elegidas.push({ url, vende: vende.get(url) ?? true });
   // Los artículos con más visitas: cuatro a la semana. El que ya tenía el aviso se vuelve a mirar aunque baje.
   const visitas = new Map((await masVisitadas(tenantId, site.projectId)).map((x) => [x.url, x.clics]));
-  const nuevas = [...visitas.keys()].filter((u) => vende.has(u) && !elegidas.some((p) => p.url === u)).slice(0, 4);
+  const nuevas = deEstaSemana([...visitas.keys()].filter((u) => vende.has(u) && !elegidas.some((p) => p.url === u)), 4, dep.hoy ?? new Date());
   const visitados = new Map<string, number | null>([...visitas, ...suyos.flatMap((f) => (f.kind === 'web.articulo_sin_llamada' && f.url && !visitas.has(f.url) ? [[f.url, null] as const] : []))]);
   elegidas.push(...nuevas.map((url) => ({ url, vende: vende.get(url)! })));
   const fetcher = dep.fetcher ?? safeFetcher;
@@ -204,7 +205,7 @@ export async function diagnosticarWeb(tenantId: string, site: WebSite, dep: { re
   const mapa = fiables ? await leerMapas(casa, fetcher, pausa, dep.signal) : null;
   if (dep.signal?.aborted) return null;
   const enlaces = run && mapa?.hreflang === false && idiomasSueltos(filas, casa).length ? await enlacesDeIdioma(run.id) : [];
-  const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), mapa, enlaces, preguntas, visitados, ...(fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : {}) };
+  const mas: Ademas = { filas, venden: todas.slice(1).filter((p) => p.vende).map((p) => p.url), mapa, enlaces, preguntas, visitados, muestra, ...(fiables ? await medidos(paginas[0].html, dep.contenedor ?? contenedor) : {}) };
   if (salud?.formularios) {
     const dominios = [...new Set(salud.formularios.flatMap((f) => dominiosDe(f.destino_oculto)))].slice(0, 20);
     mas.destinos = new Map(await Promise.all(dominios.map(async (d) => [d, await (dep.recibe ?? recibe)(d).catch(() => null)] as const)));

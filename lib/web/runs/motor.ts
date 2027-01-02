@@ -319,6 +319,7 @@ async function tramoHacer(t: Turno, fin: number): Promise<{ sigue: boolean; esta
     t.usd = 0;
     t.ctx.nota = it.note;
     t.ctx.previa = (it.payload as Guardado).previa ?? null;
+    t.ctx.contesta = typeof it.input.contesta === 'string' ? it.input.contesta : null;
     t.ctx.hermanas = items.filter((i) => i.id !== it.id && ['preparado', 'aplicando', 'comprobado', 'aceptado'].includes(i.status)).map((i) => (i.payload as Guardado).espera ?? {});
     try {
       if (it.status === 'pendiente') {
@@ -728,6 +729,8 @@ export async function corregir(tenantId: string, id: string, itemId: string, not
   const antes = veAntes(run);
   const previa = (it.payload as Guardado).espera ?? (it.payload as Guardado).previa;
   await apuntar(run, [it], 'corregido', by, limpia);
+  // Lo que contesta cuando Brain se lo pide sigue valiendo después, al elegir otra opción. «Quita lo de las 24 horas» no es un dato.
+  if ((it.payload as Guardado).elige) await guarda(it.id, { input: { ...it.input, contesta: limpia } });
   if (run.status === 'lista') {
     // Se rehace solo esa y se vuelve a enseñar todo.
     await guarda(it.id, { status: 'pendiente', note: limpia, attempts: it.attempts + 1, payload: previa ? { previa } : {}, reason: null, doubtful: false });

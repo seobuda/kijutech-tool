@@ -19,6 +19,14 @@ Medido el 2 ene 2027 en páginas públicas, al azar desde el sitemap, sin cabece
 
 En otra muestra de las mismas webs, solo RFserveis tenía imágenes sin el atributo (4 de 24 páginas). La habilidad `alt` ya describe las dos clases: le falta que alguien le pase las páginas.
 
+## Probado en muynoni.com (2 ene 2027)
+
+Ensayo de la habilidad `alt` en tres artículos elegidos a mano:
+
+- **Cinco fotos de dos artículos:** descritas y publicadas, las cinco correctas y visibles en la web. Ejemplo: «Mujer de espaldas hace yoga sobre una tarima, frente a un volcán nevado entre nubes».
+- **El tercero, no:** su foto es la principal del artículo. La pone el tema, no está en el texto, y Brain contesta «las pone el tema». Es la foto más visible de cada artículo.
+- **Consecuencia:** para la foto principal hace falta escribir el texto en la biblioteca de medios. El conector ya sabe guardarlo ahí (`poner_alt` en `class-v2-operar.php`), pero solo cuando la imagen está en el contenido. Sería una operación nueva del plugin 2.7.0.
+
 ## Tres puntos de vista
 
 - **SEO:** la foto de producto, de local o de trabajo hecho es la que aporta en Google Imágenes. Un adorno no.

@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { eq } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
 import { webRunItems } from '@/lib/db/schema';
+import { vaAntes } from '@/lib/web/habilidades/comun/vista';
+import { mirarPagina, tardaEnInvitar } from '@/lib/web/diagnostico/reglas';
 import { corregir, leerItems } from '@/lib/web/runs/motor';
 import { banco, O, relleno, todoVale } from './web-hab-banco';
 import { ctxDe, receta } from './web-hab-plan';
@@ -66,7 +68,20 @@ describe('llamada', () => {
     const gratis = { ...A, frase: 'La primera visita es gratis.' };
     ia.escribe.mockResolvedValue({ usd: 0.02, valor: [gratis] });
     expect(await plan()).toMatchObject({ tipo: 'manual', elige: true, motivo: expect.stringContaining('Escribe a qué hay que invitar') });
-    expect(await plan('La primera visita es gratis')).toMatchObject({ tipo: 'cambiar', vista: [{ despues: linea(gratis) }] });
+    // Una indicación no es un dato: «quita lo gratis» no lo vuelve cierto.
+    expect(await plan('La primera visita es gratis')).toMatchObject({ tipo: 'manual' });
+    const otra = { ...gratis, titulo: 'Ven a vernos' };
+    ia.escribe.mockResolvedValue({ usd: 0.02, valor: [{ ...A, frase: 'Es gratis.' }] });
+    const r = await b.prepara('llamada', PIDE);
+    expect(r.items[0]).toMatchObject({ status: 'manual', payload: { elige: true } });
+    ia.escribe.mockResolvedValue({ usd: 0.02, valor: [gratis, otra] });
+    await corregir(b.tenantId, r.id, r.items[0].id, 'La primera visita es gratis', b.by);
+    await b.hasta(r.id);
+    expect((await leerItems(r.id))[0].payload).toMatchObject({ vista: [{ despues: linea(gratis), otras: [linea(otra)] }] });
+    // Y al elegir la otra, sigue valiendo.
+    await corregir(b.tenantId, r.id, r.items[0].id, `Título exacto: ${linea(otra)}`, b.by);
+    await b.hasta(r.id);
+    expect((await leerItems(r.id))[0]).toMatchObject({ status: 'preparado', payload: { vista: [{ despues: linea(otra) }] } });
   });
   it('sin a dónde llevarla, basta con decir una página de la web', async () => {
     w.paginas.get('/contacto/')!.estado = 'draft';
@@ -114,6 +129,20 @@ describe('llamada', () => {
       expect((await b.prepara('llamada', MEDIO)).items[0].reason).toContain('ya lleva');
       expect(await b.deshace(r.id)).toBe('deshecha');
       expect(w.html('/articulo/')).toBe(antes);
+    });
+    it('en uno muy largo queda en la primera parte, y el diagnóstico ya no se queja', async () => {
+      const partes = Array.from({ length: 10 }, (_, i) => [P(200, `Parte${i}`), { tipo: 'h2', html: `Apartado ${i}` }]).flat();
+      w.pagina('/articulo/', [...partes, P(50)], { titulo: 'Artículo' });
+      const r = await b.prepara('llamada', MEDIO);
+      expect((await b.aprueba(r.id)).items[0]).toMatchObject({ status: 'comprobado' });
+      expect(tardaEnInvitar(mirarPagina(w.html('/articulo/')))).toBe(false);
+      expect(vaAntes(w.html('/articulo/'), A.titulo, 'Apartado 9')).toBe(true);
+      expect(vaAntes(w.html('/articulo/'), A.titulo, 'Parte0')).toBe(false);
+    });
+    it('un botón puesto por Brain cuenta como invitación, aunque no diga contacto', () => {
+      const html = `<body><p>${'palabra '.repeat(200)}</p><div class="x kiju-seccion"><a href="/hablemos/">Cuéntanos tu caso</a></div><p>${'palabra '.repeat(600)}</p></body>`;
+      expect(tardaEnInvitar(mirarPagina(html))).toBe(false);
+      expect(tardaEnInvitar(mirarPagina(html.replace('kiju-seccion', 'otra')))).toBe(true);
     });
     it('sin un hueco entre apartados, a mano', async () => {
       w.pagina('/articulo/', [P(700)], { titulo: 'Artículo' });

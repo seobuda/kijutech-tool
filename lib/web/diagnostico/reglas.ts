@@ -117,7 +117,7 @@ export function mirarPagina(html: string): Vista {
   const cromo = (n: Nodo) => dentroDe(n, (x) => ['header', 'footer', 'nav'].includes(x.tagName ?? '') || ['banner', 'contentinfo', 'navigation'].includes(at(x, 'role') ?? ''));
   const conDatos = (n: Nodo) => !/search|buscar/i.test(`${at(n, 'role')} ${at(n, 'class')} ${at(n, 'action')}`) && [...todos(n)].some((x) => x.tagName === 'textarea' || (x.tagName === 'input' && ['email', 'tel'].includes(at(x, 'type') ?? '')));
   const formularios = nodos.filter((n) => n.tagName === 'form' && conDatos(n)).length;
-  const lleva = (a: Nodo) => CONTACTA.test(at(a, 'href')!) || PIDE.test(plano(`${texto(a)} ${at(a, 'href')!.replace(/^https?:\/\/[^/]+/, '')}`));
+  const lleva = (a: Nodo) => dentroDe(a, (x) => SUYA.test(at(x, 'class') ?? '')) || CONTACTA.test(at(a, 'href')!) || PIDE.test(plano(`${texto(a)} ${at(a, 'href')!.replace(/^https?:\/\/[^/]+/, '')}`));
   const grande = nodos.filter((n) => n.tagName === 'img' && !cromo(n) && !oculto(n) && !/logo|icon|avatar|emoji/i.test(`${at(n, 'class')} ${at(n, 'src')} ${at(n, 'alt')}`) && Number(at(n, 'width') ?? 0) >= 600)[0];
   const antes = grande ? texto(body).indexOf(at(grande, 'alt') ?? '\u0000') : -1;
   const pie = nodos.filter((n) => n.tagName === 'footer' || at(n, 'role') === 'contentinfo').map(texto).join(' ');
@@ -159,6 +159,8 @@ export function mirarPagina(html: string): Vista {
     articulo: /\b(single-post|archive|category|blog|tag|author|search)\b/.test(at(body, 'class') ?? '') || nodos.some((n) => n.tagName === 'meta' && at(n, 'property') === 'og:type' && at(n, 'content') === 'article' && nodos.some((m) => m.tagName === 'meta' && at(m, 'property') === 'article:published_time'))
   };
 }
+/** Un botón de una sección que puso Brain invita a algo, diga lo que diga. */
+const SUYA = /\bkiju-seccion\b/;
 /** Un texto largo en el que hay que leer casi todo para encontrar cómo contactar. */
 export const LEJOS = 500;
 export const tardaEnInvitar = (v: Vista): boolean => v.bloques.reduce((n, b) => n + b.texto.split(' ').filter(Boolean).length, 0) >= LEJOS && (v.hastaContacto === null || v.hastaContacto >= LEJOS);
@@ -174,7 +176,7 @@ function posicion(body: Nodo, hasta: Nodo): number {
 
 const h = (kind: string, url: string | null, evidence: Record<string, unknown> = {}, value: number | null = null): FindingInput => ({ kind, dedupeKey: `${kind}:${url ?? ''}`.slice(0, 500), url, value, evidence });
 /** Lo que hace falta saber además de las páginas. `contactos`: si Tag Manager los cuenta; null, no se sabe. */
-export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe si se piden en algún sitio. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Los artículos que más clics traen, y los que ya tenían ese aviso. */ visitados?: Map<string, number | null>; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null; /** Si cada dominio al que avisan los formularios recibe correo. Null: no se ha podido saber. */ destinos?: Map<string, boolean | null>; /** La última prueba de correo de esta web llegó. */ correoLlega?: boolean };
+export type Ademas = { filas?: FilaIdioma[]; venden?: string[]; contactos?: boolean | null; /** Si las cookies se piden desde Tag Manager; null, no se sabe si se piden en algún sitio. */ permiso?: boolean | null; mapa?: Mapa | null; enlaces?: EnlaceIdioma[]; /** Las páginas con las que se decide si la web es un blog. Sin ellas, todas. */ muestra?: Set<string>; /** Los artículos que más clics traen, y los que ya tenían ese aviso. */ visitados?: Map<string, number | null>; /** Lo que se busca en Google y la página en que sale. Null: sin Search Console. */ preguntas?: Busqueda[] | null; /** Si cada dominio al que avisan los formularios recibe correo. Null: no se ha podido saber. */ destinos?: Map<string, boolean | null>; /** La última prueba de correo de esta web llegó. */ correoLlega?: boolean };
 /** Se saben sin abrir esa dirección: salen del último repaso o de los mapas. */
 export const SIN_ABRIR = ['web.sin_traducir', 'web.mapa_roto'];
 /** De qué no se puede decir nada, aunque no salga. */
@@ -274,7 +276,9 @@ export function diagnosticar(paginas: PaginaWeb[], salud: Salud | null, hoy: Dat
   if (vistas.length >= 3) for (const t of vistas[0].v.telefonos) if (vistas.every((x) => x.v.telefonos.some((y) => cifras(y) === cifras(t)))) deTodas.add(cifras(t));
   if (deTodas.size) out.push(h('web.telefono_sin_enlace', null, { telefonos: vistas[0].v.telefonos.filter((t) => deTodas.has(cifras(t))), plantilla: true }));
   // Una web hecha de artículos no tiene servicios que contratar: tampoco se le pide a su portada.
-  const esBlog = vistas.filter((x) => x.v.articulo && !mas.visitados?.has(x.url)).length * 2 >= vistas.filter((x) => !x.v.articulo || !mas.visitados?.has(x.url)).length;
+  // Se cuenta con las páginas de siempre: las añadidas por sus visitas son casi todas artículos.
+  const muestra = vistas.filter((x, i) => !i || !mas.muestra || mas.muestra.has(x.url));
+  const esBlog = muestra.filter((x) => x.v.articulo).length * 2 >= muestra.length;
   for (const { url, vende, html, v } of vistas) {
     if (v.codigoForm && !v.articulo) out.push(h('web.formulario_roto', url, { codigo: v.codigoForm }));
     // Con cuatro palabras, la página se pinta después y no se sabe.

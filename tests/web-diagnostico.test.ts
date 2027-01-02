@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { aCiegas, cuentaContactos, diagnosticar, mirados, mirarPagina, TIPOS } from '@/lib/web/diagnostico/reglas';
 import { estadoMapa, idiomasSueltos, paresDeIdioma, preguntasDe, sinTraducir, yaResponde } from '@/lib/web/diagnostico/sitio';
-import { elegirPaginas } from '@/lib/web/diagnostico/paginas';
+import { deEstaSemana, elegirPaginas } from '@/lib/web/diagnostico/paginas';
 import { KIND_TECHNIQUE } from '@/lib/seo/plan/rules';
 import { raiz } from '@/lib/web/runs/rules';
 
@@ -32,16 +32,31 @@ describe('Diagnóstico de la web', () => {
     const largo = `<p>${'palabra '.repeat(300)}</p><h2>Otro</h2><p>${'palabra '.repeat(300)}</p>`;
     const art = (cuerpo: string) => ({ url: 'https://a.es/boxeo-40/', vende: true, html: pag(`<h1>Boxeo</h1>${cuerpo}`).replace('<body>', '<body class="single single-post">') });
     const casa = { url: 'https://a.es/', vende: true, html: pag(BIEN) };
-    const k = (cuerpo: string, clics: number | null = 30) => diagnosticar([casa, art(cuerpo)], null, HOY, { visitados: new Map([['https://a.es/boxeo-40/', clics]]) }).filter((f) => f.kind === 'web.articulo_sin_llamada');
+    const k = (cuerpo: string, clics: number | null = 30) => diagnosticar([casa, art(cuerpo)], null, HOY, { visitados: new Map([['https://a.es/boxeo-40/', clics]]), muestra: new Set() }).filter((f) => f.kind === 'web.articulo_sin_llamada');
     const boton = '<a href="/contacto/">Pide presupuesto</a>';
     expect(k(largo)).toMatchObject([{ url: 'https://a.es/boxeo-40/', value: 30 }]);
     expect(k(`${largo}${boton}`)).toHaveLength(1);
     expect(k(`<p>Hola.</p>${boton}${largo}`)).toEqual([]);
     expect(k('<p>Corto.</p>')).toEqual([]);
     expect(diagnosticar([casa, art(largo)], null, HOY).map((f) => f.kind)).not.toContain('web.articulo_sin_llamada');
+    // Una revista con todos sus artículos visitados sigue siendo una revista. Una empresa a la que se le añaden cuatro, no lo es.
+    const todos = [1, 2, 3].map((n) => ({ ...art(largo), url: `https://a.es/otro-${n}/` }));
+    const visitados = new Map(todos.map((x) => [x.url, 30] as const));
+    const sinVia = { ...casa, html: pag('<h1>Revista</h1><p>Hola.</p>') };
+    const ve = (muestra?: Set<string>) => diagnosticar([sinVia, ...todos], null, HOY, { visitados, muestra }).map((f) => f.kind);
+    expect(ve()).not.toContain('web.sin_llamada');
+    expect(ve(new Set(todos.map((x) => x.url)))).not.toContain('web.articulo_sin_llamada');
+    expect(ve(new Set()).filter((x) => x === 'web.articulo_sin_llamada')).toHaveLength(3);
     // Una web hecha de artículos no vende.
     const otro = (n: number) => ({ ...art(largo), url: `https://a.es/otro-${n}/` });
     expect(diagnosticar([casa, otro(1), otro(2), art(largo)], null, HOY, { visitados: new Map([['https://a.es/boxeo-40/', 30]]) }).map((f) => f.kind)).not.toContain('web.articulo_sin_llamada');
+  });
+  it('los artículos visitados se miran por turno', () => {
+    const xs = Array.from({ length: 10 }, (_, i) => i);
+    const semana = (n: number) => deEstaSemana(xs, 4, new Date(Date.UTC(2027, 0, 7 + 7 * n)));
+    expect(semana(0)).toHaveLength(4);
+    expect(new Set([0, 1, 2, 3, 4].flatMap(semana)).size).toBe(10);
+    expect(deEstaSemana([1, 2], 4, HOY)).toEqual([1, 2]);
   });
   it('a un blog no se le pide vender', () => {
     const art = { url: 'https://a.es/diez-ideas/', vende: true, html: pag('<h1>Diez ideas</h1>').replace('<body>', '<body class="post-template-default single single-post">') };

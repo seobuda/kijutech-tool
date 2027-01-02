@@ -3,9 +3,9 @@ import 'server-only';
 import { abrirTextos, anclaVacia, comoEnlace, filas, norm, pedidaEn, SIN_REPASAR, textoDe, trasRepaso, txt, web } from '@/lib/web/habilidades/comun';
 import { elegidaEn, otrasDe, porque, prisasNuevas, SIN_SITIO } from '@/lib/web/habilidades/comun/propuestas';
 import { telefonosDe } from '@/lib/web/habilidades/comun/telefonos';
-import { claveEnlace, enlacesVistos, seLee } from '@/lib/web/habilidades/comun/vista';
+import { claveEnlace, enlacesVistos, seLee, vaAntes } from '@/lib/web/habilidades/comun/vista';
 import type { Ctx, Receta } from '@/lib/web/habilidades/tipos';
-import { mirarPagina, tardaEnInvitar } from '@/lib/web/diagnostico/reglas';
+import { LEJOS, mirarPagina, tardaEnInvitar } from '@/lib/web/diagnostico/reglas';
 import { escribirLlamada, repasar } from '@/lib/web/runs/ia';
 import type { Leido, Segmento } from '@/lib/web/runs/protocolo';
 import { contarPalabras, datosInventados, mismaUrl, plano, promesasNuevas } from '@/lib/web/runs/rules';
@@ -50,7 +50,9 @@ async function destinoDe(ctx: Ctx, url: string, html: string): Promise<Destino |
 const YA = 'La página ya lleva a contactar.';
 /** ¿Lo resuelve ya? En un artículo no basta con que esté: tiene que verse antes de acabarlo. */
 const yaInvita = (html: string, medio: boolean): boolean => { const v = mirarPagina(html); return v.contacto && !(medio && tardaEnInvitar(v)); };
-/** El texto de mitad del artículo tras el que empieza otro apartado: así no parte una explicación. */
+/** Título, fecha y pies de foto también cuentan al leer, y no están en los textos que se editan. */
+const MARGEN = 100;
+/** Un texto de la primera parte tras el que empieza otro apartado: así no parte una explicación. Nunca tan abajo que siga quedando lejos. */
 export function aMitad(segmentos: Segmento[]): Segmento | null {
   const largo = (s: Segmento) => contarPalabras(s.texto);
   const total = segmentos.reduce((n, s) => n + largo(s), 0);
@@ -58,7 +60,7 @@ export function aMitad(segmentos: Segmento[]): Segmento | null {
   const sitios: { s: Segmento; lejos: number }[] = [];
   segmentos.forEach((s, i) => {
     van += largo(s);
-    if (s.editable && !/^h[1-6]$/.test(s.tipo) && /^h[23]$/.test(segmentos[i + 1]?.tipo ?? '') && van >= 150 && van <= total * 0.7) sitios.push({ s, lejos: Math.abs(van - total * 0.4) });
+    if (s.editable && !/^h[1-6]$/.test(s.tipo) && /^h[23]$/.test(segmentos[i + 1]?.tipo ?? '') && van >= 150 && van <= Math.min(total * 0.7, LEJOS - MARGEN)) sitios.push({ s, lejos: Math.abs(van - Math.min(total * 0.4, LEJOS - MARGEN)) });
   });
   return sitios.sort((a, b) => a.lejos - b.lejos)[0]?.s ?? null;
 }
@@ -89,14 +91,13 @@ export const llamada: Receta = {
     const era = ctx.previa;
     const destino = elegida ? (era?.destino && era.que ? { url: String(era.destino), que: String(era.que) } : await destinoDe({ ...ctx, nota: null }, e.url, html)) : await destinoDe(ctx, e.url, html);
     if (!destino || (!/^(tel:|https:\/\/(wa\.me|api\.whatsapp))/.test(destino.url) && mismaUrl(destino.url, e.url))) return { tipo: 'manual', elige: true, motivo: 'Brain no encuentra a dónde llevarla: ni página de contacto, ni teléfono en la ficha, ni WhatsApp. Escribe una dirección de la web.' };
-    // Lo que escribe quien revisa es un dato bueno. Una opción elegida no: se daría la razón a sí misma.
-    const conocido = `${textoDe(p)} ${ctx.conocido} ${elegida ? '' : (ctx.nota ?? '')}`;
+    const conocido = `${textoDe(p)} ${ctx.conocido} ${ctx.contesta ?? ''}`;
     const pon = (o: Opcion, otras: Opcion[], dudoso: string | null) => ({
       tipo: 'cambiar' as const,
       peticiones: [{ objeto: p.objeto, ops: [{ op: 'seccion.insertar', ref: ultimo.ref, hash: ultimo.hash, posicion: 'despues', seccion: { tipo: 'llamada', titulo: o.titulo, texto: o.frase, boton: { texto: o.boton, url: destino.url }, fondo: 'marca' } }] }],
       vista: [{ etiqueta: 'Llamada: título · frase · botón', antes: null, despues: junta(o), contexto: `${medio ? `A mitad del artículo, después de «${ultimo.texto.slice(0, 60).trim()}…».` : 'Al final de la página.'} El botón lleva a ${destino.que}.`, ...(otras.length ? { otras: otras.map(junta) } : {}) }],
       dudoso,
-      espera: { titulo: o.titulo, boton: o.boton, destino: destino.url, que: destino.que, ...(medio ? { medio } : {}) }
+      espera: { titulo: o.titulo, boton: o.boton, destino: destino.url, que: destino.que, ...(medio ? { medio, antesDe: p.segmentos[p.segmentos.indexOf(ultimo) + 1].texto } : {}) }
     });
     // Quien revisa ha elegido otra de las propuestas: se pone tal cual, sin volver a escribir.
     if (elegida) {
@@ -130,7 +131,7 @@ export const llamada: Receta = {
   comprobar: (p, espera, url) => {
     if (!p.html) return 'Brain no ha podido abrir la página para comprobarlo.';
     if (!seLee(p.html, String(espera.titulo))) return 'La llamada nueva no se ve en la página.';
-    if (espera.medio && !yaInvita(p.html, true)) return 'La llamada no ha quedado a mitad del artículo.';
+    if (espera.medio && !vaAntes(p.html, String(espera.titulo), String(espera.antesDe))) return 'La llamada no ha quedado a mitad del artículo.';
     return enlacesVistos(p.html, url).some((l) => norm(l.texto) === norm(String(espera.boton)) && l.clave === claveEnlace(String(espera.destino), url)) ? null : 'El botón de la llamada no lleva a donde debe.';
   }
 };
