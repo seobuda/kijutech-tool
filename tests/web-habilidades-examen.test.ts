@@ -34,6 +34,8 @@ type Caso = {
   /** Por qué está: el fallo que caza. */
   caza: string;
   web: { path: string; titulo?: string; descripcion?: string; estado?: string; trozos: { tipo: string; html: string }[] }[];
+  /** Para mirar fotos de verdad: la web de pruebas donde están. */
+  origen?: string;
   /** Lo que recibe la habilidad. `{{web}}` se cambia por la dirección de la web. */
   input: Record<string, unknown>;
   negocio?: string;
@@ -43,6 +45,13 @@ type Caso = {
 };
 const O = 'https://ejemplo.test';
 const lista = Object.values(HABILIDADES);
+/** El simulador no enseña fotos: salen de las que lleva el texto de cada página. */
+const conFotos = (http: Ctx['http']): Ctx['http'] => async (...a) => {
+  const r = await http(...a);
+  const b = JSON.parse(r.body) as { segmentos?: { ref: string; html: string }[]; imagenes?: unknown[] } | null;
+  if (b && Array.isArray(b.segmentos) && Array.isArray(b.imagenes) && !b.imagenes.length) b.imagenes = b.segmentos.flatMap((s) => [...s.html.matchAll(/<img src="([^"]+)" alt="([^"]*)"/g)].map((m, i) => ({ ref: `${s.ref}:i${i}`, src: m[1], alt: m[2], medio_id: null, hash: 'h' })));
+  return { ...r, body: JSON.stringify(b) };
+};
 const archivo = (h: { area: string; key: string }) => path.join(process.cwd(), 'lib/web/habilidades', h.area, h.key, 'examen.json');
 const casosDe = (h: { area: string; key: string }): Caso[] => (existsSync(archivo(h)) ? (JSON.parse(readFileSync(archivo(h), 'utf8').replaceAll('{{web}}', O)) as Caso[]) : []);
 const plano = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
@@ -87,9 +96,11 @@ describe.skipIf(!REAL)('examen con la IA real', () => {
   for (const h of lista.filter((x) => !pedidas.length || pedidas.includes(x.key))) {
     for (const c of casosDe(h).filter((x) => x.nombre.includes(process.env.EXAMEN_CASO ?? ''))) {
       it(`${h.key}: ${c.nombre}`, async () => {
-        const web = new WebFalsa(O);
+        const origen = c.origen ?? O;
+        const web = new WebFalsa(origen);
+        const http = conFotos(web.http);
         for (const p of c.web) web.pagina(p.path, p.trozos, { ...(p.titulo ? { titulo: p.titulo } : {}), descripcion: p.descripcion ?? '', estado: p.estado ?? 'publish' });
-        const sitio = { origin: O, keyId: 'k', secret: 's' } as unknown as Ctx['sitio'];
+        const sitio = { origin: origen, keyId: 'k', secret: 's' } as unknown as Ctx['sitio'];
         const e = h.entradas(c.input)[0];
         const ver = async (url: string) => { let u = url; for (let i = 0; i < 5; i++) { const r = await web.fetcher(u); if (!r.location) return { status: r.status, finalUrl: u, body: r.body }; u = new URL(r.location, u).href; } return { status: 0, finalUrl: u, body: null }; };
         const ctx: Ctx = {
@@ -97,7 +108,7 @@ describe.skipIf(!REAL)('examen con la IA real', () => {
           estado: async (url) => { const { status, finalUrl } = await ver(url); return { status, finalUrl }; },
           publicadas: async () => (await contenidos(web.http, sitio)).filter((x) => x.estado === 'publish'),
           puede: () => true,
-          http: web.http, sitio, origen: O, gasto: () => {}, nota: c.nota ?? null, conocido: c.conocido ?? '',
+          http, sitio, origen, gasto: () => {}, nota: c.nota ?? null, conocido: c.conocido ?? '',
           q: { tenantId, projectId: null, contexto: c.negocio, alrededor: contextoPagina(c.input, e.url) }
         };
         const [t0, j0] = [Date.now(), gastado.jobs.length];
