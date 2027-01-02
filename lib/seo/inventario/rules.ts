@@ -9,6 +9,7 @@ import type { SeoEvidence, SeoOverlapSignals } from '@/lib/db/schema';
 import { hamming } from '@/lib/core/crawl-extract';
 import { contentDecay, type DecayRow } from '@/lib/seo/contenido/rules';
 import { keywordKey, urlType } from '@/lib/seo/demanda/rules';
+import { esDeTramite } from '@/lib/seo/inventario/tramite';
 import { isBrandQuery, normText } from '@/lib/seo/expediente/rules';
 import { cannibalization, lexicalGroups, nombraServicio, tokens, topicValue, type QueryStat, type ValueContext, type WeekRow } from '@/lib/seo/mapa/rules';
 import { jsonldNodes } from '@/lib/seo/salud/audit-rules';
@@ -101,7 +102,7 @@ const LISTING = /\/(tag|etiqueta|category|categoria|author|autor|page)\/|^\/(19|
 /** Legal, carrito, contacto, etiquetas o paginación: no pasa nada si Google no la guarda. */
 export const esDeApoyo = (url: string): boolean => {
   const path = urlKey(url).replace(/^[^/]*/, '');
-  return UTILITY.test(path) || LISTING.test(path);
+  return UTILITY.test(path) || LISTING.test(path) || esDeTramite(url);
 };
 const COMMERCIAL_PATH = /\/(servicios?|serveis|productos?|producto|tienda|shop|tratamientos?|soluciones)\//i;
 const TIENDA = /\/(product-category|categoria-producto|categoria-producte|producte-categoria|categorie-produit|product-cat|productos?|productes?|tienda|shop|store|botiga|coleccion(es)?|collections?)\//i;

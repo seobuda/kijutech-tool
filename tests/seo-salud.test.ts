@@ -1,5 +1,6 @@
 // SEO · Salud técnica (Hito 1, 23 nov 2026): reglas de auditoría sobre el rastreo, generador de JSON-LD y, contra la
 // base de datos en una cuenta de pruebas propia, la cadena rastreo → auditoría → hallazgos (red simulada).
+import { esDeTramite } from '@/lib/seo/inventario/tramite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '@/lib/db/drizzle';
@@ -139,6 +140,9 @@ describe('Salud: reglas de auditoría', () => {
     expect(kinds(auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(), truncated: false }))).toContain('seo.orphan_in_sitemap');
     expect(auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(), truncated: false }).filter((f) => f.kind === 'seo.orphan_in_sitemap').map((f) => f.url)).toEqual(['https://web.es/sola']);
     expect(kinds(auditCrawl({ rootUrl: ROOT, pages, inlinks: new Map(), truncated: true }))).not.toContain('seo.orphan_in_sitemap');
+    // A un paso de la compra o a un «gracias» no se llega por un enlace: no están aislados.
+    for (const u of ['/checkout/', '/order-confirmation/', '/order-failed/', '/finalizar-compra/', '/gracias-por-contactarnos/', '/tienda/carrito']) expect(esDeTramite(`https://a.es${u}`), u).toBe(true);
+    for (const u of ['/', '/order/', '/como-hacer-un-pedido/', '/pagos-a-plazos/', '/gracias/regalos-de-boda/']) expect(esDeTramite(`https://a.es${u}`), u).toBe(false);
   });
 
   it('sitemap ausente, negocio sin marcar, FAQ y reseñas propias', () => {

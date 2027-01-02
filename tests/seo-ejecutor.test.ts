@@ -58,6 +58,8 @@ describe('quién hace cada trabajo', () => {
     expect(TECHNIQUES.filter((t) => t.domain !== 'ads').map((t) => t.key).filter((k) => !Object.hasOwn(EJECUTOR, k))).toEqual([]);
     for (const e of [...Object.values(EJECUTOR), ...Object.values(EJECUTOR_ORIGEN)]) if (e.quien === 'persona') expect(e.motivo.length).toBeGreaterThan(15);
     expect(ejecutorDe('plan', 'inventada')).toEqual(EJECUTOR.otra);
+    expect(ejecutorDe('plan', 'web_cambio', '', 'Medir los contactos de la web')).toEqual({ quien: 'brain', receta: 'medir_contactos' });
+    expect(ejecutorDe('plan', 'web_cambio', '', 'Cambiar el menú')).toEqual(EJECUTOR.web_cambio);
   });
 });
 

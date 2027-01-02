@@ -10,7 +10,7 @@ import { serviciosDe } from '@/lib/seo/expediente/servicios-rules';
 
 /** ¿Lo confirmado son temas y no servicios? */
 export async function vaPorTemas(projectId: string): Promise<boolean> {
-  const rows = await db.select({ field: seoDossierFacts.field, status: seoDossierFacts.status }).from(seoDossierFacts).where(eq(seoDossierFacts.projectId, projectId));
+  const rows = await db.select({ field: seoDossierFacts.field, status: seoDossierFacts.status, source: seoDossierFacts.source }).from(seoDossierFacts).where(eq(seoDossierFacts.projectId, projectId));
   return trabajaPorTemas(rows);
 }
 

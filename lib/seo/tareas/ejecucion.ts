@@ -12,7 +12,7 @@ import { busquedaDelTexto } from '@/lib/seo/tareas/comprobar-rules';
 import { enlacesDeTarea, enqueueCheck } from '@/lib/seo/tareas/comprobar';
 import { contextoBrain } from '@/lib/seo/tareas/contexto-brain';
 import { LO_PIDE_EL_PILOTO, loDecidioAlguien, pedidoDe, trasCaducar, yaPedido } from '@/lib/seo/piloto/rules';
-import { ejecutorDe } from '@/lib/seo/tareas/ejecutor';
+import { ejecutorDe, MEDIR_CONTACTOS } from '@/lib/seo/tareas/ejecutor';
 import { enlacesParaReforzar, loQueTenian, MAX_ORIGENES, ocultas, paginasConAnclasVacias, paginasConNofollow, desdeDonde, paginasConRodeo, paginasConSalientes, paginasVivas } from '@/lib/seo/tareas/origenes';
 import { DE_WEB, encargoDeWeb } from '@/lib/seo/tareas/web-brain';
 import { DE_PAGINA, DEJA_BORRADOR, comoVan, encargoDePagina } from '@/lib/seo/tareas/paginas-brain';
@@ -91,12 +91,16 @@ async function trabajoDe(t: SeoTask): Promise<Trabajo | null> {
   if (t.origin === 'solape') return unirSolape(t);
   if (t.origin !== 'plan' || !t.originRef) return null;
   const [item] = await db.select().from(seoPlanItems).where(and(eq(seoPlanItems.id, t.originRef), eq(seoPlanItems.tenantId, t.tenantId))).limit(1);
-  const e = ejecutorDe(t.origin, item?.technique);
+  const e = ejecutorDe(t.origin, item?.technique, '', t.title);
   const urls = item?.urls.filter(falta) ?? [];
   if (!item || e.quien !== 'brain') return null;
   if (DE_PAGINA.has(e.receta)) {
     const x = await encargoDePagina(e.receta, item, urls);
     return x && { receta: e.receta, ...x };
+  }
+  if (t.title === MEDIR_CONTACTOS) {
+    const url = await projectWebUrl(t.tenantId, item.projectId);
+    return url ? { receta: e.receta, input: { url }, paginas: 1 } : null;
   }
   if (DE_WEB.has(e.receta)) {
     const todos = await hallazgosDe(item);
@@ -164,11 +168,12 @@ export async function ejecucionDe(tenantId: string, taskId: string, technique: s
     if (!t) return null;
     await conBrainAhora(t);
     const ultima = t.execRef ? await executionSummary('web', tenantId, t.execRef) : null;
-    const e = ejecutorDe(t.origin, technique, t.dedupeKey);
+    const e = ejecutorDe(t.origin, technique, t.dedupeKey, t.title);
     if (e.quien === 'persona') return { tipo: 'persona', motivo: e.motivo, ultima };
     const w = await trabajoDe(t);
     if (!w) return ultima || NADA[e.receta] ? { tipo: 'no', motivo: NADA[e.receta] ?? '', ultima } : null;
     if (DEJA_BORRADOR.has(w.receta) && ultima?.state === 'aceptada') return { tipo: 'no', motivo: BORRADOR_HECHO, ultima };
+    if (t.title === MEDIR_CONTACTOS && ultima?.state === 'aceptada') return { tipo: 'no', motivo: 'Brain ya apunta los contactos en la web. Falta marcarlos en Analytics.', ultima };
     const d = await canExecute('web', tenantId, { ...(await proyectoDe(t)), recipe: w.receta });
     if (d.ok && w.soloPruebas && !d.pruebas) return { tipo: 'no', motivo: APRENDE, ultima };
     return d.ok ? { tipo: 'brain', paginas: w.paginas, antes: d.antes, borrador: DEJA_BORRADOR.has(w.receta), ultima } : { tipo: 'no', motivo: d.message, href: d.href, enlace: d.enlace, ultima };

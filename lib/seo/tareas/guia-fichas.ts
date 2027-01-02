@@ -1582,8 +1582,9 @@ export const CIMIENTOS: Record<string, Ficha> = {
     gana: 'Un dato claro para decidir. No trae contactos por sí solo.',
     concepto: ['¿Qué es un evento clave?', 'Una acción que marcamos como importante en Google Analytics, como enviar un formulario o pulsar el teléfono.'],
     pasos: [
-      'Abre Google Analytics con un acceso de editor.',
-      'Marca como evento clave el envío del formulario y la llamada.',
+      'Si Brain no lo ha hecho, crea en Tag Manager un activador por llamada, WhatsApp y formulario.',
+      'En Tag Manager, manda ese aviso a Analytics. El de Brain se llama «kiju_contacto».',
+      'En Analytics, márcalo como evento clave.',
       'Haz una prueba de cada uno en la web.',
       'Comprueba que las pruebas aparecen en Rendimiento, en Brain.'
     ],

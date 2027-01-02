@@ -1,8 +1,10 @@
 // SEO · quién hace cada tipo de trabajo (30 dic 2026; protocolo «Brain ejecuta y comprueba, la persona revisa»). PURO.
 // Ningún tipo de trabajo puede faltar aquí: tests/seo-ejecutor.test.ts falla. «persona» lleva siempre su motivo, para que se
 // vea qué falta por automatizar y por qué.
+import { FOUNDATIONS } from '@/lib/seo/estrategia/caso-rules';
 import type { TaskOrigin } from '@/lib/seo/tareas/rules';
 
+export const MEDIR_CONTACTOS = FOUNDATIONS['cimientos:contactos'].title;
 export type Ejecutor = { quien: 'brain'; receta: string } | { quien: 'persona'; motivo: string; /** Se puede llegar a automatizar. */ pendiente?: boolean };
 const brain = (receta: string): Ejecutor => ({ quien: 'brain', receta });
 const luego = (motivo: string): Ejecutor => ({ quien: 'persona', motivo, pendiente: true });
@@ -115,7 +117,9 @@ export const EJECUTOR_ORIGEN: Record<Exclude<TaskOrigin, 'plan' | 'hallazgo'>, E
   ensayo: persona('Es una prueba que se sigue a mano.')
 };
 /** `clave`: un solape que una persona decidió unir ya lo puede hacer Brain; separar dos páginas, todavía no. */
-export function ejecutorDe(origin: string, technique: string | null | undefined, clave = ''): Ejecutor {
+export function ejecutorDe(origin: string, technique: string | null | undefined, clave = '', titulo = ''): Ejecutor {
+  // Nace de la estrategia, sin aviso de la web: Brain apunta los contactos y en Analytics los marca una persona.
+  if (origin === 'plan' && titulo === MEDIR_CONTACTOS) return brain('medir_contactos');
   if (origin === 'solape' && clave.endsWith(':unir')) return brain('unir');
   if (origin !== 'plan' && origin !== 'hallazgo') return EJECUTOR_ORIGEN[origin as keyof typeof EJECUTOR_ORIGEN] ?? persona('Es un encargo a medida.');
   return EJECUTOR[technique ?? 'otra'] ?? EJECUTOR.otra;

@@ -128,7 +128,7 @@ const ESTADO: Record<string, string> = { pendiente: 'Pendiente', esperando: 'Esp
 const CONVERSACION = new Set(['comentario', 'atascado', 'respondida', 'cliente', 'no_problema', 'dada_por_buena']);
 /** La página de destino, si la tarea va de una sola. */
 const destinoDe = (t: TaskView) => {
-  const url = t.origin === 'enlaces' ? t.dedupeKey.slice('enlaces:'.length) : t.origin === 'plan' && (t.urls.length === 1 || t.technique === 'enlazado_interno') ? t.urls[0] : null;
+  const url = t.origin === 'enlaces' ? t.dedupeKey.slice('enlaces:'.length) : t.origin === 'plan' && (t.urls.length === 1 || (t.technique === 'enlazado_interno' && t.steps.some((s) => /^En \S+, enlaza hacia /.test(s)))) ? t.urls[0] : null;
   return url ? { url, titulo: null } : null;
 };
 

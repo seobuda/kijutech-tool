@@ -5,6 +5,7 @@
 // constancia en cada hallazgo (findings.rule_version).
 import { hamming, sha1 } from '@/lib/core/crawl-extract';
 import type { FindingInput } from '@/lib/core/findings-rules';
+import { esDeTramite } from '@/lib/seo/inventario/tramite';
 
 
 export type AuditPage = {
@@ -189,8 +190,9 @@ export function auditCrawl(input: AuditInput): FindingInput[] {
     if ((p.wordCount ?? 0) < 200 && !(p.error && /JavaScript/.test(p.error))) add('seo.thin_content', k, { url: p.url, metric: 'palabras', value: p.wordCount ?? 0 });
     if ((p.imagesWithoutAlt ?? 0) > 0) add('seo.images_without_alt', k, { url: p.url, metric: 'imagenes', value: p.imagesWithoutAlt });
     const isHome = sameUrl(p.url, input.rootUrl) || sameUrl(p.url, `${rootHost}/`);
-    if (!isHome && p.inSitemap && inl === 0 && !input.truncated) add('seo.orphan_in_sitemap', k, { url: p.url });
-    if ((p.depth ?? 0) > 4) add('seo.deep_page', k, { url: p.url, metric: 'clics', value: p.depth });
+    const tramite = esDeTramite(p.url);
+    if (!isHome && !tramite && p.inSitemap && inl === 0 && !input.truncated) add('seo.orphan_in_sitemap', k, { url: p.url });
+    if (!tramite && (p.depth ?? 0) > 4) add('seo.deep_page', k, { url: p.url, metric: 'clics', value: p.depth });
     // Datos estructurados de la página.
     const nodes = jsonldNodes(p.jsonld);
     if (nodes.some((n) => typesOf(n).includes('FAQPage'))) add('seo.schema_faq', k, { url: p.url });

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { candidatePages, promptBlocks, readiness, temasDeSecciones, validateProposal, webLanguages, type AltaInput, type AltaPage } from '@/lib/seo/alta/rules';
 import { questionCandidates } from '@/lib/seo/preguntas/rules';
-import { DOSSIER_FIELD_SET } from '@/lib/seo/expediente/rules';
+import { DOSSIER_FIELD_SET, trabajaPorTemas } from '@/lib/seo/expediente/rules';
 
 const pg = (url: string, extra: Partial<AltaPage> = {}): AltaPage => ({ url, title: null, h1: [], h2: [], anchors: [], inlinks: 0, ...extra });
 
@@ -30,6 +30,13 @@ describe('una web sin servicios trabaja por temas', () => {
     expect(temasDeSecciones([])).toEqual([]);
   });
   it('no le pide zona, ficha ni forma de atender', () => {
+    const d = (field: string, status: string, source = 'ia') => ({ field, status, source });
+    expect(trabajaPorTemas([d('temas', 'propuesto')])).toBe(true);
+    expect(trabajaPorTemas([d('temas', 'propuesto'), d('servicios', 'propuesto')])).toBe(false);
+    // Dijo que va por temas: lo que la IA proponga después no lo cambia; lo que diga una persona o su ficha, sí.
+    expect(trabajaPorTemas([d('temas', 'confirmado', 'persona'), d('servicios', 'propuesto')])).toBe(true);
+    expect(trabajaPorTemas([d('temas', 'confirmado', 'persona'), d('servicios', 'confirmado')])).toBe(false);
+    expect(trabajaPorTemas([d('temas', 'confirmado', 'persona'), d('servicios', 'propuesto', 'ficha')])).toBe(false);
     const s = { web: true, gscAssigned: false, gscHasData: false, audited: true, mapBuilt: false, negocio: true, servicios: true, porTemas: true, zona: false, contacto: false, atencion: false, idiomas: true, competencia: 0, ficha: false };
     expect(readiness(s).items.map((i) => i.key)).not.toEqual(expect.arrayContaining(['zona']));
     expect(readiness(s).items.find((i) => i.key === 'servicios')).toMatchObject({ ok: true, label: expect.stringContaining('Temas') });

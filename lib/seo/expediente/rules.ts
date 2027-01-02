@@ -38,8 +38,13 @@ export const ATENCION_OPTIONS = [
   { value: 'online', label: 'Solo online o a distancia' }
 ] as const;
 
-/** ¿Se trabaja por temas? Solo si nadie ha dicho qué servicios vende y sí de qué habla. */
-export const trabajaPorTemas = (facts: { field: string; status: string }[]) => ['servicios', 'temas'].map((k) => facts.some((f) => f.field === k && f.status !== 'descartado')).join() === 'false,true';
+/** ¿Se trabaja por temas? Si nadie ha dicho qué servicios vende y sí de qué habla. Con los temas confirmados, unos servicios que solo propone la IA no lo cambian. */
+export function trabajaPorTemas(facts: { field: string; status: string; source: string }[]): boolean {
+  const de = (k: string) => facts.filter((f) => f.field === k && f.status !== 'descartado');
+  const [servicios, temas] = [de('servicios'), de('temas')];
+  if (temas.some((f) => f.status === 'confirmado')) return !servicios.some((f) => f.status === 'confirmado' || f.source !== 'ia');
+  return !servicios.length && temas.length > 0;
+}
 
 export type FactDraft = { field: string; value: unknown; source: FactSource; sourceRef?: string | null };
 
